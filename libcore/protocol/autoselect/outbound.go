@@ -368,10 +368,23 @@ func withAttemptTimeout(ctx context.Context, apply bool) (context.Context, conte
 
 func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	now := g.now()
-	g.resetDialFail(tag)
-	if g.passive != nil {
-		g.passive.ClearNodeFailure(tag)
+	hadDialFail := g.resetDialFail(tag)
+	threshold := g.failureThreshold()
+	if !hadDialFail && g.isPassiveRecentlyFailed(tag, now, threshold) {
+		return
 	}
+	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
+		return g.isDialRecentlyFailed(active, now, threshold)
+	}) {
+		g.handleSwitchInterrupt()
+		if g.history != nil {
+			g.history.NotifyUpdated()
+		}
+	}
+}
+
+func (g *AutoSelect) promoteOnTrafficSuccess(tag string) {
+	now := g.now()
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
 		return g.isNodeRecentlyFailed(active, now)
 	}) {
@@ -389,6 +402,7 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 		destHost := siteHost
 		conn = newPassiveConn(conn, func(ttfb time.Duration) {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
+			g.promoteOnTrafficSuccess(nodeTag)
 		}, func() {
 			g.onPassiveFailure(nodeTag, destHost)
 		}, g.nowFn)
@@ -406,6 +420,7 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 		destHost := siteHost
 		pConn = newPassivePacketConn(pConn, func(ttfb time.Duration) {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
+			g.promoteOnTrafficSuccess(nodeTag)
 		}, func() {
 			g.onPassiveFailure(nodeTag, destHost)
 		}, g.nowFn)
@@ -657,10 +672,12 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	return nil, lastErr
 }
 
-func (g *AutoSelect) resetDialFail(tag string) {
+func (g *AutoSelect) resetDialFail(tag string) bool {
 	g.dialFailMu.Lock()
+	st, ok := g.dialFails[tag]
 	delete(g.dialFails, tag)
 	g.dialFailMu.Unlock()
+	return ok && st.count > 0
 }
 
 func (g *AutoSelect) failureThreshold() int {
@@ -687,6 +704,18 @@ func (g *AutoSelect) isDialRecentlyFailed(tag string, now time.Time, threshold i
 	return true
 }
 
+func (g *AutoSelect) isPassiveRecentlyFailed(tag string, now time.Time, threshold int) bool {
+	if tag == "" || g.passive == nil {
+		return false
+	}
+	_, _, consecFails := g.passive.NodeStats(tag, now)
+	if consecFails < threshold {
+		return false
+	}
+	lastFail := g.passive.LastFailureAt(tag)
+	return lastFail.IsZero() || now.Sub(lastFail) <= recentFailureWindow
+}
+
 func (g *AutoSelect) isNodeRecentlyFailed(tag string, now time.Time) bool {
 	if tag == "" {
 		return false
@@ -695,16 +724,7 @@ func (g *AutoSelect) isNodeRecentlyFailed(tag string, now time.Time) bool {
 	if g.isDialRecentlyFailed(tag, now, threshold) {
 		return true
 	}
-	if g.passive != nil {
-		_, _, consecFails := g.passive.NodeStats(tag, now)
-		if consecFails >= threshold {
-			lastFail := g.passive.LastFailureAt(tag)
-			if lastFail.IsZero() || now.Sub(lastFail) <= recentFailureWindow {
-				return true
-			}
-		}
-	}
-	return false
+	return g.isPassiveRecentlyFailed(tag, now, threshold)
 }
 
 func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {

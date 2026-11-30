@@ -664,9 +664,6 @@ func (s *scorer) promoteRecoveredNode(
 	if !ok {
 		return false
 	}
-	st.consecutiveFails = 0
-	st.lastError = ""
-	st.available = true
 
 	if s.activeTag == tag {
 		return false
@@ -681,6 +678,9 @@ func (s *scorer) promoteRecoveredNode(
 		return false
 	}
 
+	st.consecutiveFails = 0
+	st.lastError = ""
+	st.available = true
 	s.activeTag = tag
 	s.lastSwitchAt = now
 	s.switchReason = "dial recovered"
