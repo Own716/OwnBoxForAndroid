@@ -49,6 +49,9 @@ class StatsBar @JvmOverloads constructor(
         private const val SCROLL_TOGGLE_THRESHOLD_DP = 8f
         private const val SHOW_ANIM_DURATION_MS = 225L
         private const val HIDE_ANIM_DURATION_MS = 175L
+        private const val AUTO_LANDING_IP_DEBOUNCE_MS = 350L
+        private const val SILENT_TEST_COOLDOWN_MS = 3_000L
+        private const val SILENT_TEST_FAILURE_BACKOFF_MS = 10_000L
     }
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -787,13 +790,22 @@ class StatsBar @JvmOverloads constructor(
 
     private var lastMeasuredLatency: Int = -1
     private var lastMeasureTime: Long = 0L
+    private var lastSilentTestStartTime: Long = 0L
+    private var lastSilentTestFailTime: Long = 0L
     private var isTestingRealLatency = false
     private var activeLatencyJob: Job? = null
     private var latencyTestSeq: Int = 0
 
+    fun resetAutoTestBackoff() {
+        lastSilentTestStartTime = 0L
+        lastSilentTestFailTime = 0L
+    }
+
     private fun resetLatencyState() {
         lastMeasuredLatency = -1
         lastMeasureTime = 0L
+        lastSilentTestStartTime = 0L
+        lastSilentTestFailTime = 0L
         isTestingRealLatency = false
         latencyTestSeq++
         activeLatencyJob?.cancel()
@@ -899,7 +911,7 @@ class StatsBar @JvmOverloads constructor(
                 btnIpDetail?.visibility = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
                 updateStatusViews()
                 if (DataStore.showLandingIp && LandingIpManager.getCachedInfo() == null) {
-                    refreshLandingIp(forceRefresh = false)
+                    refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 if (lastMeasuredLatency <= 0) {
                     testConnection(silent = true)
@@ -927,14 +939,14 @@ class StatsBar @JvmOverloads constructor(
                 btnIpDetail?.visibility = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
                 updateStatusViews()
                 if (DataStore.showLandingIp) {
-                    refreshLandingIp(forceRefresh = false)
+                    refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 testConnection(silent = true)
             } else {
                 resetLatencyState()
                 landingIpJob?.cancel()
                 landingIpJob = null
-                LandingIpManager.clearCache()
+                LandingIpManager.clearCache(resetBackoff = true)
                 pendingDisconnectedReset = true
                 val isVisiblyOnScreen =
                     isLaidOut && alpha > 0f && translationY < hiddenOffset() - 1f
@@ -945,7 +957,7 @@ class StatsBar @JvmOverloads constructor(
         }
     }
 
-    fun refreshLandingIp(forceRefresh: Boolean = false) {
+    fun refreshLandingIp(forceRefresh: Boolean = false, isAutoRefresh: Boolean = false) {
         runOnUi {
             if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@runOnUi
             if (!DataStore.showLandingIp) {
@@ -978,12 +990,16 @@ class StatsBar @JvmOverloads constructor(
             val scope = activity?.lifecycleScope ?: CoroutineScope(Dispatchers.Main)
             landingIpJob = scope.launch {
                 if (forceRefresh) {
-                    delay(120L)
+                    delay(if (isAutoRefresh) AUTO_LANDING_IP_DEBOUNCE_MS else 120L)
                 }
                 if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@launch
                 if (!DataStore.showLandingIp) return@launch
                 val profileForQuery = DataStore.selectedProxy
-                val result = LandingIpManager.queryLandingIp(profileForQuery, forceRefresh = forceRefresh) { intermediateInfo ->
+                val result = LandingIpManager.queryLandingIp(
+                    profileId = profileForQuery,
+                    forceRefresh = forceRefresh,
+                    isAutoRefresh = isAutoRefresh,
+                ) { intermediateInfo ->
                     runOnUi {
                         if ((currentState == BaseService.State.Connected || DataStore.serviceState.connected) && DataStore.showLandingIp) {
                             statusIpText.text = "${intermediateInfo.countryFlag} ${intermediateInfo.countryCode} ${intermediateInfo.ip}"
@@ -1005,7 +1021,8 @@ class StatsBar @JvmOverloads constructor(
                 }.onFailure { err ->
                     if (err is CancellationException ||
                         err.message == "Landing IP query superseded" ||
-                        err.message == "Landing IP query already in progress"
+                        err.message == "Landing IP query already in progress" ||
+                        err.message == "Landing IP auto-refresh in backoff"
                     ) {
                         return@launch
                     }
@@ -1013,7 +1030,7 @@ class StatsBar @JvmOverloads constructor(
                     btnIpDetail?.visibility = View.VISIBLE
                     updateStatusViews()
                 }
-                if (lastMeasuredLatency <= 0 && !isTestingRealLatency) {
+                if (result.isSuccess && lastMeasuredLatency <= 0 && !isTestingRealLatency) {
                     testConnection(silent = true)
                 }
             }
@@ -1046,15 +1063,20 @@ class StatsBar @JvmOverloads constructor(
 
             val now = android.os.SystemClock.elapsedRealtime()
 
-            // 自动静默检测时避免并发重复请求；用户主动点击（silent = false）时总是立即重测并显示“正在测试…”
+            // 自动静默检测时避免并发重复请求与失败风暴；用户主动点击（silent = false）时总是立即重测并显示“正在测试…”
             if (silent) {
                 if (isTestingRealLatency) {
                     return@runOnUi
                 }
-                if (now - lastMeasureTime < 400L && lastMeasuredLatency > 0) {
+                if (lastSilentTestFailTime > 0L && now - lastSilentTestFailTime < SILENT_TEST_FAILURE_BACKOFF_MS) {
                     return@runOnUi
                 }
+                if (now - lastSilentTestStartTime < SILENT_TEST_COOLDOWN_MS && lastMeasuredLatency > 0) {
+                    return@runOnUi
+                }
+                lastSilentTestStartTime = now
             } else {
+                lastSilentTestFailTime = 0L
                 activeLatencyJob?.cancel()
             }
 
@@ -1075,18 +1097,24 @@ class StatsBar @JvmOverloads constructor(
                         if (elapsed > 0) {
                             lastMeasuredLatency = elapsed
                             lastMeasureTime = android.os.SystemClock.elapsedRealtime()
+                            lastSilentTestFailTime = 0L
                             LandingIpManager.updateCachedDuration(elapsed.toLong())
                             updateStatusViews(elapsed)
-                        } else if (!silent || lastMeasuredLatency <= 0) {
-                            lastMeasuredLatency = -1
-                            updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
+                        } else {
+                            lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
+                            if (!silent || lastMeasuredLatency <= 0) {
+                                lastMeasuredLatency = -1
+                                updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
+                            }
                         }
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     withContext(Dispatchers.Main) {
                         if (seq != latencyTestSeq) return@withContext
                         isTestingRealLatency = false
                         if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@withContext
+                        lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
                         Logs.w("testConnection error: $e")
                         if (!silent || lastMeasuredLatency <= 0) {
                             lastMeasuredLatency = -1

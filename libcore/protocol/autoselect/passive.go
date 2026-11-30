@@ -158,6 +158,19 @@ func (p *passiveTracker) LastFailureAt(nodeTag string) time.Time {
 	return time.Time{}
 }
 
+// ClearNodeFailure resets consecutive connection failures for a recovered node.
+func (p *passiveTracker) ClearNodeFailure(nodeTag string) {
+	if p == nil || nodeTag == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if st, ok := p.nodes[nodeTag]; ok {
+		st.consecutiveFails = 0
+		st.lastFailAt = time.Time{}
+	}
+}
+
 func (p *passiveTracker) NodeStats(nodeTag string, now time.Time) (ttfbMs float64, recentSuccesses int, consecutiveFails int) {
 	if p == nil || nodeTag == "" {
 		return 0, 0, 0

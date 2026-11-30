@@ -36,6 +36,8 @@ import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.ui.SwitchActivity
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -101,6 +103,8 @@ class ServiceNotification(
     @Volatile
     private var lastShowCapsule: Boolean? = null
     private val egressProbeGeneration = AtomicLong(0L)
+    @Volatile
+    private var egressProbeJob: Job? = null
 
     private fun resolveActiveAppIcon(ctx: Context): AppIcon =
         AppIcon.fromName(DataStore.selectedAppIcon) ?: AppIconManager.current(ctx)
@@ -428,7 +432,7 @@ class ServiceNotification(
             NotificationManagerCompat.from(service as Service).notify(notificationId, target.build())
         }
         if (DataStore.liveUpdateEnabled) {
-            probeEgress(forceRefresh = true)
+            probeEgress(forceRefresh = true, debounceMs = 350L, isAutoRefresh = true)
         }
     }
 
@@ -446,7 +450,7 @@ class ServiceNotification(
         useBuilder { it.priority = NotificationCompat.PRIORITY_LOW }
         update()
         if (DataStore.liveUpdateEnabled) {
-            probeEgress()
+            probeEgress(forceRefresh = false, debounceMs = 0L, isAutoRefresh = true)
         }
     }
 
@@ -459,12 +463,20 @@ class ServiceNotification(
         update()
     }
 
-    private fun probeEgress(forceRefresh: Boolean = false) {
+    private fun probeEgress(
+        forceRefresh: Boolean = false,
+        debounceMs: Long = 0L,
+        isAutoRefresh: Boolean = true,
+    ) {
         if (!DataStore.liveUpdateEnabled || service.data.state == BaseService.State.Suspended || service.data.isSmartStopped) return
         val templates = LiveUpdateFormatter.getTemplates()
         if (!LiveUpdateFormatter.requiresEgressProbe(templates)) return
         val generation = egressProbeGeneration.incrementAndGet()
-        runOnDefaultDispatcher {
+        egressProbeJob?.cancel()
+        egressProbeJob = runOnDefaultDispatcher {
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
             if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
             val profile = service.data.proxy?.profile
                 ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
@@ -480,7 +492,11 @@ class ServiceNotification(
                 }
                 postNotificationSpeedUpdate(lastStats)
             } else if (service.data.state == BaseService.State.Connected) {
-                LandingIpManager.queryLandingIp(effectiveProfileId, forceRefresh = forceRefresh) { info ->
+                LandingIpManager.queryLandingIp(
+                    profileId = effectiveProfileId,
+                    forceRefresh = forceRefresh,
+                    isAutoRefresh = isAutoRefresh,
+                ) { info ->
                     if (egressProbeGeneration.get() != generation) return@queryLandingIp
                     val latestProfile = service.data.proxy?.profile
                         ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
@@ -688,6 +704,8 @@ class ServiceNotification(
     fun detachWithoutCancel() {
         listenPostSpeed = false
         egressProbeGeneration.incrementAndGet()
+        egressProbeJob?.cancel()
+        egressProbeJob = null
         try {
             (service as Context).unregisterReceiver(this)
         } catch (_: Throwable) {
@@ -697,6 +715,8 @@ class ServiceNotification(
     fun destroy() {
         listenPostSpeed = false
         egressProbeGeneration.incrementAndGet()
+        egressProbeJob?.cancel()
+        egressProbeJob = null
         val s = service as? Service
         if (s != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

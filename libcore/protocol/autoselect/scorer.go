@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const recentFailureWindow = 45 * time.Second
+
 type memberState struct {
 	tag              string
 	index            int
@@ -548,9 +550,21 @@ func (s *scorer) evaluateLatencyLocked(now time.Time, items []scoredEntryRef, cu
 	return s.activeTag, s.switchReason, true, false
 }
 
+func (s *scorer) failureThresholdLocked() int {
+	if s.cfg.selectionMode == SelectionModeFallback && s.cfg.fallbackMaxFails > 0 {
+		return s.cfg.fallbackMaxFails
+	}
+	return 2
+}
+
 // switchFromConnectionFailure rotates away from a node experiencing consecutive real connection failures
 // without corrupting its pure active-probe delay or global availability state.
-func (s *scorer) switchFromConnectionFailure(failedTag, reason string, now time.Time, passive *passiveTracker) bool {
+func (s *scorer) switchFromConnectionFailure(
+	failedTag, reason string,
+	now time.Time,
+	passive *passiveTracker,
+	isRecentlyFailed func(tag string) bool,
+) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -561,6 +575,7 @@ func (s *scorer) switchFromConnectionFailure(failedTag, reason string, now time.
 		now = time.Now()
 	}
 
+	threshold := s.failureThresholdLocked()
 	type cand struct {
 		st          *memberState
 		avail       bool
@@ -573,8 +588,19 @@ func (s *scorer) switchFromConnectionFailure(failedTag, reason string, now time.
 		}
 		st := s.members[tag]
 		consecFails := 0
+		passiveRecentFail := false
 		if passive != nil {
 			_, _, consecFails = passive.NodeStats(tag, now)
+			if consecFails >= threshold {
+				lastFail := passive.LastFailureAt(tag)
+				if lastFail.IsZero() || now.Sub(lastFail) <= recentFailureWindow {
+					passiveRecentFail = true
+				}
+			}
+		}
+		dialRecentFail := isRecentlyFailed != nil && isRecentlyFailed(tag)
+		if passiveRecentFail || dialRecentFail {
+			continue
 		}
 		candidates = append(candidates, cand{
 			st:          st,
@@ -590,8 +616,8 @@ func (s *scorer) switchFromConnectionFailure(failedTag, reason string, now time.
 		if candidates[i].avail != candidates[j].avail {
 			return candidates[i].avail
 		}
-		if (candidates[i].consecFails >= 2) != (candidates[j].consecFails >= 2) {
-			return candidates[i].consecFails < 2
+		if (candidates[i].consecFails >= threshold) != (candidates[j].consecFails >= threshold) {
+			return candidates[i].consecFails < threshold
 		}
 		if s.cfg.selectionMode == SelectionModePriority || s.cfg.selectionMode == SelectionModeFallback {
 			if s.cfg.selectionMode == SelectionModePriority && s.hasTiers {
@@ -618,6 +644,46 @@ func (s *scorer) switchFromConnectionFailure(failedTag, reason string, now time.
 	s.activeTag = chosen
 	s.lastSwitchAt = now
 	s.switchReason = reason
+	return true
+}
+
+// promoteRecoveredNode switches immediately to a node whose real connection just succeeded
+// when the currently active node is failing or unavailable.
+func (s *scorer) promoteRecoveredNode(
+	tag string,
+	now time.Time,
+	isActiveRecentlyFailed func(activeTag string) bool,
+) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if tag == "" || s.pinnedTag != "" {
+		return false
+	}
+	st, ok := s.members[tag]
+	if !ok {
+		return false
+	}
+	st.consecutiveFails = 0
+	st.lastError = ""
+	st.available = true
+
+	if s.activeTag == tag {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	activeSt := s.members[s.activeTag]
+	activeFailing := activeSt == nil || !activeSt.available || (isActiveRecentlyFailed != nil && isActiveRecentlyFailed(s.activeTag))
+	if !activeFailing {
+		return false
+	}
+
+	s.activeTag = tag
+	s.lastSwitchAt = now
+	s.switchReason = "dial recovered"
 	return true
 }
 

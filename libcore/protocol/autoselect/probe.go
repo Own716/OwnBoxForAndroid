@@ -39,9 +39,10 @@ type prober struct {
 	pauseMgr   pause.Manager
 	logger     log.Logger
 	link        string
-	getOutFn    func(tag string) adapter.Outbound
-	onSwitchFn  func()
-	onPersistFn func()
+	getOutFn         func(tag string) adapter.Outbound
+	onSwitchFn       func()
+	onPersistFn      func()
+	onProbeSuccessFn func(tag string)
 
 	// Injectable hooks for deterministic unit testing
 	probeFn             func(ctx context.Context, tag string) (uint16, error)
@@ -435,6 +436,9 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 			continue
 		}
 		p.scorer.recordSample(out.tag, out.delay, out.err, now)
+		if out.err == nil && out.delay > 0 && p.onProbeSuccessFn != nil {
+			p.onProbeSuccessFn(out.tag)
+		}
 		if p.history != nil {
 			if out.err == nil && out.delay > 0 {
 				p.history.StoreURLTestHistory(out.tag, &adapter.URLTestHistory{
@@ -468,6 +472,9 @@ func (p *prober) recordProbeProgress(tag string, delay uint16, now time.Time) {
 		now = p.now()
 	}
 	p.scorer.recordSample(tag, delay, nil, now)
+	if p.onProbeSuccessFn != nil {
+		p.onProbeSuccessFn(tag)
+	}
 	if p.history != nil {
 		p.history.StoreURLTestHistory(tag, &adapter.URLTestHistory{
 			Time:  now,

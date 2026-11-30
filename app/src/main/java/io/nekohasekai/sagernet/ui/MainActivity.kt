@@ -1418,7 +1418,7 @@ class MainActivity : ThemedActivity(),
             ProfileManager.postUpdate(id, true)
         }
         if (DataStore.showLandingIp) {
-            binding.stats.refreshLandingIp(forceRefresh = true)
+            binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = true)
         }
         binding.stats.testConnection(silent = true)
     }
@@ -1432,10 +1432,11 @@ class MainActivity : ThemedActivity(),
                     refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
                 }
                 Key.PROFILE_ID -> {
-                    LandingIpManager.clearCache()
+                    LandingIpManager.clearCache(resetBackoff = true)
+                    binding.stats.resetAutoTestBackoff()
                     if (DataStore.serviceState.connected) {
                         if (DataStore.showLandingIp) {
-                            binding.stats.refreshLandingIp(forceRefresh = true)
+                            binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = false)
                         }
                         binding.stats.testConnection(silent = true)
                     }

@@ -111,7 +111,7 @@ class BaseService {
                         } catch (e: Throwable) {
                             Logs.w(e)
                         }
-                        LandingIpManager.clearCache()
+                        LandingIpManager.clearCache(resetBackoff = true)
                         service.stopRunner(restart = true)
                         runOnMainDispatcher {
                             Util.collapseStatusBar(ctx)
@@ -451,7 +451,7 @@ class BaseService {
                             DataStore.currentProfile = newProfileId
                             runCatching { StrategySnapshotHelper.applyPersistedPin(proxy) }
                             ActiveOutboundTracker.onProfileSwitched(newProfile)
-                            LandingIpManager.clearCache()
+                            LandingIpManager.clearCache(resetBackoff = true)
                             val newTitle = ActiveOutboundTracker.formatNotificationTitle(newProfile)
                             proxy.displayProfileName = newTitle
                             runOnDefaultDispatcher {
@@ -598,7 +598,7 @@ class BaseService {
         }
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
-            LandingIpManager.clearCache()
+            LandingIpManager.clearCache(resetBackoff = true)
             DataStore.baseService = null
             DataStore.vpnService = null
             DataStore.mixedInboundAuthed = false
