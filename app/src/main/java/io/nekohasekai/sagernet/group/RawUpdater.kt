@@ -108,6 +108,8 @@ object RawUpdater : GroupUpdater() {
                 val client = Libcore.newHttpClient().apply {
                     if (useProxy) {
                         tryProxyOutbound()
+                    } else {
+                        forceDirect()
                     }
                     when (DataStore.appTLSVersion) {
                         "1.3" -> restrictedTLS()
@@ -130,6 +132,11 @@ object RawUpdater : GroupUpdater() {
                 } finally {
                     client.close()
                 }
+            }
+
+            fun isHttpStatusRejection(err: Throwable): Boolean {
+                val msg = err.message.orEmpty()
+                return msg.startsWith("HTTP ") || msg.contains(": HTTP ")
             }
 
             suspend fun processResponse(response: libcore.HTTPResponse): Boolean {
@@ -177,25 +184,34 @@ object RawUpdater : GroupUpdater() {
                 return false
             }
 
-            val shouldTryProxy = DataStore.serviceState.connected ||
-                DataStore.serviceState.started ||
-                (!DataStore.mixedInboundDisabled && DataStore.currentProfile > 0L)
+            val connMode = DataStore.subscriptionUpdateConnectionMode
+            val proxyConnected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
+            if (connMode == 1 && !proxyConnected) {
+                throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
+            }
 
             for (ua in candidateUas) {
                 try {
-                    val found = if (shouldTryProxy) {
-                        try {
-                            executeRequest(ua, useProxy = true, consume = ::processResponse)
-                        } catch (proxyError: Throwable) {
-                            if (proxyError is HwidRejectedException) throw proxyError
-                            detectHwidErrorFromMessage(proxyError.message, DataStore.subscriptionSendHwidHeaders)?.let {
-                                throw HwidRejectedException(it)
+                    val found = when (connMode) {
+                        1 -> executeRequest(ua, useProxy = true, consume = ::processResponse)
+                        2 -> executeRequest(ua, useProxy = false, consume = ::processResponse)
+                        else -> if (proxyConnected) {
+                            try {
+                                executeRequest(ua, useProxy = true, consume = ::processResponse)
+                            } catch (proxyError: Throwable) {
+                                if (proxyError is HwidRejectedException) throw proxyError
+                                detectHwidErrorFromMessage(proxyError.message, DataStore.subscriptionSendHwidHeaders)?.let {
+                                    throw HwidRejectedException(it)
+                                }
+                                if (subscription.updateWhenConnectedOnly == true) {
+                                    throw proxyError
+                                }
+                                Logs.w("Subscription proxy fetch failed for UA $ua (${proxyError.readableMessage}), falling back to direct network...")
+                                executeRequest(ua, useProxy = false, consume = ::processResponse)
                             }
-                            Logs.w("Subscription proxy fetch failed for UA $ua (${proxyError.readableMessage}), falling back to direct network...")
+                        } else {
                             executeRequest(ua, useProxy = false, consume = ::processResponse)
                         }
-                    } else {
-                        executeRequest(ua, useProxy = false, consume = ::processResponse)
                     }
 
                     if (found) {
@@ -211,6 +227,9 @@ object RawUpdater : GroupUpdater() {
                     }
                     Logs.w("Subscription download failed with UA: $ua: ${e.readableMessage}")
                     lastException = e
+                    if (!isHttpStatusRejection(e)) {
+                        break
+                    }
                 }
             }
 

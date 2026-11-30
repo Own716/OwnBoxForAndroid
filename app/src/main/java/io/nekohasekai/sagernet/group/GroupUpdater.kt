@@ -141,10 +141,22 @@ abstract class GroupUpdater {
                     finishUpdate(proxyGroup)
                     return@supervisorScope false
                 }
-                val connected = DataStore.serviceState.connected
+                val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
+                val connMode = DataStore.subscriptionUpdateConnectionMode
                 val userInterface = GroupManager.userInterface
 
-                if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
+                if (connMode == 1 && !connected) {
+                    if (byUser) {
+                        userInterface?.onUpdateFailure(
+                            proxyGroup,
+                            app.getString(R.string.subscription_proxy_only_not_connected)
+                        )
+                    }
+                    finishUpdate(proxyGroup)
+                    return@supervisorScope false
+                }
+
+                if (byUser && ((connMode != 2 && subscription.link?.startsWith("http://") == true) || subscription.updateWhenConnectedOnly) && !connected) {
                     if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
                         finishUpdate(proxyGroup)
                         return@supervisorScope false

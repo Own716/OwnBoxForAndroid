@@ -77,6 +77,12 @@
         <item>4</item>
     </string-array>
 
+    <string-array name="subscription_update_connection_modes">
+        <item>@string/subscription_update_mode_auto</item>
+        <item>@string/subscription_update_mode_proxy_only</item>
+        <item>@string/subscription_update_mode_direct_only</item>
+    </string-array>
+
     <string-array name="speed_test_modes">
         <item>@string/speed_test_mode_download_upload</item>
         <item>@string/speed_test_mode_download</item>

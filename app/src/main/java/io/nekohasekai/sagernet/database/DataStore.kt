@@ -229,6 +229,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         set(value) = configurationStore.putString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, value)
 
     var subscriptionSendHwidHeaders by configurationStore.boolean(Key.SUBSCRIPTION_SEND_HWID_HEADERS) { false }
+    var subscriptionUpdateConnectionMode by configurationStore.stringToInt(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE) { 0 }
 
     var hideUnavailableProfiles by configurationStore.boolean(Key.HIDE_UNAVAILABLE_PROFILES) { false }
 

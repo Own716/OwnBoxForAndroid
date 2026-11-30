@@ -522,10 +522,16 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 	destination = customUrltest.RewriteSniffedDestination(ctx, destination)
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
-	candidates := g.scorer.candidateOrder(normalizeSiteKey(siteHost), now, g.passive)
+	threshold := g.failureThreshold()
+	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
+		return g.isDialRecentlyFailed(tag, now, threshold)
+	})
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
 		maxAttempts = 6
+	}
+	if allRecentlyFailed && maxAttempts > 2 {
+		maxAttempts = 2
 	}
 	if g.PinnedOutbound() != "" {
 		maxAttempts = 1
@@ -621,10 +627,16 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	destination = customUrltest.RewriteSniffedDestination(ctx, destination)
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
-	candidates := g.scorer.candidateOrder(normalizeSiteKey(siteHost), now, g.passive)
+	threshold := g.failureThreshold()
+	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
+		return g.isDialRecentlyFailed(tag, now, threshold)
+	})
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
 		maxAttempts = 6
+	}
+	if allRecentlyFailed && maxAttempts > 2 {
+		maxAttempts = 2
 	}
 	if g.PinnedOutbound() != "" {
 		maxAttempts = 1

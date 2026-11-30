@@ -406,3 +406,73 @@ func TestAutoSelectInstantRecoveryOnProbeOrDialSuccess(t *testing.T) {
 		t.Fatalf("expected successful dial on n1 to promote active node immediately while n2 is failing, got %q", ob.Now())
 	}
 }
+
+func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *testing.T) {
+	tags := []string{"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10"}
+	items := make(map[string]adapter.Outbound, len(tags))
+	delays := make(map[string]uint16, len(tags))
+	for i, tag := range tags {
+		items[tag] = newMockMember(tag)
+		delays[tag] = uint16(50 + i*10)
+	}
+	mgr := &mockOutboundManager{items: items}
+	ctx := newAutoSelectTestContext(mgr)
+
+	curNow := time.Unix(1_700_000_000, 0)
+	nowFn := func() time.Time { return curNow }
+
+	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-order", AutoSelectOptions{
+		Outbounds:     tags,
+		SelectionMode: SelectionModeLatency,
+		InitialDelays: delays,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	ob.nowFn = nowFn
+	if ob.passive != nil {
+		ob.passive.nowFn = nowFn
+	}
+
+	threshold := ob.failureThreshold()
+	checkFail := func(tag string) bool {
+		return ob.isDialRecentlyFailed(tag, curNow, threshold)
+	}
+
+	// Single transient failure must NOT demote n1
+	ob.onDialAttemptFailed("n1", "example.com", curNow)
+	cand, allFailed := ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	if allFailed {
+		t.Fatalf("did not expect allFailed after 1 failure on n1")
+	}
+	if len(cand) == 0 || cand[0] != "n1" {
+		t.Fatalf("expected single failure not to demote n1, got %v", cand)
+	}
+
+	// Two failures on n1..n6 -> untried n7..n10 must come first before any failed node
+	ob.onDialAttemptFailed("n1", "example.com", curNow)
+	for _, tag := range []string{"n2", "n3", "n4", "n5", "n6"} {
+		ob.onDialAttemptFailed(tag, "example.com", curNow)
+		ob.onDialAttemptFailed(tag, "example.com", curNow)
+	}
+	cand, allFailed = ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	if allFailed {
+		t.Fatalf("did not expect allFailed while n7..n10 are healthy")
+	}
+	expectedTop := []string{"n7", "n8", "n9", "n10"}
+	for i, want := range expectedTop {
+		if len(cand) <= i || cand[i] != want {
+			t.Fatalf("expected top-%d candidate %q, got %v", i, want, cand)
+		}
+	}
+
+	// Remaining n7..n10 also fail twice -> allRecentlyFailed becomes true
+	for _, tag := range expectedTop {
+		ob.onDialAttemptFailed(tag, "example.com", curNow)
+		ob.onDialAttemptFailed(tag, "example.com", curNow)
+	}
+	_, allFailed = ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	if !allFailed {
+		t.Fatalf("expected allRecentlyFailed=true once all 10 nodes fail")
+	}
+}

@@ -823,6 +823,16 @@ func (s *scorer) pickConnectionCarrierLocked(now time.Time, passive *passiveTrac
 }
 
 func (s *scorer) candidateOrder(siteKey string, now time.Time, passive *passiveTracker) []string {
+	out, _ := s.candidateOrderWithFailures(siteKey, now, passive, nil)
+	return out
+}
+
+func (s *scorer) candidateOrderWithFailures(
+	siteKey string,
+	now time.Time,
+	passive *passiveTracker,
+	isRecentlyFailed func(tag string) bool,
+) ([]string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -831,7 +841,7 @@ func (s *scorer) candidateOrder(siteKey string, now time.Time, passive *passiveT
 	}
 	if s.pinnedTag != "" {
 		if _, ok := s.members[s.pinnedTag]; ok {
-			return []string{s.pinnedTag}
+			return []string{s.pinnedTag}, false
 		}
 	}
 
@@ -850,50 +860,76 @@ func (s *scorer) candidateOrder(siteKey string, now time.Time, passive *passiveT
 		}
 	}
 
+	threshold := s.failureThresholdLocked()
 	type ranked struct {
-		tag   string
-		index int
-		tier  int
-		delay uint16
-		avail bool
-		avoid bool
+		tag        string
+		index      int
+		tier       int
+		delay      uint16
+		avail      bool
+		avoid      bool
+		recentFail bool
 	}
 	all := make([]ranked, 0, len(s.order))
 	healthyMap := make(map[string]bool, len(s.order))
+	recentFailMap := make(map[string]bool, len(s.order))
+	allRecentlyFailed := len(s.order) > 0
 	for _, tag := range s.order {
 		st := s.members[tag]
 		avoid := passive != nil && siteKey != "" && passive.ShouldAvoidSite(tag, siteKey, now)
 		if st.available {
 			healthyMap[tag] = true
 		}
+		passiveFail := false
+		if passive != nil {
+			_, _, cf := passive.NodeStats(tag, now)
+			if cf >= threshold {
+				lf := passive.LastFailureAt(tag)
+				passiveFail = lf.IsZero() || now.Sub(lf) <= recentFailureWindow
+			}
+		}
+		dialFail := isRecentlyFailed != nil && isRecentlyFailed(tag)
+		rf := passiveFail || dialFail
+		recentFailMap[tag] = rf
+		if !rf {
+			allRecentlyFailed = false
+		}
 		all = append(all, ranked{
-			tag:   tag,
-			index: st.index,
-			tier:  st.tier,
-			delay: st.lastDelay,
-			avail: st.available,
-			avoid: avoid,
+			tag:        tag,
+			index:      st.index,
+			tier:       st.tier,
+			delay:      st.lastDelay,
+			avail:      st.available,
+			avoid:      avoid,
+			recentFail: rf,
 		})
 	}
 
 	// 1. Site sticky preferred healthy node (only when load-balancing is disabled)
 	if !s.cfg.balanceEnabled && s.cfg.learnFromConnections && passive != nil && siteKey != "" {
-		if pref := passive.PreferredSiteNode(siteKey, now); pref != "" && healthyMap[pref] && !passive.ShouldAvoidSite(pref, siteKey, now) {
+		if pref := passive.PreferredSiteNode(siteKey, now); pref != "" &&
+			healthyMap[pref] &&
+			!passive.ShouldAvoidSite(pref, siteKey, now) &&
+			(!recentFailMap[pref] || allRecentlyFailed) {
 			addUnique(pref)
 		}
 	}
 
-	// 2. Current carrier (single active or balanced rotation/per-conn slot) if not site-avoided
+	// 2. Current carrier (single active or balanced rotation/per-conn slot) if not site-avoided or recently failed
 	carrier := s.pickConnectionCarrierLocked(now, passive)
 	if carrier != "" &&
-		(passive == nil || siteKey == "" || !passive.ShouldAvoidSite(carrier, siteKey, now)) {
+		(passive == nil || siteKey == "" || !passive.ShouldAvoidSite(carrier, siteKey, now)) &&
+		(!recentFailMap[carrier] || allRecentlyFailed) {
 		if len(healthyMap) == 0 || healthyMap[carrier] {
 			addUnique(carrier)
 		}
 	}
 
-	// Sort remaining candidates deterministically
+	// Sort remaining candidates deterministically: non-failed nodes first, then availability/avoid/mode/delay
 	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].recentFail != all[j].recentFail {
+			return !all[i].recentFail
+		}
 		if all[i].avail != all[j].avail {
 			return all[i].avail
 		}
@@ -921,5 +957,5 @@ func (s *scorer) candidateOrder(siteKey string, now time.Time, passive *passiveT
 	for _, r := range all {
 		addUnique(r.tag)
 	}
-	return out
+	return out, allRecentlyFailed
 }

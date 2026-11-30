@@ -16,6 +16,15 @@
             app:summary="@string/subscription_send_hwid_headers_summary"
             app:title="@string/subscription_send_hwid_headers" />
 
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="0"
+            app:entries="@array/subscription_update_connection_modes"
+            app:entryValues="@array/int_array_3"
+            app:icon="@drawable/solar_cloud_download_linear"
+            app:key="subscriptionUpdateConnectionMode"
+            app:title="@string/subscription_update_connection_mode"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             app:icon="@drawable/baseline_construction_24"
             app:key="enableClashAPI"

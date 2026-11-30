@@ -15,14 +15,17 @@ import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 object SubscriptionUpdater {
 
     private const val WORK_NAME = "SubscriptionUpdater"
+    private val autoUpdateMutex = Mutex()
 
-    private fun isServiceConnectedAcrossProcesses(): Boolean {
-        if (DataStore.serviceState.connected) return true
+    fun isServiceConnectedAcrossProcesses(): Boolean {
+        if (DataStore.serviceState.connected || DataStore.serviceState.started) return true
         if (!DataStore.serviceConnectedPersisted) return false
         return runCatching {
             io.nekohasekai.sagernet.SagerNet.activity.runningAppProcesses
@@ -69,7 +72,7 @@ object SubscriptionUpdater {
         }
 
         val initialDelaySec = if (minDueSeconds <= 0L) {
-            0L
+            15L
         } else {
             minDueSeconds.coerceAtMost(minDelay * 60L)
         }
@@ -100,29 +103,38 @@ object SubscriptionUpdater {
 
     fun checkPendingUpdates(onlyIfConnected: Boolean = false) {
         runOnDefaultDispatcher {
-            runCatching {
-                val now = System.currentTimeMillis() / 1000L
-                var subscriptions = SagerDatabase.groupDao.subscriptions()
-                    .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
+            if (!autoUpdateMutex.tryLock()) return@runOnDefaultDispatcher
+            try {
+                runCatching {
+                    val connected = isServiceConnectedAcrossProcesses()
+                    val connMode = DataStore.subscriptionUpdateConnectionMode
+                    if (connMode == 1 && !connected) return@runCatching
 
-                if (onlyIfConnected) {
-                    subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly == true }
-                } else if (!isServiceConnectedAcrossProcesses()) {
-                    subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
-                }
+                    val now = System.currentTimeMillis() / 1000L
+                    var subscriptions = SagerDatabase.groupDao.subscriptions()
+                        .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
 
-                for (profile in subscriptions) {
-                    val subscription = profile.subscription ?: continue
-                    val delaySec = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15).toLong() * 60L
-                    val elapsedSec = now - subscription.lastUpdated.toLong()
-
-                    if (subscription.lastUpdated <= 0 || elapsedSec >= delaySec) {
-                        Logs.d("SubscriptionUpdater: executing pending update for ${profile.displayName()}")
-                        GroupUpdater.executeUpdate(profile, false)
+                    if (onlyIfConnected) {
+                        subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly == true }
+                    } else if (!connected) {
+                        subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
                     }
+
+                    for (profile in subscriptions) {
+                        val subscription = profile.subscription ?: continue
+                        val delaySec = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15).toLong() * 60L
+                        val elapsedSec = now - subscription.lastUpdated.toLong()
+
+                        if (subscription.lastUpdated <= 0 || elapsedSec >= delaySec) {
+                            Logs.d("SubscriptionUpdater: executing pending update for ${profile.displayName()}")
+                            GroupUpdater.executeUpdate(profile, false)
+                        }
+                    }
+                }.onFailure { e ->
+                    Logs.w("SubscriptionUpdater: checkPendingUpdates failed", e)
                 }
-            }.onFailure { e ->
-                Logs.w("SubscriptionUpdater: checkPendingUpdates failed", e)
+            } finally {
+                autoUpdateMutex.unlock()
             }
         }
     }
@@ -133,63 +145,71 @@ object SubscriptionUpdater {
 
         override suspend fun doWork(): Result {
             Logs.d("SubscriptionUpdater: UpdateTask started, serviceState=${DataStore.serviceState}")
-            val now = System.currentTimeMillis() / 1000L
-            var subscriptions = try {
-                SagerDatabase.groupDao.subscriptions()
-                    .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
-            } catch (e: Throwable) {
-                Logs.w("SubscriptionUpdater: failed to query subscriptions in worker", e)
-                return Result.failure()
-            }
-
-            if (!isServiceConnectedAcrossProcesses()) {
-                Logs.d("SubscriptionUpdater: proxy not connected, filtering updateWhenConnectedOnly")
-                subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
-            }
-
-            if (subscriptions.isEmpty()) {
-                Logs.d("SubscriptionUpdater: no subscriptions eligible for update right now")
-                return Result.success()
-            }
-
-            val nm = NotificationManagerCompat.from(applicationContext)
-            val notification = NotificationCompat.Builder(applicationContext, "service-subscription")
-                .setWhen(0)
-                .setTicker(applicationContext.getString(R.string.forward_success))
-                .setContentTitle(applicationContext.getString(R.string.subscription_update))
-                .setSmallIcon(R.drawable.ic_throne_tile)
-                .setCategory(NotificationCompat.CATEGORY_SERVICE)
-
-            for (profile in subscriptions) {
-                val subscription = profile.subscription ?: continue
-                val delaySec = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15).toLong() * 60L
-                val elapsedSec = now - subscription.lastUpdated.toLong()
-
-                // Allow 30 seconds jitter margin
-                if (subscription.lastUpdated > 0 && elapsedSec < (delaySec - 30L)) {
-                    Logs.d("SubscriptionUpdater: skipping ${profile.displayName()}, elapsed=${elapsedSec}s < delay=${delaySec}s")
-                    continue
+            return autoUpdateMutex.withLock {
+                val connected = isServiceConnectedAcrossProcesses()
+                if (DataStore.subscriptionUpdateConnectionMode == 1 && !connected) {
+                    Logs.d("SubscriptionUpdater: proxy-only mode and not connected, skipping worker run")
+                    return@withLock Result.success()
+                }
+                val now = System.currentTimeMillis() / 1000L
+                var subscriptions = try {
+                    SagerDatabase.groupDao.subscriptions()
+                        .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
+                } catch (e: Throwable) {
+                    Logs.w("SubscriptionUpdater: failed to query subscriptions in worker", e)
+                    return@withLock Result.failure()
                 }
 
-                Logs.d("SubscriptionUpdater: updating ${profile.displayName()}")
-                runCatching {
-                    notification.setContentText(
-                        applicationContext.getString(
-                            R.string.subscription_update_message, profile.displayName()
+                if (!connected) {
+                    Logs.d("SubscriptionUpdater: proxy not connected, filtering updateWhenConnectedOnly")
+                    subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
+                }
+
+                if (subscriptions.isEmpty()) {
+                    Logs.d("SubscriptionUpdater: no subscriptions eligible for update right now")
+                    return@withLock Result.success()
+                }
+
+                val nm = NotificationManagerCompat.from(applicationContext)
+                val notification = NotificationCompat.Builder(applicationContext, "service-subscription")
+                    .setWhen(0)
+                    .setTicker(applicationContext.getString(R.string.forward_success))
+                    .setContentTitle(applicationContext.getString(R.string.subscription_update))
+                    .setSmallIcon(R.drawable.ic_throne_tile)
+                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
+
+                for (profile in subscriptions) {
+                    if (profile.id in GroupUpdater.updating) continue
+                    val subscription = profile.subscription ?: continue
+                    val delaySec = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15).toLong() * 60L
+                    val elapsedSec = now - subscription.lastUpdated.toLong()
+
+                    // Allow 30 seconds jitter margin
+                    if (subscription.lastUpdated > 0 && elapsedSec < (delaySec - 30L)) {
+                        Logs.d("SubscriptionUpdater: skipping ${profile.displayName()}, elapsed=${elapsedSec}s < delay=${delaySec}s")
+                        continue
+                    }
+
+                    Logs.d("SubscriptionUpdater: updating ${profile.displayName()}")
+                    runCatching {
+                        notification.setContentText(
+                            applicationContext.getString(
+                                R.string.subscription_update_message, profile.displayName()
+                            )
                         )
-                    )
-                    nm.notify(2, notification.build())
+                        nm.notify(2, notification.build())
+                    }
+
+                    runCatching {
+                        GroupUpdater.executeUpdate(profile, false)
+                    }.onFailure { e ->
+                        Logs.w("SubscriptionUpdater: update failed for ${profile.displayName()}", e)
+                    }
                 }
 
-                runCatching {
-                    GroupUpdater.executeUpdate(profile, false)
-                }.onFailure { e ->
-                    Logs.w("SubscriptionUpdater: update failed for ${profile.displayName()}", e)
-                }
+                runCatching { nm.cancel(2) }
+                Result.success()
             }
-
-            runCatching { nm.cancel(2) }
-            return Result.success()
         }
     }
 

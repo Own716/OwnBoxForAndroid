@@ -15,12 +15,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/sagernet/quic-go"
@@ -28,9 +30,15 @@ import (
 	"github.com/sagernet/sing/common/metadata"
 	"github.com/sagernet/sing/protocol/socks"
 	"github.com/sagernet/sing/protocol/socks/socks5"
+	"golang.org/x/sys/unix"
 )
 
 var errFailConnectSocks5 = errors.New("fail connect socks5")
+
+var (
+	fakeIPv4Prefix = netip.MustParsePrefix("198.18.0.0/15")
+	fakeIPv6Prefix = netip.MustParsePrefix("fc00::/18")
+)
 
 type HTTPClient interface {
 	RestrictedTLS()
@@ -40,6 +48,7 @@ type HTTPClient interface {
 	TrySocks5(port int32, username string, password string)
 	// TryBoxOutbound 经 mainInstance 默认 outbound 拨号（纯 TUN / 禁用 mixed 时用）。
 	TryBoxOutbound()
+	ForceDirect()
 	TryH3Direct()
 	KeepAlive()
 	NewRequest() HTTPRequest
@@ -76,6 +85,7 @@ type httpClient struct {
 	h1h2Client    http.Client
 	trySocks5     bool
 	tryH3Direct   bool
+	forceDirect   bool
 }
 
 func NewHttpClient() HTTPClient {
@@ -159,6 +169,151 @@ func (c *httpClient) TryBoxOutbound() {
 	}
 }
 
+func protectSocketFd(fd int) error {
+	if !isBgProcess {
+		var err error
+		protectPath := GetProtectSocketPath()
+		for attempt := 0; attempt < 3; attempt++ {
+			err = sendFdToProtect(fd, protectPath)
+			if err == nil {
+				return nil
+			}
+			if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ECONNREFUSED) {
+				return nil
+			}
+			if attempt < 2 {
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+		return fmt.Errorf("protect fd via protect_path: %w", err)
+	}
+	if intfBox != nil {
+		return intfBox.AutoDetectInterfaceControl(int32(fd))
+	}
+	return nil
+}
+
+func newProtectedDirectDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{
+		Timeout: timeout,
+		Control: func(network, address string, c syscall.RawConn) error {
+			var protectErr error
+			if err := c.Control(func(fd uintptr) {
+				protectErr = protectSocketFd(int(fd))
+			}); err != nil {
+				return err
+			}
+			return protectErr
+		},
+	}
+}
+
+func isFakeIPAddr(addr netip.Addr) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	addr = addr.Unmap()
+	return fakeIPv4Prefix.Contains(addr) || fakeIPv6Prefix.Contains(addr)
+}
+
+func resolveProtectedDirectAddrs(ctx context.Context, host string, dialer *net.Dialer) ([]netip.Addr, error) {
+	filterReal := func(addrs []netip.Addr) []netip.Addr {
+		out := make([]netip.Addr, 0, len(addrs))
+		for _, a := range addrs {
+			if a.IsValid() && !isFakeIPAddr(a) {
+				out = append(out, a.Unmap())
+			}
+		}
+		return out
+	}
+
+	if gLocalDNSTransport != nil && gLocalDNSTransport.iif != nil {
+		lookupCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		done := make(chan struct{})
+		response := &ExchangeContext{
+			context: lookupCtx,
+			done: sync.OnceFunc(func() {
+				close(done)
+			}),
+		}
+		err := gLocalDNSTransport.iif.Lookup(response, "ip", host)
+		if err == nil {
+			select {
+			case <-done:
+				if response.error == nil {
+					if valid := filterReal(response.addresses); len(valid) > 0 {
+						cancel()
+						return valid, nil
+					}
+				}
+			case <-lookupCtx.Done():
+			}
+		}
+		cancel()
+	}
+
+	var lastErr error
+	for _, dnsServer := range []string{"223.5.5.5:53", "1.1.1.1:53"} {
+		serverAddr := dnsServer
+		resolver := &net.Resolver{
+			PreferGo: true,
+			Dial: func(dCtx context.Context, network, _ string) (net.Conn, error) {
+				return dialer.DialContext(dCtx, network, serverAddr)
+			},
+		}
+		lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		addrs, err := resolver.LookupNetIP(lookupCtx, "ip", host)
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if valid := filterReal(addrs); len(valid) > 0 {
+			return valid, nil
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("direct DNS lookup returned no usable address for %s", host)
+}
+
+// ForceDirect 强制绑定并保护物理网卡直连拨号，且通过底层网络解析域名（彻底绕开 TUN 与 FakeIP）。
+func (c *httpClient) ForceDirect() {
+	c.forceDirect = true
+	c.trySocks5 = false
+	c.h1h2Client.Timeout = 15 * time.Second
+	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialer := newProtectedDirectDialer(10 * time.Second)
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return dialer.DialContext(ctx, network, addr)
+		}
+		if ip, parseErr := netip.ParseAddr(host); parseErr == nil {
+			if isFakeIPAddr(ip) {
+				return nil, fmt.Errorf("refusing direct dial to fakeip %s", ip)
+			}
+			return dialer.DialContext(ctx, network, addr)
+		}
+		addrs, resolveErr := resolveProtectedDirectAddrs(ctx, host, dialer)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		var lastErr error
+		for _, ip := range addrs {
+			conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			lastErr = dialErr
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, fmt.Errorf("direct dial failed for %s", addr)
+	}
+}
+
 func (c *httpClient) TryH3Direct() {
 	c.tryH3Direct = true
 }
@@ -234,7 +389,11 @@ func (r *httpRequest) Execute() (HTTPResponse, error) {
 	}
 	response, err := r.h1h2Client.Do(&r.request)
 	if err != nil {
-		log.Println("http execute via socks5 failed:", err)
+		if r.trySocks5 {
+			log.Println("http execute via socks5 failed:", err)
+		} else {
+			log.Println("http execute direct failed:", err)
+		}
 		// trySocks5 && tryH3Direct
 		if r.tryH3Direct && errors.Is(err, errFailConnectSocks5) {
 			log.Println("http execute: socks5 unavailable, falling back to H3 direct")
