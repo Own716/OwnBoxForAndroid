@@ -439,14 +439,14 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 		return ob.isDialRecentlyFailed(tag, curNow, threshold)
 	}
 
-	// Single transient failure must NOT demote n1
+	// Single transient failure on example.com must NOT globally demote n1 for other sites
 	ob.onDialAttemptFailed("n1", "example.com", curNow)
-	cand, allFailed := ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	cand, allFailed := ob.scorer.candidateOrderWithFailures("other.com", curNow, ob.passive, checkFail)
 	if allFailed {
 		t.Fatalf("did not expect allFailed after 1 failure on n1")
 	}
 	if len(cand) == 0 || cand[0] != "n1" {
-		t.Fatalf("expected single failure not to demote n1, got %v", cand)
+		t.Fatalf("expected single failure not to demote n1 for other sites, got %v", cand)
 	}
 
 	// Two failures on n1..n6 -> untried n7..n10 must come first before any failed node
@@ -455,7 +455,7 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 		ob.onDialAttemptFailed(tag, "example.com", curNow)
 		ob.onDialAttemptFailed(tag, "example.com", curNow)
 	}
-	cand, allFailed = ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	cand, allFailed = ob.scorer.candidateOrderWithFailures("other.com", curNow, ob.passive, checkFail)
 	if allFailed {
 		t.Fatalf("did not expect allFailed while n7..n10 are healthy")
 	}
@@ -471,7 +471,7 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 		ob.onDialAttemptFailed(tag, "example.com", curNow)
 		ob.onDialAttemptFailed(tag, "example.com", curNow)
 	}
-	_, allFailed = ob.scorer.candidateOrderWithFailures("example.com", curNow, ob.passive, checkFail)
+	_, allFailed = ob.scorer.candidateOrderWithFailures("other.com", curNow, ob.passive, checkFail)
 	if !allFailed {
 		t.Fatalf("expected allRecentlyFailed=true once all 10 nodes fail")
 	}
