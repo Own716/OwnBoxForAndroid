@@ -32,6 +32,8 @@ import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.widget.OutboundPreference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 import java.util.Locale
 
@@ -60,7 +62,14 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     private var refreshExplicitSummaryFn: (() -> Unit)? = null
     private var refreshNodeListFn: (() -> Unit)? = null
     private var rebuildTierPrefsFn: (() -> Unit)? = null
+    private var previewSummaryJob: Job? = null
     private var advancedExpanded = false
+
+    override fun onDestroy() {
+        previewSummaryJob?.cancel()
+        previewSummaryJob = null
+        super.onDestroy()
+    }
 
     val selectProfileForAddFront = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -590,24 +599,37 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 0L
             }
 
-            runOnDefaultDispatcher {
-                val res = BalancerMemberResolver.resolve(
-                    BalancerMemberResolver.FilterSpec(
-                        balancerType = type,
-                        targetGroupIds = gids,
-                        explicitProxyIds = extraIds,
-                        nameExclude = excludePattern,
-                        nameInclude = includePattern,
-                        selfId = selfId,
-                        frontProxyId = frontId,
-                        landingProxyId = landingId,
-                        countryFilter = countryPattern,
-                        countryMatchMode = countryMatchMode,
-                        selectionMode = selectionMode,
-                        tiers = tiersSnapshot,
-                    )
+            previewSummaryJob?.cancel()
+            previewSummaryJob = runOnDefaultDispatcher {
+                val filterSpec = BalancerMemberResolver.FilterSpec(
+                    balancerType = type,
+                    targetGroupIds = gids,
+                    explicitProxyIds = extraIds,
+                    nameExclude = excludePattern,
+                    nameInclude = includePattern,
+                    selfId = selfId,
+                    frontProxyId = frontId,
+                    landingProxyId = landingId,
+                    countryFilter = countryPattern,
+                    countryMatchMode = countryMatchMode,
+                    selectionMode = selectionMode,
+                    tiers = tiersSnapshot,
                 )
-                val summaryText = formatPreviewSummary(res, type)
+                val res = BalancerMemberResolver.resolve(filterSpec)
+                ensureActive()
+                var summaryText = formatPreviewSummary(res, type)
+                if (res.matchedCandidateCount <= 0 &&
+                    countryPattern.isNotBlank() &&
+                    countryMatchMode == BalancerBean.COUNTRY_MATCH_IP
+                ) {
+                    val nameRes = BalancerMemberResolver.resolve(
+                        filterSpec.copy(countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME)
+                    )
+                    if (nameRes.matchedCandidateCount > 0) {
+                        summaryText += "\n（候选节点入口多为中转地址而非目标国直连 IP，建议将国家筛选依据改为「智能识别」）"
+                    }
+                }
+                ensureActive()
                 onMainDispatcher {
                     lastTierCounts = res.tierCounts
                     tierPrefs.forEachIndexed { idx, pref ->

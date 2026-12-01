@@ -3,3 +3,4 @@
 package libcore
 
 func extractAssets() {}
+func EnsureGeoAssets() {}

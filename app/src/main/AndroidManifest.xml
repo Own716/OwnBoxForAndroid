@@ -366,13 +366,14 @@
             android:name="io.nekohasekai.sagernet.ui.AppListActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name=".QuickToggleShortcut"
+            android:name="io.nekohasekai.sagernet.QuickToggleShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_toggle"
             android:launchMode="singleTask"
             android:noHistory="true"
-            android:taskAffinity=""
+            android:process=":bg"
+            android:taskAffinity="com.ownbox.shortcut.toggle"
             android:theme="@style/Theme.OwnBox.ShortcutNoAnim">
             <intent-filter>
                 <action android:name="android.intent.action.CREATE_SHORTCUT" />
@@ -385,7 +386,8 @@
             android:label="@string/quick_enable"
             android:launchMode="singleTask"
             android:noHistory="true"
-            android:taskAffinity=""
+            android:process=":bg"
+            android:taskAffinity="com.ownbox.shortcut.enable"
             android:theme="@style/Theme.OwnBox.ShortcutNoAnim" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
@@ -394,7 +396,8 @@
             android:label="@string/quick_disable"
             android:launchMode="singleTask"
             android:noHistory="true"
-            android:taskAffinity=""
+            android:process=":bg"
+            android:taskAffinity="com.ownbox.shortcut.disable"
             android:theme="@style/Theme.OwnBox.ShortcutNoAnim" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AppManagerActivity"

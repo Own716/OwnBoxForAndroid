@@ -4760,8 +4760,9 @@ public class SingBoxOptions {
 
         public String outbound;
 
-        // sing-box 1.13 resolve 规则动作使用（RouteActionResolve.strategy）
+        // sing-box 1.13 resolve 规则动作使用（RouteActionResolve.strategy / server）
         public String strategy;
+        public String server;
 
         // sing-box 1.13 sniff 规则动作使用（RouteActionSniff.timeout / sniffer）
         public String timeout;

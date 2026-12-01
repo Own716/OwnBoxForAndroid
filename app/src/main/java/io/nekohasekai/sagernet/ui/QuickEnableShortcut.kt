@@ -1,7 +1,7 @@
 /*******************************************************************************
  *                                                                             *
- *  Copyright (C) 2017 by Max Lv <[Email0]>                          *
- *  Copyright (C) 2017 by Mygod Studio <[Email1]>  *
+ *  Copyright (C) 2017 by Max Lv <max.c.lv@gmail.com>                          *
+ *  Copyright (C) 2017 by Mygod Studio <contact-shadowsocks-android@mygod.be>  *
  *                                                                             *
  *  This program is free software: you can redistribute it and/or modify       *
  *  it under the terms of the GNU General Public License as published by       *
@@ -21,6 +21,7 @@
 package io.nekohasekai.sagernet.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.os.Build
 import android.os.Bundle
@@ -29,45 +30,49 @@ import android.os.Looper
 import androidx.core.content.getSystemService
 import io.nekohasekai.sagernet.ShortcutHelper
 import io.nekohasekai.sagernet.ShortcutMode
-import io.nekohasekai.sagernet.aidl.ISagerNetService
-import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.SagerConnection
 
-class QuickEnableShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+class QuickEnableShortcut : Activity() {
     private val handler = Handler(Looper.getMainLooper())
-    private var timeoutRunnable: Runnable? = null
-    private var handled = false
+    private var finishRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ShortcutHelper.disableTransitions(this)
-        timeoutRunnable = ShortcutHelper.startTimeout(handler) {
-            if (!handled) {
-                handled = true
-                ShortcutHelper.finishNoAnim(this)
-            }
+        handleLaunchIntent()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        ShortcutHelper.disableTransitions(this)
+        if (intent != null) {
+            setIntent(intent)
         }
-        connection.connect(this, this)
+        handleLaunchIntent()
+    }
+
+    private fun handleLaunchIntent() {
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
+
         if (Build.VERSION.SDK_INT >= 25) {
             getSystemService<ShortcutManager>()?.reportShortcutUsed("enable")
         }
+        val startingService = ShortcutHelper.performActionInBgProcess(
+            activity = this,
+            mode = ShortcutMode.ENABLE,
+        )
+        if (startingService) {
+            val runnable = Runnable { ShortcutHelper.finishNoAnim(this) }
+            finishRunnable = runnable
+            handler.postDelayed(runnable, ShortcutHelper.START_FINISH_DELAY_MS)
+        } else {
+            ShortcutHelper.finishNoAnim(this)
+        }
     }
-
-    override fun onServiceConnected(service: ISagerNetService) {
-        if (handled) return
-        handled = true
-        timeoutRunnable?.let { handler.removeCallbacks(it) }
-        val state = BaseService.State.values().getOrElse(service.state) { BaseService.State.Stopped }
-        ShortcutHelper.performAction(this, ShortcutMode.ENABLE, state)
-        ShortcutHelper.finishNoAnim(this)
-    }
-
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
 
     override fun onDestroy() {
-        timeoutRunnable?.let { handler.removeCallbacks(it) }
-        connection.disconnect(this)
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
         super.onDestroy()
     }
 }

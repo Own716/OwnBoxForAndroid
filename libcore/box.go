@@ -1446,11 +1446,11 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 	}
 
 	primaryTimeout := timeout
-	fallbackTimeout := int32(2000)
-	if timeout > 3500 {
-		primaryTimeout = timeout - 1500
-		fallbackTimeout = 2000
-	} else if timeout < 2000 {
+	if primaryTimeout <= 0 {
+		primaryTimeout = 5000
+	}
+	fallbackTimeout := int32(4000)
+	if timeout > fallbackTimeout {
 		fallbackTimeout = timeout
 	}
 
@@ -1508,8 +1508,12 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 	}
 	hostname := linkURL.Hostname()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Millisecond)
-	defer cancel()
+	warmupMs := timeout
+	if warmupMs < 5000 {
+		warmupMs = 5000
+	}
+	ctx1, cancel1 := context.WithTimeout(context.Background(), time.Duration(warmupMs)*time.Millisecond)
+	defer cancel1()
 
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -1535,7 +1539,7 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 		},
 	}
 
-	req1, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	req1, err := http.NewRequestWithContext(ctx1, http.MethodGet, link, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -1556,8 +1560,15 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 	}
 	pass1 := time.Since(start1)
 
-	// 阶段二：复用保活连接，测得纯 1-RTT 真实低延迟
-	req2, err2 := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	// 阶段二：复用保活连接，独立测量纯 1-RTT 真实低延迟
+	measureMs := timeout
+	if measureMs < 3000 {
+		measureMs = 3000
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), time.Duration(measureMs)*time.Millisecond)
+	defer cancel2()
+
+	req2, err2 := http.NewRequestWithContext(ctx2, http.MethodGet, link, nil)
 	if err2 == nil {
 		req2.Header.Set("User-Agent", browserUserAgent)
 		start2 := time.Now()

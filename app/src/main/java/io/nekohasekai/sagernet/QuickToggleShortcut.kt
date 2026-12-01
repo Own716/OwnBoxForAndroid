@@ -28,15 +28,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 
 internal enum class ShortcutMode {
@@ -46,7 +46,17 @@ internal enum class ShortcutMode {
 }
 
 internal object ShortcutHelper {
-    private const val CONNECT_TIMEOUT_MS = 3000L
+    private const val DEBOUNCE_MS = 400L
+    const val START_FINISH_DELAY_MS = 250L
+
+    @Volatile
+    private var lastTriggerMode: ShortcutMode? = null
+
+    @Volatile
+    private var lastTriggerProfileId: Long = Long.MIN_VALUE
+
+    @Volatile
+    private var lastTriggerElapsedMs: Long = 0L
 
     fun disableTransitions(activity: Activity) {
         if (Build.VERSION.SDK_INT >= 34) {
@@ -65,71 +75,146 @@ internal object ShortcutHelper {
         disableTransitions(activity)
     }
 
-    fun startTimeout(handler: Handler, onTimeout: () -> Unit): Runnable {
-        val runnable = Runnable { onTimeout() }
-        handler.postDelayed(runnable, CONNECT_TIMEOUT_MS)
-        return runnable
-    }
-
-    fun performAction(
+    /**
+     * Executes the shortcut action directly inside the `:bg` process so cold starts do not wait
+     * on cross-process ServiceConnection handshakes. Returns `true` when starting the service
+     * so the caller can delay activity teardown briefly for foreground service promotion.
+     */
+    fun performActionInBgProcess(
         activity: Activity,
         mode: ShortcutMode,
-        state: BaseService.State,
         profileId: Long = -1L,
-    ) {
-        when (mode) {
-            ShortcutMode.TOGGLE -> {
-                when {
-                    state == BaseService.State.Suspended -> {
-                        if (profileId >= 0L && profileId != DataStore.selectedProxy) {
-                            DataStore.selectedProxy = profileId
-                            SagerNet.switchProfileService(profileId)
-                        } else {
-                            resumeOrRequestVpn(activity)
-                        }
-                    }
-                    state.canStop -> {
-                        if (profileId == DataStore.selectedProxy || profileId < 0L) {
-                            SagerNet.stopService()
-                        } else {
-                            DataStore.selectedProxy = profileId
-                            SagerNet.switchProfileService(profileId)
-                        }
-                    }
-                    state == BaseService.State.Stopped || state == BaseService.State.Idle -> {
-                        if (profileId >= 0L) DataStore.selectedProxy = profileId
-                        startOrRequestVpn(activity)
-                    }
-                    state == BaseService.State.Stopping -> {
-                        if (profileId >= 0L) DataStore.selectedProxy = profileId
-                        startOrRequestVpn(activity)
-                    }
-                }
-            }
-            ShortcutMode.ENABLE -> {
-                when {
-                    state == BaseService.State.Suspended -> resumeOrRequestVpn(activity)
-                    !state.started -> startOrRequestVpn(activity)
-                }
-            }
+    ): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (lastTriggerMode == mode &&
+            lastTriggerProfileId == profileId &&
+            now - lastTriggerElapsedMs < DEBOUNCE_MS
+        ) {
+            return false
+        }
+        lastTriggerMode = mode
+        lastTriggerProfileId = profileId
+        lastTriggerElapsedMs = now
+
+        val directService = DataStore.baseService
+        val state = directService?.data?.state ?: BaseService.State.Stopped
+
+        return when (mode) {
+            ShortcutMode.TOGGLE -> handleToggle(activity, directService, state, profileId)
+            ShortcutMode.ENABLE -> handleEnable(activity, state)
             ShortcutMode.DISABLE -> {
                 if (state.canStop) {
-                    SagerNet.stopService()
+                    if (directService != null) {
+                        directService.stopRunner(false)
+                    } else {
+                        SagerNet.stopService()
+                    }
+                    showToast("已关闭连接")
+                } else {
+                    showToast("连接已关闭")
                 }
+                false
             }
         }
     }
 
-    private fun startOrRequestVpn(activity: Activity) {
+    private fun handleToggle(
+        activity: Activity,
+        directService: BaseService.Interface?,
+        state: BaseService.State,
+        profileId: Long,
+    ): Boolean {
+        return when {
+            state == BaseService.State.Stopping -> {
+                showToast("正在断开连接…")
+                false
+            }
+
+            state == BaseService.State.Suspended -> {
+                if (profileId >= 0L && profileId != DataStore.selectedProxy) {
+                    DataStore.selectedProxy = profileId
+                    if (directService != null) {
+                        directService.switchProfile(profileId)
+                    } else {
+                        SagerNet.switchProfileService(profileId)
+                    }
+                    showToast("正在切换节点…")
+                    false
+                } else {
+                    resumeOrRequestVpn(activity)
+                    false
+                }
+            }
+
+            state.canStop -> {
+                if (profileId < 0L || profileId == DataStore.selectedProxy) {
+                    if (directService != null) {
+                        directService.stopRunner(false)
+                    } else {
+                        SagerNet.stopService()
+                    }
+                    showToast("已关闭连接")
+                } else {
+                    DataStore.selectedProxy = profileId
+                    if (directService != null) {
+                        directService.switchProfile(profileId)
+                    } else {
+                        SagerNet.switchProfileService(profileId)
+                    }
+                    showToast("正在切换节点…")
+                }
+                false
+            }
+
+            else -> {
+                if (profileId >= 0L) {
+                    DataStore.selectedProxy = profileId
+                }
+                startOrRequestVpn(activity)
+            }
+        }
+    }
+
+    private fun handleEnable(
+        activity: Activity,
+        state: BaseService.State,
+    ): Boolean {
+        return when {
+            state == BaseService.State.Suspended -> {
+                resumeOrRequestVpn(activity)
+                false
+            }
+
+            !state.started && state != BaseService.State.Connecting -> {
+                startOrRequestVpn(activity)
+            }
+
+            else -> {
+                showToast("连接已开启")
+                false
+            }
+        }
+    }
+
+    private fun startOrRequestVpn(activity: Activity): Boolean {
         if (DataStore.selectedProxy <= 0L) {
-            Toast.makeText(activity, R.string.profile_empty, Toast.LENGTH_SHORT).show()
-            return
+            val fallback = runCatching {
+                SagerDatabase.proxyDao.getAll().firstOrNull { !DataStore.isGroupDisabled(it.groupId) }
+            }.getOrNull()
+            if (fallback != null) {
+                DataStore.selectedProxy = fallback.id
+            } else {
+                showToast(activity.getString(R.string.profile_empty))
+                return false
+            }
         }
         if (needsVpnPermission(activity)) {
             requestVpnPermission(activity)
-            return
+            return false
         }
         SagerNet.startService()
+        showToast("正在开启连接…")
+        return true
     }
 
     private fun resumeOrRequestVpn(activity: Activity) {
@@ -139,6 +224,13 @@ internal object ShortcutHelper {
             return
         }
         SagerNet.smartResume()
+        showToast("正在恢复连接…")
+    }
+
+    private fun showToast(text: String) {
+        runCatching {
+            Toast.makeText(SagerNet.application, text, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun needsVpnPermission(activity: Activity): Boolean {
@@ -153,55 +245,75 @@ internal object ShortcutHelper {
 }
 
 @Suppress("DEPRECATION")
-class QuickToggleShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+class QuickToggleShortcut : Activity() {
     private val handler = Handler(Looper.getMainLooper())
-    private var timeoutRunnable: Runnable? = null
-    private var profileId = -1L
-    private var handled = false
+    private var finishRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ShortcutHelper.disableTransitions(this)
-        if (intent.action == Intent.ACTION_CREATE_SHORTCUT) {
-            setResult(RESULT_OK, ShortcutManagerCompat.createShortcutResultIntent(this,
-                ShortcutInfoCompat.Builder(this, "toggle")
-                    .setIntent(Intent(this,
-                        QuickToggleShortcut::class.java).setAction(Intent.ACTION_MAIN))
-                    .setIcon(IconCompat.createWithResource(this,
-                        R.drawable.ic_shortcut_toggle_launcher))
-                    .setShortLabel(getString(R.string.quick_toggle))
-                    .build()))
+        handleLaunchIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        ShortcutHelper.disableTransitions(this)
+        if (intent != null) {
+            setIntent(intent)
+        }
+        handleLaunchIntent(intent ?: this.intent)
+    }
+
+    private fun handleLaunchIntent(launchIntent: Intent?) {
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
+
+        if (launchIntent?.action == Intent.ACTION_CREATE_SHORTCUT) {
+            setResult(
+                RESULT_OK,
+                ShortcutManagerCompat.createShortcutResultIntent(
+                    this,
+                    ShortcutInfoCompat.Builder(this, "toggle")
+                        .setIntent(
+                            Intent(this, QuickToggleShortcut::class.java)
+                                .setAction(Intent.ACTION_MAIN)
+                        )
+                        .setIcon(
+                            IconCompat.createWithResource(
+                                this, R.drawable.ic_shortcut_toggle_launcher
+                            )
+                        )
+                        .setShortLabel(getString(R.string.quick_toggle))
+                        .build()
+                )
+            )
             ShortcutHelper.finishNoAnim(this)
+            return
+        }
+
+        val profileId = launchIntent?.getLongExtra("profile", -1L) ?: -1L
+        if (Build.VERSION.SDK_INT >= 25) {
+            getSystemService<ShortcutManager>()?.reportShortcutUsed(
+                if (profileId >= 0) "shortcut-profile-$profileId" else "toggle"
+            )
+        }
+        val startingService = ShortcutHelper.performActionInBgProcess(
+            activity = this,
+            mode = ShortcutMode.TOGGLE,
+            profileId = profileId,
+        )
+        if (startingService) {
+            val runnable = Runnable { ShortcutHelper.finishNoAnim(this) }
+            finishRunnable = runnable
+            handler.postDelayed(runnable, ShortcutHelper.START_FINISH_DELAY_MS)
         } else {
-            profileId = intent.getLongExtra("profile", -1L)
-            timeoutRunnable = ShortcutHelper.startTimeout(handler) {
-                if (!handled) {
-                    handled = true
-                    ShortcutHelper.finishNoAnim(this)
-                }
-            }
-            connection.connect(this, this)
-            if (Build.VERSION.SDK_INT >= 25) {
-                getSystemService<ShortcutManager>()?.reportShortcutUsed(if (profileId >= 0) "shortcut-profile-$profileId" else "toggle")
-            }
+            ShortcutHelper.finishNoAnim(this)
         }
     }
 
-    override fun onServiceConnected(service: ISagerNetService) {
-        if (handled) return
-        handled = true
-        timeoutRunnable?.let { handler.removeCallbacks(it) }
-        val state = BaseService.State.values().getOrElse(service.state) { BaseService.State.Stopped }
-        ShortcutHelper.performAction(this, ShortcutMode.TOGGLE, state, profileId)
-        ShortcutHelper.finishNoAnim(this)
-    }
-
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
-
     override fun onDestroy() {
-        timeoutRunnable?.let { handler.removeCallbacks(it) }
-        connection.disconnect(this)
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
         super.onDestroy()
     }
 }

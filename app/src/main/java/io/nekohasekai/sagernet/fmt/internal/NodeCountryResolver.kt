@@ -1,10 +1,11 @@
 package io.nekohasekai.sagernet.fmt.internal
 
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Looper
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import libcore.Libcore
 import java.net.InetAddress
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Resolves a node's country code from verified landing IP results and offline GeoIP database lookups
- * (direct literal IPs or cached domain DNS resolutions), without blocking the main thread.
+ * (direct literal IPs or cached physical-network domain DNS resolutions), without blocking the main thread.
  */
 object NodeCountryResolver {
 
@@ -30,12 +31,14 @@ object NodeCountryResolver {
     )
 
     private const val HIT_TTL_MS = 30 * 60 * 1000L
-    private const val MISS_TTL_MS = 5 * 60 * 1000L
+    private const val MISS_TTL_MS = 30 * 1000L
+    private const val IP_CACHE_TTL_MS = 2 * 60 * 1000L
     private const val PREFETCH_CONCURRENCY = 8
     private const val PREFETCH_TIMEOUT_MS = 3500L
     private const val MAX_PREFETCH_DOMAINS = 120
 
     private val hostCache = ConcurrentHashMap<String, CacheEntry>()
+    private val hostIpCache = ConcurrentHashMap<String, Pair<List<String>, Long>>()
 
     fun normalizeIso(raw: String?): String {
         val upper = raw?.trim()?.uppercase(Locale.US).orEmpty()
@@ -45,6 +48,49 @@ object NodeCountryResolver {
 
     fun clearCache() {
         hostCache.clear()
+        hostIpCache.clear()
+    }
+
+    /**
+     * Resolves clean public IPs for a server domain via the non-VPN physical network interface
+     * with a short process-wide cache so batch URL tests avoid cold DoH handshakes while rejecting
+     * poisoned loopback/FakeIP answers.
+     */
+    fun resolveHostPublicIps(rawHost: String): List<String> {
+        val host = rawHost.trim().removePrefix("[").removeSuffix("]").substringBefore('%').trim()
+        if (host.isEmpty() || isLiteralIpAddress(host) || !SagerNet.isInitialized() || isMainThread()) {
+            return emptyList()
+        }
+        val now = System.currentTimeMillis()
+        hostIpCache[host]?.let { (ips, updatedAtMs) ->
+            if (ips.isNotEmpty() && now - updatedAtMs < IP_CACHE_TTL_MS) {
+                return ips
+            }
+        }
+        val physicalNet = findPhysicalNetwork() ?: return emptyList()
+        val resolvedAddresses = runCatching {
+            physicalNet.getAllByName(host).filterNotNull()
+        }.getOrDefault(emptyList())
+        if (resolvedAddresses.isEmpty()) return emptyList()
+
+        val publicIps = resolvedAddresses.mapNotNull { addr ->
+            if (!isPublicRoutableAddress(addr)) {
+                null
+            } else {
+                addr.hostAddress
+                    ?.trim()
+                    ?.removePrefix("[")
+                    ?.removeSuffix("]")
+                    ?.substringBefore('%')
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+        }.distinct()
+
+        if (publicIps.isNotEmpty()) {
+            hostIpCache[host] = publicIps to System.currentTimeMillis()
+        }
+        return publicIps
     }
 
     fun resolveCountry(entity: ProxyEntity): IpCountryHint? {
@@ -66,14 +112,18 @@ object NodeCountryResolver {
 
         if (isLiteralIpAddress(host)) {
             val iso = lookupIpCountry(host)
-            hostCache[host] = CacheEntry(iso = iso, updatedAtMs = now)
+            if (iso.isNotEmpty() || isGeoipDbReady()) {
+                hostCache[host] = CacheEntry(iso = iso, updatedAtMs = now)
+            }
             return if (iso.isNotEmpty()) IpCountryHint(iso = iso) else null
         }
 
         if (isMainThread()) return null
 
-        val iso = resolveDomainCountry(host)
-        hostCache[host] = CacheEntry(iso = iso, updatedAtMs = System.currentTimeMillis())
+        val (iso, cacheable) = resolveDomainCountry(host)
+        if (cacheable) {
+            hostCache[host] = CacheEntry(iso = iso, updatedAtMs = System.currentTimeMillis())
+        }
         return if (iso.isNotEmpty()) IpCountryHint(iso = iso) else null
     }
 
@@ -93,7 +143,9 @@ object NodeCountryResolver {
             }
             if (isLiteralIpAddress(host)) {
                 val iso = lookupIpCountry(host)
-                hostCache[host] = CacheEntry(iso = iso, updatedAtMs = now)
+                if (iso.isNotEmpty() || isGeoipDbReady()) {
+                    hostCache[host] = CacheEntry(iso = iso, updatedAtMs = now)
+                }
             } else if (domains.size < MAX_PREFETCH_DOMAINS) {
                 domains.add(host)
             }
@@ -106,8 +158,10 @@ object NodeCountryResolver {
         try {
             for (host in domains) {
                 pool.execute {
-                    val iso = resolveDomainCountry(host)
-                    hostCache[host] = CacheEntry(iso = iso, updatedAtMs = System.currentTimeMillis())
+                    val (iso, cacheable) = resolveDomainCountry(host)
+                    if (cacheable) {
+                        hostCache[host] = CacheEntry(iso = iso, updatedAtMs = System.currentTimeMillis())
+                    }
                 }
             }
         } finally {
@@ -119,7 +173,18 @@ object NodeCountryResolver {
     }
 
     private fun extractHost(entity: ProxyEntity): String {
-        val raw = runCatching { entity.requireBean().serverAddress?.trim().orEmpty() }.getOrDefault("")
+        var current: ProxyEntity? = entity
+        val visited = HashSet<Long>()
+        while (current != null && current.type == ProxyEntity.TYPE_CHAIN) {
+            if (current.id > 0L && !visited.add(current.id)) break
+            val exitId = runCatching { (current.requireBean() as? ChainBean)?.proxies?.lastOrNull() }.getOrNull()
+            current = if (exitId != null && exitId > 0L) {
+                runCatching { SagerDatabase.proxyDao.getById(exitId) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val raw = runCatching { current?.requireBean()?.serverAddress?.trim().orEmpty() }.getOrDefault("")
         if (raw.isEmpty()) return ""
         return raw.removePrefix("[").removeSuffix("]").substringBefore('%').trim()
     }
@@ -128,28 +193,77 @@ object NodeCountryResolver {
         Looper.myLooper() == Looper.getMainLooper()
     }.getOrDefault(false)
 
-    private fun resolveDomainCountry(host: String): String {
-        val addrs = runCatching {
-            val underlying = SagerNet.underlyingNetwork
-            if (underlying != null &&
-                DataStore.enableFakeDns &&
-                DataStore.serviceState.started &&
-                DataStore.serviceMode == Key.MODE_VPN
-            ) {
-                underlying.getAllByName(host).filterNotNull()
-            } else {
-                InetAddress.getAllByName(host).filterNotNull()
-            }
-        }.getOrDefault(emptyList())
+    private fun isGeoipDbReady(): Boolean = runCatching {
+        Libcore.hasGeoipDb()
+    }.getOrDefault(false)
 
-        for (addr in addrs) {
-            if (!isPublicRoutableAddress(addr)) continue
-            val ip = addr.hostAddress?.trim().orEmpty()
-            if (ip.isEmpty()) continue
-            val iso = lookupIpCountry(ip)
-            if (iso.isNotEmpty()) return iso
+    private fun findPhysicalNetwork(): Network? {
+        if (!SagerNet.isInitialized()) return null
+        val underlying = SagerNet.underlyingNetwork
+        val cm = runCatching { SagerNet.connectivity }.getOrNull() ?: return underlying
+        if (underlying != null) {
+            val caps = runCatching { cm.getNetworkCapabilities(underlying) }.getOrNull()
+            if (caps != null &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            ) {
+                return underlying
+            }
         }
-        return ""
+        var fallbackCandidate: Network? = null
+        val networks = runCatching { cm.allNetworks }.getOrNull().orEmpty()
+        for (net in networks) {
+            val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: continue
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                return net
+            }
+            if (fallbackCandidate == null) {
+                fallbackCandidate = net
+            }
+        }
+        return fallbackCandidate ?: underlying
+    }
+
+    private fun resolveDomainCountry(host: String): Pair<String, Boolean> {
+        var resolvedAddresses: List<InetAddress> = emptyList()
+        val physicalNet = findPhysicalNetwork()
+        if (physicalNet != null) {
+            resolvedAddresses = runCatching {
+                physicalNet.getAllByName(host).filterNotNull()
+            }.getOrDefault(emptyList())
+        }
+        if (resolvedAddresses.isEmpty()) {
+            resolvedAddresses = runCatching {
+                InetAddress.getAllByName(host).filterNotNull()
+            }.getOrDefault(emptyList())
+        }
+        if (resolvedAddresses.isEmpty()) {
+            // Never cache transient DNS failures or process-isolated lookup misses.
+            return "" to false
+        }
+
+        var sawPublicIp = false
+        for (addr in resolvedAddresses) {
+            if (!isPublicRoutableAddress(addr)) continue
+            val ip = addr.hostAddress
+                ?.trim()
+                ?.removePrefix("[")
+                ?.removeSuffix("]")
+                ?.substringBefore('%')
+                ?.trim()
+                .orEmpty()
+            if (ip.isEmpty()) continue
+            sawPublicIp = true
+            val iso = lookupIpCountry(ip)
+            if (iso.isNotEmpty()) return iso to true
+        }
+        if (!sawPublicIp) {
+            // Only FakeIP/CGNAT/local addresses returned (e.g. VPN interception) — never negative cache.
+            return "" to false
+        }
+        return "" to isGeoipDbReady()
     }
 
     private fun lookupIpCountry(ip: String): String = runCatching {

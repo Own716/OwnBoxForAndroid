@@ -58,6 +58,8 @@ import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.nekohasekai.sagernet.route.RouteRuleEditor
 
+private class EmptyUnselectedBalancerException(val balancerName: String) : RuntimeException()
+
 const val TAG_MIXED = "mixed-in"
 
 internal val GOOGLE_PLAY_DOMAIN_SUFFIXES: List<String> = listOf(
@@ -515,6 +517,27 @@ internal class ChainGraphContext(
                 getById(balancerBean.landingProxy)
             } else null
 
+            val resolvedResult = BalancerMemberResolver.resolve(
+                balancer = balancerBean,
+                selfId = entity.id,
+                frontProxyId = balancerFrontEntity?.id ?: 0L,
+                landingProxyId = balancerLandingEntity?.id ?: 0L,
+                groupProfilesProvider = getByGroup,
+                entitiesByIdsProvider = getEntities,
+                isGroupDisabled = ::isGroupDisabledCached,
+            )
+            val memberEntities = if (!balancerBean.isPriorityMode()) {
+                BalancerMemberResolver.sortForColdStart(resolvedResult.members)
+            } else {
+                resolvedResult.members
+            }
+            if (memberEntities.isEmpty() && !forExport) {
+                if (isMainChain || entity.id == proxy.id) {
+                    throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")
+                }
+                throw EmptyUnselectedBalancerException(entity.displayName())
+            }
+
             val balancerFrontTag = balancerFrontEntity?.let { front ->
                 if (!externalDetour.isNullOrBlank()) {
                     buildChain(
@@ -534,21 +557,6 @@ internal class ChainGraphContext(
                         isMainChain = false,
                     ).also { tagMap[front.id] = it }
                 }
-            }
-
-            val resolvedResult = BalancerMemberResolver.resolve(
-                balancer = balancerBean,
-                selfId = entity.id,
-                frontProxyId = balancerFrontEntity?.id ?: 0L,
-                landingProxyId = balancerLandingEntity?.id ?: 0L,
-                groupProfilesProvider = getByGroup,
-                entitiesByIdsProvider = getEntities,
-                isGroupDisabled = ::isGroupDisabledCached,
-            )
-            val memberEntities = if (!balancerBean.isPriorityMode()) {
-                BalancerMemberResolver.sortForColdStart(resolvedResult.members)
-            } else {
-                resolvedResult.members
             }
 
             val memberEffectiveDetour = balancerFrontTag ?: externalDetour
@@ -574,9 +582,6 @@ internal class ChainGraphContext(
                 outboundTagProfileMap[memberTag] = member.id
                 memberTag
             }.ifEmpty {
-                if (!forExport) {
-                    throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")
-                }
                 listOf(TAG_DIRECT)
             }
 
@@ -1652,6 +1657,7 @@ fun buildConfig(
         }
 
         // build outbounds
+        val emptySelectorBalancerIds = hashSetOf<Long>()
         if (buildSelector) {
             val list = if (group != null && group.id != 0L) {
                 SagerDatabase.proxyDao.getByGroup(group.id)
@@ -1663,11 +1669,20 @@ fun buildConfig(
             }.ifEmpty { listOf(proxy) }
 
             list.forEach {
-                val builtTag = buildChain(it.id, it)
+                val builtTag = try {
+                    buildChain(it.id, it, isMainChain = (it.id == proxy.id))
+                } catch (_: EmptyUnselectedBalancerException) {
+                    emptySelectorBalancerIds.add(it.id)
+                    return@forEach
+                }
                 tagMap[it.id] = builtTag
                 if (it.type != ProxyEntity.TYPE_BALANCER) {
                     outboundTagProfileMap[builtTag] = it.id
                 }
+            }
+            if (tagMap.isEmpty()) {
+                val mainTag = buildChain(0, proxy)
+                tagMap[proxy.id] = mainTag
             }
             outbounds.add(0, buildSelectorOutbound(tagMap[proxy.id], tagMap.values.toList(), customTag = TAG_PROXY))
             trafficMap[TAG_PROXY] = listOf(proxy)
@@ -1676,8 +1691,13 @@ fun buildConfig(
             tagMap[proxy.id] = mainTag
         }
         // build outbounds from route item
+        val emptyRouteBalancerIds = hashSetOf<Long>()
         extraProxies.forEach { (key, p) ->
-            tagMap[key] = buildChain(key, p)
+            try {
+                tagMap[key] = buildChain(key, p, isMainChain = false)
+            } catch (_: EmptyUnselectedBalancerException) {
+                emptyRouteBalancerIds.add(key)
+            }
         }
 
         val mainProxyTag = (if (buildSelector) TAG_PROXY else tagMap[proxy.id]) ?: TAG_PROXY
@@ -1788,11 +1808,22 @@ fun buildConfig(
                         rule.source.isBlank() &&
                         rule.protocol.isBlank()
                 val routingAction = RouteRuleEditor.action(rule.config, rule.outbound)
-                val targetOutbound = when (val outId = rule.outbound) {
+                val rawOutId = rule.outbound
+                val isEmptyBalancerOutbound = rawOutId > 0L &&
+                    (rawOutId in emptyRouteBalancerIds || rawOutId in emptySelectorBalancerIds)
+                val targetOutbound = when (rawOutId) {
                     0L -> mainProxyTag
                     -1L -> TAG_BYPASS
                     -2L -> TAG_BLOCK
-                    else -> if (outId == proxy.id) mainProxyTag else tagMap[outId] ?: ""
+                    else -> when {
+                        rawOutId == proxy.id -> mainProxyTag
+                        isEmptyBalancerOutbound -> {
+                            invalidRuleNames += rule.displayName()
+                            Logs.w("ConfigBuilder: route rule '${rule.displayName()}' targets empty balancer $rawOutId, fallback to '$mainProxyTag'")
+                            mainProxyTag
+                        }
+                        else -> tagMap[rawOutId] ?: ""
+                    }
                 }
                 if (RouteRuleEditor.needsOutbound(rule.config, rule.outbound) && targetOutbound.isBlank()) {
                     invalidRuleNames += rule.displayName()
@@ -2025,6 +2056,29 @@ fun buildConfig(
                     if (subRule.action !in setOf("reject", "sniff", "resolve", "hijack-dns", "route-options") && subRule.outbound.isNullOrBlank()) {
                         invalidRuleNames += rule.displayName()
                     } else {
+                        if (isSmartRouting &&
+                            DataStore.blockQuic &&
+                            subRule.action == null &&
+                            subRule.outbound == mainProxyTag
+                        ) {
+                            val hasSelectors = subRule.package_name?.isNotEmpty() == true ||
+                                subRule.user_id?.isNotEmpty() == true ||
+                                subRule.rule_set?.isNotEmpty() == true ||
+                                subRule.domain?.isNotEmpty() == true ||
+                                subRule.domain_suffix?.isNotEmpty() == true
+                            if (hasSelectors) {
+                                targetRuleBucket.add(Rule_DefaultOptions().apply {
+                                    package_name = subRule.package_name
+                                    user_id = subRule.user_id
+                                    rule_set = subRule.rule_set
+                                    domain = subRule.domain
+                                    domain_suffix = subRule.domain_suffix
+                                    network = listOf("udp")
+                                    port = listOf(443)
+                                    action = "reject"
+                                })
+                            }
+                        }
                         targetRuleBucket.add(subRule)
                         route.rule_set.addAll(ruleSets)
                         Logs.d("[ConfigBuilder] Route rule '${rule.displayName()}' condition added -> ${subRule.outbound ?: subRule.action}")
@@ -2132,11 +2186,30 @@ fun buildConfig(
                 domainStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"), isProxied = true)
             )
         )
-        if (dnsHosts.isNotEmpty()) {
+        val effectiveDnsHosts = linkedMapOf<String, List<String>>().apply {
+            putAll(dnsHosts)
+            if (forTest && !forExport) {
+                val customHosts = perGroupServerHosts.values.flatten().toHashSet()
+                for (entry in domainListDNSDirectForce) {
+                    val h = entry.removePrefix("full:").trim()
+                    if (h.isEmpty() || containsKey(h) || h in customHosts) continue
+                    val rawIps = io.nekohasekai.sagernet.fmt.internal.NodeCountryResolver.resolveHostPublicIps(h)
+                    val filteredIps = when (ipv6Mode) {
+                        IPv6Mode.DISABLE -> rawIps.filter { !it.contains(':') }
+                        IPv6Mode.ONLY -> rawIps.filter { it.contains(':') }
+                        else -> rawIps
+                    }
+                    if (filteredIps.isNotEmpty()) {
+                        put(h, filteredIps)
+                    }
+                }
+            }
+        }
+        if (effectiveDnsHosts.isNotEmpty()) {
             dns.servers.add(DNSServerOptions().apply {
                 type = "hosts"
                 tag = TAG_DNS_HOSTS
-                _hack_config_map["predefined"] = dnsHosts
+                _hack_config_map["predefined"] = effectiveDnsHosts
             })
         }
 
@@ -2186,10 +2259,10 @@ fun buildConfig(
                     action = "reject"
                 })
             }
-            if (dnsHosts.isNotEmpty()) {
+            if (effectiveDnsHosts.isNotEmpty()) {
                 testRules.add(DNSRule_DefaultOptions().apply {
                     server = TAG_DNS_HOSTS
-                    makeSingBoxRule(dnsHosts.keys.map { "full:$it" })
+                    makeSingBoxRule(effectiveDnsHosts.keys.map { "full:$it" })
                 })
             }
             perGroupResolver.forEach { (gid, _) ->
@@ -2203,12 +2276,11 @@ fun buildConfig(
                     disable_cache = true
                 })
             }
-            // 确保测试时所有出站代理节点服务器域名强制走 dns-direct 解析，彻底消除自解死锁
+            // 预解析未命中时回退至 dns-direct（移除 disable_cache），避免 60+ 独立测试盒在 4G 下重复 DoH 握手超时
             if (domainListDNSDirectForce.isNotEmpty()) {
                 testRules.add(DNSRule_DefaultOptions().apply {
                     makeSingBoxRule(domainListDNSDirectForce.toHashSet().toList())
                     server = "dns-direct"
-                    disable_cache = true
                 })
             }
             // 兜底直连与系统出站解析，覆盖所有测试出站，杜绝死锁回退至 dns-remote
@@ -2267,11 +2339,13 @@ fun buildConfig(
             // 高速稳定、无丢包的 TCP TLS HTTP/2 链路。
             // 用户可在 核心设置 -> 拦截 QUIC (UDP 443) 自由开关（默认开启）。
             if (DataStore.blockQuic) {
-                topRouteRules.add(Rule_DefaultOptions().apply {
-                    network = listOf("udp")
-                    port = listOf(443)
-                    action = "reject"
-                })
+                if (!isSmartRouting) {
+                    topRouteRules.add(Rule_DefaultOptions().apply {
+                        network = listOf("udp")
+                        port = listOf(443)
+                        action = "reject"
+                    })
+                }
             }
 
             // Telegram 官方数据中心（DC 1~5）及核心媒体 CDN 纯 IP 段
@@ -2383,18 +2457,47 @@ fun buildConfig(
                 route.rules.addAll(firstUserDirectIdx, googlePlayRouteRules)
             }
 
-            // 9. 智能分流模式下本国主流服务静态直连兜底规则（置于所有用户/智能分流规则之后）
+            // 9. 智能分流模式下本国主流服务静态直连兜底规则与未知域名按需解析真实 IP 规则
             if (isSmartRouting) {
                 route.rules.add(Rule_DefaultOptions().apply {
                     domain_suffix = domesticCoreDomainSuffixes
                     outbound = TAG_DIRECT
                 })
+                val smartCountryCode = DataStore.smartRouteCountry.trim().lowercase().ifBlank { "cn" }
+                val smartGeoipTag = "geoip:$smartCountryCode"
+                val geoipIdx = (userRulesStartIndex until route.rules.size).firstOrNull { idx ->
+                    val r = route.rules[idx] as? Rule_DefaultOptions
+                    r != null && (r.rule_set?.contains(smartGeoipTag) == true || r.ip_cidr?.contains(smartGeoipTag) == true)
+                }
+                if (geoipIdx != null) {
+                    val geoipRule = route.rules.removeAt(geoipIdx)
+                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-remote"
+                        strategy = genDomainStrategy(true)
+                    })
+                    route.rules.add(geoipRule)
+                } else {
+                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-remote"
+                        strategy = genDomainStrategy(true)
+                    })
+                }
             }
 
             route.rules.addAll(0, topRouteRules)
 
             // Telegram 官方数据中心（DC 1~5）兜底规则：置于所有用户自定义分流规则之后，
             // 确保用户为 Telegram 配置的指定节点规则优先命中，未配置时兜底走主代理
+            if (isSmartRouting && DataStore.blockQuic) {
+                route.rules.add(Rule_DefaultOptions().apply {
+                    ip_cidr = telegramDcIps
+                    network = listOf("udp")
+                    port = listOf(443)
+                    action = "reject"
+                })
+            }
             route.rules.add(Rule_DefaultOptions().apply {
                 ip_cidr = telegramDcIps
                 outbound = mainProxyTag
@@ -2404,6 +2507,13 @@ fun buildConfig(
                 route.rules.add(Rule_DefaultOptions().apply {
                     outbound = TAG_BYPASS
                     ip_is_private = true
+                })
+            }
+            if (isSmartRouting && DataStore.blockQuic) {
+                route.rules.add(Rule_DefaultOptions().apply {
+                    network = listOf("udp")
+                    port = listOf(443)
+                    action = "reject"
                 })
             }
             // block mcast (dst only; IPv4 mDNS 224.0.0.251 has already been handled earlier)

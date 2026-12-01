@@ -4023,6 +4023,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     inner class TestDialog {
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
+        binding.nowTesting.text = getString(R.string.connection_test_testing)
         val builder = MaterialAlertDialogBuilder(requireContext()).setView(binding.root)
             .setPositiveButton(R.string.minimize) { _, _ ->
                 minimize()
@@ -4093,7 +4094,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 val text = SpannableStringBuilder().apply {
-                    append("\n" + profile.displayName())
+                    append(profile.displayName())
                     append("\n")
                     append(
                         profile.displayType(),
@@ -4106,7 +4107,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                         ForegroundColorSpan(profileStatusColor),
                         SPAN_EXCLUSIVE_EXCLUSIVE
                     )
-                    append("\n")
                 }
 
                 binding.nowTesting.text = text

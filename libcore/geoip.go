@@ -183,11 +183,40 @@ func lookupGeoIPCountryFromPath(dbPath string, rawIP string) string {
 	return ""
 }
 
+func resolveGeoipDbPath() string {
+	if externalAssetsPath != "" {
+		p := filepath.Join(externalAssetsPath, geoipDat)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Size() > 0 {
+			return p
+		}
+	}
+	EnsureGeoAssets()
+	candidates := make([]string, 0, 2)
+	if externalAssetsPath != "" {
+		candidates = append(candidates, filepath.Join(externalAssetsPath, geoipDat))
+	}
+	if internalAssetsPath != "" {
+		candidates = append(candidates, filepath.Join(internalAssetsPath, geoipDat))
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Size() > 0 {
+			return p
+		}
+	}
+	return ""
+}
+
+// HasGeoipDb reports whether a readable non-empty offline geoip.db is present.
+func HasGeoipDb() bool {
+	return resolveGeoipDbPath() != ""
+}
+
 // LookupGeoIPCountry looks up the 2-letter ISO country code for a public IP address
 // using the local offline geoip.db without performing any network requests.
 func LookupGeoIPCountry(ip string) string {
-	if externalAssetsPath == "" {
+	dbPath := resolveGeoipDbPath()
+	if dbPath == "" {
 		return ""
 	}
-	return lookupGeoIPCountryFromPath(filepath.Join(externalAssetsPath, geoipDat), ip)
+	return lookupGeoIPCountryFromPath(dbPath, ip)
 }

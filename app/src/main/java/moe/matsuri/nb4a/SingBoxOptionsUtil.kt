@@ -83,8 +83,13 @@ fun SingBoxOptions.DNSRule_DefaultOptions.checkEmpty(): Boolean {
 fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) {
     val extDir = SagerNet.application.getExternalFilesDir(null) ?: SagerNet.application.filesDir
     val filesDir = SagerNet.application.filesDir
-    val hasGeoipDb = java.io.File(extDir, "geoip.db").isFile || java.io.File(filesDir, "geoip.db").isFile
-    val hasGeositeDb = java.io.File(extDir, "geosite.db").isFile || java.io.File(filesDir, "geosite.db").isFile
+    var hasGeoipDb = java.io.File(extDir, "geoip.db").isFile || java.io.File(filesDir, "geoip.db").isFile
+    var hasGeositeDb = java.io.File(extDir, "geosite.db").isFile || java.io.File(filesDir, "geosite.db").isFile
+    if (!hasGeoipDb || !hasGeositeDb) {
+        runCatching { libcore.Libcore.ensureGeoAssets() }
+        hasGeoipDb = java.io.File(extDir, "geoip.db").isFile || java.io.File(filesDir, "geoip.db").isFile
+        hasGeositeDb = java.io.File(extDir, "geosite.db").isFile || java.io.File(filesDir, "geosite.db").isFile
+    }
     val interval = io.nekohasekai.sagernet.route.RuleSets.normalizeUpdateInterval(DataStore.rulesUpdateInterval)
 
     ruleSetString.forEach { entry ->

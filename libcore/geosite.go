@@ -3,6 +3,9 @@ package libcore
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 
 	geosites "github.com/sagernet/sing-box/common/geosite"
 	C "github.com/sagernet/sing-box/constant"
@@ -57,4 +60,52 @@ func loadGeoSiteRules(dbPath string, code string) ([]option.HeadlessRule, error)
 		}()
 	}
 	return g.Rules(code)
+}
+
+func resolveGeositeDbPath() string {
+	if externalAssetsPath != "" {
+		p := filepath.Join(externalAssetsPath, geositeDat)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Size() > 0 {
+			return p
+		}
+	}
+	EnsureGeoAssets()
+	candidates := make([]string, 0, 2)
+	if externalAssetsPath != "" {
+		candidates = append(candidates, filepath.Join(externalAssetsPath, geositeDat))
+	}
+	if internalAssetsPath != "" {
+		candidates = append(candidates, filepath.Join(internalAssetsPath, geositeDat))
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Size() > 0 {
+			return p
+		}
+	}
+	return ""
+}
+
+// HasGeositeCode checks whether the given category code exists in the local offline geosite.db.
+func HasGeositeCode(code string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(code))
+	if trimmed == "" {
+		return false
+	}
+	dbPath := resolveGeositeDbPath()
+	if dbPath == "" {
+		return false
+	}
+	g := new(geosite)
+	if err := g.Open(dbPath); err != nil {
+		return false
+	}
+	if g.geositeReader != nil {
+		defer func() {
+			if closer, ok := g.geositeReader.Upstream().(io.Closer); ok {
+				_ = closer.Close()
+			}
+		}()
+	}
+	_, err := g.geositeReader.Read(trimmed)
+	return err == nil
 }

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
 import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -123,8 +124,25 @@ object LandingIpManager {
     private val ipGeoCache = ConcurrentHashMap<String, ConnectionIpGeo>()
     private val profileCountryCache = ConcurrentHashMap<Long, String>()
 
-    fun getCachedProfileCountry(profileId: Long): String? =
-        if (profileId > 0L) profileCountryCache[profileId] else null
+    private const val PROFILE_LANDING_COUNTRY_KEY_PREFIX = "landing_country_"
+
+    fun getCachedProfileCountry(profileId: Long): String? {
+        if (profileId <= 0L) return null
+        profileCountryCache[profileId]?.let { return it }
+        if (!SagerNet.isInitialized()) return null
+        val persisted = runCatching {
+            DataStore.profileCacheStore.getString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId")
+        }.getOrNull()
+            ?.trim()
+            ?.uppercase(Locale.US)
+            ?.let { if (it == "UK") "GB" else it }
+            ?: return null
+        if (persisted.length == 2 && persisted.all { it in 'A'..'Z' }) {
+            profileCountryCache[profileId] = persisted
+            return persisted
+        }
+        return null
+    }
 
     private fun recordProfileCountry(profileId: Long, rawCode: String?) {
         if (profileId <= 0L) return
@@ -133,6 +151,11 @@ object LandingIpManager {
             ?: return
         if (normalized.length == 2 && normalized.all { it in 'A'..'Z' }) {
             profileCountryCache[profileId] = normalized
+            if (SagerNet.isInitialized()) {
+                runCatching {
+                    DataStore.profileCacheStore.putString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId", normalized)
+                }
+            }
         }
     }
 

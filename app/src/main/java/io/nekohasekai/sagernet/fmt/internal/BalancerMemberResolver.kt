@@ -316,43 +316,45 @@ object BalancerMemberResolver {
     )
 
     private val COUNTRY_DEFS = listOf(
-        CountryDef("HK", listOf("香港", "HK", "HONG KONG", "HONGKONG")),
-        CountryDef("TW", listOf("台湾", "TW", "TAIWAN", "台北")),
-        CountryDef("JP", listOf("日本", "JP", "JAPAN", "TOKYO", "OSAKA", "东京", "大阪")),
-        CountryDef("SG", listOf("新加坡", "SG", "SINGAPORE", "狮城")),
-        CountryDef("US", listOf("美国", "US", "USA", "UNITED STATES", "AMERICA", "洛杉矶", "硅谷", "西雅图", "纽约", "芝加哥", "达拉斯")),
-        CountryDef("KR", listOf("韩国", "KR", "KOREA", "SEOUL", "首尔")),
-        CountryDef("GB", listOf("英国", "UK", "GB", "GREAT BRITAIN", "UNITED KINGDOM", "LONDON", "伦敦")),
-        CountryDef("DE", listOf("德国", "DE", "GERMANY", "FRANKFURT", "法兰克福")),
-        CountryDef("FR", listOf("法国", "FR", "FRANCE", "PARIS", "巴黎")),
-        CountryDef("CA", listOf("加拿大", "CA", "CANADA", "多伦多", "温哥华")),
-        CountryDef("AU", listOf("澳大利亚", "澳洲", "AU", "AUSTRALIA", "SYDNEY", "悉尼", "墨尔本")),
-        CountryDef("RU", listOf("俄罗斯", "RU", "RUSSIA", "MOSCOW", "莫斯科")),
-        CountryDef("NL", listOf("荷兰", "NL", "NETHERLANDS", "AMSTERDAM")),
-        CountryDef("IN", listOf("印度", "IN", "INDIA", "MUMBAI")),
-        CountryDef("TR", listOf("土耳其", "TR", "TURKEY", "ISTANBUL", "伊斯坦布尔")),
-        CountryDef("AR", listOf("阿根廷", "AR", "ARGENTINA")),
-        CountryDef("MY", listOf("马来西亚", "MY", "MALAYSIA", "大马")),
-        CountryDef("TH", listOf("泰国", "TH", "THAILAND", "BANGKOK", "曼谷")),
-        CountryDef("PH", listOf("菲律宾", "PH", "PHILIPPINES")),
-        CountryDef("VN", listOf("越南", "VN", "VIETNAM", "胡志明")),
-        CountryDef("ID", listOf("印度尼西亚", "印尼", "ID", "INDONESIA", "雅加达")),
-        CountryDef("BR", listOf("巴西", "BR", "BRAZIL")),
-        CountryDef("IT", listOf("意大利", "IT", "ITALY", "MILAN", "米兰", "罗马")),
-        CountryDef("ES", listOf("西班牙", "ES", "SPAIN", "MADRID", "马德里")),
-        CountryDef("CH", listOf("瑞士", "CH", "SWITZERLAND", "ZURICH", "苏黎世")),
-        CountryDef("SE", listOf("瑞典", "SE", "SWEDEN", "STOCKHOLM")),
-        CountryDef("NO", listOf("挪威", "NO", "NORWAY")),
-        CountryDef("IE", listOf("爱尔兰", "IE", "IRELAND")),
-        CountryDef("PL", listOf("波兰", "PL", "POLAND", "WARSAW")),
-        CountryDef("FI", listOf("芬兰", "FI", "FINLAND", "HELSINKI")),
-        CountryDef("AT", listOf("奥地利", "AT", "AUSTRIA", "VIENNA")),
-        CountryDef("BE", listOf("比利时", "BE", "BELGIUM")),
-        CountryDef("DK", listOf("丹麦", "DK", "DENMARK")),
-        CountryDef("PT", listOf("葡萄牙", "PT", "PORTUGAL")),
-        CountryDef("ZA", listOf("南非", "ZA", "SOUTH AFRICA")),
-        CountryDef("MX", listOf("墨西哥", "MX", "MEXICO")),
-        CountryDef("AE", listOf("阿联酋", "迪拜", "AE", "UAE", "UNITED ARAB EMIRATES", "DUBAI")),
+        CountryDef("CN", listOf("中国", "大陆", "回国", "内地", "CN", "CHINA", "PRC", "SHENZHEN", "SHANGHAI", "GUANGZHOU", "BEIJING", "深圳", "上海", "广州", "北京")),
+        CountryDef("HK", listOf("香港", "HK", "HKG", "HONG KONG", "HONGKONG", "九龙", "新界")),
+        CountryDef("MO", listOf("澳门", "澳門", "MO", "MACAU", "MACAO")),
+        CountryDef("TW", listOf("台湾", "台灣", "TW", "TPE", "TAIWAN", "TAIPEI", "台北", "新北", "高雄", "台中", "彰化")),
+        CountryDef("JP", listOf("日本", "JP", "JPN", "JAPAN", "TOKYO", "OSAKA", "NAGOYA", "FUKUOKA", "OKINAWA", "NRT", "KIX", "TYO", "HND", "东京", "大阪", "名古屋", "福冈", "冲绳", "埼玉", "千叶")),
+        CountryDef("SG", listOf("新加坡", "SG", "SGP", "SIN", "SINGAPORE", "狮城")),
+        CountryDef("US", listOf("美国", "美國", "US", "USA", "UNITED STATES", "AMERICA", "LAX", "SJC", "SEA", "SFO", "ORD", "DFW", "JFK", "EWR", "IAD", "PHX", "PDX", "洛杉矶", "圣何塞", "硅谷", "西雅图", "纽约", "芝加哥", "达拉斯", "凤凰城", "阿什本", "波特兰", "弗吉尼亚", "俄勒冈")),
+        CountryDef("KR", listOf("韩国", "韓國", "KR", "KOR", "ICN", "KOREA", "SEOUL", "BUSAN", "首尔", "釜山", "春川")),
+        CountryDef("GB", listOf("英国", "英國", "UK", "GB", "GBR", "LHR", "GREAT BRITAIN", "UNITED KINGDOM", "ENGLAND", "LONDON", "伦敦", "曼彻斯特")),
+        CountryDef("DE", listOf("德国", "德國", "DE", "DEU", "FRA", "GERMANY", "FRANKFURT", "BERLIN", "MUNICH", "法兰克福", "柏林", "慕尼黑")),
+        CountryDef("FR", listOf("法国", "法國", "FR", "CDG", "FRANCE", "PARIS", "MARSEILLE", "巴黎", "马赛")),
+        CountryDef("CA", listOf("加拿大", "CA", "CAN", "YYZ", "YVR", "CANADA", "多伦多", "温哥华")),
+        CountryDef("AU", listOf("澳大利亚", "澳洲", "AU", "AUS", "SYD", "MEL", "AUSTRALIA", "SYDNEY", "悉尼", "墨尔本")),
+        CountryDef("RU", listOf("俄罗斯", "RU", "RUS", "SVO", "RUSSIA", "MOSCOW", "莫斯科", "伯力", "圣彼得堡", "新西伯利亚")),
+        CountryDef("NL", listOf("荷兰", "NL", "NLD", "AMS", "NETHERLANDS", "AMSTERDAM", "阿姆斯特丹")),
+        CountryDef("IN", listOf("印度", "IN", "IND", "BOM", "INDIA", "MUMBAI", "孟买", "新德里")),
+        CountryDef("TR", listOf("土耳其", "TR", "TUR", "IST", "TURKEY", "ISTANBUL", "伊斯坦布尔")),
+        CountryDef("AR", listOf("阿根廷", "AR", "ARG", "ARGENTINA")),
+        CountryDef("MY", listOf("马来西亚", "MY", "MYS", "KUL", "MALAYSIA", "大马", "吉隆坡")),
+        CountryDef("TH", listOf("泰国", "TH", "THA", "BKK", "THAILAND", "BANGKOK", "曼谷")),
+        CountryDef("PH", listOf("菲律宾", "PH", "PHL", "MNL", "PHILIPPINES", "马尼拉")),
+        CountryDef("VN", listOf("越南", "VN", "VNM", "SGN", "HAN", "VIETNAM", "胡志明", "河内")),
+        CountryDef("ID", listOf("印度尼西亚", "印尼", "ID", "IDN", "CGK", "INDONESIA", "雅加达")),
+        CountryDef("BR", listOf("巴西", "BR", "BRA", "GRU", "BRAZIL", "圣保罗")),
+        CountryDef("IT", listOf("意大利", "IT", "ITA", "MILAN", "米兰", "罗马")),
+        CountryDef("ES", listOf("西班牙", "ES", "ESP", "MADRID", "马德里")),
+        CountryDef("CH", listOf("瑞士", "CH", "CHE", "ZRH", "SWITZERLAND", "ZURICH", "苏黎世")),
+        CountryDef("SE", listOf("瑞典", "SE", "SWE", "ARN", "SWEDEN", "STOCKHOLM", "斯德哥尔摩")),
+        CountryDef("NO", listOf("挪威", "NO", "NOR", "NORWAY", "奥斯陆")),
+        CountryDef("IE", listOf("爱尔兰", "IE", "IRL", "DUB", "IRELAND", "都柏林")),
+        CountryDef("PL", listOf("波兰", "PL", "POL", "WAW", "POLAND", "WARSAW", "华沙")),
+        CountryDef("FI", listOf("芬兰", "FI", "FIN", "HEL", "FINLAND", "HELSINKI", "赫尔辛基")),
+        CountryDef("AT", listOf("奥地利", "AT", "AUT", "VIE", "AUSTRIA", "VIENNA", "维也纳")),
+        CountryDef("BE", listOf("比利时", "BE", "BEL", "BELGIUM", "布鲁塞尔")),
+        CountryDef("DK", listOf("丹麦", "DK", "DNK", "DENMARK", "哥本哈根")),
+        CountryDef("PT", listOf("葡萄牙", "PT", "PRT", "PORTUGAL", "里斯本")),
+        CountryDef("ZA", listOf("南非", "ZA", "ZAF", "SOUTH AFRICA", "约翰内斯堡")),
+        CountryDef("MX", listOf("墨西哥", "MX", "MEX", "MEXICO")),
+        CountryDef("AE", listOf("阿联酋", "迪拜", "AE", "ARE", "UAE", "DXB", "UNITED ARAB EMIRATES", "DUBAI")),
     )
 
     private val ASCII_BOUNDARY_CACHE = HashMap<String, Regex>()
@@ -364,7 +366,7 @@ object BalancerMemberResolver {
     private fun extractFlagIsoCodes(text: String): Set<String> {
         val result = HashSet<String>()
         var i = 0
-        while (i + 3 < text.length) {
+        while (i < text.length) {
             val cp1 = Character.codePointAt(text, i)
             val c1 = Character.charCount(cp1)
             if (cp1 in 0x1F1E6..0x1F1FF && i + c1 < text.length) {
@@ -401,9 +403,24 @@ object BalancerMemberResolver {
 
     private fun parseCountryTokens(filter: String): List<String> {
         if (filter.isBlank()) return emptyList()
-        return filter.split(Regex("[,;\\s|]+"))
+        return filter.split(Regex("[,，、;；/|\\s]+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+    }
+
+    private fun matchesCountryDef(name: String, def: CountryDef): Boolean {
+        return def.keywords.any { kw ->
+            if (kw.length <= 3 && kw.all { it in 'A'..'Z' }) {
+                asciiBoundaryRegex(kw).containsMatchIn(name)
+            } else {
+                name.contains(kw, ignoreCase = true)
+            }
+        }
+    }
+
+    private fun hasExplicitCountryInName(name: String): Boolean {
+        if (extractFlagIsoCodes(name).isNotEmpty()) return true
+        return COUNTRY_DEFS.any { def -> matchesCountryDef(name, def) }
     }
 
     private fun matchesCountryFilter(
@@ -413,21 +430,36 @@ object BalancerMemberResolver {
         mode: String,
         ipCountryProvider: (ProxyEntity) -> NodeCountryResolver.IpCountryHint?,
     ): Boolean {
+        val name = entity.displayName()
         if (mode == BalancerBean.COUNTRY_MATCH_NAME) {
-            return matchesCountryTokens(entity.displayName(), tokens)
+            return matchesCountryTokens(name, tokens)
         }
         val hint = ipCountryProvider(entity)
         val hintIso = NodeCountryResolver.normalizeIso(hint?.iso)
         if (mode == BalancerBean.COUNTRY_MATCH_IP) {
-            return hintIso.isNotEmpty() && hintIso in targetIsos
-        }
-        // Smart mode: trust verified landing IP or resolved non-CN public IP; fall back to name for CN transit / unresolved.
-        if (hint != null && hintIso.isNotEmpty()) {
-            if (hint.isVerifiedLanding || (hintIso != "CN" && hintIso != "PRIVATE")) {
-                return hintIso in targetIsos
+            if (targetIsos.isNotEmpty()) {
+                return hintIso.isNotEmpty() && hintIso in targetIsos
             }
+            return false
         }
-        return matchesCountryTokens(entity.displayName(), tokens)
+        // Smart mode priority:
+        // 1. Measured verified landing IP always reflects actual exit location.
+        if (hint != null && hint.isVerifiedLanding && hintIso.isNotEmpty()) {
+            return if (targetIsos.isNotEmpty()) hintIso in targetIsos else matchesCountryTokens(name, tokens)
+        }
+        // 2. Explicit country flag/keyword in node title prevents CDN (e.g. US Cloudflare) or
+        //    overseas/domestic transit entry IPs (e.g. HK/SG/CN relay) from overriding named country.
+        if (hasExplicitCountryInName(name)) {
+            return matchesCountryTokens(name, tokens)
+        }
+        // 3. Unnamed / generic nodes (e.g. 家宽-01, 自建-02) use resolved non-private server IP GeoIP.
+        if (isInformationalPlaceholderName(name)) {
+            return false
+        }
+        if (hintIso.isNotEmpty() && hintIso != "PRIVATE" && targetIsos.isNotEmpty()) {
+            return hintIso in targetIsos
+        }
+        return matchesCountryTokens(name, tokens)
     }
 
     private fun matchesCountryTokens(name: String, tokens: List<String>): Boolean {
@@ -438,13 +470,7 @@ object BalancerMemberResolver {
                 if (targetIso in flagIsos) return@any true
                 val def = COUNTRY_DEFS.firstOrNull { it.iso == targetIso }
                 if (def != null) {
-                    def.keywords.any { kw ->
-                        if (kw.length <= 3 && kw.all { it in 'A'..'Z' }) {
-                            asciiBoundaryRegex(kw).containsMatchIn(name)
-                        } else {
-                            name.contains(kw, ignoreCase = true)
-                        }
-                    }
+                    matchesCountryDef(name, def)
                 } else {
                     asciiBoundaryRegex(targetIso).containsMatchIn(name)
                 }

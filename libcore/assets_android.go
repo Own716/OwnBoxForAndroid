@@ -9,9 +9,39 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"golang.org/x/mobile/asset"
 )
+
+func ensureSingleGeoAsset(name string) {
+	if externalAssetsPath == "" {
+		return
+	}
+	dstPath := filepath.Join(externalAssetsPath, name)
+	if info, err := os.Stat(dstPath); err == nil && !info.IsDir() && info.Size() > 0 {
+		return
+	}
+	if intfNB4A == nil {
+		return
+	}
+	assetsExtractMu.Lock()
+	defer assetsExtractMu.Unlock()
+	if info, err := os.Stat(dstPath); err == nil && !info.IsDir() && info.Size() > 0 {
+		return
+	}
+	if err := extractAssetName(name, intfNB4A.UseOfficialAssets()); err != nil {
+		log.Println("On-demand extract", name, "failed:", err)
+	}
+}
+
+// EnsureGeoAssets waits briefly for any in-flight background extraction and
+// extracts bundled geoip.db / geosite.db on demand if still missing (e.g. from main process).
+func EnsureGeoAssets() {
+	waitAssetsExtraction(3 * time.Second)
+	ensureSingleGeoAsset(geoipDat)
+	ensureSingleGeoAsset(geositeDat)
+}
 
 func extractAssets() {
 	assetsExtractMu.Lock()
@@ -117,13 +147,21 @@ func extractAssetName(name string, useOfficialAssets bool) error {
 	}
 
 	extractXz := func(f asset.File) error {
-		tmpXzName := dstName + ".xz"
+		pid := os.Getpid()
+		tmpXzName := fmt.Sprintf("%s.%d.xz.tmp", dstName, pid)
+		tmpDstName := fmt.Sprintf("%s.%d.tmp", dstName, pid)
+		_ = os.Remove(tmpXzName)
+		_ = os.Remove(tmpDstName)
 		err := extractAsset(f, tmpXzName)
 		if err == nil {
-			err = Unxz(tmpXzName, dstName)
-			os.Remove(tmpXzName)
+			err = Unxz(tmpXzName, tmpDstName)
+			_ = os.Remove(tmpXzName)
+		}
+		if err == nil {
+			err = os.Rename(tmpDstName, dstName)
 		}
 		if err != nil {
+			_ = os.Remove(tmpDstName)
 			return fmt.Errorf("extract xz: %v", err)
 		}
 		return nil
