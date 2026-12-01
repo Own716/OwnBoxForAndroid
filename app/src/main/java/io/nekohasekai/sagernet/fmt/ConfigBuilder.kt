@@ -432,6 +432,7 @@ internal class ChainGraphContext(
         if (SagerNet.isInitialized()) DataStore.isGroupDisabled(gid) else false
     },
     private val forExport: Boolean = false,
+    private val mainProfileId: Long = 0L,
 ) {
     var nextCustomChainId: Long = -1L
     var mainChainBalancerId: Long = 0L
@@ -532,7 +533,7 @@ internal class ChainGraphContext(
                 resolvedResult.members
             }
             if (memberEntities.isEmpty() && !forExport) {
-                if (isMainChain || entity.id == proxy.id) {
+                if (isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
                     throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")
                 }
                 throw EmptyUnselectedBalancerException(entity.displayName())
@@ -1634,6 +1635,7 @@ fun buildConfig(
             externalIndexMap = externalIndexMap,
             domainListDNSDirectForce = domainListDNSDirectForce,
             forExport = forExport,
+            mainProfileId = proxy.id,
         )
 
         fun buildChain(
@@ -1642,6 +1644,7 @@ fun buildConfig(
             useGroupFront: Boolean = true,
             useGroupLanding: Boolean = true,
             externalDetour: String? = null,
+            isMainChain: Boolean = (chainId == 0L),
         ): String {
             val tag = chainCtx.buildChain(
                 chainId = chainId,
@@ -1649,6 +1652,7 @@ fun buildConfig(
                 useGroupFront = useGroupFront,
                 useGroupLanding = useGroupLanding,
                 externalDetour = externalDetour,
+                isMainChain = isMainChain,
             )
             if (mainChainBalancerId == 0L && chainCtx.mainChainBalancerId > 0L) {
                 mainChainBalancerId = chainCtx.mainChainBalancerId
