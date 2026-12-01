@@ -1425,6 +1425,11 @@
     <string name="balancer_node_order_add">添加或调整节点</string>
     <string name="balancer_node_order_sort_latency">按当前延迟排序</string>
     <string name="balancer_node_order_sorted_by_latency">已按当前延迟重新排序</string>
+    <string name="balancer_selected_nodes_title">已选节点</string>
+    <string name="balancer_selected_nodes_hint">点击行替换节点 · 点右侧移除 · 点右上角 + 添加或调整</string>
+    <string name="balancer_node_order_clear_all">清空全部</string>
+    <string name="selected_nodes_sheet_title">已选择 %d 个节点</string>
+    <string name="selected_nodes_clear">清空</string>
     <string name="balancer_tier_badge">层级 %1$d</string>
     <string name="balancer_tier_badge_fallback">保底</string>
     <string name="balancer_explicit_nodes_summary">已选择 %1$d 个节点：%2$s</string>

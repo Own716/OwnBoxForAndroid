@@ -1504,6 +1504,11 @@
     <string name="balancer_node_order_add">Add or pick nodes</string>
     <string name="balancer_node_order_sort_latency">Sort by current latency</string>
     <string name="balancer_node_order_sorted_by_latency">Sorted by current latency</string>
+    <string name="balancer_selected_nodes_title">Selected Profiles</string>
+    <string name="balancer_selected_nodes_hint">Tap a row to replace · Tap delete to remove · Tap + above to add or edit</string>
+    <string name="balancer_node_order_clear_all">Clear all</string>
+    <string name="selected_nodes_sheet_title">Selected %d profiles</string>
+    <string name="selected_nodes_clear">Clear</string>
     <string name="balancer_tier_badge">Tier %1$d</string>
     <string name="balancer_tier_badge_fallback">Fallback</string>
     <string name="balancer_explicit_nodes_summary">Selected %1$d profiles: %2$s</string>

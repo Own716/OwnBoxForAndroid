@@ -256,6 +256,25 @@ func (p *passiveTracker) ClearLearned() {
 	p.siteAvoid = make(map[avoidKey]time.Time)
 }
 
+// InvalidateSitesForOtherNodes removes site-sticky bindings pointing to nodes other than keepTag,
+// while preserving failure stats and per-site avoid records.
+func (p *passiveTracker) InvalidateSitesForOtherNodes(keepTag string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for el := p.siteList.Front(); el != nil; {
+		next := el.Next()
+		entry := el.Value.(*siteEntry)
+		if entry.nodeTag != keepTag {
+			p.siteList.Remove(el)
+			delete(p.siteMap, entry.siteKey)
+		}
+		el = next
+	}
+}
+
 func (p *passiveTracker) ExportSites(now time.Time) []persistedSiteRecord {
 	if p == nil || p.siteStickyTTL <= 0 {
 		return nil

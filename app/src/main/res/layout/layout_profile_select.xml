@@ -33,15 +33,39 @@
             android:paddingStart="20dp"
             android:paddingEnd="16dp">
 
-            <TextView
-                android:id="@+id/selected_count_text"
+            <LinearLayout
+                android:id="@+id/selected_count_container"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textAppearance="?android:attr/textAppearanceMedium"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textStyle="bold"
-                tools:text="已选择 3 项" />
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/selected_count_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?android:attr/textAppearanceMedium"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textStyle="bold"
+                    tools:text="已选择 3 项" />
+
+                <ImageView
+                    android:id="@+id/selected_count_arrow"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="4dp"
+                    android:src="@drawable/ic_baseline_keyboard_arrow_up_24"
+                    android:visibility="gone"
+                    app:tint="?android:attr/textColorSecondary"
+                    tools:visibility="visible" />
+
+            </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_confirm"

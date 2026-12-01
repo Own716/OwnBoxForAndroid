@@ -186,6 +186,82 @@ func (s *scorer) activeTagSnapshot() string {
 	return s.activeTag
 }
 
+func (s *scorer) isCurrentActiveHealthy() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.activeTag == "" {
+		return false
+	}
+	st, ok := s.members[s.activeTag]
+	return ok && st.available && st.lastDelay > 0
+}
+
+func (s *scorer) hasMemberDelay(tag string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st, ok := s.members[tag]
+	return ok && st.available && st.lastDelay > 0
+}
+
+func (s *scorer) startupPhaseSplit(phase1Size int) ([]string, []string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if phase1Size <= 0 || len(s.order) <= phase1Size {
+		return append([]string(nil), s.order...), nil
+	}
+	type cand struct {
+		tag   string
+		tier  int
+		delay uint16
+		index int
+	}
+	var phase1 []string
+	if s.activeTag != "" {
+		if _, ok := s.members[s.activeTag]; ok {
+			phase1 = append(phase1, s.activeTag)
+		}
+	}
+	rest := make([]cand, 0, len(s.order))
+	for _, tag := range s.order {
+		if tag == s.activeTag {
+			continue
+		}
+		st := s.members[tag]
+		rest = append(rest, cand{
+			tag:   tag,
+			tier:  st.tier,
+			delay: st.lastDelay,
+			index: st.index,
+		})
+	}
+	sort.SliceStable(rest, func(i, j int) bool {
+		if s.cfg.selectionMode == SelectionModePriority || s.cfg.selectionMode == SelectionModeFallback {
+			if s.cfg.selectionMode == SelectionModePriority && s.hasTiers {
+				if rest[i].tier != rest[j].tier {
+					return rest[i].tier < rest[j].tier
+				}
+			}
+			return rest[i].index < rest[j].index
+		}
+		if (rest[i].delay > 0) != (rest[j].delay > 0) {
+			return rest[i].delay > 0
+		}
+		if rest[i].delay > 0 && rest[j].delay > 0 && rest[i].delay != rest[j].delay {
+			return rest[i].delay < rest[j].delay
+		}
+		return rest[i].index < rest[j].index
+	})
+	var phase2 []string
+	for _, c := range rest {
+		if len(phase1) < phase1Size {
+			phase1 = append(phase1, c.tag)
+		} else {
+			phase2 = append(phase2, c.tag)
+		}
+	}
+	return phase1, phase2
+}
+
 func (s *scorer) restorePersisted(activeTag string, delays map[string]uint16, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -905,13 +981,37 @@ func (s *scorer) candidateOrderWithFailures(
 		})
 	}
 
-	// 1. Site sticky preferred healthy node (only when load-balancing is disabled)
+	// 1. Site sticky preferred healthy node (only when load-balancing is disabled and node remains competitive vs active)
 	if !s.cfg.balanceEnabled && s.cfg.learnFromConnections && passive != nil && siteKey != "" {
 		if pref := passive.PreferredSiteNode(siteKey, now); pref != "" &&
 			healthyMap[pref] &&
 			!passive.ShouldAvoidSite(pref, siteKey, now) &&
 			(!recentFailMap[pref] || allRecentlyFailed) {
-			addUnique(pref)
+			prefCompetitive := true
+			if pref != s.activeTag {
+				if activeSt, ok := s.members[s.activeTag]; ok && activeSt.available && !recentFailMap[s.activeTag] {
+					if prefSt, okP := s.members[pref]; okP {
+						switch s.cfg.selectionMode {
+						case SelectionModeFallback:
+							prefCompetitive = prefSt.index <= activeSt.index
+						case SelectionModePriority:
+							if s.hasTiers {
+								prefCompetitive = prefSt.tier < activeSt.tier ||
+									(prefSt.tier == activeSt.tier && (activeSt.lastDelay == 0 || prefSt.lastDelay == 0 || int(prefSt.lastDelay)-int(activeSt.lastDelay) <= int(s.cfg.tolerance)))
+							} else {
+								prefCompetitive = prefSt.index <= activeSt.index
+							}
+						default:
+							if activeSt.lastDelay > 0 && prefSt.lastDelay > 0 && int(prefSt.lastDelay)-int(activeSt.lastDelay) > int(s.cfg.tolerance) {
+								prefCompetitive = false
+							}
+						}
+					}
+				}
+			}
+			if prefCompetitive {
+				addUnique(pref)
+			}
 		}
 	}
 

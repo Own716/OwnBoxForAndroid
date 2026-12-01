@@ -318,8 +318,7 @@ internal fun buildAutoSelectOutbound(
     if (balancer.isFallbackMode()) {
         fallback_auto_revert = balancer.fallbackAutoRevert
         fallback_max_fails = balancer.fallbackMaxFails.coerceIn(1, 20)
-        val rawTimeoutMs = balancer.calculateToleranceMs()
-        probe_timeout_ms = if (rawTimeoutMs >= 500L) rawTimeoutMs.coerceAtMost(30000L).toInt() else 3000
+        probe_timeout_ms = 3000
     }
 
     if (balancer.isPriorityMode() && !balancer.tiers.isNullOrEmpty() && memberEntities.size == memberTags.size) {

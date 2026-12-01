@@ -476,3 +476,67 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 		t.Fatalf("expected allRecentlyFailed=true once all 10 nodes fail")
 	}
 }
+
+func TestAutoSelectSwitchInvalidatesStaleSiteSticky(t *testing.T) {
+	m1 := newMockMember("node-a")
+	m2 := newMockMember("node-b")
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{"node-a": m1, "node-b": m2},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	tol := uint16(30)
+	learnTrue := true
+
+	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-sticky", AutoSelectOptions{
+		Outbounds:            []string{"node-a", "node-b"},
+		Tolerance:            &tol,
+		SelectionMode:        SelectionModeLatency,
+		LearnFromConnections: &learnTrue,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	now := time.Unix(1_700_000_000, 0)
+	ob.nowFn = func() time.Time { return now }
+	if ob.passive != nil {
+		ob.passive.nowFn = func() time.Time { return now }
+	}
+
+	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "node-a" {
+			return 60, nil
+		}
+		return 150, nil
+	}
+	ob.prober.runProbeBatch(ctx, []string{"node-a", "node-b"}, now)
+	if ob.Now() != "node-a" {
+		t.Fatalf("expected node-a initially active, got %q", ob.Now())
+	}
+
+	// Simulate visited website sticking to node-a
+	ob.passive.RecordSuccess("node-a", "video.example.com", 40*time.Millisecond)
+	if pref := ob.passive.PreferredSiteNode("video.example.com", now); pref != "node-a" {
+		t.Fatalf("expected sticky binding to node-a, got %q", pref)
+	}
+
+	// Next round: node-a degrades by > tolerance vs node-b -> prober switches active node to node-b
+	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "node-a" {
+			return 220, nil
+		}
+		return 70, nil
+	}
+	ob.prober.runProbeBatch(ctx, []string{"node-a", "node-b"}, now.Add(30*time.Second))
+	if ob.Now() != "node-b" {
+		t.Fatalf("expected switch to node-b, got %q", ob.Now())
+	}
+
+	// Stale sticky binding pointing to slower node-a MUST be cleared so candidateOrder leads with node-b
+	if pref := ob.passive.PreferredSiteNode("video.example.com", now.Add(30*time.Second)); pref != "" {
+		t.Fatalf("expected stale sticky binding to node-a cleared on switch, got %q", pref)
+	}
+	cand := ob.scorer.candidateOrder("video.example.com", now.Add(30*time.Second), ob.passive)
+	if len(cand) == 0 || cand[0] != "node-b" {
+		t.Fatalf("expected new active node-b first for site after switch, got %v", cand)
+	}
+}

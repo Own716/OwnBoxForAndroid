@@ -52,6 +52,7 @@ class BalancerNodeOrderActivity : ThemedActivity() {
         const val EXTRA_TIERS_JSON = "tiers_json"
         const val EXTRA_EDITING_ID = "editing_id"
         const val EXTRA_EXCLUDE_IDS = "exclude_ids"
+        const val EXTRA_ALLOW_REORDER = "allow_reorder"
         const val EXTRA_RESULT_NODE_IDS = "result_node_ids"
 
         private const val STATE_NODE_IDS = "state_node_ids"
@@ -67,6 +68,7 @@ class BalancerNodeOrderActivity : ThemedActivity() {
     private var editingId = 0L
     private var hasChanges = false
     private var replacingIndex = -1
+    private var allowReorder = true
 
     private lateinit var nodeAdapter: OrderAdapter
     private var itemTouchHelper: ItemTouchHelper? = null
@@ -151,6 +153,13 @@ class BalancerNodeOrderActivity : ThemedActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
+        allowReorder = intent.getBooleanExtra(EXTRA_ALLOW_REORDER, true)
+        if (!allowReorder) {
+            supportActionBar?.setTitle(R.string.balancer_selected_nodes_title)
+            binding.toolbar.setTitle(R.string.balancer_selected_nodes_title)
+            binding.textOrderHint.setText(R.string.balancer_selected_nodes_hint)
+        }
+
         editingId = intent.getLongExtra(EXTRA_EDITING_ID, DataStore.editingId)
         intent.getLongArrayExtra(EXTRA_EXCLUDE_IDS)?.forEach { excludeIdSet.add(it) }
         if (editingId > 0L) excludeIdSet.add(editingId)
@@ -175,37 +184,39 @@ class BalancerNodeOrderActivity : ThemedActivity() {
             itemAnimator = null
         }
 
-        val callback = object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
-            0,
-        ) {
-            override fun isLongPressDragEnabled(): Boolean = false
+        if (allowReorder) {
+            val callback = object : ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+                0,
+            ) {
+                override fun isLongPressDragEnabled(): Boolean = false
 
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder,
-            ): Boolean {
-                val from = viewHolder.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
-                if (from == to || from !in nodeList.indices || to !in nodeList.indices) return false
-                Collections.swap(nodeList, from, to)
-                nodeAdapter.notifyItemMoved(from, to)
-                refreshVisibleBadges()
-                markChanged()
-                return true
+                override fun onMove(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                    target: RecyclerView.ViewHolder,
+                ): Boolean {
+                    val from = viewHolder.bindingAdapterPosition
+                    val to = target.bindingAdapterPosition
+                    if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                    if (from == to || from !in nodeList.indices || to !in nodeList.indices) return false
+                    Collections.swap(nodeList, from, to)
+                    nodeAdapter.notifyItemMoved(from, to)
+                    refreshVisibleBadges()
+                    markChanged()
+                    return true
+                }
+
+                override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+                override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                    super.clearView(recyclerView, viewHolder)
+                    refreshVisibleBadges()
+                }
             }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
-
-            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-                super.clearView(recyclerView, viewHolder)
-                refreshVisibleBadges()
+            itemTouchHelper = ItemTouchHelper(callback).also {
+                it.attachToRecyclerView(binding.recyclerNodeOrder)
             }
-        }
-        itemTouchHelper = ItemTouchHelper(callback).also {
-            it.attachToRecyclerView(binding.recyclerNodeOrder)
         }
 
         if (hasChanges) {
@@ -228,7 +239,9 @@ class BalancerNodeOrderActivity : ThemedActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         val sortItem = menu.findItem(R.id.action_sort_by_latency)
-        sortItem?.isEnabled = nodeList.size > 1
+        sortItem?.isVisible = allowReorder
+        sortItem?.isEnabled = allowReorder && nodeList.size > 1
+        menu.findItem(R.id.action_clear_all)?.isVisible = nodeList.isNotEmpty()
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -240,6 +253,13 @@ class BalancerNodeOrderActivity : ThemedActivity() {
             }
             R.id.action_sort_by_latency -> {
                 sortNodesByCurrentLatency()
+                true
+            }
+            R.id.action_clear_all -> {
+                if (nodeList.isNotEmpty()) {
+                    nodeList.clear()
+                    markChangedAndRefresh()
+                }
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -434,6 +454,8 @@ class BalancerNodeOrderActivity : ThemedActivity() {
 
         fun bind(entity: ProxyEntity, position: Int) {
             val ctx = itemView.context
+            (priorityIndex.parent as? View)?.isVisible = allowReorder
+            dragHandle.isVisible = allowReorder
             bindIndex(position)
             nodeName.text = entity.displayName()
             nodeProtocol.text = entity.displayType()

@@ -131,9 +131,9 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		}
 	}
 
-	if !persistedLoaded && len(options.InitialDelays) > 0 {
+	if len(options.InitialDelays) > 0 {
 		for memberTag, delay := range options.InitialDelays {
-			if delay > 0 {
+			if delay > 0 && (!persistedLoaded || !g.scorer.hasMemberDelay(memberTag)) {
 				g.scorer.recordSample(memberTag, delay, nil, now)
 				if history != nil {
 					history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
@@ -165,7 +165,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	pauseMgr := service.FromContext[pause.Manager](ctx)
 	g.prober = newProber(cfg, g.scorer, g.passive, history, pauseMgr, logger, g.outboundByTag)
 	g.prober.onSwitchFn = func() {
-		g.handleSwitchInterrupt()
+		g.onActiveNodeSwitched()
 		go g.saveState()
 	}
 	g.prober.onProbeSuccessFn = func(tag string) {
@@ -332,6 +332,15 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 	return true
 }
 
+func (g *AutoSelect) onActiveNodeSwitched() {
+	if g.passive != nil {
+		if active := g.scorer.activeTagSnapshot(); active != "" {
+			g.passive.InvalidateSitesForOtherNodes(active)
+		}
+	}
+	g.handleSwitchInterrupt()
+}
+
 func (g *AutoSelect) handleSwitchInterrupt() {
 	if g.interruptGroup == nil {
 		return
@@ -376,7 +385,7 @@ func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
 		return g.isDialRecentlyFailed(active, now, threshold)
 	}) {
-		g.handleSwitchInterrupt()
+		g.onActiveNodeSwitched()
 		if g.history != nil {
 			g.history.NotifyUpdated()
 		}
@@ -388,7 +397,7 @@ func (g *AutoSelect) promoteOnTrafficSuccess(tag string) {
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
 		return g.isNodeRecentlyFailed(active, now)
 	}) {
-		g.handleSwitchInterrupt()
+		g.onActiveNodeSwitched()
 		if g.history != nil {
 			g.history.NotifyUpdated()
 		}
@@ -445,9 +454,10 @@ func (g *AutoSelect) dialColdStartRace(
 	now time.Time,
 ) (net.Conn, error) {
 	type raceResult struct {
-		tag  string
-		conn net.Conn
-		err  error
+		tag    string
+		conn   net.Conn
+		err    error
+		dialMs uint16
 	}
 	raceCtx, cancelRace := context.WithCancel(ctx)
 	results := make(chan raceResult, len(candidates))
@@ -470,7 +480,9 @@ func (g *AutoSelect) dialColdStartRace(
 				return
 			}
 			attemptCtx, cancelAttempt := withAttemptTimeout(raceCtx, len(candidates) > 1)
+			dialStart := g.now()
 			conn, err := c.ob.DialContext(attemptCtx, network, destination)
+			elapsedMs := g.now().Sub(dialStart).Milliseconds()
 			if cancelAttempt != nil {
 				cancelAttempt()
 			}
@@ -480,7 +492,16 @@ func (g *AutoSelect) dialColdStartRace(
 				}
 				return
 			}
-			results <- raceResult{tag: c.tag, conn: conn, err: err}
+			var measured uint16
+			if err == nil {
+				if elapsedMs <= 0 {
+					elapsedMs = 1
+				} else if elapsedMs > 65535 {
+					elapsedMs = 65535
+				}
+				measured = uint16(elapsedMs)
+			}
+			results <- raceResult{tag: c.tag, conn: conn, err: err, dialMs: measured}
 		}(i, cand)
 	}
 
@@ -500,7 +521,7 @@ func (g *AutoSelect) dialColdStartRace(
 					}
 				}
 			}()
-			g.scorer.recordSample(res.tag, 50, nil, now)
+			g.scorer.recordSample(res.tag, res.dialMs, nil, now)
 			return g.wrapDialConn(ctx, res.conn, res.tag, siteHost), nil
 		}
 		if res.err != nil {
@@ -751,7 +772,7 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 		if g.scorer.switchFromConnectionFailure(tag, "passive failover", now, g.passive, func(candTag string) bool {
 			return g.isDialRecentlyFailed(candTag, now, threshold)
 		}) {
-			g.handleSwitchInterrupt()
+			g.onActiveNodeSwitched()
 			if g.history != nil {
 				g.history.NotifyUpdated()
 			}
@@ -781,7 +802,7 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 		if g.scorer.switchFromConnectionFailure(tag, "dial failover", now, g.passive, func(candTag string) bool {
 			return g.isDialRecentlyFailed(candTag, now, threshold)
 		}) {
-			g.handleSwitchInterrupt()
+			g.onActiveNodeSwitched()
 			if g.history != nil {
 				g.history.NotifyUpdated()
 			}

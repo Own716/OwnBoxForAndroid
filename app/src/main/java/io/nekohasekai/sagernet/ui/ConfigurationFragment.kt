@@ -324,6 +324,42 @@ class ConfigurationFragment @JvmOverloads constructor(
         (activity as? SelectCallback)?.onProfileToggled(profileId, isNowSelected, count)
     }
 
+    fun unselectMultiProfile(profileId: Long) {
+        val removed: Boolean
+        val count: Int
+        synchronized(multiSelectedIds) {
+            removed = multiSelectedIds.remove(profileId)
+            count = multiSelectedIds.size
+        }
+        if (!removed) return
+        if (::adapter.isInitialized) {
+            adapter.groupFragments.values.forEach { fragment ->
+                fragment.adapter?.refreshProfileState(setOf(profileId))
+            }
+        }
+        if (isBatchMode) {
+            updateToolbarForBatchMode()
+        }
+        (activity as? SelectCallback)?.onProfileToggled(profileId, false, count)
+    }
+
+    fun clearMultiSelection() {
+        val removedIds: Set<Long>
+        synchronized(multiSelectedIds) {
+            if (multiSelectedIds.isEmpty()) return
+            removedIds = multiSelectedIds.toSet()
+            multiSelectedIds.clear()
+        }
+        if (::adapter.isInitialized) {
+            adapter.groupFragments.values.forEach { fragment ->
+                fragment.adapter?.refreshProfileState(removedIds)
+            }
+        }
+        if (isBatchMode) {
+            updateToolbarForBatchMode()
+        }
+    }
+
     @Volatile
     private var selectedProxySnapshot = selectedItem?.id ?: 0L
 

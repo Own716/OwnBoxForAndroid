@@ -136,6 +136,13 @@ func (p *prober) allTargets() []string {
 	return append([]string(nil), p.scorer.order...)
 }
 
+func (p *prober) startupPhases() ([]string, []string) {
+	if p.scorer == nil {
+		return nil, nil
+	}
+	return p.scorer.startupPhaseSplit(probeConcurrency)
+}
+
 func (p *prober) resetCheckScheduleLocked(now time.Time) {
 	p.nextCheckAt = now.Add(p.cfg.checkInterval)
 	if p.checkTicker != nil {
@@ -161,9 +168,9 @@ func (p *prober) Start(parent context.Context) {
 	p.lastInterfaceAt = now
 	p.nextCheckAt = now.Add(p.cfg.checkInterval)
 	closeCh := p.closeCh
-	initialDelay := 600 * time.Millisecond
+	initialDelay := 200 * time.Millisecond
 	if p.scorer != nil && p.scorer.hasWarmState() {
-		initialDelay = 1000 * time.Millisecond
+		initialDelay = 300 * time.Millisecond
 	}
 	p.mu.Unlock()
 
@@ -179,7 +186,11 @@ func (p *prober) Start(parent context.Context) {
 			return
 		case <-timer.C:
 		}
-		p.runProbeBatch(ctx, p.allTargets(), time.Time{})
+		phase1, phase2 := p.startupPhases()
+		p.runProbeBatch(ctx, phase1, time.Time{})
+		if len(phase2) > 0 && ctx.Err() == nil {
+			p.runProbeBatch(ctx, phase2, time.Time{})
+		}
 	}()
 }
 
@@ -342,7 +353,7 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 		return nil
 	}
 
-	// Deduplicate targets while preserving order
+	// Deduplicate targets while preserving order, placing the active node first so failover reacts early.
 	uniq := make([]string, 0, len(targets))
 	seen := make(map[string]bool, len(targets))
 	for _, tag := range targets {
@@ -353,6 +364,16 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 	}
 	if len(uniq) == 0 {
 		return nil
+	}
+	activeAtStart := p.scorer.activeTagSnapshot()
+	if activeAtStart != "" {
+		for idx, tag := range uniq {
+			if tag == activeAtStart && idx > 0 {
+				copy(uniq[1:idx+1], uniq[0:idx])
+				uniq[0] = activeAtStart
+				break
+			}
+		}
 	}
 
 	p.checkDoneMu.Lock()
@@ -373,13 +394,40 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 
 	var earlyMu sync.Mutex
 	recordedEarly := make(map[string]bool, len(uniq))
+	var activeFailedInRound atomic.Bool
+	var activeFailureMu sync.Mutex
+	var activeFailureErr error
+	var activeFailureRecorded atomic.Bool
 
 	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](probeConcurrency))
 	for _, tag := range uniq {
 		memberTag := tag
 		b.Go(memberTag, func() (probeOutcome, error) {
 			delay, err := p.probeFn(ctx, memberTag)
-			if err == nil && delay > 0 {
+			if err != nil || delay == 0 {
+				if memberTag == activeAtStart && activeAtStart != "" {
+					activeFailureMu.Lock()
+					activeFailureErr = err
+					activeFailureMu.Unlock()
+					activeFailedInRound.Store(true)
+				}
+				return probeOutcome{tag: memberTag, delay: delay, err: err}, nil
+			}
+			allowEarlyPromotion := !p.scorer.isCurrentActiveHealthy() || activeFailedInRound.Load()
+			if allowEarlyPromotion {
+				if activeFailedInRound.Load() && activeAtStart != "" && activeFailureRecorded.CompareAndSwap(false, true) {
+					activeFailureMu.Lock()
+					afErr := activeFailureErr
+					activeFailureMu.Unlock()
+					failNow := p.now()
+					earlyMu.Lock()
+					recordedEarly[activeAtStart] = true
+					earlyMu.Unlock()
+					p.scorer.recordSample(activeAtStart, 0, afErr, failNow)
+					if p.history != nil {
+						p.history.DeleteURLTestHistory(activeAtStart)
+					}
+				}
 				earlyMu.Lock()
 				recordedEarly[memberTag] = true
 				earlyMu.Unlock()

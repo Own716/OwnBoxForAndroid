@@ -257,3 +257,143 @@ func TestProberStreamingEarlyReadyWithoutWaitingSlowMembers(t *testing.T) {
 		t.Fatalf("expected fast-node still active after batch completion, got %q", active)
 	}
 }
+
+func TestProberBatchAtomicToleranceNoStaleMidBatchSwitch(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	tol := uint16(30)
+	opts := AutoSelectOptions{
+		Outbounds: []string{"node-a", "node-b"},
+		Tolerance: &tol,
+	}.normalized()
+
+	scorer := newScorer([]string{"node-a", "node-b"}, opts)
+	scorer.recordSample("node-a", 80, nil, now)
+	scorer.recordSample("node-b", 120, nil, now)
+	if active, _ := scorer.evaluate(now, nil); active != "node-a" {
+		t.Fatalf("expected node-a active initially, got %q", active)
+	}
+
+	prober := newProber(opts, scorer, nil, urltest.NewHistoryStorage(), nil, nil, nil)
+	var switchCount atomic.Int64
+	prober.onSwitchFn = func() {
+		switchCount.Add(1)
+	}
+
+	aFinished := make(chan struct{})
+	releaseB := make(chan struct{})
+	prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "node-a" {
+			defer close(aFinished)
+			return 180, nil
+		}
+		select {
+		case <-releaseB:
+			return 220, nil
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+
+	batchDone := make(chan struct{})
+	go func() {
+		prober.runProbeBatch(context.Background(), []string{"node-a", "node-b"}, now.Add(10*time.Second))
+		close(batchDone)
+	}()
+
+	select {
+	case <-aFinished:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for node-a probe")
+	}
+	time.Sleep(20 * time.Millisecond)
+
+	// While node-b has not completed this round (stale delay=120ms vs node-a=180ms),
+	// active node-a MUST NOT switch prematurely.
+	if active := scorer.activeTagSnapshot(); active != "node-a" {
+		t.Fatalf("expected no stale mid-batch switch away from node-a, got %q", active)
+	}
+
+	close(releaseB)
+	select {
+	case <-batchDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for batch completion")
+	}
+
+	if active := scorer.activeTagSnapshot(); active != "node-a" {
+		t.Fatalf("expected node-a (180ms < 220ms) to stay active after full round, got %q", active)
+	}
+	if switchCount.Load() != 0 {
+		t.Fatalf("expected 0 switches across round, got %d", switchCount.Load())
+	}
+}
+
+func TestProberTwoPhaseStartupSplitsTop8ThenRemaining(t *testing.T) {
+	tags := []string{"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"}
+	opts := AutoSelectOptions{
+		Outbounds:     tags,
+		SelectionMode: SelectionModeLatency,
+		CheckInterval: badoption.Duration(300 * time.Second),
+	}.normalized()
+
+	scorer := newScorer(tags, opts)
+	now := time.Unix(1700000000, 0)
+	// Seed cached delays where slow nodes are first in order and fast nodes sit later.
+	for i, tag := range tags {
+		scorer.recordSample(tag, uint16(500-i*20), nil, now)
+	}
+	// Make n11 active initially
+	scorer.activeTag = "n11"
+
+	prober := newProber(opts, scorer, nil, urltest.NewHistoryStorage(), nil, nil, nil)
+	var mu sync.Mutex
+	var batches [][]string
+	batch1Done := make(chan struct{}, 1)
+	batch2Done := make(chan struct{}, 1)
+	var batchCounter atomic.Int64
+
+	prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		mu.Lock()
+		if len(batches) == 0 {
+			batches = append(batches, nil)
+		}
+		curIdx := int(batchCounter.Load())
+		for len(batches) <= curIdx {
+			batches = append(batches, nil)
+		}
+		batches[curIdx] = append(batches[curIdx], tag)
+		mu.Unlock()
+		return 60, nil
+	}
+
+	phase1, phase2 := prober.startupPhases()
+	if len(phase1) != probeConcurrency || len(phase2) != len(tags)-probeConcurrency {
+		t.Fatalf("expected phase split 8 / 4, got %d / %d", len(phase1), len(phase2))
+	}
+	if phase1[0] != "n11" {
+		t.Fatalf("expected active node n11 first in phase1, got %v", phase1)
+	}
+
+	prober.runProbeBatch(context.Background(), phase1, now.Add(time.Second))
+	batchCounter.Add(1)
+	close(batch1Done)
+	prober.runProbeBatch(context.Background(), phase2, now.Add(2*time.Second))
+	close(batch2Done)
+	<-batch1Done
+	<-batch2Done
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(batches) != 2 || len(batches[0]) != 8 || len(batches[1]) != 4 {
+		t.Fatalf("expected 2 batches of 8 and 4 probes, got %v", batches)
+	}
+	seen := map[string]bool{}
+	for _, b := range batches {
+		for _, tag := range b {
+			seen[tag] = true
+		}
+	}
+	if len(seen) != len(tags) {
+		t.Fatalf("expected all %d unique nodes probed across two phases, got %d", len(tags), len(seen))
+	}
+}

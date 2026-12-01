@@ -10,4 +10,8 @@
         android:id="@+id/action_sort_by_latency"
         android:title="@string/balancer_node_order_sort_latency"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_clear_all"
+        android:title="@string/balancer_node_order_clear_all"
+        app:showAsAction="never" />
 </menu>
