@@ -39,22 +39,35 @@ jobs:
               exit 1
             fi
           fi
-      - name: Golang Status
-        run: find buildScript libcore/*.sh nb4a.properties | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
+      - name: LibCore Fingerprint
+        run: |
+          {
+            echo "go=1.26"
+            grep '^SINGBOX_VERSION=' nb4a.properties | tr -d '\r'
+            git ls-files buildScript/lib/core buildScript/lib/core.sh buildScript/init/env.sh buildScript/init/env_ndk.sh libcore | LC_ALL=C sort | xargs sha1sum
+          } | sha1sum > libcore_fingerprint
       - name: LibCore Cache
         id: cache
         uses: actions/cache@v4
         with:
           path: |
             app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
+          key: libcore-aar-v2-${{ hashFiles('libcore_fingerprint') }}
       - name: Install Golang
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v6
         with:
           go-version: "1.26.x"
+          cache: true
+          cache-dependency-path: libcore/go.sum
+      - name: Gomobile Tools Cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/gomobile-matsuri
+            ~/go/bin/gobind-matsuri
+          key: gomobile-matsuri-v1-go1.26-${{ hashFiles('libcore/init.sh') }}
       - name: Native Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./run lib core
@@ -112,11 +125,21 @@ jobs:
           unzip -p app/libs/libcore.aar classes.jar > /tmp/libcore-classes.jar
           unzip -l /tmp/libcore-classes.jar | grep -q 'libcore/Libcore.class'
           unzip -l /tmp/libcore-classes.jar | grep -q 'go/Seq.class'
-      - name: Gradle cache
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Resolve Geo Asset Versions
+        id: geo_ver
+        run: |
+          GEOIP=$(curl -sI "https://github.com/SagerNet/sing-geoip/releases/latest" | grep -i '^location:' | sed -E 's/.*\/tag\/([^\r\n]+).*/\1/' | tr -d '\r\n')
+          GEOSITE=$(curl -sI "https://github.com/SagerNet/sing-geosite/releases/latest" | grep -i '^location:' | sed -E 's/.*\/tag\/([^\r\n]+).*/\1/' | tr -d '\r\n')
+          echo "geoip=${GEOIP:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "geosite=${GEOSITE:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Geo Assets Cache
+        if: steps.geo_ver.outputs.geoip != 'unknown' && steps.geo_ver.outputs.geosite != 'unknown'
         uses: actions/cache@v4
         with:
-          path: ~/.gradle
-          key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
+          path: app/src/main/assets/sing-box
+          key: sing-box-geo-assets-v1-${{ steps.geo_ver.outputs.geoip }}-${{ steps.geo_ver.outputs.geosite }}
       - name: Gradle Build
         env:
           BUILD_PLUGIN: none

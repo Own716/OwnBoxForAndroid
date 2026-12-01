@@ -20,6 +20,7 @@ data class StrategyMemberSnapshot(
     val failCount: Int = 0,
     val suspectUntilMs: Long = 0L,
     val suspectRemainingSec: Int = 0,
+    val tier: Int = 0,
 ) {
     val isUnavailable: Boolean
         get() = error.isNotBlank() || role == "failed" || role == "suspect"
@@ -103,6 +104,7 @@ object StrategySnapshot {
                         failCount = item.optInt("failCount", 0),
                         suspectUntilMs = item.optLong("suspectUntilMs", 0L),
                         suspectRemainingSec = item.optInt("suspectRemainingSec", 0),
+                        tier = item.optInt("tier", 0),
                     )
                 )
             }
@@ -171,14 +173,61 @@ object StrategySnapshot {
     fun sortMembersForDisplay(
         members: List<StrategyMemberSnapshot>,
         sortMode: MemberDisplaySort = MemberDisplaySort.DEFAULT_ORDER,
+        selectionMode: String = "",
     ): List<StrategyMemberSnapshot> {
         if (members.size <= 1) return members
         return when (sortMode) {
-            MemberDisplaySort.DEFAULT_ORDER -> members.sortedBy { member ->
+            MemberDisplaySort.DEFAULT_ORDER -> {
+                val normMode = selectionMode.trim().lowercase()
+                val isLatencyMode = normMode == "latency" || normMode == "leastping" || normMode == "least_ping"
+                val hasTiers = members.any { it.tier > 0 }
                 when {
-                    member.isUnavailable -> 2
-                    member.pinned || member.active || member.role == "active" -> 0
-                    else -> 1
+                    isLatencyMode -> members.sortedWith(
+                        compareBy<StrategyMemberSnapshot> { member ->
+                            when {
+                                member.isUnavailable -> 3
+                                member.pinned || member.active || member.role == "active" -> 0
+                                member.delay > 0 -> 1
+                                else -> 2
+                            }
+                        }.thenBy { member ->
+                            if (!member.isUnavailable && !(member.pinned || member.active || member.role == "active") && member.delay > 0) {
+                                member.delay
+                            } else {
+                                Int.MAX_VALUE
+                            }
+                        }
+                    )
+
+                    normMode == "priority" && hasTiers -> members.sortedWith(
+                        compareBy<StrategyMemberSnapshot> { member ->
+                            when {
+                                member.isUnavailable -> 2
+                                member.pinned || member.active || member.role == "active" -> 0
+                                else -> 1
+                            }
+                        }.thenBy { member ->
+                            if (!member.isUnavailable && !(member.pinned || member.active || member.role == "active")) {
+                                if (member.tier > 0) member.tier else Int.MAX_VALUE
+                            } else {
+                                0
+                            }
+                        }.thenBy { member ->
+                            if (!member.isUnavailable && !(member.pinned || member.active || member.role == "active")) {
+                                if (member.delay > 0) member.delay else Int.MAX_VALUE
+                            } else {
+                                0
+                            }
+                        }
+                    )
+
+                    else -> members.sortedBy { member ->
+                        when {
+                            member.isUnavailable -> 2
+                            member.pinned || member.active || member.role == "active" -> 0
+                            else -> 1
+                        }
+                    }
                 }
             }
 

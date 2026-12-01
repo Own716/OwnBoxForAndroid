@@ -374,6 +374,94 @@ class StrategySnapshotTest {
     }
 
     @Test
+    fun sortMembersForDisplayDefaultOrderReflectsRealStrategyTakeoverOrder() {
+        val activeSlow = StrategyMemberSnapshot(
+            tag = "out-active", profileId = 1, name = "Active 220", delay = 220, error = "", lastCheckMs = 0L,
+            active = true, pinned = false, role = "active", tier = 1,
+        )
+        val standby420 = StrategyMemberSnapshot(
+            tag = "out-420", profileId = 2, name = "Standby 420", delay = 420, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby", tier = 1,
+        )
+        val standby110 = StrategyMemberSnapshot(
+            tag = "out-110", profileId = 3, name = "Standby 110", delay = 110, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby", tier = 1,
+        )
+        val standby150 = StrategyMemberSnapshot(
+            tag = "out-150", profileId = 4, name = "Standby 150", delay = 150, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby", tier = 1,
+        )
+        val untested = StrategyMemberSnapshot(
+            tag = "out-untested", profileId = 5, name = "Untested", delay = 0, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "reserve", tier = 1,
+        )
+        val failed = StrategyMemberSnapshot(
+            tag = "out-failed", profileId = 6, name = "Failed", delay = 0, error = "i/o timeout", lastCheckMs = 0L,
+            active = false, pinned = false, role = "failed", tier = 1,
+        )
+
+        val latencyOrder = StrategySnapshot.sortMembersForDisplay(
+            listOf(failed, activeSlow, standby420, standby110, untested, standby150),
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER,
+            selectionMode = "latency",
+        )
+        assertEquals(
+            listOf("out-active", "out-110", "out-150", "out-420", "out-untested", "out-failed"),
+            latencyOrder.map { it.tag },
+        )
+
+        val t1Active = activeSlow.copy(tag = "t1-active", delay = 180, tier = 1)
+        val t2Fast = standby110.copy(tag = "t2-fast", delay = 90, tier = 2)
+        val t1Standby140 = standby150.copy(tag = "t1-140", delay = 140, tier = 1)
+        val t1Standby110 = standby110.copy(tag = "t1-110", delay = 110, tier = 1)
+        val ungroupedFast = standby110.copy(tag = "ungrouped-70", delay = 70, tier = 0)
+        val t1Failed = failed.copy(tag = "t1-failed", tier = 1)
+
+        val priorityOrder = StrategySnapshot.sortMembersForDisplay(
+            listOf(t1Failed, t1Active, t2Fast, t1Standby140, ungroupedFast, t1Standby110),
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER,
+            selectionMode = "priority",
+        )
+        assertEquals(
+            listOf("t1-active", "t1-110", "t1-140", "t2-fast", "ungrouped-70", "t1-failed"),
+            priorityOrder.map { it.tag },
+        )
+
+        val fallbackOrder = StrategySnapshot.sortMembersForDisplay(
+            listOf(failed, activeSlow, standby420, standby110),
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER,
+            selectionMode = "fallback",
+        )
+        assertEquals(
+            listOf("out-active", "out-420", "out-110", "out-failed"),
+            fallbackOrder.map { it.tag },
+        )
+    }
+
+    @Test
+    fun parseExtractsMemberTier() {
+        val json = """
+            {
+              "active": true,
+              "strategyType": "autoselect",
+              "selectionMode": "priority",
+              "members": [
+                {
+                  "tag": "out-1",
+                  "profileId": 101,
+                  "name": "Tier 2 Node",
+                  "delay": 95,
+                  "role": "standby",
+                  "tier": 2
+                }
+              ]
+            }
+        """.trimIndent()
+        val snap = StrategySnapshot.parse(json)!!
+        assertEquals(2, snap.members[0].tier)
+    }
+
+    @Test
     fun classifyErrorMapsWrappedGoErrorsBeforeGenericProbeWrapper() {
         assertEquals(StrategySnapshot.ErrorKind.NONE, StrategySnapshot.classifyError("   "))
         assertEquals(

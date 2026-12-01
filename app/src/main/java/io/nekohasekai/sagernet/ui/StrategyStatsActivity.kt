@@ -471,7 +471,8 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         } else {
             StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER
         }
-        val sortedMembers = StrategySnapshot.sortMembersForDisplay(snap.members, sortMode)
+        val effectiveMode = snap.selectionMode.ifBlank { snap.strategyType }
+        val sortedMembers = StrategySnapshot.sortMembersForDisplay(snap.members, sortMode, effectiveMode)
         val previousMembers = memberAdapter.currentList
         memberAdapter.submitList(sortedMembers)
         if (hasMembers && previousMembers == sortedMembers) {

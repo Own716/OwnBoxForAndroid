@@ -254,6 +254,7 @@ object StrategySnapshotHelper {
             val failCount = m.optInt("failCount", 0)
             val suspectUntilMs = m.optLong("suspectUntilMs", 0L)
             val suspectRemainingSec = m.optInt("suspectRemainingSec", 0)
+            val tier = m.optInt("tier", 0)
 
             val memberAvailable = role != "failed" && role != "suspect" && error.isBlank() && delay > 0
             if (memberAvailable) {
@@ -284,6 +285,7 @@ object StrategySnapshotHelper {
                 put("failCount", failCount)
                 put("suspectUntilMs", suspectUntilMs)
                 put("suspectRemainingSec", suspectRemainingSec)
+                put("tier", tier)
             })
         }
 
