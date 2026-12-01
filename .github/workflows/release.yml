@@ -20,6 +20,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Verify Version Sync
+        run: |
+          RELEASE_TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG_VER="${RELEASE_TAG#v}"
+          TAG_VER="${TAG_VER#V}"
+          VERSION_NAME=$(grep '^VERSION_NAME=' nb4a.properties | cut -d'=' -f2 | tr -d '\r\n')
+          PRE_VERSION_NAME=$(grep '^PRE_VERSION_NAME=' nb4a.properties | cut -d'=' -f2 | tr -d '\r\n')
+          LATEST_RELEASE_VERSION=$(grep '^LATEST_RELEASE_VERSION=' nb4a.properties | cut -d'=' -f2 | tr -d '\r\n')
+          if echo "$RELEASE_TAG" | grep -qiE '(preview|alpha|beta)'; then
+            if [ "$TAG_VER" != "$PRE_VERSION_NAME" ]; then
+              echo "::error::Pre-release tag ($RELEASE_TAG) does not match PRE_VERSION_NAME ($PRE_VERSION_NAME)"
+              exit 1
+            fi
+          else
+            if [ "$TAG_VER" != "$VERSION_NAME" ] || [ "$TAG_VER" != "$LATEST_RELEASE_VERSION" ]; then
+              echo "::error::Formal release tag ($RELEASE_TAG) must match VERSION_NAME ($VERSION_NAME) and LATEST_RELEASE_VERSION ($LATEST_RELEASE_VERSION)"
+              exit 1
+            fi
+          fi
       - name: Golang Status
         run: find buildScript libcore/*.sh nb4a.properties | xargs cat | sha1sum > golang_status
       - name: Libcore Status
@@ -39,6 +58,10 @@ jobs:
       - name: Native Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./run lib core
+      - name: Run LibCore Unit Tests
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... .
       - name: Verify LibCore AAR
         run: |
           test -s app/libs/libcore.aar
@@ -117,13 +140,21 @@ jobs:
 
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           ./run init action gradle
-          ./gradlew app:assemblePreviewRelease
+
+          RELEASE_TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if echo "$RELEASE_TAG" | grep -qiE '(preview|alpha|beta)'; then
+            ./gradlew app:testPreviewDebugUnitTest app:assemblePreviewRelease
+            FALLBACK_APK_DIR="app/build/outputs/apk/preview/release"
+          else
+            ./gradlew app:testOssDebugUnitTest app:assembleOssRelease
+            FALLBACK_APK_DIR="app/build/outputs/apk/oss/release"
+          fi
 
           APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -n 1)
           if [ -n "$APK" ]; then
             APK_DIR=$(dirname "$APK")
           else
-            APK_DIR="app/build/outputs/apk/preview/release"
+            APK_DIR="$FALLBACK_APK_DIR"
           fi
 
           APKSIGNER=$(find ${ANDROID_HOME}/build-tools -name apksigner | sort -V | tail -n 1)
