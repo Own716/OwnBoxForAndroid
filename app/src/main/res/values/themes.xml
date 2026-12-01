@@ -1136,4 +1136,15 @@
         <item name="tabStyle">@style/Widget.SagerNet.TabLayout</item>
         <item name="tabTextAppearance">@style/Widget.SagerNet.TabLayout.TextAppearance</item>
     </style>
+
+    <style name="Theme.OwnBox.ShortcutNoAnim" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
 </resources>

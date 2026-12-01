@@ -58,6 +58,7 @@ class BaseService {
         @Volatile var isSmartStopped = false
         @Volatile var smartStopReason: String? = null
         @Volatile var isRestarting = false
+        @Volatile var pendingRestart = false
         @Volatile var manualStopRequested = false
         var smartAutoStopController: SmartAutoStopController? = null
 
@@ -598,22 +599,6 @@ class BaseService {
         }
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
-            LandingIpManager.clearCache(resetBackoff = true)
-            DataStore.baseService = null
-            DataStore.vpnService = null
-            DataStore.mixedInboundAuthed = false
-            if (!restart) {
-                data.manualStopRequested = true
-                data.cacheRecoveryAttempts = 0
-                data.networkSwitchRetryAttempts = 0
-                data.isSmartStopped = false
-                data.smartStopReason = null
-                runCatching { data.smartAutoStopController?.stop() }
-                data.smartAutoStopController = null
-            } else {
-                data.manualStopRequested = false
-            }
-
             val serviceId = Integer.toHexString(System.identityHashCode(data))
             val proxy = data.proxy
             val proxyId = proxy?.let { Integer.toHexString(System.identityHashCode(it)) } ?: "none"
@@ -627,16 +612,38 @@ class BaseService {
                     "hasMessage=${msg != null} caller=$caller"
             )
             if (data.state == State.Stopping) {
-                if (!restart) {
+                if (restart) {
+                    data.pendingRestart = true
+                    data.manualStopRequested = false
+                } else {
+                    data.pendingRestart = false
                     data.isRestarting = false
                     data.manualStopRequested = true
                 }
                 Logs.i(
                     "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "stage=ignored-already-stopping"
+                        "stage=ignored-already-stopping pendingRestart=${data.pendingRestart}"
                 )
                 return
             }
+
+            LandingIpManager.clearCache(resetBackoff = true)
+            DataStore.mixedInboundAuthed = false
+            data.pendingRestart = restart
+            if (!restart) {
+                DataStore.baseService = null
+                DataStore.vpnService = null
+                data.manualStopRequested = true
+                data.cacheRecoveryAttempts = 0
+                data.networkSwitchRetryAttempts = 0
+                data.isSmartStopped = false
+                data.smartStopReason = null
+                runCatching { data.smartAutoStopController?.stop() }
+                data.smartAutoStopController = null
+            } else {
+                data.manualStopRequested = false
+            }
+
             this as Service
             data.isRestarting = restart
 
@@ -682,16 +689,6 @@ class BaseService {
                     recordCleanupFailure("process-cleanup-boundary", error)
                 } finally {
                     runCatching { ActiveOutboundTracker.reset() }
-                }
-
-                try {
-                    if (data.closeReceiverRegistered) {
-                        unregisterReceiver(data.receiver)
-                    }
-                } catch (error: Throwable) {
-                    recordCleanupFailure("receiver-unregister", error)
-                } finally {
-                    data.closeReceiverRegistered = false
                     data.proxy = null
                     data.isRestarting = false
                 }
@@ -705,6 +702,27 @@ class BaseService {
                     )
                 }
 
+                val shouldRestartBeforeDelay = (restart || data.pendingRestart) && !data.manualStopRequested
+                if (shouldRestartBeforeDelay) {
+                    delay(100)
+                }
+                val shouldRestart = (restart || data.pendingRestart) && !data.manualStopRequested
+                data.pendingRestart = false
+
+                if (!shouldRestart) {
+                    DataStore.baseService = null
+                    DataStore.vpnService = null
+                    try {
+                        if (data.closeReceiverRegistered) {
+                            unregisterReceiver(data.receiver)
+                        }
+                    } catch (error: Throwable) {
+                        recordCleanupFailure("receiver-unregister", error)
+                    } finally {
+                        data.closeReceiverRegistered = false
+                    }
+                }
+
                 try {
                     data.changeState(State.Stopped, originalMessage)
                 } catch (error: Throwable) {
@@ -712,13 +730,12 @@ class BaseService {
                 }
                 Logs.i(
                     "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "stage=stopped restart=$restart hasCleanupError=${cleanupError != null}"
+                        "stage=stopped restart=$shouldRestart hasCleanupError=${cleanupError != null}"
                 )
 
                 try {
                     // stop the service if nothing has bound to it
-                    if (restart && !data.manualStopRequested) {
-                        delay(100)
+                    if (shouldRestart) {
                         data.state = State.Stopped
                         startRunner()
                     } else {
@@ -897,7 +914,19 @@ class BaseService {
             DataStore.baseService = this
 
             val data = data
-            if (data.state != State.Stopped) return Service.START_STICKY
+            when (data.state) {
+                State.Stopping -> {
+                    data.pendingRestart = true
+                    data.manualStopRequested = false
+                    return Service.START_STICKY
+                }
+                State.Suspended -> {
+                    smartResume(manual = true)
+                    return Service.START_STICKY
+                }
+                State.Stopped -> {}
+                else -> return Service.START_STICKY
+            }
             var profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
             if (profile == null) {
                 profile = SagerDatabase.proxyDao.getAll().firstOrNull()?.also {

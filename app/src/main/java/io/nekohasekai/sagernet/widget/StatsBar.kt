@@ -670,13 +670,13 @@ class StatsBar @JvmOverloads constructor(
         pendingTransition = null
         when (transition) {
             Transition.ShowImmediate -> commitVisible(animated = false)
-            Transition.ShowAnimated -> commitVisible(animated = true)
+            Transition.ShowAnimated -> commitVisible(animated = true, expandFromButton = true)
             Transition.HideImmediate -> commitHidden(animated = false)
             Transition.HideAnimated -> commitHidden(animated = true)
         }
     }
 
-    private fun commitVisible(animated: Boolean) {
+    private fun commitVisible(animated: Boolean, expandFromButton: Boolean = false) {
         scrollHidden = false
         resetScrollDriverState()
         isClickable = true
@@ -700,9 +700,12 @@ class StatsBar @JvmOverloads constructor(
             return
         }
         isAnimatingVisibility = true
-        if (translationY < 1f) translationY = hiddenOffset()
+        if (!expandFromButton && translationY < 1f) translationY = hiddenOffset()
         io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
-            animateBarShow {
+            animateBarShow(
+                expandFromButton = expandFromButton,
+                expandFromRight = bottomBarStyle == 0,
+            ) {
                 isAnimatingVisibility = false
                 if (shouldShow() && !scrollHidden) {
                     translationY = 0f

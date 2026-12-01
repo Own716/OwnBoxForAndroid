@@ -24,34 +24,49 @@ import android.app.Activity
 import android.content.pm.ShortcutManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.getSystemService
-import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.ShortcutHelper
+import io.nekohasekai.sagernet.ShortcutMode
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 
 class QuickDisableShortcut : Activity(), SagerConnection.Callback {
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+    private val handler = Handler(Looper.getMainLooper())
+    private var timeoutRunnable: Runnable? = null
+    private var handled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShortcutHelper.disableTransitions(this)
+        timeoutRunnable = ShortcutHelper.startTimeout(handler) {
+            if (!handled) {
+                handled = true
+                ShortcutHelper.finishNoAnim(this)
+            }
+        }
         connection.connect(this, this)
         if (Build.VERSION.SDK_INT >= 25) {
-            getSystemService<ShortcutManager>()!!.reportShortcutUsed("disable")
+            getSystemService<ShortcutManager>()?.reportShortcutUsed("disable")
         }
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
-        val state = BaseService.State.values()[service.state]
-        if (state.canStop) {
-            SagerNet.stopService()
-        }
-        finish()
+        if (handled) return
+        handled = true
+        timeoutRunnable?.let { handler.removeCallbacks(it) }
+        val state = BaseService.State.values().getOrElse(service.state) { BaseService.State.Stopped }
+        ShortcutHelper.performAction(this, ShortcutMode.DISABLE, state)
+        ShortcutHelper.finishNoAnim(this)
     }
 
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
 
     override fun onDestroy() {
+        timeoutRunnable?.let { handler.removeCallbacks(it) }
         connection.disconnect(this)
         super.onDestroy()
     }

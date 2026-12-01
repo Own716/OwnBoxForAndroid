@@ -58,6 +58,8 @@
     <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
     <string name="group_delete_confirm_prompt">Are you sure you want to remove this group?</string>
+    <string name="group_delete_confirm_detail">Are you sure you want to delete group \"%1$s\" (%2$d profiles)?</string>
+    <string name="cannot_delete_active_group">This group contains the currently active profile and cannot be deleted. Please disconnect or switch to another profile first.</string>
     <string name="group_added">Added: \n%s</string>
     <string name="group_changed">Updated: \n%s</string>
     <string name="group_deleted">Deleted: \n%s</string>

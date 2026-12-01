@@ -371,9 +371,9 @@
             android:exported="true"
             android:label="@string/quick_toggle"
             android:launchMode="singleTask"
-            android:process=":bg"
+            android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:theme="@style/Theme.OwnBox.ShortcutNoAnim">
             <intent-filter>
                 <action android:name="android.intent.action.CREATE_SHORTCUT" />
             </intent-filter>
@@ -384,18 +384,18 @@
             android:exported="true"
             android:label="@string/quick_enable"
             android:launchMode="singleTask"
-            android:process=":bg"
+            android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@style/Theme.OwnBox.ShortcutNoAnim" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_disable"
             android:launchMode="singleTask"
-            android:process=":bg"
+            android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@style/Theme.OwnBox.ShortcutNoAnim" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AppManagerActivity"
             android:configChanges="uiMode"

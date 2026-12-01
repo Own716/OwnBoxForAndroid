@@ -8,18 +8,12 @@ import android.view.PointerIcon
 import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.TooltipCompat
-import androidx.dynamicanimation.animation.DynamicAnimation
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import androidx.vectordrawable.graphics.drawable.Animatable2Compat
 import androidx.vectordrawable.graphics.drawable.AnimatedVectorDrawableCompat
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.progressindicator.BaseProgressIndicator
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.*
 
 class ServiceButton @JvmOverloads constructor(
@@ -27,7 +21,7 @@ class ServiceButton @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
 ) :
-    FloatingActionButton(context, attrs, defStyleAttr), DynamicAnimation.OnAnimationEndListener {
+    FloatingActionButton(context, attrs, defStyleAttr) {
 
     private val callback = object : Animatable2Compat.AnimationCallback() {
         override fun onAnimationEnd(drawable: Drawable) {
@@ -43,7 +37,7 @@ class ServiceButton @JvmOverloads constructor(
 
     private inner class AnimatedState(
         @DrawableRes resId: Int,
-        private val onStart: BaseProgressIndicator<*>.() -> Unit = { hideProgress() }
+        private val onStart: ServiceButton.() -> Unit = { hideProgress() }
     ) {
         val icon: AnimatedVectorDrawableCompat =
             AnimatedVectorDrawableCompat.create(context, resId)!!.apply {
@@ -53,7 +47,7 @@ class ServiceButton @JvmOverloads constructor(
         fun start() {
             setImageDrawable(icon)
             icon.start()
-            progress.onStart()
+            this@ServiceButton.onStart()
         }
 
         fun stop() = icon.stop()
@@ -62,41 +56,70 @@ class ServiceButton @JvmOverloads constructor(
     private val iconStopped by lazy { AnimatedState(R.drawable.ic_service_stopped) }
     private val iconConnecting by lazy {
         AnimatedState(R.drawable.ic_service_connecting) {
-            hideProgress()
-            delayedAnimation = (context as LifecycleOwner).lifecycleScope.launch {
-                delay(context.resources.getInteger(android.R.integer.config_mediumAnimTime) + 1000L)
-                isIndeterminate = true
-                show()
-            }
+            showProgress()
         }
     }
-    private val iconConnected by lazy {
-        AnimatedState(R.drawable.ic_service_connected) {
-            delayedAnimation?.cancel()
-            setProgressCompat(1, true)
-        }
-    }
+    private val iconConnected by lazy { AnimatedState(R.drawable.ic_service_connected) }
     private val iconStopping by lazy { AnimatedState(R.drawable.ic_service_stopping) }
     private val animationQueue = ArrayDeque<AnimatedState>()
 
     private var checked = false
-    private var delayedAnimation: Job? = null
     private lateinit var progress: BaseProgressIndicator<*>
     fun initProgress(progress: BaseProgressIndicator<*>) {
         this.progress = progress
-        progress.progressDrawable?.addSpringAnimationEndListener(this)
     }
 
-    override fun onAnimationEnd(
-        animation: DynamicAnimation<out DynamicAnimation<*>>?, canceled: Boolean, value: Float,
-        velocity: Float
-    ) {
-        if (!canceled) progress.hide()
+    fun syncProgressSize(fabDiameterPx: Int, ringWidthPx: Int) {
+        if (!::progress.isInitialized) return
+        progress.trackThickness = ringWidthPx
+        val desiredSize = fabDiameterPx + ringWidthPx
+        if (progress is com.google.android.material.progressindicator.CircularProgressIndicator) {
+            progress.indicatorInset = 0
+            if (progress.indicatorSize != desiredSize) {
+                progress.indicatorSize = desiredSize
+            }
+        }
+        val lp = progress.layoutParams
+        if (lp != null && (lp.width != desiredSize || lp.height != desiredSize)) {
+            lp.width = desiredSize
+            lp.height = desiredSize
+            progress.layoutParams = lp
+        }
     }
 
-    fun hideProgress() {
-        delayedAnimation?.cancel()
-        progress.hide()
+    fun showProgress() {
+        if (!::progress.isInitialized) return
+        progress.animate().cancel()
+        if (progress.visibility != View.VISIBLE) {
+            progress.alpha = 0f
+            progress.isIndeterminate = true
+        }
+        progress.visibility = View.VISIBLE
+        progress.show()
+        progress.animate()
+            .alpha(1f)
+            .setDuration(150L)
+            .setListener(null)
+            .start()
+    }
+
+    fun hideProgress(animated: Boolean = true) {
+        if (!::progress.isInitialized) return
+        progress.animate().cancel()
+        if (!animated || progress.visibility != View.VISIBLE || progress.alpha <= 0.01f) {
+            progress.alpha = 0f
+            progress.hide()
+            progress.visibility = View.INVISIBLE
+            return
+        }
+        progress.animate()
+            .alpha(0f)
+            .setDuration(150L)
+            .withEndAction {
+                progress.hide()
+                progress.visibility = View.INVISIBLE
+            }
+            .start()
     }
 
     override fun onCreateDrawableState(extraSpace: Int): IntArray {
@@ -128,11 +151,10 @@ class ServiceButton @JvmOverloads constructor(
         )
         contentDescription = description
         TooltipCompat.setTooltipText(this, description)
-        val enabled = state.canStop || state == BaseService.State.Stopped || state == BaseService.State.Suspended
-        isEnabled = enabled
+        isEnabled = true
         if (Build.VERSION.SDK_INT >= 24) pointerIcon = PointerIcon.getSystemIcon(
             context,
-            if (enabled) PointerIcon.TYPE_HAND else PointerIcon.TYPE_WAIT
+            PointerIcon.TYPE_HAND
         )
     }
 

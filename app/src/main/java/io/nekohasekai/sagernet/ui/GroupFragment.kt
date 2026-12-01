@@ -19,6 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SubscriptionUpdater
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
@@ -77,7 +78,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder
             ): Int {
                 val proxyGroup = (viewHolder as GroupHolder).proxyGroup
-                if (proxyGroup.id in GroupUpdater.updating) {
+                if (proxyGroup.ungrouped || proxyGroup.id in GroupUpdater.updating) {
                     return 0
                 }
                 return super.getSwipeDirs(recyclerView, viewHolder)
@@ -95,8 +96,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val index = viewHolder.bindingAdapterPosition
-                groupAdapter.remove(index)
-                undoManager.remove(index to (viewHolder as GroupHolder).proxyGroup)
+                if (index == RecyclerView.NO_POSITION) return
+                val proxyGroup = (viewHolder as GroupHolder).proxyGroup
+                groupAdapter.notifyItemChanged(index)
+                requestDeleteGroup(proxyGroup, fromSwipe = true)
             }
 
             override fun onMove(
@@ -122,6 +125,62 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         if (!::groupListView.isInitialized) return
         groupListView.clipToPadding = false
         groupListView.updatePadding(bottom = dp2px(if (DataStore.showBottomBar) 80 else 4))
+    }
+
+    private fun requestDeleteGroup(proxyGroup: ProxyGroup, fromSwipe: Boolean) {
+        if (proxyGroup.ungrouped) return
+        val groupId = proxyGroup.id
+        runOnDefaultDispatcher {
+            val activeId = DataStore.currentProfile.takeIf { it > 0L } ?: DataStore.selectedProxy
+            val activeProxy = if (activeId > 0L) SagerDatabase.proxyDao.getById(activeId) else null
+            if (DataStore.serviceState != BaseService.State.Stopped && activeProxy?.groupId == groupId) {
+                onMainDispatcher {
+                    if (!isAdded) return@onMainDispatcher
+                    alert(getString(R.string.cannot_delete_active_group)).tryToShow()
+                }
+                return@runOnDefaultDispatcher
+            }
+            val count = SagerDatabase.proxyDao.countByGroup(groupId).toInt()
+            onMainDispatcher {
+                if (!isAdded) return@onMainDispatcher
+                if (!fromSwipe || DataStore.confirmProfileDelete) {
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.delete)
+                        .setMessage(getString(R.string.group_delete_confirm_detail, proxyGroup.displayName(), count))
+                        .setPositiveButton(R.string.yes) { _, _ -> performDeleteGroup(proxyGroup) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .let { builder ->
+                            io.nekohasekai.sagernet.ui.motion.SmoothMotion.run { builder.showSmooth() }
+                        }
+                } else {
+                    performDeleteGroup(proxyGroup)
+                }
+            }
+        }
+    }
+
+    private fun performDeleteGroup(proxyGroup: ProxyGroup) {
+        val groupId = proxyGroup.id
+        undoManager.flush()
+        runOnDefaultDispatcher {
+            if (DataStore.selectedProxy > 0L) {
+                val currentProxy = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
+                if (currentProxy != null && currentProxy.groupId == groupId) {
+                    val fallback = SagerDatabase.proxyDao.getAll().firstOrNull {
+                        it.groupId != groupId && !DataStore.isGroupDisabled(it.groupId)
+                    }
+                    DataStore.selectedProxy = fallback?.id ?: 0L
+                }
+            }
+            if (DataStore.selectedGroup == groupId) {
+                val remaining = SagerDatabase.groupDao.allGroups().filter { it.id != groupId }
+                DataStore.selectedGroup = remaining.firstOrNull()?.id ?: 0L
+            }
+            GroupManager.deleteGroup(groupId)
+            onMainDispatcher {
+                safeSnackbar(getString(R.string.group_deleted, proxyGroup.displayName()))
+            }
+        }
     }
 
     private var lastCompactGroupCards: Boolean? = null
@@ -437,34 +496,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 }
 
                 R.id.action_delete_group -> {
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(R.string.delete)
-                        .setMessage(R.string.group_delete_confirm_prompt)
-                        .setPositiveButton(R.string.yes) { _, _ ->
-                            val groupId = proxyGroup.id
-                            undoManager.flush()
-                            runOnDefaultDispatcher {
-                                if (DataStore.selectedProxy > 0L) {
-                                    val currentProxy = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
-                                    if (currentProxy != null && currentProxy.groupId == groupId) {
-                                        val fallback = SagerDatabase.proxyDao.getAll().firstOrNull {
-                                            it.groupId != groupId && !DataStore.isGroupDisabled(it.groupId)
-                                        }
-                                        DataStore.selectedProxy = fallback?.id ?: 0L
-                                    }
-                                }
-                                if (DataStore.selectedGroup == groupId) {
-                                    val remaining = SagerDatabase.groupDao.allGroups().filter { it.id != groupId }
-                                    DataStore.selectedGroup = remaining.firstOrNull()?.id ?: 0L
-                                }
-                                GroupManager.deleteGroup(groupId)
-                                onMainDispatcher {
-                                    safeSnackbar(getString(R.string.group_deleted, proxyGroup.displayName()))
-                                }
-                            }
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    requestDeleteGroup(proxyGroup, fromSwipe = false)
                 }
             }
 

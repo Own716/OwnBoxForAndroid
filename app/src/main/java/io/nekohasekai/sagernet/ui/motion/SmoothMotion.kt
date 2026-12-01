@@ -408,12 +408,24 @@ object SmoothMotion {
         }
     }
 
-    fun View.animateBarShow(onFinished: () -> Unit) {
+    fun View.animateBarShow(
+        expandFromButton: Boolean = false,
+        expandFromRight: Boolean = false,
+        onFinished: () -> Unit,
+    ) {
         val p = params()
-        pivotX = width * 0.5f
-        pivotY = height * 0.9f
-        scaleX = (0.86f + (1f - p.popupStartScaleX) * -0.06f).coerceIn(0.78f, 0.95f)
-        scaleY = 0.84f
+        if (expandFromButton) {
+            pivotX = width * if (expandFromRight) 0.85f else 0.5f
+            pivotY = height * 0.5f
+            scaleX = 0.25f
+            scaleY = 0.72f
+            translationY = 0f
+        } else {
+            pivotX = width * 0.5f
+            pivotY = height * 0.9f
+            scaleX = (0.86f + (1f - p.popupStartScaleX) * -0.06f).coerceIn(0.78f, 0.95f)
+            scaleY = 0.84f
+        }
         alpha = 0f
 
         animate().setListener(null).withEndAction(null).cancel()
@@ -423,16 +435,13 @@ object SmoothMotion {
             .setInterpolator(smoothOutInterpolator)
             .start()
 
-        springFor(
+        val xSpring = springFor(
             R.id.motion_tag_spring_x,
             DynamicAnimation.SCALE_X,
             1f,
             p.popupDamping,
             p.popupStiffness,
-        ).apply {
-            cancel()
-            start()
-        }
+        )
         springFor(
             R.id.motion_tag_spring_y,
             DynamicAnimation.SCALE_Y,
@@ -465,9 +474,18 @@ object SmoothMotion {
                 }
             }
         }
-        tySpring.cancel()
-        tySpring.addEndListener(listener)
-        tySpring.start()
+        if (expandFromButton) {
+            tySpring.cancel()
+            xSpring.cancel()
+            xSpring.addEndListener(listener)
+            xSpring.start()
+        } else {
+            xSpring.cancel()
+            xSpring.start()
+            tySpring.cancel()
+            tySpring.addEndListener(listener)
+            tySpring.start()
+        }
     }
 
     fun View.animateFabMoveDelta(dx: Float, dy: Float, targetTransY: Float) {

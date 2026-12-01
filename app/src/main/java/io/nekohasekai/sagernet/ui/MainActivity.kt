@@ -118,10 +118,8 @@ class MainActivity : ThemedActivity(),
         }
         val bottomFactor = UiScaleManager.bottomBarFactor()
         if (bottomFactor != 1.0f) {
-            binding.fab.scaleX = bottomFactor
-            binding.fab.scaleY = bottomFactor
-            binding.fabProgress.scaleX = bottomFactor
-            binding.fabProgress.scaleY = bottomFactor
+            binding.fabContainer.scaleX = bottomFactor
+            binding.fabContainer.scaleY = bottomFactor
         }
         val isNight = Theme.usingNightMode(this)
         val fabBgColor = when {
@@ -317,8 +315,15 @@ class MainActivity : ThemedActivity(),
 
         binding.fab.setOnClickListener {
             if (DataStore.hapticFeedback) it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            val liveState = connection.service?.let { svc ->
+                runCatching { BaseService.State.values().getOrElse(svc.state) { DataStore.serviceState } }
+                    .getOrDefault(DataStore.serviceState)
+            } ?: DataStore.serviceState
+            if (liveState != DataStore.serviceState) {
+                DataStore.serviceState = liveState
+            }
             when {
-                DataStore.serviceState == BaseService.State.Suspended -> {
+                liveState == BaseService.State.Suspended -> {
                     if (DataStore.serviceMode == Key.MODE_VPN && android.net.VpnService.prepare(this) != null) {
                         SagerNet.stopService()
                         connect.launch(null)
@@ -326,7 +331,7 @@ class MainActivity : ThemedActivity(),
                         SagerNet.smartResume()
                     }
                 }
-                DataStore.serviceState.canStop -> SagerNet.stopService()
+                liveState.canStop -> SagerNet.stopService()
                 else -> connect.launch(null)
             }
         }
@@ -1126,10 +1131,10 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun syncFabPositionForBottomBar(style: Int = DataStore.bottomBarStyle.coerceIn(0, 2)) {
-        val fabLp = binding.fab.layoutParams as? CoordinatorLayout.LayoutParams ?: return
-        val prevTop = binding.fab.top
-        val prevLeft = binding.fab.left
-        val wasLaidOut = binding.fab.isLaidOut && binding.fab.visibility == View.VISIBLE
+        val fabLp = binding.fabContainer.layoutParams as? CoordinatorLayout.LayoutParams ?: return
+        val prevTop = binding.fabContainer.top
+        val prevLeft = binding.fabContainer.left
+        val wasLaidOut = binding.fabContainer.isLaidOut && binding.fabContainer.visibility == View.VISIBLE
         var lpChanged = false
 
         fun updateLp(
@@ -1158,13 +1163,19 @@ class MainActivity : ThemedActivity(),
             }
         }
 
+        val ringWidthPx = dp(8)
+        val ringHalf = ringWidthPx / 2
+
         if (style == 2) {
             if (binding.fab.customSize != FloatingActionButton.NO_CUSTOM_SIZE) {
                 binding.fab.customSize = FloatingActionButton.NO_CUSTOM_SIZE
             }
+            binding.fab.syncProgressSize(dp(56), ringWidthPx)
+            val targetContainerElev = dp(7).toFloat()
+            if (binding.fabContainer.elevation != targetContainerElev) binding.fabContainer.elevation = targetContainerElev
             val targetFabElev = dp(6).toFloat()
             if (binding.fab.compatElevation != targetFabElev) binding.fab.compatElevation = targetFabElev
-            val targetProgElev = dp(7).toFloat()
+            val targetProgElev = dp(1).toFloat()
             if (binding.fabProgress.elevation != targetProgElev) binding.fabProgress.elevation = targetProgElev
             updateLp(
                 anchorId = R.id.stats,
@@ -1174,9 +1185,10 @@ class MainActivity : ThemedActivity(),
                 rightMargin = 0,
                 bottomMargin = 0,
             )
-            if (lastFabScrollTransY != 0f || binding.fab.translationY != 0f) {
+            if (lastFabScrollTransY != 0f || binding.fabContainer.translationY != 0f) {
                 lastFabScrollTransY = 0f
-                binding.fab.animate().cancel()
+                binding.fabContainer.animate().cancel()
+                binding.fabContainer.translationY = 0f
                 binding.fab.translationY = 0f
                 binding.fabProgress.translationY = 0f
             }
@@ -1194,17 +1206,21 @@ class MainActivity : ThemedActivity(),
             if (binding.fab.customSize != targetSize) {
                 binding.fab.customSize = targetSize
             }
+            binding.fab.syncProgressSize(targetSize, ringWidthPx)
+            val targetContainerElev = dp(11).toFloat()
+            if (binding.fabContainer.elevation != targetContainerElev) binding.fabContainer.elevation = targetContainerElev
             val targetFabElev = dp(10).toFloat()
             if (binding.fab.compatElevation != targetFabElev) binding.fab.compatElevation = targetFabElev
-            val targetProgElev = dp(11).toFloat()
+            val targetProgElev = dp(1).toFloat()
             if (binding.fabProgress.elevation != targetProgElev) binding.fabProgress.elevation = targetProgElev
 
             val targetGravity = if (style == 0) Gravity.BOTTOM or Gravity.END else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            val targetRightMargin = when {
+            val rawRightMargin = when {
                 style == 0 && statsActive -> dp(24)
                 style == 0 -> dp(20)
                 else -> 0
             }
+            val targetRightMargin = if (style == 0) (rawRightMargin - ringHalf).coerceAtLeast(0) else 0
             val statsHeight = binding.stats.height.takeIf { it > 0 } ?: dp(if (style == 0) 64 else 60)
             val restBottom = dp(18) + navInset
             val activeBottom = if (style == 0) {
@@ -1212,7 +1228,8 @@ class MainActivity : ThemedActivity(),
             } else {
                 statsBottom + statsHeight - dp(22)
             }
-            val targetBottomMargin = if (statsActive) activeBottom else restBottom
+            val rawBottomMargin = if (statsActive) activeBottom else restBottom
+            val targetBottomMargin = (rawBottomMargin - ringHalf).coerceAtLeast(0)
 
             updateLp(
                 anchorId = View.NO_ID,
@@ -1224,33 +1241,29 @@ class MainActivity : ThemedActivity(),
             )
 
             val desiredTransY = if (statsActive && statsScrollHidden) {
-                (targetBottomMargin - restBottom).toFloat().coerceAtLeast(0f)
+                (rawBottomMargin - restBottom).toFloat().coerceAtLeast(0f)
             } else {
                 0f
             }
             if (kotlin.math.abs(lastFabScrollTransY - desiredTransY) > 0.5f) {
                 lastFabScrollTransY = desiredTransY
-                binding.fab.animate().cancel()
-                binding.fabProgress.animate().cancel()
+                binding.fabContainer.animate().cancel()
                 if (SmoothMotion.isEnabled()) {
-                    binding.fab.animateFabMoveDelta(0f, binding.fab.translationY, desiredTransY)
-                    binding.fabProgress.animateFabMoveDelta(0f, binding.fabProgress.translationY, desiredTransY)
+                    binding.fabContainer.animateFabMoveDelta(0f, binding.fabContainer.translationY, desiredTransY)
                 } else {
-                    binding.fab.translationY = desiredTransY
-                    binding.fabProgress.translationY = desiredTransY
+                    binding.fabContainer.translationY = desiredTransY
                 }
             }
         }
 
         if (lpChanged) {
-            binding.fab.layoutParams = fabLp
+            binding.fabContainer.layoutParams = fabLp
             if (wasLaidOut && style != 2 && SmoothMotion.isEnabled()) {
-                binding.fab.doOnPreDraw {
+                binding.fabContainer.doOnPreDraw {
                     val dx = (prevLeft - it.left).toFloat()
                     val dy = (prevTop - it.top).toFloat()
                     if (kotlin.math.abs(dx) > 1f || kotlin.math.abs(dy) > 1f) {
                         it.animateFabMoveDelta(dx, dy, lastFabScrollTransY)
-                        binding.fabProgress.animateFabMoveDelta(dx, dy, lastFabScrollTransY)
                     }
                 }
             }
@@ -1272,14 +1285,14 @@ class MainActivity : ThemedActivity(),
             animate,
         )
         syncFabPositionForBottomBar()
+        binding.fabContainer.animate().cancel()
         binding.fab.animate().cancel()
         if (showControls) {
-            binding.fab.translationX = 0f
+            binding.fabContainer.translationX = 0f
+            binding.fabContainer.visibility = View.VISIBLE
             binding.fab.show()
         } else {
-            binding.fab.hideProgress()
-            binding.fabProgress.hide()
-            binding.fabProgress.visibility = View.INVISIBLE
+            binding.fab.hideProgress(false)
             if (animate && binding.fab.isLaidOut) {
                 binding.fab.hide()
             } else {
@@ -1351,11 +1364,12 @@ class MainActivity : ThemedActivity(),
         animate: Boolean = false,
         animateControls: Boolean = animate,
     ) {
+        val previousState = DataStore.serviceState
         DataStore.serviceState = state
         refreshConfigurationProfileState()
         io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(this)
 
-        binding.fab.changeState(state, DataStore.serviceState, animate)
+        binding.fab.changeState(state, previousState, animate)
         binding.stats.changeState(state)
         syncMainControls(
             showWhenConnected = state == BaseService.State.Connected,
@@ -1367,7 +1381,7 @@ class MainActivity : ThemedActivity(),
     override fun snackbarInternal(text: CharSequence): Snackbar {
         return Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG).apply {
             if (binding.fab.isShown) {
-                anchorView = binding.fab
+                anchorView = binding.fabContainer
             }
             // TODO
         }

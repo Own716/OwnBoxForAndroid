@@ -1,24 +1,36 @@
 package io.nekohasekai.sagernet.widget
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.Color
+import android.net.VpnService as AndroidVpnService
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
 import android.text.format.Formatter
 import android.view.View
 import android.widget.RemoteViews
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.ProxyService
+import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.VpnService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.NodeSelectDialogActivity
+import io.nekohasekai.sagernet.ui.VpnRequestActivity
 
 object OwnBoxWidgetHelper {
     const val ACTION_TOGGLE = "com.ownbox.app.widget.ACTION_TOGGLE"
@@ -36,12 +48,114 @@ object OwnBoxWidgetHelper {
         }
         lastToggleTime = now
 
-        when {
-            DataStore.serviceState == BaseService.State.Suspended -> SagerNet.smartResume()
-            DataStore.serviceState.canStop -> SagerNet.stopService()
-            else -> SagerNet.startService()
+        val appContext = context.applicationContext
+        val handler = Handler(Looper.getMainLooper())
+        var completed = false
+        var bound = false
+        var timeoutRunnable: Runnable? = null
+
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                if (completed) {
+                    runCatching { appContext.unbindService(this) }
+                    return
+                }
+                completed = true
+                timeoutRunnable?.let { handler.removeCallbacks(it) }
+                val binder = ISagerNetService.Stub.asInterface(service)
+                val liveState = runCatching {
+                    BaseService.State.values().getOrElse(binder.state) { resolveCrossProcessState(appContext) }
+                }.getOrDefault(resolveCrossProcessState(appContext))
+                DataStore.serviceState = liveState
+                dispatchToggleForState(appContext, liveState)
+                updateAllWidgets(appContext)
+                runCatching { appContext.unbindService(this) }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {}
         }
-        updateAllWidgets(context)
+
+        timeoutRunnable = Runnable {
+            if (!completed) {
+                completed = true
+                if (bound) {
+                    runCatching { appContext.unbindService(connection) }
+                }
+                val fallbackState = resolveCrossProcessState(appContext)
+                dispatchToggleForState(appContext, fallbackState)
+                updateAllWidgets(appContext)
+            }
+        }
+        handler.postDelayed(timeoutRunnable!!, 1500L)
+
+        bound = runCatching {
+            appContext.bindService(
+                Intent(appContext, SagerConnection.serviceClass),
+                connection,
+                Context.BIND_AUTO_CREATE
+            )
+        }.getOrDefault(false)
+
+        if (!bound && !completed) {
+            completed = true
+            timeoutRunnable?.let { handler.removeCallbacks(it) }
+            dispatchToggleForState(appContext, resolveCrossProcessState(appContext))
+            updateAllWidgets(appContext)
+        }
+    }
+
+    private fun dispatchToggleForState(context: Context, state: BaseService.State) {
+        when {
+            state == BaseService.State.Suspended -> {
+                if (DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null) {
+                    SagerNet.stopService()
+                    context.startActivity(
+                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } else {
+                    SagerNet.smartResume()
+                }
+            }
+            state.canStop -> SagerNet.stopService()
+            else -> {
+                if (DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null) {
+                    context.startActivity(
+                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } else {
+                    SagerNet.startService()
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isBgServiceForegroundRunning(context: Context): Boolean {
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            val targetNames = setOf(VpnService::class.java.name, ProxyService::class.java.name)
+            am.getRunningServices(Int.MAX_VALUE).any { info ->
+                info.service.className in targetNames && info.foreground
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun resolveCrossProcessState(context: Context): BaseService.State {
+        val current = DataStore.serviceState
+        val fgRunning = isBgServiceForegroundRunning(context)
+        return when {
+            current == BaseService.State.Idle -> {
+                if (fgRunning) {
+                    BaseService.State.Connected
+                } else {
+                    BaseService.State.Stopped
+                }
+            }
+            current.canStop && !fgRunning && current != BaseService.State.Connecting -> {
+                BaseService.State.Stopped
+            }
+            else -> current
+        }
     }
 
     fun updateAllWidgets(context: Context, speedData: SpeedDisplayData? = null) {
@@ -86,7 +200,7 @@ object OwnBoxWidgetHelper {
     }
 
     private fun getCommonData(context: Context): WidgetCommonData {
-        val state = DataStore.serviceState
+        val state = resolveCrossProcessState(context)
         val isConnected = state == BaseService.State.Connected
         val isConnecting = state == BaseService.State.Connecting
         val isSuspended = state == BaseService.State.Suspended

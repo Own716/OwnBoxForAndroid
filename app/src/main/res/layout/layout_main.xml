@@ -19,33 +19,6 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- We double trackThickness as half of it will be invisible -->
-        <com.google.android.material.progressindicator.CircularProgressIndicator
-            android:id="@+id/fabProgress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:max="1"
-            android:visibility="invisible"
-            app:indicatorColor="?primaryOrTextSecondary"
-            app:layout_anchor="@+id/fab"
-            app:layout_anchorGravity="center"
-            app:layout_behavior="io.nekohasekai.sagernet.widget.FabProgressBehavior"
-            app:trackCornerRadius="@dimen/mtrl_progress_track_thickness"
-            app:trackThickness="8dp" />
-
-        <io.nekohasekai.sagernet.widget.ServiceButton
-            android:id="@+id/fab"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:elevation="6dp"
-            android:nextFocusDown="@+id/stats"
-            app:backgroundTint="?attr/fabColorBackground"
-            app:layout_anchor="@id/stats"
-            app:layout_anchorGravity="top|center_horizontal"
-            app:maxImageSize="24dp"
-            app:pressedTranslationZ="6dp"
-            app:srcCompat="@drawable/ic_service_idle" />
-
         <io.nekohasekai.sagernet.widget.StatsBar
             android:id="@+id/stats"
             android:layout_width="match_parent"
@@ -347,6 +320,47 @@
             </FrameLayout>
 
         </io.nekohasekai.sagernet.widget.StatsBar>
+
+        <FrameLayout
+            android:id="@+id/fab_container"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="10dp"
+            app:layout_anchor="@id/stats"
+            app:layout_anchorGravity="top|center_horizontal">
+
+            <!-- We double trackThickness as half of it will be invisible -->
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/fabProgress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:alpha="0"
+                android:indeterminate="true"
+                android:max="1"
+                android:visibility="invisible"
+                app:hideAnimationBehavior="none"
+                app:indicatorColor="?primaryOrTextSecondary"
+                app:indicatorInset="0dp"
+                app:showAnimationBehavior="none"
+                app:trackCornerRadius="@dimen/mtrl_progress_track_thickness"
+                app:trackThickness="8dp" />
+
+            <io.nekohasekai.sagernet.widget.ServiceButton
+                android:id="@+id/fab"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:elevation="6dp"
+                android:nextFocusDown="@+id/stats"
+                app:backgroundTint="?attr/fabColorBackground"
+                app:maxImageSize="24dp"
+                app:pressedTranslationZ="6dp"
+                app:srcCompat="@drawable/ic_service_idle" />
+
+        </FrameLayout>
 
         <View
             android:id="@+id/menu_scrim_overlay"

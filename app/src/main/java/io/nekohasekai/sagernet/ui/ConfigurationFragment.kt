@@ -2271,8 +2271,21 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     private var tabLayoutChangeListener: View.OnLayoutChangeListener? = null
+    private var switchProfileDebounceJob: Job? = null
+
+    internal fun scheduleSwitchProfile(profileId: Long) {
+        switchProfileDebounceJob?.cancel()
+        switchProfileDebounceJob = runOnDefaultDispatcher {
+            delay(180L)
+            if (DataStore.serviceState != BaseService.State.Stopped && DataStore.selectedProxy == profileId) {
+                SagerNet.switchProfileService(profileId)
+            }
+        }
+    }
 
     override fun onDestroyView() {
+        switchProfileDebounceJob?.cancel()
+        switchProfileDebounceJob = null
         stopStrategyTicker()
         strategyStatusJob?.cancel()
         strategyStatusJob = null
@@ -2535,7 +2548,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         currentFrag.view?.findViewById<View>(R.id.btn_save_reorder)?.isVisible = true
         (activity as? MainActivity)?.binding?.fab?.hide()
-        (activity as? MainActivity)?.binding?.fabProgress?.visibility = View.INVISIBLE
+        (activity as? MainActivity)?.binding?.fab?.hideProgress(false)
         ad.notifyDataSetChanged()
         updateToolbarForReorderMode()
     }
@@ -2724,7 +2737,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         (activity as? MainActivity)?.binding?.fab?.hide()
-        (activity as? MainActivity)?.binding?.fabProgress?.visibility = View.INVISIBLE
+        (activity as? MainActivity)?.binding?.fab?.hideProgress(false)
 
         currentFrag.adapter?.notifyDataSetChanged()
         updateToolbarForBatchMode()
@@ -6392,9 +6405,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     if (update) {
                         ProfileManager.postUpdate(lastSelected, noTraffic = true)
-                        if (DataStore.serviceState != BaseService.State.Stopped && reloadAccess.tryLock()) {
-                            SagerNet.switchProfileService(proxyEntity.id)
-                            reloadAccess.unlock()
+                        if (DataStore.serviceState != BaseService.State.Stopped) {
+                            pf.scheduleSwitchProfile(proxyEntity.id)
                         }
                     } else if (SagerNet.isTv) {
                         if (DataStore.serviceState.started) {

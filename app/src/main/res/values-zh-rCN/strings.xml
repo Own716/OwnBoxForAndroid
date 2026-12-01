@@ -31,6 +31,8 @@
     <string name="group_updated">%s: 更新了 %d 个节点</string>
     <string name="group_show_diff">变化</string>
     <string name="group_delete_confirm_prompt">您确定要删除这个分组吗\?</string>
+    <string name="group_delete_confirm_detail">确定要删除分组“%1$s”（共 %2$d 个节点）吗\?</string>
+    <string name="cannot_delete_active_group">该分组包含正在运行的活动节点，无法删除，请先断开连接或切换至其他节点。</string>
     <string name="group_added">新增:
         \n%s</string>
     <string name="group_changed">更新:
