@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.fmt
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
+import io.nekohasekai.sagernet.fmt.internal.NodeCountryResolver
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
