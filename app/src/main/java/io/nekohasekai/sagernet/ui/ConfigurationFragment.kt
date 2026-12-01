@@ -4022,8 +4022,9 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     inner class TestDialog {
-        val binding = LayoutProgressListBinding.inflate(layoutInflater)
-        binding.nowTesting.text = getString(R.string.connection_test_testing)
+        val binding = LayoutProgressListBinding.inflate(layoutInflater).apply {
+            nowTesting.text = getString(R.string.connection_test_testing)
+        }
         val builder = MaterialAlertDialogBuilder(requireContext()).setView(binding.root)
             .setPositiveButton(R.string.minimize) { _, _ ->
                 minimize()
