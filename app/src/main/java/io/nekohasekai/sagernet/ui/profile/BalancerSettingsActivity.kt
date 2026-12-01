@@ -44,6 +44,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
     private data class PreviewOverrides(
         val country: String? = null,
+        val countryMatchMode: String? = null,
         val exclude: String? = null,
         val include: String? = null,
         val selectionMode: String? = null,
@@ -135,6 +136,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         DataStore.balancerBalanceIntervalSec = balanceIntervalSec.takeIf { it > 0 } ?: 30
 
         DataStore.balancerCountryFilter = countryFilter ?: ""
+        DataStore.balancerCountryMatchMode = BalancerBean.normalizeCountryMatchMode(countryMatchMode)
         DataStore.balancerInterval = interval
 
         val normalizedTolerance = if (toleranceUnit == "s") {
@@ -183,6 +185,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         balanceIntervalSec = DataStore.balancerBalanceIntervalSec
 
         countryFilter = DataStore.balancerCountryFilter.trim()
+        countryMatchMode = BalancerBean.normalizeCountryMatchMode(DataStore.balancerCountryMatchMode)
         interval = DataStore.balancerInterval
         tolerance = DataStore.balancerTolerance
         toleranceUnit = "ms"
@@ -337,6 +340,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val nameIncludePref = findPreference<EditTextPreference>("balancerNameInclude")
         val nameExcludePref = findPreference<EditTextPreference>("balancerNameExclude")
         val countryPref = findPreference<EditTextPreference>("balancerCountryFilter")
+        val countryMatchModePref = findPreference<SimpleMenuPreference>("balancerCountryMatchMode")
         val matchSummaryPref = findPreference<Preference>("balancerMatchSummary")
         val addTierPref = findPreference<Preference>("balancerAddTier")
 
@@ -567,6 +571,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             }
             val extraIds = proxyList.map { it.id }
             val countryPattern = overrides.country ?: DataStore.balancerCountryFilter
+            val countryMatchMode = BalancerBean.normalizeCountryMatchMode(
+                overrides.countryMatchMode ?: DataStore.balancerCountryMatchMode
+            )
             val excludePattern = overrides.exclude ?: DataStore.balancerNameExclude
             val includePattern = overrides.include ?: DataStore.balancerNameInclude
             val selectionMode = overrides.selectionMode ?: DataStore.balancerSelectionMode
@@ -595,6 +602,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                         frontProxyId = frontId,
                         landingProxyId = landingId,
                         countryFilter = countryPattern,
+                        countryMatchMode = countryMatchMode,
                         selectionMode = selectionMode,
                         tiers = tiersSnapshot,
                     )
@@ -681,6 +689,12 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         countryPref?.setOnPreferenceChangeListener { _, newValue ->
             refreshMatchSummary(PreviewOverrides(country = newValue as? String))
+            true
+        }
+        countryMatchModePref?.value = BalancerBean.normalizeCountryMatchMode(DataStore.balancerCountryMatchMode)
+        countryMatchModePref?.setOnPreferenceChangeListener { _, newValue ->
+            val mode = BalancerBean.normalizeCountryMatchMode(newValue as? String)
+            refreshMatchSummary(PreviewOverrides(countryMatchMode = mode))
             true
         }
 

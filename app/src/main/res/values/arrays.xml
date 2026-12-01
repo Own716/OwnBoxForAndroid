@@ -817,6 +817,17 @@
         <item>per_connection</item>
     </string-array>
 
+    <string-array name="balancer_country_match_mode_entries">
+        <item>@string/balancer_country_match_mode_smart</item>
+        <item>@string/balancer_country_match_mode_ip</item>
+        <item>@string/balancer_country_match_mode_name</item>
+    </string-array>
+    <string-array name="balancer_country_match_mode_values" translatable="false">
+        <item>smart</item>
+        <item>ip</item>
+        <item>name</item>
+    </string-array>
+
     <string-array name="empty_array">
     </string-array>
 

@@ -1456,7 +1456,11 @@
     <string name="balancer_cat_endpoints">测试端点</string>
     <string name="balancer_cat_chain">链式代理与中转</string>
     <string name="balancer_country_filter">仅限国家</string>
-    <string name="balancer_country_filter_any">任意国家 (如 DE, NL, FR)</string>
+    <string name="balancer_country_filter_any">任意国家（如 US, JP, SG，支持按 IP 归属地与名称筛选）</string>
+    <string name="balancer_country_match_mode_title">国家筛选依据</string>
+    <string name="balancer_country_match_mode_smart">智能识别（IP 归属地 + 名称，推荐）</string>
+    <string name="balancer_country_match_mode_ip">仅按 IP 归属地</string>
+    <string name="balancer_country_match_mode_name">仅按节点名称</string>
     <string name="balancer_run_top_n">最大纳入节点数</string>
     <string name="balancer_result_trust_minutes">结果信任时长</string>
     <string name="balancer_skip_failed_within_trust">跳过失败的配置</string>

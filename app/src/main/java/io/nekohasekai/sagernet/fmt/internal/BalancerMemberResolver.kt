@@ -20,6 +20,7 @@ object BalancerMemberResolver {
         val frontProxyId: Long = 0L,
         val landingProxyId: Long = 0L,
         val countryFilter: String = "",
+        val countryMatchMode: String = BalancerBean.COUNTRY_MATCH_SMART,
         val selectionMode: String = BalancerBean.SELECTION_LATENCY,
         val tiers: List<BalancerBean.PriorityTier> = emptyList(),
     )
@@ -91,6 +92,7 @@ object BalancerMemberResolver {
         groupProfilesProvider: (Long) -> List<ProxyEntity> = { gid -> SagerDatabase.proxyDao.getByGroup(gid) },
         entitiesByIdsProvider: (List<Long>) -> List<ProxyEntity> = { ids -> SagerDatabase.proxyDao.getEntities(ids) },
         isGroupDisabled: (Long) -> Boolean = { gid -> if (SagerNet.isInitialized()) DataStore.isGroupDisabled(gid) else false },
+        ipCountryProvider: ((ProxyEntity) -> NodeCountryResolver.IpCountryHint?)? = null,
     ): ResolutionResult {
         val targetGids = when {
             !balancer.targetGroupIds.isNullOrEmpty() -> balancer.targetGroupIds.filter { it > 0L }
@@ -108,6 +110,7 @@ object BalancerMemberResolver {
                 frontProxyId = frontProxyId,
                 landingProxyId = landingProxyId,
                 countryFilter = balancer.countryFilter.orEmpty(),
+                countryMatchMode = BalancerBean.normalizeCountryMatchMode(balancer.countryMatchMode),
                 selectionMode = when {
                     balancer.isFallbackMode() -> BalancerBean.SELECTION_FALLBACK
                     balancer.isPriorityMode() -> BalancerBean.SELECTION_PRIORITY
@@ -118,6 +121,7 @@ object BalancerMemberResolver {
             groupProfilesProvider = groupProfilesProvider,
             entitiesByIdsProvider = entitiesByIdsProvider,
             isGroupDisabled = isGroupDisabled,
+            ipCountryProvider = ipCountryProvider,
         )
     }
 
@@ -126,6 +130,7 @@ object BalancerMemberResolver {
         groupProfilesProvider: (Long) -> List<ProxyEntity> = { gid -> SagerDatabase.proxyDao.getByGroup(gid) },
         entitiesByIdsProvider: (List<Long>) -> List<ProxyEntity> = { ids -> SagerDatabase.proxyDao.getEntities(ids) },
         isGroupDisabled: (Long) -> Boolean = { gid -> if (SagerNet.isInitialized()) DataStore.isGroupDisabled(gid) else false },
+        ipCountryProvider: ((ProxyEntity) -> NodeCountryResolver.IpCountryHint?)? = null,
     ): ResolutionResult {
         var includeRegex: Regex? = null
         var includeInvalid = false
@@ -159,6 +164,9 @@ object BalancerMemberResolver {
         }
 
         val countryTokens = parseCountryTokens(spec.countryFilter)
+        val targetIsos = countryTokens.mapNotNull { normalizeTokenIso(it) }.toSet()
+        val matchMode = BalancerBean.normalizeCountryMatchMode(spec.countryMatchMode)
+        val countryProvider = ipCountryProvider ?: NodeCountryResolver::resolveCountry
         val candidates = ArrayList<ProxyEntity>()
         val seenIds = HashSet<Long>()
         val fromGroupIds = HashSet<Long>()
@@ -166,11 +174,43 @@ object BalancerMemberResolver {
         val usesGroup = spec.balancerType == BalancerBean.TYPE_GROUP || spec.balancerType == BalancerBean.TYPE_MIXED
         val usesExplicitList = spec.balancerType == BalancerBean.TYPE_LIST || spec.balancerType == BalancerBean.TYPE_MIXED
 
-        if (usesGroup && spec.targetGroupIds.isNotEmpty()) {
-            val groupCandidates = spec.targetGroupIds
+        val rawGroupCandidates = if (usesGroup && spec.targetGroupIds.isNotEmpty()) {
+            spec.targetGroupIds
                 .distinct()
                 .flatMap { gid -> groupProfilesProvider(gid) }
-            for (entity in groupCandidates) {
+        } else {
+            emptyList()
+        }
+
+        val distinctExplicitIds = if (usesExplicitList && spec.explicitProxyIds.isNotEmpty()) {
+            spec.explicitProxyIds.filter { it > 0L }.distinct()
+        } else {
+            emptyList()
+        }
+        val explicitById = if (distinctExplicitIds.isNotEmpty()) {
+            entitiesByIdsProvider(distinctExplicitIds).associateBy { it.id }
+        } else {
+            emptyMap()
+        }
+
+        if (countryTokens.isNotEmpty() && matchMode != BalancerBean.COUNTRY_MATCH_NAME && ipCountryProvider == null) {
+            val prefetchTargets = ArrayList<ProxyEntity>(rawGroupCandidates.size + explicitById.size)
+            for (entity in rawGroupCandidates) {
+                if (!isEligibleMember(entity)) continue
+                val name = entity.displayName()
+                if (includeRegex != null && !includeRegex.containsMatchIn(name)) continue
+                if (excludeRegex != null && excludeRegex.containsMatchIn(name)) continue
+                prefetchTargets.add(entity)
+            }
+            for (id in distinctExplicitIds) {
+                val entity = explicitById[id] ?: continue
+                if (isEligibleMember(entity)) prefetchTargets.add(entity)
+            }
+            NodeCountryResolver.prefetchCountries(prefetchTargets)
+        }
+
+        if (rawGroupCandidates.isNotEmpty()) {
+            for (entity in rawGroupCandidates) {
                 if (!seenIds.add(entity.id)) continue
                 if (!isEligibleMember(entity)) {
                     seenIds.remove(entity.id)
@@ -185,7 +225,9 @@ object BalancerMemberResolver {
                     seenIds.remove(entity.id)
                     continue
                 }
-                if (countryTokens.isNotEmpty() && !matchesCountryTokens(name, countryTokens)) {
+                if (countryTokens.isNotEmpty() &&
+                    !matchesCountryFilter(entity, countryTokens, targetIsos, matchMode, countryProvider)
+                ) {
                     seenIds.remove(entity.id)
                     continue
                 }
@@ -194,23 +236,21 @@ object BalancerMemberResolver {
             }
         }
 
-        if (usesExplicitList && spec.explicitProxyIds.isNotEmpty()) {
-            val distinctIds = spec.explicitProxyIds.filter { it > 0L }.distinct()
-            if (distinctIds.isNotEmpty()) {
-                val byId = entitiesByIdsProvider(distinctIds).associateBy { it.id }
-                for (id in distinctIds) {
-                    val entity = byId[id] ?: continue
-                    if (!seenIds.add(entity.id)) continue
-                    if (!isEligibleMember(entity)) {
-                        seenIds.remove(entity.id)
-                        continue
-                    }
-                    if (countryTokens.isNotEmpty() && !matchesCountryTokens(entity.displayName(), countryTokens)) {
-                        seenIds.remove(entity.id)
-                        continue
-                    }
-                    candidates.add(entity)
+        if (distinctExplicitIds.isNotEmpty()) {
+            for (id in distinctExplicitIds) {
+                val entity = explicitById[id] ?: continue
+                if (!seenIds.add(entity.id)) continue
+                if (!isEligibleMember(entity)) {
+                    seenIds.remove(entity.id)
+                    continue
                 }
+                if (countryTokens.isNotEmpty() &&
+                    !matchesCountryFilter(entity, countryTokens, targetIsos, matchMode, countryProvider)
+                ) {
+                    seenIds.remove(entity.id)
+                    continue
+                }
+                candidates.add(entity)
             }
         }
 
@@ -364,6 +404,30 @@ object BalancerMemberResolver {
         return filter.split(Regex("[,;\\s|]+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+    }
+
+    private fun matchesCountryFilter(
+        entity: ProxyEntity,
+        tokens: List<String>,
+        targetIsos: Set<String>,
+        mode: String,
+        ipCountryProvider: (ProxyEntity) -> NodeCountryResolver.IpCountryHint?,
+    ): Boolean {
+        if (mode == BalancerBean.COUNTRY_MATCH_NAME) {
+            return matchesCountryTokens(entity.displayName(), tokens)
+        }
+        val hint = ipCountryProvider(entity)
+        val hintIso = NodeCountryResolver.normalizeIso(hint?.iso)
+        if (mode == BalancerBean.COUNTRY_MATCH_IP) {
+            return hintIso.isNotEmpty() && hintIso in targetIsos
+        }
+        // Smart mode: trust verified landing IP or resolved non-CN public IP; fall back to name for CN transit / unresolved.
+        if (hint != null && hintIso.isNotEmpty()) {
+            if (hint.isVerifiedLanding || (hintIso != "CN" && hintIso != "PRIVATE")) {
+                return hintIso in targetIsos
+            }
+        }
+        return matchesCountryTokens(entity.displayName(), tokens)
     }
 
     private fun matchesCountryTokens(name: String, tokens: List<String>): Boolean {

@@ -99,6 +99,15 @@
             app:key="balancerCountryFilter"
             app:title="@string/balancer_country_filter" />
 
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="smart"
+            app:entries="@array/balancer_country_match_mode_entries"
+            app:entryValues="@array/balancer_country_match_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="balancerCountryMatchMode"
+            app:title="@string/balancer_country_match_mode_title"
+            app:useSimpleSummaryProvider="true" />
+
         <EditTextPreference
             app:iconSpaceReserved="false"
             app:key="balancerNameExclude"

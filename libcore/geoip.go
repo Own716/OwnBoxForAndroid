@@ -4,7 +4,11 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/oschwald/maxminddb-golang"
 	C "github.com/sagernet/sing-box/constant"
@@ -73,4 +77,117 @@ func loadGeoIPRules(dbPath string, code string) ([]option.HeadlessRule, error) {
 	}
 	defer g.geoipReader.Close()
 	return g.Rules(code)
+}
+
+var (
+	geoipCacheMu     sync.Mutex
+	geoipCachePath   string
+	geoipCacheMod    time.Time
+	geoipCacheSize   int64
+	geoipCacheReader *maxminddb.Reader
+
+	geoipCgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+)
+
+func normalizeGeoIPCountryCode(raw string) string {
+	code := strings.ToUpper(strings.TrimSpace(raw))
+	if code == "UK" {
+		code = "GB"
+	}
+	if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+		return ""
+	}
+	return code
+}
+
+func isLookupablePublicAddr(addr netip.Addr) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	addr = addr.Unmap()
+	if addr.IsUnspecified() || addr.IsLoopback() || addr.IsPrivate() ||
+		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
+		!addr.IsGlobalUnicast() {
+		return false
+	}
+	if isFakeIPAddr(addr) || geoipCgnatPrefix.Contains(addr) {
+		return false
+	}
+	return true
+}
+
+func lookupGeoIPCountryFromPath(dbPath string, rawIP string) string {
+	trimmed := strings.TrimSpace(rawIP)
+	trimmed = strings.TrimPrefix(trimmed, "[")
+	trimmed = strings.TrimSuffix(trimmed, "]")
+	if idx := strings.IndexByte(trimmed, '%'); idx >= 0 {
+		trimmed = trimmed[:idx]
+	}
+	addr, err := netip.ParseAddr(trimmed)
+	if err != nil || !isLookupablePublicAddr(addr) {
+		return ""
+	}
+	addr = addr.Unmap()
+	if dbPath == "" {
+		return ""
+	}
+
+	geoipCacheMu.Lock()
+	defer geoipCacheMu.Unlock()
+
+	info, err := os.Stat(dbPath)
+	if err != nil || info.IsDir() {
+		return ""
+	}
+	if geoipCacheReader == nil ||
+		geoipCachePath != dbPath ||
+		!geoipCacheMod.Equal(info.ModTime()) ||
+		geoipCacheSize != info.Size() {
+		reader, openErr := maxminddb.Open(dbPath)
+		if openErr != nil {
+			return ""
+		}
+		if geoipCacheReader != nil {
+			_ = geoipCacheReader.Close()
+		}
+		geoipCacheReader = reader
+		geoipCachePath = dbPath
+		geoipCacheMod = info.ModTime()
+		geoipCacheSize = info.Size()
+	}
+
+	ip := net.IP(addr.AsSlice())
+	var directCode string
+	if err := geoipCacheReader.Lookup(ip, &directCode); err == nil {
+		if iso := normalizeGeoIPCountryCode(directCode); iso != "" {
+			return iso
+		}
+	}
+
+	var structured struct {
+		Country struct {
+			ISOCode string `maxminddb:"iso_code"`
+		} `maxminddb:"country"`
+		RegisteredCountry struct {
+			ISOCode string `maxminddb:"iso_code"`
+		} `maxminddb:"registered_country"`
+	}
+	if err := geoipCacheReader.Lookup(ip, &structured); err == nil {
+		if iso := normalizeGeoIPCountryCode(structured.Country.ISOCode); iso != "" {
+			return iso
+		}
+		if iso := normalizeGeoIPCountryCode(structured.RegisteredCountry.ISOCode); iso != "" {
+			return iso
+		}
+	}
+	return ""
+}
+
+// LookupGeoIPCountry looks up the 2-letter ISO country code for a public IP address
+// using the local offline geoip.db without performing any network requests.
+func LookupGeoIPCountry(ip string) string {
+	if externalAssetsPath == "" {
+		return ""
+	}
+	return lookupGeoIPCountryFromPath(filepath.Join(externalAssetsPath, geoipDat), ip)
 }

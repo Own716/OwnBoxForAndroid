@@ -300,5 +300,30 @@ class BalancerBeanMigrationTest {
         assertEquals(2, reSerialized.tiers.size)
         assertEquals("IEPL", reSerialized.tiers[0].nameFilter)
         assertEquals(15, fromV6.clone().tolerance)
+        assertEquals(BalancerBean.COUNTRY_MATCH_SMART, fromV6.countryMatchMode)
+        assertEquals(BalancerBean.COUNTRY_MATCH_SMART, fromV7.countryMatchMode)
+    }
+
+    @Test
+    fun `v10 countryMatchMode serializes and normalizes safely`() {
+        val ipMode = BalancerBean().apply {
+            initializeDefaultValues()
+            countryFilter = "US, JP"
+            countryMatchMode = BalancerBean.COUNTRY_MATCH_IP
+        }
+        val clonedIp = ipMode.clone()
+        assertEquals(BalancerBean.COUNTRY_MATCH_IP, clonedIp.countryMatchMode)
+
+        val nameMode = BalancerBean().apply {
+            initializeDefaultValues()
+            countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME
+        }
+        assertEquals(BalancerBean.COUNTRY_MATCH_NAME, nameMode.clone().countryMatchMode)
+
+        val unknownMode = BalancerBean().apply {
+            initializeDefaultValues()
+            countryMatchMode = "unknown_value"
+        }
+        assertEquals(BalancerBean.COUNTRY_MATCH_SMART, unknownMode.clone().countryMatchMode)
     }
 }

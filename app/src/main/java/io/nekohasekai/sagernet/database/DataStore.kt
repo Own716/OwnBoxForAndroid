@@ -530,6 +530,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerBalanceMode by profileCacheStore.string("balancerBalanceMode") { "timed_rotation" }
     var balancerBalanceIntervalSec by profileCacheStore.stringToInt("balancerBalanceIntervalSec") { 30 }
     var balancerCountryFilter by profileCacheStore.string("balancerCountryFilter") { "" }
+    var balancerCountryMatchMode by profileCacheStore.string("balancerCountryMatchMode") { "smart" }
     var balancerInterval by profileCacheStore.stringToInt("balancerInterval") { 300 }
     var balancerTolerance by profileCacheStore.stringToInt("balancerTolerance") { 30 }
     var balancerToleranceUnit by profileCacheStore.string("balancerToleranceUnit") { "ms" }

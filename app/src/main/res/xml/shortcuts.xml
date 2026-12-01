@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:icon="@drawable/ic_qu_shadowsocks_launcher"
+        android:icon="@drawable/ic_shortcut_toggle_launcher"
         android:shortcutId="toggle"
         android:shortcutLongLabel="@string/quick_toggle"
         android:shortcutShortLabel="@string/quick_toggle">
@@ -11,7 +11,7 @@
             android:targetPackage="com.ownbox.app" />
     </shortcut>
     <shortcut
-        android:icon="@drawable/ic_qu_shadowsocks_launcher"
+        android:icon="@drawable/ic_shortcut_enable_launcher"
         android:shortcutId="enable"
         android:shortcutLongLabel="@string/quick_enable"
         android:shortcutShortLabel="@string/quick_enable">
@@ -21,7 +21,7 @@
             android:targetPackage="com.ownbox.app" />
     </shortcut>
     <shortcut
-        android:icon="@drawable/ic_qu_shadowsocks_launcher"
+        android:icon="@drawable/ic_shortcut_disable_launcher"
         android:shortcutId="disable"
         android:shortcutLongLabel="@string/quick_disable"
         android:shortcutShortLabel="@string/quick_disable">

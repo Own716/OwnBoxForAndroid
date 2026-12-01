@@ -107,6 +107,7 @@ class BalancerSettingsSafetyContractTest {
             "balancerMatchSummary",
             "balancerAdvancedToggle",
             "balancerCountryFilter",
+            "balancerCountryMatchMode",
             "balancerNameExclude",
             "balancerInterval",
             "balancerTolerance",
@@ -131,6 +132,7 @@ class BalancerSettingsSafetyContractTest {
 
         assertTrue(arraysXml.contains("name=\"balancer_selection_mode_values\""))
         assertTrue(arraysXml.contains("name=\"balancer_balance_mode_values\""))
+        assertTrue(arraysXml.contains("name=\"balancer_country_match_mode_values\""))
         assertFalse(arraysXml.contains("name=\"balancer_strategy_entries\""))
         assertFalse(arraysXml.contains("name=\"balancer_strategy_values\""))
 

@@ -121,6 +121,20 @@ object LandingIpManager {
     private val queryGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     private val activeCall = AtomicReference<Call?>(null)
     private val ipGeoCache = ConcurrentHashMap<String, ConnectionIpGeo>()
+    private val profileCountryCache = ConcurrentHashMap<Long, String>()
+
+    fun getCachedProfileCountry(profileId: Long): String? =
+        if (profileId > 0L) profileCountryCache[profileId] else null
+
+    private fun recordProfileCountry(profileId: Long, rawCode: String?) {
+        if (profileId <= 0L) return
+        val normalized = rawCode?.trim()?.uppercase(Locale.US)
+            ?.let { if (it == "UK") "GB" else it }
+            ?: return
+        if (normalized.length == 2 && normalized.all { it in 'A'..'Z' }) {
+            profileCountryCache[profileId] = normalized
+        }
+    }
 
     private fun isPrivateOrLocalIp(ip: String): Boolean {
         if (!ip.isIpAddress()) return false
@@ -217,6 +231,7 @@ object LandingIpManager {
         queryGeneration.incrementAndGet()
         currentCache = info
         cachedProfileId = profileId
+        recordProfileCountry(profileId, info.countryCode)
     }
 
     fun isCurrentlyQuerying(): Boolean = isQuerying
@@ -803,6 +818,7 @@ object LandingIpManager {
             lastFailureTimeMs = 0L
             currentCache = info
             cachedProfileId = profileId
+            recordProfileCountry(profileId, info.countryCode)
             onUpdate?.invoke(info)
             Result.success(info)
         } catch (e: Throwable) {

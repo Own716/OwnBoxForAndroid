@@ -6272,6 +6272,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             val profileName: TextView = view.findViewById(R.id.profile_name)
+            val profileBottomRow: LinearLayout? = view.findViewById(R.id.profile_bottom_row)
             val profileType: TextView = view.findViewById(R.id.profile_type)
             val profileAddress: TextView = view.findViewById(R.id.profile_address)
             val profileStatus: TextView = view.findViewById(R.id.profile_status)
@@ -6722,6 +6723,19 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val isCompact = DataStore.profileViewMode == 1
                 val isDoubleColumn = DataStore.groupLayoutMode == 1
+                val cardFactor = UiScaleManager.profileCardFactor()
+                val bottomHPad = dp2px(if (isDoubleColumn) 10 else 12)
+                profileBottomRow?.setPadding(bottomHPad, 0, bottomHPad, dp2px(6))
+                val typeHPad = (dp2px(if (isDoubleColumn) 6 else 8) * cardFactor).toInt().coerceAtLeast(dp2px(4))
+                val typeVPad = (dp2px(2) * cardFactor).toInt().coerceAtLeast(dp2px(1))
+                profileType.setPadding(typeHPad, typeVPad, typeHPad, typeVPad)
+                val statusMarginStart = dp2px(if (isDoubleColumn) 4 else 8)
+                (profileStatus.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    if (lp.marginStart != statusMarginStart) {
+                        lp.marginStart = statusMarginStart
+                        profileStatus.layoutParams = lp
+                    }
+                }
 
                 val rx = proxyEntity.rx
                 val tx = proxyEntity.tx

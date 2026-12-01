@@ -38,6 +38,19 @@ public class BalancerBean extends InternalBean {
     public static final String SELECTION_FALLBACK = "fallback";
     public static final String BALANCE_TIMED_ROTATION = "timed_rotation";
     public static final String BALANCE_PER_CONNECTION = "per_connection";
+    public static final String COUNTRY_MATCH_SMART = "smart";
+    public static final String COUNTRY_MATCH_IP = "ip";
+    public static final String COUNTRY_MATCH_NAME = "name";
+
+    public static String normalizeCountryMatchMode(String mode) {
+        if (COUNTRY_MATCH_IP.equals(mode)) {
+            return COUNTRY_MATCH_IP;
+        }
+        if (COUNTRY_MATCH_NAME.equals(mode)) {
+            return COUNTRY_MATCH_NAME;
+        }
+        return COUNTRY_MATCH_SMART;
+    }
 
     public int balancerType = TYPE_LIST; // 0 = list, 1 = group
     public long targetGroupId = 0L;
@@ -60,6 +73,7 @@ public class BalancerBean extends InternalBean {
     public String balanceMode = BALANCE_TIMED_ROTATION;
     public int balanceIntervalSec = 30;
     public String countryFilter = "";
+    public String countryMatchMode = COUNTRY_MATCH_SMART;
     public boolean interruptOnSwitch = false;
     public boolean learnFromConnections = true;
     // v7 priority tiers
@@ -231,6 +245,7 @@ public class BalancerBean extends InternalBean {
         balanceMode = BALANCE_TIMED_ROTATION;
         balanceIntervalSec = 30;
         countryFilter = "";
+        countryMatchMode = COUNTRY_MATCH_SMART;
         interruptOnSwitch = false;
         learnFromConnections = true;
         tiers = new ArrayList<>();
@@ -290,6 +305,7 @@ public class BalancerBean extends InternalBean {
         }
         if (balanceIntervalSec <= 0) balanceIntervalSec = 30;
         if (countryFilter == null) countryFilter = "";
+        countryMatchMode = normalizeCountryMatchMode(countryMatchMode);
         if (testUrl == null) testUrl = "";
         if (interval <= 0) interval = 300;
         if (tolerance < 0) tolerance = 30;
@@ -308,7 +324,7 @@ public class BalancerBean extends InternalBean {
                 : (SELECTION_PRIORITY.equals(selectionMode) ? SELECTION_PRIORITY : SELECTION_LATENCY);
         strategy = effectiveSelection;
 
-        output.writeInt(9); // version
+        output.writeInt(10); // version
         output.writeInt(balancerType);
         output.writeLong(targetGroupId);
         output.writeString(strategy);
@@ -354,6 +370,7 @@ public class BalancerBean extends InternalBean {
         }
         output.writeBoolean(fallbackAutoRevert);
         output.writeInt(fallbackMaxFails > 0 ? fallbackMaxFails : 2);
+        output.writeString(normalizeCountryMatchMode(countryMatchMode));
     }
 
     @Override
@@ -423,6 +440,11 @@ public class BalancerBean extends InternalBean {
                     fallbackAutoRevert = true;
                     fallbackMaxFails = 2;
                 }
+                if (version >= 10) {
+                    countryMatchMode = normalizeCountryMatchMode(input.readString());
+                } else {
+                    countryMatchMode = COUNTRY_MATCH_SMART;
+                }
                 return;
             }
 
@@ -481,6 +503,7 @@ public class BalancerBean extends InternalBean {
 
             fallbackAutoRevert = true;
             fallbackMaxFails = 2;
+            countryMatchMode = COUNTRY_MATCH_SMART;
             tiers = new ArrayList<>();
             if (version >= 7) {
                 readTiers(input);
