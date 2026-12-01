@@ -1432,6 +1432,7 @@ class MainActivity : ThemedActivity(),
             ProfileManager.postUpdate(id, true)
         }
         if (DataStore.showLandingIp) {
+            LandingIpManager.clearCache(resetBackoff = true)
             binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = true)
         }
         binding.stats.testConnection(silent = true)

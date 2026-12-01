@@ -982,10 +982,15 @@ class StatsBar @JvmOverloads constructor(
                 return@runOnUi
             }
 
+            if (forceRefresh) {
+                LandingIpManager.clearCache(resetBackoff = true)
+            }
             btnIpDetail?.visibility = View.VISIBLE
             if (forceRefresh || cached == null) {
-                statusIpText.text = context.getString(R.string.landing_ip_querying)
+                val queryingText = context.getString(R.string.landing_ip_querying)
+                statusIpText.text = queryingText
                 statusIpText.visibility = View.VISIBLE
+                modernIpText?.text = queryingText
             }
 
             landingIpJob?.cancel()
@@ -1005,8 +1010,10 @@ class StatsBar @JvmOverloads constructor(
                 ) { intermediateInfo ->
                     runOnUi {
                         if ((currentState == BaseService.State.Connected || DataStore.serviceState.connected) && DataStore.showLandingIp) {
-                            statusIpText.text = "${intermediateInfo.countryFlag} ${intermediateInfo.countryCode} ${intermediateInfo.ip}"
+                            val display = "${intermediateInfo.countryFlag} ${intermediateInfo.countryCode} ${intermediateInfo.ip}"
+                            statusIpText.text = display
                             statusIpText.visibility = View.VISIBLE
+                            modernIpText?.text = display
                         }
                     }
                 }

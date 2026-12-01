@@ -4,7 +4,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class LandingIpManagerTest {
 
@@ -59,5 +61,33 @@ class LandingIpManagerTest {
         assertEquals(-1L, LandingIpManager.cachedProfileId)
         assertNull(LandingIpManager.getCachedInfo())
         assertNull(LandingIpManager.getCachedInfo(expectedProfileId = 101L))
+    }
+
+    private fun sourceFile(relative: String): File {
+        return sequenceOf(File(relative), File("app", relative), File("../app", relative))
+            .firstOrNull { it.exists() } ?: File(relative)
+    }
+
+    @Test
+    fun selectorSwitchAndStatsBarRefresh_clearUiCacheAndSyncModernBar() {
+        val mainActivitySrc = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt").readText()
+        val cbStart = mainActivitySrc.indexOf("override fun cbSelectorUpdate(")
+        assertTrue("cbSelectorUpdate must exist in MainActivity.kt", cbStart >= 0)
+        val cbEnd = mainActivitySrc.indexOf("override fun onPreferenceDataStoreChanged", cbStart)
+        assertTrue("cbSelectorUpdate block must end before onPreferenceDataStoreChanged", cbEnd > cbStart)
+        val cbBlock = mainActivitySrc.substring(cbStart, cbEnd)
+        val clearIdx = cbBlock.indexOf("LandingIpManager.clearCache(resetBackoff = true)")
+        val refreshIdx = cbBlock.indexOf("binding.stats.refreshLandingIp(")
+        assertTrue("cbSelectorUpdate must clear landing IP cache before refresh", clearIdx >= 0 && clearIdx < refreshIdx)
+
+        val statsBarSrc = sourceFile("src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt").readText()
+        val fnStart = statsBarSrc.indexOf("fun refreshLandingIp(")
+        assertTrue("refreshLandingIp must exist in StatsBar.kt", fnStart >= 0)
+        val fnEnd = statsBarSrc.indexOf("fun updateSpeed(", fnStart)
+        assertTrue("refreshLandingIp block must end before updateSpeed", fnEnd > fnStart)
+        val fnBlock = statsBarSrc.substring(fnStart, fnEnd)
+        assertTrue("refreshLandingIp must clear cache when forceRefresh", fnBlock.contains("LandingIpManager.clearCache(resetBackoff = true)"))
+        assertTrue("refreshLandingIp must sync querying text to modernIpText", fnBlock.contains("modernIpText?.text = queryingText"))
+        assertTrue("refreshLandingIp must sync intermediate IP display to modernIpText", fnBlock.contains("modernIpText?.text = display"))
     }
 }
