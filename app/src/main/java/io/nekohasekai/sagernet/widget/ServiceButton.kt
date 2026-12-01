@@ -73,10 +73,11 @@ class ServiceButton @JvmOverloads constructor(
         if (!::progress.isInitialized) return
         progress.trackThickness = ringWidthPx
         val desiredSize = fabDiameterPx + ringWidthPx
-        if (progress is com.google.android.material.progressindicator.CircularProgressIndicator) {
-            progress.indicatorInset = 0
-            if (progress.indicatorSize != desiredSize) {
-                progress.indicatorSize = desiredSize
+        val circular = progress as? com.google.android.material.progressindicator.CircularProgressIndicator
+        if (circular != null) {
+            circular.indicatorInset = 0
+            if (circular.indicatorSize != desiredSize) {
+                circular.indicatorSize = desiredSize
             }
         }
         val lp = progress.layoutParams
