@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -542,7 +543,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (allSelected) {
                     btn.setCardBackgroundColor(primaryColor)
                     btn.strokeColor = primaryColor
-                    btnSelectAllVisibleText?.setTextColor(Color.WHITE)
+                    btnSelectAllVisibleText?.setTextColor(Theme.resolveOnPrimaryColor(ctx, primaryColor))
                 } else {
                     btn.setCardBackgroundColor(ColorUtils.setAlphaComponent(primaryColor, 22))
                     btn.strokeColor = ColorUtils.setAlphaComponent(primaryColor, 140)
@@ -2818,11 +2819,24 @@ class ConfigurationFragment @JvmOverloads constructor(
         }.toMap()
         ad.isReorderMode = true
 
-        currentFrag.view?.findViewById<View>(R.id.btn_save_reorder)?.isVisible = true
+        currentFrag.view?.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
+            applySaveReorderButtonColors(saveBtn)
+            saveBtn.isVisible = true
+        }
         (activity as? MainActivity)?.binding?.fab?.hide()
         (activity as? MainActivity)?.binding?.fab?.hideProgress(false)
         ad.notifyDataSetChanged()
         updateToolbarForReorderMode()
+    }
+
+    internal fun applySaveReorderButtonColors(button: MaterialButton?) {
+        val btn = button ?: return
+        val ctx = btn.context
+        val bgColor = ctx.getColorAttr(R.attr.colorPrimary)
+        val fgColor = Theme.resolveOnPrimaryColor(ctx, bgColor)
+        btn.backgroundTintList = ColorStateList.valueOf(bgColor)
+        btn.setTextColor(fgColor)
+        btn.iconTint = ColorStateList.valueOf(fgColor)
     }
 
     fun saveReorder() {
@@ -5334,8 +5348,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 setupItemTouchHelper()
                 setupBottomBarScrollDriver()
             }
-            view.findViewById<View>(R.id.btn_save_reorder)?.setOnClickListener {
-                (parentFragment as? ConfigurationFragment)?.saveReorder()
+            view.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
+                (parentFragment as? ConfigurationFragment)?.applySaveReorderButtonColors(saveBtn)
+                saveBtn.setOnClickListener {
+                    (parentFragment as? ConfigurationFragment)?.saveReorder()
+                }
             }
         }
 

@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import kotlin.math.pow
 
 object Theme {
 
@@ -264,6 +265,60 @@ object Theme {
     fun applyNightTheme() {
         currentNightMode = DataStore.nightTheme
         AppCompatDelegate.setDefaultNightMode(getNightMode(DataStore.nightTheme))
+    }
+
+    private fun linearizeChannel(channelByte: Int): Double {
+        val c = (channelByte and 0xFF) / 255.0
+        return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+
+    internal fun relativeLuminance(argbColor: Int): Double {
+        val r = linearizeChannel(argbColor ushr 16)
+        val g = linearizeChannel(argbColor ushr 8)
+        val b = linearizeChannel(argbColor)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    internal fun contrastRatio(foregroundArgb: Int, backgroundArgb: Int): Double {
+        val l1 = relativeLuminance(foregroundArgb)
+        val l2 = relativeLuminance(backgroundArgb)
+        val lighter = maxOf(l1, l2)
+        val darker = minOf(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /**
+     * Resolves a readable foreground color against [backgroundArgb].
+     * Keeps [preferredArgb] when it is non-transparent and has contrast >= 2.1:1
+     * (preserving saturated Material 500 primary themes like Blue/Pink/Green/VerdantMint),
+     * while automatically flipping unreadable light-on-light pairs (White, Yellow, Lime,
+     * Amber, bright Monet tones) to whichever of black or white provides higher contrast.
+     */
+    fun resolveContrastForeground(
+        backgroundArgb: Int,
+        preferredArgb: Int? = null,
+    ): Int {
+        val opaqueBg = backgroundArgb or (0xFF shl 24)
+        if (preferredArgb != null && (preferredArgb ushr 24) != 0) {
+            val opaquePreferred = preferredArgb or (0xFF shl 24)
+            if (contrastRatio(opaquePreferred, opaqueBg) >= 2.1) {
+                return opaquePreferred
+            }
+        }
+        val black = 0xFF000000.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        return if (contrastRatio(black, opaqueBg) >= contrastRatio(white, opaqueBg)) black else white
+    }
+
+    fun resolveOnPrimaryColor(
+        context: Context,
+        backgroundArgb: Int = context.getColorAttr(R.attr.colorPrimary),
+    ): Int {
+        val preferred = context.getColorAttr(com.google.android.material.R.attr.colorOnPrimary)
+        return resolveContrastForeground(
+            backgroundArgb = backgroundArgb,
+            preferredArgb = preferred.takeIf { (it ushr 24) != 0 },
+        )
     }
 
 }

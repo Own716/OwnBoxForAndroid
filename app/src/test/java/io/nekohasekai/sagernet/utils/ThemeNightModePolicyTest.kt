@@ -68,4 +68,80 @@ class ThemeNightModePolicyTest {
             scaleSrc.contains("Configuration(base.resources.configuration)")
         )
     }
+
+    @Test
+    fun resolveContrastForeground_preventsInvisibleWhiteOnBrightPrimary() {
+        val black = 0xFF000000.toInt()
+        val white = 0xFFFFFFFF.toInt()
+
+        // Pure Black / AMOLED dark mode uses white primary pill -> must render black foreground
+        assertEquals(black, Theme.resolveContrastForeground(white, preferredArgb = black))
+        assertEquals(black, Theme.resolveContrastForeground(white, preferredArgb = white))
+        assertEquals(black, Theme.resolveContrastForeground(white, preferredArgb = null))
+        assertEquals(black, Theme.resolveContrastForeground(white, preferredArgb = 0x00000000))
+
+        // Light Gray & Pure White themes use dark charcoal primary -> keep white foreground
+        assertEquals(white, Theme.resolveContrastForeground(0xFF1F2937.toInt(), preferredArgb = white))
+        assertEquals(white, Theme.resolveContrastForeground(0xFF212121.toInt(), preferredArgb = white))
+        assertEquals(white, Theme.resolveContrastForeground(0xFF1F2937.toInt(), preferredArgb = 0x00000000))
+
+        // Bright Material themes (Yellow, Lime, Amber) with missing/white preferred foreground flip to black
+        assertEquals(black, Theme.resolveContrastForeground(0xFFFFEB3B.toInt(), preferredArgb = white))
+        assertEquals(black, Theme.resolveContrastForeground(0xFFCDDC39.toInt(), preferredArgb = white))
+        assertEquals(black, Theme.resolveContrastForeground(0xFFFFC107.toInt(), preferredArgb = white))
+
+        // Saturated Material 500 primary themes keep intentional white foreground
+        assertEquals(white, Theme.resolveContrastForeground(0xFF2196F3.toInt(), preferredArgb = white))
+        assertEquals(white, Theme.resolveContrastForeground(0xFFE91E63.toInt(), preferredArgb = white))
+        assertEquals(white, Theme.resolveContrastForeground(0xFF00B96B.toInt(), preferredArgb = white))
+    }
+
+    @Test
+    fun reorderAndSelectButtons_doNotHardcodeWhiteOnPrimaryBackground() {
+        val profileListLayout = sourceFile("src/main/res/layout/layout_profile_list.xml").readText()
+        val btnStart = profileListLayout.indexOf("android:id=\"@+id/btn_save_reorder\"")
+        assertTrue("btn_save_reorder must exist in layout_profile_list.xml", btnStart >= 0)
+        val btnEnd = profileListLayout.indexOf("/>", btnStart)
+        assertTrue("btn_save_reorder block must terminate cleanly", btnEnd > btnStart)
+        val btnBlock = profileListLayout.substring(btnStart, btnEnd)
+        assertTrue(
+            "btn_save_reorder must bind textColor to ?attr/colorOnPrimary",
+            btnBlock.contains("android:textColor=\"?attr/colorOnPrimary\""),
+        )
+        assertTrue(
+            "btn_save_reorder must bind iconTint to ?attr/colorOnPrimary",
+            btnBlock.contains("app:iconTint=\"?attr/colorOnPrimary\""),
+        )
+        assertFalse(
+            "btn_save_reorder must not hardcode white foreground colors",
+            btnBlock.contains("@android:color/white") || btnBlock.contains("@color/white"),
+        )
+
+        val themesXml = sourceFile("src/main/res/values/themes.xml").readText()
+        for (styleName in listOf("Theme.SagerNet.Yellow", "Theme.SagerNet.Dialog.Yellow")) {
+            val styleStart = themesXml.indexOf("<style name=\"$styleName\"")
+            assertTrue("$styleName must exist in themes.xml", styleStart >= 0)
+            val styleEnd = themesXml.indexOf("</style>", styleStart)
+            assertTrue("$styleName must close cleanly", styleEnd > styleStart)
+            val styleBlock = themesXml.substring(styleStart, styleEnd)
+            assertTrue(
+                "$styleName must set colorOnPrimary to @color/black",
+                styleBlock.contains("<item name=\"colorOnPrimary\">@color/black</item>"),
+            )
+        }
+
+        val configSrc = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt").readText()
+        assertTrue(
+            "ConfigurationFragment must apply contrast colors to btn_save_reorder",
+            configSrc.contains("applySaveReorderButtonColors"),
+        )
+        assertTrue(
+            "ConfigurationFragment must resolve onPrimary contrast color dynamically",
+            configSrc.contains("Theme.resolveOnPrimaryColor"),
+        )
+        assertFalse(
+            "ConfigurationFragment must not hardcode Color.WHITE on filled primary select-all button",
+            configSrc.contains("btnSelectAllVisibleText?.setTextColor(Color.WHITE)"),
+        )
+    }
 }

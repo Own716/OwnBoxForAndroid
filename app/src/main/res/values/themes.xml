@@ -731,6 +731,7 @@
         <item name="colorMaterial100">@color/material_yellow_100</item>
         <item name="colorMaterial300">@color/material_yellow_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_yellow</item>
+        <item name="colorOnPrimary">@color/black</item>
         <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
@@ -903,6 +904,7 @@
         <item name="colorMaterial100">@color/material_yellow_100</item>
         <item name="colorMaterial300">@color/material_yellow_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_yellow</item>
+        <item name="colorOnPrimary">@color/black</item>
         <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 

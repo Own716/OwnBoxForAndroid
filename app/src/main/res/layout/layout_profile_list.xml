@@ -266,13 +266,13 @@
             android:layout_marginBottom="32dp"
             android:elevation="6dp"
             android:text="@string/reorder_save"
-            android:textColor="@android:color/white"
+            android:textColor="?attr/colorOnPrimary"
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="?attr/colorPrimary"
             app:cornerRadius="24dp"
             app:icon="@drawable/ic_baseline_check_24"
-            app:iconTint="@android:color/white"
+            app:iconTint="?attr/colorOnPrimary"
             android:visibility="gone"
             tools:visibility="visible" />
 
