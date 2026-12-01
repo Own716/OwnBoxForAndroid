@@ -67,7 +67,13 @@ object SmartRouteRules {
         "idm.internet.download.manager.plus"
     )
 
-    /** 含站外网页/跨境内容的混合型国内内容与社交应用：不强制应用层直连，交由域名与真实 IP 动态分流（分应用代理手动选择除外） */
+    /** 国际版/海外发行版国内厂商应用：不归入中国大陆直连，交由海外规则或下层域名动态分流 */
+    private val INTERNATIONAL_CN_EXCLUDED_PACKAGES = setOf(
+        "com.bilibili.app.in",
+        "cn.wps.moffice_eng"
+    )
+
+    /** 含站外网页/跨境内容的混合型国内内容与社交应用：智能分流下不在应用层强制直连，交由域名与真实 IP 动态分流（分应用代理手动选择除外） */
     val HYBRID_CONTENT_PACKAGES = setOf(
         "com.tencent.mm",
         "com.tencent.mobileqq",
@@ -210,8 +216,11 @@ object SmartRouteRules {
         "com.supercell."
     )
 
-    /** 中国大陆高置信度纯本土应用白名单（剔除混合内容宿主与国际版应用） */
+    /** 中国大陆核心本土应用白名单（保留供分应用代理识别使用；混合内容应用由 HYBRID_CONTENT_PACKAGES 控制在智能分流中放行） */
     private val CN_EXPLICIT_PACKAGES = setOf(
+        "com.tencent.mm",
+        "com.tencent.mobileqq",
+        "com.tencent.tim",
         "com.tencent.wework",
         "com.tencent.qqmusic",
         "com.tencent.qqlive",
@@ -230,6 +239,7 @@ object SmartRouteRules {
         "com.alibaba.android.rimet",
         "com.jingdong.app.mall",
         "com.xunmeng.pinduoduo",
+        "tv.danmaku.bili",
         "com.ss.android.ugc.aweme",
         "com.ss.android.ugc.aweme.lite",
         "com.ss.android.article.news",
@@ -238,6 +248,7 @@ object SmartRouteRules {
         "com.dragon.read",
         "com.smile.gifmaker",
         "com.kuaishou.nebula",
+        "com.xingin.xhs",
         "com.sankuai.meituan",
         "com.sankuai.meituan.takeoutnew",
         "com.dianping.v1",
@@ -251,6 +262,10 @@ object SmartRouteRules {
         "com.baidu.BaiduMap",
         "com.baidu.tieba",
         "com.baidu.netdisk",
+        "com.zhihu.android",
+        "com.sina.weibo",
+        "com.sina.weibolite",
+        "com.coolapk.market",
         "com.MobileTicket",
         "com.sdu.didi.psnger",
         "com.unionpay",
@@ -258,6 +273,7 @@ object SmartRouteRules {
         "com.Qunar",
         "com.shizhuang.duapp",
         "com.cubic.autohome",
+        "com.douban.frodo",
         "com.hupu.games",
         "com.sf.activity",
         "com.cainiao.wireless",
@@ -275,6 +291,53 @@ object SmartRouteRules {
     )
 
     private val CN_PACKAGE_PREFIXES = listOf(
+        "cn.",
+        "com.cn.",
+        "com.tencent.",
+        "com.alibaba.",
+        "com.taobao.",
+        "com.alipay.",
+        "com.autonavi.",
+        "com.baidu.",
+        "com.bytedance.",
+        "com.ss.android.",
+        "com.netease.",
+        "com.sina.",
+        "com.weibo.",
+        "com.sankuai.",
+        "com.meituan.",
+        "com.jingdong.",
+        "com.jd.",
+        "com.xunmeng.",
+        "com.youku.",
+        "com.qiyi.",
+        "com.iqiyi.",
+        "com.hunantv.",
+        "com.xiaomi.",
+        "com.miui.",
+        "com.huawei.",
+        "com.hihonor.",
+        "com.heytap.",
+        "com.coloros.",
+        "com.oppo.",
+        "com.vivo.",
+        "com.bbk.",
+        "com.icbc.",
+        "com.cmbchina.",
+        "com.chinamworld.",
+        "com.abchina.",
+        "com.bankcomm.",
+        "com.cebbank.",
+        "com.pingan.",
+        "com.spdb.",
+        "com.cib.",
+        "com.ecitic.",
+        "com.cmbc.",
+        "com.psbc."
+    )
+
+    /** 智能分流专用收紧前缀：移除易误伤出海游戏/国际应用的泛厂商前缀（com.tencent./com.bytedance./com.ss.android./com.netease./OEM等） */
+    private val SMART_CN_PACKAGE_PREFIXES = listOf(
         "cn.",
         "com.cn.",
         "com.alibaba.",
@@ -463,7 +526,7 @@ object SmartRouteRules {
     ): Pair<Set<String>, Set<String>> {
         val normCountry = country.trim().lowercase().ifBlank { "cn" }
         val explicitDomestic = domesticExplicitPackages(normCountry)
-        val domesticPrefixes = domesticPackagePrefixes(normCountry)
+        val domesticPrefixes = if (normCountry == "cn") SMART_CN_PACKAGE_PREFIXES else domesticPackagePrefixes(normCountry)
 
         val resolvedForeign = LinkedHashSet<String>()
         val resolvedDomestic = LinkedHashSet<String>()
@@ -472,7 +535,8 @@ object SmartRouteRules {
             for (pkg in installedPackages) {
                 if (pkg in SYSTEM_EXCLUDED_PACKAGES ||
                     pkg in BROWSER_AND_HYBRID_PACKAGES ||
-                    pkg in HYBRID_CONTENT_PACKAGES
+                    pkg in HYBRID_CONTENT_PACKAGES ||
+                    pkg in INTERNATIONAL_CN_EXCLUDED_PACKAGES
                 ) {
                     continue
                 }
@@ -502,6 +566,7 @@ object SmartRouteRules {
             if (pkg !in SYSTEM_EXCLUDED_PACKAGES &&
                 pkg !in BROWSER_AND_HYBRID_PACKAGES &&
                 pkg !in HYBRID_CONTENT_PACKAGES &&
+                pkg !in INTERNATIONAL_CN_EXCLUDED_PACKAGES &&
                 pkg !in resolvedForeign
             ) {
                 if (installedPackages.isEmpty() || pkg in installedPackages) {
