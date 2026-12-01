@@ -1,3 +1,9 @@
+# OwnBox for Android v26.11.24.28-preview
+
+### 【Android 9 及以下旧系统兼容性修复】
+
+- 修复 Android 9 及以下系统进入首页加载分组标签栏时触发权限异常导致闪退的问题。
+
 # OwnBox for Android v26.11.24.27-preview
 
 ### 【交互细节、快捷键与连接稳定性修复】

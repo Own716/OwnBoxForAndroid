@@ -1076,8 +1076,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 for (j in 0 until tabView.childCount) {
                     val child = tabView.getChildAt(j)
                     if (child is TextView) {
-                        if (!child.isSingleLine || child.maxLines != 1) {
-                            child.isSingleLine = true
+                        if (child.maxLines != 1 || child.transformationMethod !is android.text.method.SingleLineTransformationMethod) {
+                            child.setSingleLine(true)
                             child.maxLines = 1
                         }
                         if (child.ellipsize != android.text.TextUtils.TruncateAt.END) {
