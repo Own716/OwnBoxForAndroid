@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.fmt
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
-import io.nekohasekai.sagernet.fmt.internal.NodeCountryResolver
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,42 +164,41 @@ class BalancerMemberResolverTest {
     }
 
     @Test
-    fun countryFilterMatchesIsoCodesFlagsAndKeywordsWithoutFalsePositives() {
+    fun legacyCountryFilterAndMatchModeAreIgnoredWithoutFilteringNodes() {
         val nodes = listOf(
-            socksEntity(1L, 10L, "🇩🇪 Frankfurt 01"),
-            socksEntity(2L, 10L, "Amsterdam-NL-02"),
-            socksEntity(3L, 10L, "🇯🇵 Tokyo Premium"),
-            socksEntity(4L, 10L, "Australia 01"), // contains "us" as substring, must not match US
-            socksEntity(5L, 10L, "London UK 01"),
-            socksEntity(6L, 10L, "🇵🇱 Warsaw 01"),
-            socksEntity(7L, 10L, "🇺🇸 Los Angeles 01"),
+            socksEntity(1L, 10L, "GPON01"),
+            socksEntity(2L, 10L, "日本🇯🇵01"),
+            socksEntity(3L, 10L, "HK-CrossBorder"),
+            socksEntity(4L, 10L, "🇺🇸 Los Angeles 01"),
         )
         val result = BalancerMemberResolver.resolve(
             spec = BalancerMemberResolver.FilterSpec(
                 balancerType = BalancerBean.TYPE_GROUP,
                 targetGroupIds = listOf(10L),
                 explicitProxyIds = emptyList(),
-                countryFilter = "DE, nl; 日本 GB PL",
-            ),
-            groupProfilesProvider = { nodes },
-            entitiesByIdsProvider = { emptyList() },
-            isGroupDisabled = { false },
-        )
-        assertEquals(listOf(1L, 2L, 3L, 5L, 6L), result.members.map { it.id })
-        assertEquals(5, result.matchedCandidateCount)
-
-        val usOnly = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
                 countryFilter = "US",
+                countryMatchMode = BalancerBean.COUNTRY_MATCH_IP,
             ),
             groupProfilesProvider = { nodes },
             entitiesByIdsProvider = { emptyList() },
             isGroupDisabled = { false },
         )
-        assertEquals(listOf(7L), usOnly.members.map { it.id })
+        assertEquals(listOf(1L, 2L, 3L, 4L), result.members.map { it.id })
+        assertEquals(4, result.matchedCandidateCount)
+
+        val bean = BalancerBean().apply {
+            balancerType = BalancerBean.TYPE_GROUP
+            targetGroupIds = arrayListOf(10L)
+            countryFilter = "JP"
+            countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME
+        }
+        val viaBean = BalancerMemberResolver.resolve(
+            balancer = bean,
+            groupProfilesProvider = { nodes },
+            entitiesByIdsProvider = { emptyList() },
+            isGroupDisabled = { false },
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L), viaBean.members.map { it.id })
     }
 
     @Test
@@ -342,131 +340,6 @@ class BalancerMemberResolverTest {
         )
         assertEquals(8, uncapped.members.size)
         assertEquals(listOf(4, 4, 0), uncapped.tierCounts)
-    }
-
-    @Test
-    fun countryFilterSupportsSmartIpAndNameModes() {
-        val residentialUsNoName = socksEntity(1L, 10L, "家宽-01")
-        val residentialJpNoName = socksEntity(2L, 10L, "自建节点-02")
-        val transitUsFlag = socksEntity(3L, 10L, "🇺🇸 美国专线-03")
-        val mismatchNameWithVerifiedUsLanding = socksEntity(4L, 10L, "🇭🇰 香港节点-04")
-        val all = listOf(residentialUsNoName, residentialJpNoName, transitUsFlag, mismatchNameWithVerifiedUsLanding)
-
-        val hints = mapOf(
-            1L to NodeCountryResolver.IpCountryHint("US", isVerifiedLanding = false),
-            2L to NodeCountryResolver.IpCountryHint("JP", isVerifiedLanding = false),
-            3L to NodeCountryResolver.IpCountryHint("CN", isVerifiedLanding = false),
-            4L to NodeCountryResolver.IpCountryHint("US", isVerifiedLanding = true),
-        )
-
-        val smartUs = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "US",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_SMART,
-            ),
-            groupProfilesProvider = { all },
-            isGroupDisabled = { false },
-            ipCountryProvider = { hints[it.id] },
-        )
-        // Smart mode includes residential US, fallback-by-name CN-transit US, and verified US landing.
-        assertEquals(listOf(1L, 3L, 4L), smartUs.members.map { it.id })
-
-        val ipOnlyUs = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "US",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_IP,
-            ),
-            groupProfilesProvider = { all },
-            isGroupDisabled = { false },
-            ipCountryProvider = { hints[it.id] },
-        )
-        // IP-only excludes transit node whose server IP resolves to CN.
-        assertEquals(listOf(1L, 4L), ipOnlyUs.members.map { it.id })
-
-        val nameOnlyUs = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "US",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME,
-            ),
-            groupProfilesProvider = { all },
-            isGroupDisabled = { false },
-            ipCountryProvider = { hints[it.id] },
-        )
-        // Name-only ignores GeoIP hints and only matches node 3 by flag/name.
-        assertEquals(listOf(3L), nameOnlyUs.members.map { it.id })
-    }
-
-    @Test
-    fun countryFilterHandlesCdnRelayFullWidthDelimitersAndInfoCards() {
-        val jpCdnCf = socksEntity(11L, 10L, "🇯🇵 日本套CF")
-        val jpViaHkRelay = socksEntity(12L, 10L, "🇯🇵 日本专线-HK中转")
-        val unnamedHomeJp = socksEntity(13L, 10L, "家宽-03")
-        val cnBackNode = socksEntity(14L, 10L, "回国上海01")
-        val moNode = socksEntity(15L, 10L, "澳门高速01")
-        val infoCardWithUsIp = socksEntity(16L, 10L, "剩余流量：489.55 GB")
-        val nodes = listOf(jpCdnCf, jpViaHkRelay, unnamedHomeJp, cnBackNode, moNode, infoCardWithUsIp)
-
-        val hints = mapOf(
-            11L to NodeCountryResolver.IpCountryHint("US", isVerifiedLanding = false),
-            12L to NodeCountryResolver.IpCountryHint("HK", isVerifiedLanding = false),
-            13L to NodeCountryResolver.IpCountryHint("JP", isVerifiedLanding = false),
-            14L to NodeCountryResolver.IpCountryHint("CN", isVerifiedLanding = false),
-            15L to NodeCountryResolver.IpCountryHint("CN", isVerifiedLanding = false),
-            16L to NodeCountryResolver.IpCountryHint("US", isVerifiedLanding = false),
-        )
-
-        // Smart mode must NOT let unverified Cloudflare US IP or HK relay IP override explicit JP title.
-        val smartJp = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "JP",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_SMART,
-            ),
-            groupProfilesProvider = { nodes },
-            isGroupDisabled = { false },
-            ipCountryProvider = { hints[it.id] },
-        )
-        assertEquals(listOf(11L, 12L, 13L), smartJp.members.map { it.id })
-
-        // Smart mode for US must NOT pull in "🇯🇵 日本套CF" or subscription info placeholder cards.
-        val smartUs = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "US",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_SMART,
-            ),
-            groupProfilesProvider = { nodes },
-            isGroupDisabled = { false },
-            ipCountryProvider = { hints[it.id] },
-        )
-        assertTrue(smartUs.members.isEmpty())
-
-        // Full-width Chinese punctuation delimiters and newly added CN/MO country keywords.
-        val multiDelims = BalancerMemberResolver.resolve(
-            spec = BalancerMemberResolver.FilterSpec(
-                balancerType = BalancerBean.TYPE_GROUP,
-                targetGroupIds = listOf(10L),
-                explicitProxyIds = emptyList(),
-                countryFilter = "中国，澳门、JP",
-                countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME,
-            ),
-            groupProfilesProvider = { nodes },
-            isGroupDisabled = { false },
-        )
-        assertEquals(listOf(11L, 12L, 14L, 15L), multiDelims.members.map { it.id })
     }
 
     @Test

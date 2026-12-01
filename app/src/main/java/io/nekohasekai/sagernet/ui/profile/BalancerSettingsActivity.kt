@@ -2,22 +2,34 @@ package io.nekohasekai.sagernet.ui.profile
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatSpinner
+import androidx.core.view.isVisible
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -25,10 +37,12 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
+import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.widget.OutboundPreference
@@ -45,8 +59,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     }
 
     private data class PreviewOverrides(
-        val country: String? = null,
-        val countryMatchMode: String? = null,
         val exclude: String? = null,
         val include: String? = null,
         val selectionMode: String? = null,
@@ -61,6 +73,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     private var refreshMatchSummaryFn: ((PreviewOverrides) -> Unit)? = null
     private var refreshExplicitSummaryFn: (() -> Unit)? = null
     private var refreshNodeListFn: (() -> Unit)? = null
+    private var syncAutoMixedTypeFn: (() -> Unit)? = null
     private var rebuildTierPrefsFn: (() -> Unit)? = null
     private var previewSummaryJob: Job? = null
     private var advancedExpanded = false
@@ -144,8 +157,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         DataStore.balancerBalanceIntervalSec = balanceIntervalSec.takeIf { it > 0 } ?: 30
 
-        DataStore.balancerCountryFilter = countryFilter ?: ""
-        DataStore.balancerCountryMatchMode = BalancerBean.normalizeCountryMatchMode(countryMatchMode)
         DataStore.balancerInterval = interval
 
         val normalizedTolerance = if (toleranceUnit == "s") {
@@ -193,8 +204,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         balanceIntervalSec = DataStore.balancerBalanceIntervalSec
 
-        countryFilter = DataStore.balancerCountryFilter.trim()
-        countryMatchMode = BalancerBean.normalizeCountryMatchMode(DataStore.balancerCountryMatchMode)
+        countryFilter = ""
+        countryMatchMode = BalancerBean.COUNTRY_MATCH_SMART
         interval = DataStore.balancerInterval
         tolerance = DataStore.balancerTolerance
         toleranceUnit = "ms"
@@ -298,7 +309,12 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
         fun updateExplicitNodesSummary() {
             explicitNodesPref?.summary = if (proxyList.isEmpty()) {
-                getString(R.string.balancer_explicit_nodes_empty)
+                val resId = if (DataStore.balancerType == BalancerBean.TYPE_GROUP) {
+                    R.string.balancer_explicit_nodes_group_hint
+                } else {
+                    R.string.balancer_explicit_nodes_empty
+                }
+                getString(resId)
             } else {
                 val previewNames = proxyList.take(3).joinToString(", ") { it.displayName() }
                 val suffix = if (proxyList.size > 3) "..." else ""
@@ -313,27 +329,13 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             if (currentSelected.isEmpty() && DataStore.balancerTargetGroup > 0L) {
                 currentSelected.add(DataStore.balancerTargetGroup)
             }
-            val groupNames = allGroups.map { g ->
-                val count = runCatching { SagerDatabase.proxyDao.getByGroup(g.id).size }.getOrDefault(0)
-                "${g.displayName()} ($count)"
-            }.toTypedArray()
-            val checkedStates = allGroups.map { currentSelected.contains(it.id) }.toBooleanArray()
-
-            MaterialAlertDialogBuilder(this@BalancerSettingsActivity)
-                .setTitle(R.string.balancer_select_group)
-                .setMultiChoiceItems(groupNames, checkedStates) { _, which, isChecked ->
-                    checkedStates[which] = isChecked
-                }
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val newGids = allGroups.filterIndexed { index, _ -> checkedStates[index] }.map { it.id }
-                    DataStore.balancerTargetGroups = newGids.joinToString(",")
-                    DataStore.balancerTargetGroup = newGids.firstOrNull() ?: 0L
-                    DataStore.dirty = true
-                    updateGroupSummary()
-                    refreshMatchSummaryFn?.invoke(PreviewOverrides())
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            showSearchableTargetGroupDialog(allGroups, currentSelected) { newGids ->
+                DataStore.balancerTargetGroups = newGids.joinToString(",")
+                DataStore.balancerTargetGroup = newGids.firstOrNull() ?: 0L
+                DataStore.dirty = true
+                updateGroupSummary()
+                refreshMatchSummaryFn?.invoke(PreviewOverrides())
+            }
             true
         }
 
@@ -348,8 +350,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
         val nameIncludePref = findPreference<EditTextPreference>("balancerNameInclude")
         val nameExcludePref = findPreference<EditTextPreference>("balancerNameExclude")
-        val countryPref = findPreference<EditTextPreference>("balancerCountryFilter")
-        val countryMatchModePref = findPreference<SimpleMenuPreference>("balancerCountryMatchMode")
         val matchSummaryPref = findPreference<Preference>("balancerMatchSummary")
         val addTierPref = findPreference<Preference>("balancerAddTier")
 
@@ -579,10 +579,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 if (DataStore.balancerTargetGroup > 0L) listOf(DataStore.balancerTargetGroup) else emptyList()
             }
             val extraIds = proxyList.map { it.id }
-            val countryPattern = overrides.country ?: DataStore.balancerCountryFilter
-            val countryMatchMode = BalancerBean.normalizeCountryMatchMode(
-                overrides.countryMatchMode ?: DataStore.balancerCountryMatchMode
-            )
             val excludePattern = overrides.exclude ?: DataStore.balancerNameExclude
             val includePattern = overrides.include ?: DataStore.balancerNameInclude
             val selectionMode = overrides.selectionMode ?: DataStore.balancerSelectionMode
@@ -610,25 +606,12 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                     selfId = selfId,
                     frontProxyId = frontId,
                     landingProxyId = landingId,
-                    countryFilter = countryPattern,
-                    countryMatchMode = countryMatchMode,
                     selectionMode = selectionMode,
                     tiers = tiersSnapshot,
                 )
                 val res = BalancerMemberResolver.resolve(filterSpec)
                 ensureActive()
-                var summaryText = formatPreviewSummary(res, type)
-                if (res.matchedCandidateCount <= 0 &&
-                    countryPattern.isNotBlank() &&
-                    countryMatchMode == BalancerBean.COUNTRY_MATCH_IP
-                ) {
-                    val nameRes = BalancerMemberResolver.resolve(
-                        filterSpec.copy(countryMatchMode = BalancerBean.COUNTRY_MATCH_NAME)
-                    )
-                    if (nameRes.matchedCandidateCount > 0) {
-                        summaryText += "\n（候选节点入口多为中转地址而非目标国直连 IP，建议将国家筛选依据改为「智能识别」）"
-                    }
-                }
+                val summaryText = formatPreviewSummary(res, type)
                 ensureActive()
                 onMainDispatcher {
                     lastTierCounts = res.tierCounts
@@ -671,18 +654,27 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             true
         }
 
+        val typePref = findPreference<SimpleMenuPreference>("balancerType")
+
         fun updateTypeVisibility(type: Int) {
             val hasGroup = type == BalancerBean.TYPE_GROUP || type == BalancerBean.TYPE_MIXED
-            val hasList = hasExplicitListType(type)
             groupPref?.isVisible = hasGroup
             nameIncludePref?.isVisible = hasGroup
             nameExcludePref?.isVisible = hasGroup
-            explicitNodesPref?.isVisible = hasList
+            explicitNodesPref?.isVisible = true
+            updateExplicitNodesSummary()
             syncNodeListUi(type, DataStore.balancerSelectionMode)
             refreshMatchSummary()
         }
 
-        val typePref = findPreference<SimpleMenuPreference>("balancerType")
+        syncAutoMixedTypeFn = {
+            if (DataStore.balancerType == BalancerBean.TYPE_GROUP && proxyList.isNotEmpty()) {
+                DataStore.balancerType = BalancerBean.TYPE_MIXED
+                typePref?.value = BalancerBean.TYPE_MIXED.toString()
+                updateTypeVisibility(BalancerBean.TYPE_MIXED)
+            }
+        }
+
         typePref?.value = DataStore.balancerType.toString()
         typePref?.setOnPreferenceChangeListener { _, newValue ->
             val type = (newValue as? String)?.toIntOrNull() ?: BalancerBean.TYPE_MIXED
@@ -697,9 +689,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         nameExcludePref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
             if (pref.text.isNullOrBlank()) getString(androidx.preference.R.string.not_set) else pref.text
         }
-        countryPref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
-            if (pref.text.isNullOrBlank()) getString(R.string.balancer_country_filter_any) else pref.text
-        }
 
         nameIncludePref?.setOnPreferenceChangeListener { _, newValue ->
             refreshMatchSummary(PreviewOverrides(include = newValue as? String))
@@ -707,16 +696,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         nameExcludePref?.setOnPreferenceChangeListener { _, newValue ->
             refreshMatchSummary(PreviewOverrides(exclude = newValue as? String))
-            true
-        }
-        countryPref?.setOnPreferenceChangeListener { _, newValue ->
-            refreshMatchSummary(PreviewOverrides(country = newValue as? String))
-            true
-        }
-        countryMatchModePref?.value = BalancerBean.normalizeCountryMatchMode(DataStore.balancerCountryMatchMode)
-        countryMatchModePref?.setOnPreferenceChangeListener { _, newValue ->
-            val mode = BalancerBean.normalizeCountryMatchMode(newValue as? String)
-            refreshMatchSummary(PreviewOverrides(countryMatchMode = mode))
             true
         }
 
@@ -961,6 +940,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         selectProfileForAdd.launch(
             Intent(this@BalancerSettingsActivity, ProfileSelectActivity::class.java).apply {
                 putExtra(ProfileSelectActivity.EXTRA_MULTI_SELECT, true)
+                putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_BALANCERS, true)
                 putExtra(
                     ProfileSelectActivity.EXTRA_SELECTED_IDS,
                     proxyList.map { it.id }.toLongArray(),
@@ -970,6 +950,275 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 }
             }
         )
+    }
+
+    /**
+     * Displays a searchable multi-choice group selector for strategy group sources.
+     */
+    private fun showSearchableTargetGroupDialog(
+        allGroups: List<ProxyGroup>,
+        initialSelected: MutableSet<Long>,
+        onConfirmed: (List<Long>) -> Unit,
+    ) {
+        val ctx = this@BalancerSettingsActivity
+        val selectedIds = HashSet<Long>(initialSelected)
+        val countByGroup = HashMap<Long, Int>(allGroups.size)
+        val memberNamesByGroup = HashMap<Long, List<String>>(allGroups.size)
+        var currentQuery = ""
+        val filteredGroups = ArrayList(allGroups)
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp2px(18), dp2px(12), dp2px(18), dp2px(4))
+        }
+
+        val searchCard = MaterialCardView(ctx).apply {
+            radius = dp2px(20).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp2px(1)
+            strokeColor = ctx.getColour(R.color.card_stroke)
+            setCardBackgroundColor(ctx.getColorAttr(com.google.android.material.R.attr.colorSurface))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp2px(42),
+            )
+        }
+        val searchRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp2px(12), 0, dp2px(4), 0)
+        }
+        val searchIcon = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_baseline_search_24)
+            setColorFilter(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            layoutParams = LinearLayout.LayoutParams(dp2px(18), dp2px(18))
+        }
+        val searchInput = EditText(ctx).apply {
+            hint = getString(R.string.balancer_select_group_search_hint)
+            setSingleLine(true)
+            background = null
+            textSize = 14f
+            setTextColor(ctx.getColorAttr(android.R.attr.textColorPrimary))
+            setHintTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = dp2px(8)
+            }
+        }
+        val clearBtn = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_navigation_close)
+            setColorFilter(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            background = null
+            isVisible = false
+            setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
+            layoutParams = LinearLayout.LayoutParams(dp2px(32), dp2px(32))
+        }
+        searchRow.addView(searchIcon)
+        searchRow.addView(searchInput)
+        searchRow.addView(clearBtn)
+        searchCard.addView(searchRow)
+        root.addView(searchCard)
+
+        val actionStrip = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp2px(4), dp2px(8), dp2px(2), dp2px(4))
+        }
+        val countLabel = TextView(ctx).apply {
+            textSize = 12f
+            setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val selectVisibleBtn = TextView(ctx).apply {
+            textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ctx.getColorAttr(R.attr.colorPrimary))
+            setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
+        }
+        val clearAllBtn = TextView(ctx).apply {
+            text = getString(R.string.selected_nodes_clear)
+            textSize = 12f
+            setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            setPadding(dp2px(8), dp2px(4), dp2px(4), dp2px(4))
+        }
+        actionStrip.addView(countLabel)
+        actionStrip.addView(selectVisibleBtn)
+        actionStrip.addView(clearAllBtn)
+        root.addView(actionStrip)
+
+        val emptyText = TextView(ctx).apply {
+            text = getString(R.string.balancer_select_group_empty)
+            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            setPadding(dp2px(16), dp2px(24), dp2px(16), dp2px(24))
+            isVisible = allGroups.isEmpty()
+        }
+        root.addView(emptyText)
+
+        val recycler = RecyclerView(ctx).apply {
+            layoutManager = LinearLayoutManager(ctx)
+            val maxH = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (allGroups.size > 6) maxH else ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            isVisible = allGroups.isNotEmpty()
+        }
+        root.addView(recycler)
+
+        fun updateActionStrip() {
+            countLabel.text = getString(
+                R.string.balancer_select_group_selected_count,
+                selectedIds.size,
+                allGroups.size,
+            )
+            val visibleSelectedAll = filteredGroups.isNotEmpty() && filteredGroups.all { it.id in selectedIds }
+            selectVisibleBtn.text = getString(
+                if (visibleSelectedAll) R.string.deselect_all_current else R.string.select_all_current,
+                filteredGroups.size,
+            )
+            selectVisibleBtn.isEnabled = filteredGroups.isNotEmpty()
+            clearAllBtn.isVisible = selectedIds.isNotEmpty()
+        }
+
+        val groupAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val row = LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp2px(46)
+                    setPadding(dp2px(4), dp2px(6), dp2px(6), dp2px(6))
+                    layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                val check = CheckBox(parent.context).apply {
+                    isClickable = false
+                    isFocusable = false
+                }
+                val label = TextView(parent.context).apply {
+                    textSize = 14f
+                    setTextColor(parent.context.getColorAttr(android.R.attr.textColorPrimary))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = dp2px(8)
+                    }
+                }
+                val countBadge = TextView(parent.context).apply {
+                    textSize = 12f
+                    setTextColor(parent.context.getColorAttr(android.R.attr.textColorSecondary))
+                    setPadding(dp2px(8), 0, 0, 0)
+                }
+                row.addView(check)
+                row.addView(label)
+                row.addView(countBadge)
+                return object : RecyclerView.ViewHolder(row) {}
+            }
+
+            override fun getItemCount(): Int = filteredGroups.size
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val row = holder.itemView as? LinearLayout ?: return
+                val check = row.getChildAt(0) as? CheckBox ?: return
+                val label = row.getChildAt(1) as? TextView ?: return
+                val countBadge = row.getChildAt(2) as? TextView ?: return
+                val group = filteredGroups[position]
+
+                val isDisabled = DataStore.isGroupDisabled(group.id)
+                val display = if (isDisabled) {
+                    "${group.displayName()} ${getString(R.string.group_disabled_status)}"
+                } else {
+                    group.displayName()
+                }
+                label.text = display
+                row.alpha = if (isDisabled) 0.65f else 1.0f
+                val count = countByGroup[group.id]
+                countBadge.text = if (count != null) "$count" else ""
+                check.isChecked = group.id in selectedIds
+
+                row.setOnClickListener {
+                    if (!selectedIds.add(group.id)) {
+                        selectedIds.remove(group.id)
+                    }
+                    check.isChecked = group.id in selectedIds
+                    updateActionStrip()
+                }
+            }
+        }
+        recycler.adapter = groupAdapter
+
+        fun applyFilter(query: String) {
+            currentQuery = query
+            filteredGroups.clear()
+            for (g in allGroups) {
+                val names = memberNamesByGroup[g.id].orEmpty()
+                if (NodeSearchMatcher.matchesGroupSearch(g.displayName(), names, query)) {
+                    filteredGroups.add(g)
+                }
+            }
+            emptyText.isVisible = filteredGroups.isEmpty()
+            recycler.isVisible = filteredGroups.isNotEmpty()
+            groupAdapter.notifyDataSetChanged()
+            updateActionStrip()
+        }
+
+        clearBtn.setOnClickListener {
+            searchInput.setText("")
+        }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString().orEmpty()
+                clearBtn.isVisible = q.isNotEmpty()
+                applyFilter(q)
+            }
+        })
+        selectVisibleBtn.setOnClickListener {
+            if (filteredGroups.isEmpty()) return@setOnClickListener
+            val allSelected = filteredGroups.all { it.id in selectedIds }
+            if (allSelected) {
+                filteredGroups.forEach { selectedIds.remove(it.id) }
+            } else {
+                filteredGroups.forEach { selectedIds.add(it.id) }
+            }
+            groupAdapter.notifyDataSetChanged()
+            updateActionStrip()
+        }
+        clearAllBtn.setOnClickListener {
+            selectedIds.clear()
+            groupAdapter.notifyDataSetChanged()
+            updateActionStrip()
+        }
+
+        updateActionStrip()
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.balancer_select_group)
+            .setView(root)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newGids = allGroups.filter { it.id in selectedIds }.map { it.id }
+                onConfirmed(newGids)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.show()
+
+        runOnDefaultDispatcher {
+            val loadedCounts = HashMap<Long, Int>(allGroups.size)
+            val loadedNames = HashMap<Long, List<String>>(allGroups.size)
+            for (g in allGroups) {
+                val profiles = runCatching { SagerDatabase.proxyDao.getByGroup(g.id) }.getOrDefault(emptyList())
+                loadedCounts[g.id] = profiles.size
+                loadedNames[g.id] = profiles.mapNotNull { it.displayName() }
+            }
+            onMainDispatcher {
+                if (isFinishing || isDestroyed || !dialog.isShowing) return@onMainDispatcher
+                countByGroup.putAll(loadedCounts)
+                memberNamesByGroup.putAll(loadedNames)
+                applyFilter(currentQuery)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1037,6 +1286,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                     proxyList.addAll(reordered)
                     syncServerProtocol()
                     DataStore.dirty = true
+                    if (proxyList.isNotEmpty()) {
+                        syncAutoMixedTypeFn?.invoke()
+                    }
                     refreshNodeListFn?.invoke()
                     refreshExplicitSummaryFn?.invoke()
                     refreshMatchSummaryFn?.invoke(PreviewOverrides())
@@ -1076,6 +1328,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                         proxyList.clear()
                         proxyList.addAll(newProxyList)
                         syncServerProtocol()
+                        if (proxyList.isNotEmpty()) {
+                            syncAutoMixedTypeFn?.invoke()
+                        }
                         refreshNodeListFn?.invoke()
                         refreshExplicitSummaryFn?.invoke()
                         refreshMatchSummaryFn?.invoke(PreviewOverrides())
@@ -1100,6 +1355,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                                         refreshNodeListFn?.invoke()
                                     }
                                     syncServerProtocol()
+                                    syncAutoMixedTypeFn?.invoke()
                                     refreshExplicitSummaryFn?.invoke()
                                     refreshMatchSummaryFn?.invoke(PreviewOverrides())
                                 }

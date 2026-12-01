@@ -7,10 +7,14 @@ import android.view.Gravity
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
+import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.*
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -23,6 +27,7 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SubscriptionUpdater
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
+import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.*
@@ -49,6 +54,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     lateinit var groupAdapter: GroupAdapter
     lateinit var undoManager: UndoSnackbarManager<ProxyGroup>
 
+    private var currentSearchQuery: String = ""
+    private var searchMenuItem: MenuItem? = null
+    private var emptySearchView: TextView? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         activity = requireActivity() as MainActivity
@@ -57,6 +66,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         toolbar.setTitle(R.string.menu_group)
         toolbar.inflateMenu(R.menu.add_group_menu)
         toolbar.setOnMenuItemClickListener(this)
+        emptySearchView = view.findViewById(R.id.empty_group_search_text)
+        setupToolbarSearch()
 
         groupListView = view.findViewById(R.id.group_list)
         updateBottomPadding()
@@ -88,7 +99,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder
             ): Int {
                 val proxyGroup = (viewHolder as GroupHolder).proxyGroup
-                if (proxyGroup.ungrouped || proxyGroup.id in GroupUpdater.updating) {
+                if (currentSearchQuery.isNotBlank() || proxyGroup.ungrouped || proxyGroup.id in GroupUpdater.updating) {
                     return 0
                 }
                 return super.getDragDirs(recyclerView, viewHolder)
@@ -119,6 +130,77 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
         }).attachToRecyclerView(groupListView)
 
+    }
+
+    private fun setupToolbarSearch() {
+        val ctx = requireContext()
+        val primaryTextColor = ctx.getColorAttr(android.R.attr.textColorPrimary)
+        val secondaryTextColor = ctx.getColorAttr(android.R.attr.textColorSecondary)
+
+        for (i in 0 until toolbar.menu.size()) {
+            toolbar.menu.getItem(i).icon?.let { icon ->
+                val tinted = icon.mutate()
+                DrawableCompat.setTint(tinted, primaryTextColor)
+                toolbar.menu.getItem(i).icon = tinted
+            }
+        }
+
+        val item = toolbar.menu.findItem(R.id.action_search) ?: return
+        searchMenuItem = item
+        val searchView = item.actionView as? SearchView ?: return
+        searchView.queryHint = getString(R.string.group_search_hint)
+        searchView.maxWidth = Int.MAX_VALUE
+        val editText = searchView.findViewById<SearchView.SearchAutoComplete>(androidx.appcompat.R.id.search_src_text)
+        editText?.setTextColor(primaryTextColor)
+        editText?.setHintTextColor(secondaryTextColor)
+        searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_button)?.setColorFilter(primaryTextColor)
+        searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_mag_icon)?.setColorFilter(secondaryTextColor)
+        searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_close_btn)?.setColorFilter(primaryTextColor)
+
+        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                currentSearchQuery = query.orEmpty()
+                if (::groupAdapter.isInitialized) {
+                    groupAdapter.applyFilter(currentSearchQuery)
+                }
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                currentSearchQuery = newText.orEmpty()
+                if (::groupAdapter.isInitialized) {
+                    groupAdapter.applyFilter(currentSearchQuery)
+                }
+                return true
+            }
+        })
+
+        item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(menuItem: MenuItem): Boolean {
+                toolbar.menu.findItem(R.id.action_update_all)?.isVisible = false
+                toolbar.menu.findItem(R.id.action_new_group)?.isVisible = false
+                return true
+            }
+
+            override fun onMenuItemActionCollapse(menuItem: MenuItem): Boolean {
+                toolbar.menu.findItem(R.id.action_update_all)?.isVisible = true
+                toolbar.menu.findItem(R.id.action_new_group)?.isVisible = true
+                currentSearchQuery = ""
+                if (::groupAdapter.isInitialized) {
+                    groupAdapter.applyFilter("")
+                }
+                return true
+            }
+        })
+    }
+
+    override fun onBackPressed(): Boolean {
+        val item = searchMenuItem
+        if (item != null && item.isActionViewExpanded) {
+            item.collapseActionView()
+            return true
+        }
+        return super.onBackPressed()
     }
 
     fun updateBottomPadding() {
@@ -252,7 +334,33 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         GroupManager.Listener,
         UndoSnackbarManager.Interface<ProxyGroup> {
 
+        private val allGroups = ArrayList<ProxyGroup>()
+        private val groupMemberNames = HashMap<Long, List<String>>()
         val groupList = ArrayList<ProxyGroup>()
+        private var hasLoaded = false
+
+        fun applyFilter(query: String) {
+            val trimmed = query.trim()
+            groupList.clear()
+            if (trimmed.isEmpty()) {
+                groupList.addAll(allGroups)
+            } else {
+                for (group in allGroups) {
+                    val members = groupMemberNames[group.id].orEmpty()
+                    if (NodeSearchMatcher.matchesGroupSearch(group.displayName(), members, trimmed)) {
+                        groupList.add(group)
+                    }
+                }
+            }
+            val showEmpty = hasLoaded && trimmed.isNotEmpty() && groupList.isEmpty()
+            emptySearchView?.isVisible = showEmpty
+            if (showEmpty) {
+                emptySearchView?.text = getString(R.string.group_search_empty, trimmed)
+            }
+            groupListView.post {
+                notifyDataSetChanged()
+            }
+        }
 
         suspend fun reload() {
             // 自动清理历史遗留的多余空未分组（老版本升级容错）
@@ -269,10 +377,20 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (groups.size > 1) {
                 groups.removeAll { it.ungrouped && SagerDatabase.proxyDao.countByGroup(it.id) == 0L }
             }
-            groupList.clear()
-            groupList.addAll(groups)
-            groupListView.post {
-                notifyDataSetChanged()
+            val memberNamesMap = HashMap<Long, List<String>>(groups.size)
+            for (g in groups) {
+                val names = runCatching {
+                    SagerDatabase.proxyDao.getByGroup(g.id).mapNotNull { it.displayName() }
+                }.getOrDefault(emptyList())
+                memberNamesMap[g.id] = names
+            }
+            onMainDispatcher {
+                allGroups.clear()
+                allGroups.addAll(groups)
+                groupMemberNames.clear()
+                groupMemberNames.putAll(memberNamesMap)
+                hasLoaded = true
+                applyFilter(currentSearchQuery)
             }
         }
 
@@ -319,6 +437,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             first.userOrder = previousOrder
             groupList[to] = first
             updated.add(first)
+            if (currentSearchQuery.isBlank()) {
+                allGroups.clear()
+                allGroups.addAll(groupList)
+            }
             notifyItemMoved(from, to)
         }
 
@@ -328,14 +450,19 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         fun remove(index: Int) {
-            groupList.removeAt(index)
+            val removed = groupList.removeAt(index)
+            allGroups.removeAll { it.id == removed.id }
             notifyItemRemoved(index)
         }
 
         override fun undo(actions: List<Pair<Int, ProxyGroup>>) {
             for ((index, item) in actions) {
-                groupList.add(index, item)
-                notifyItemInserted(index)
+                val safeIndex = index.coerceIn(0, groupList.size)
+                groupList.add(safeIndex, item)
+                if (allGroups.none { it.id == item.id }) {
+                    allGroups.add(item)
+                }
+                notifyItemInserted(safeIndex)
             }
         }
 
@@ -348,13 +475,11 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override suspend fun groupAdd(group: ProxyGroup) {
-            groupList.add(group)
+            reload()
             delay(300L)
 
             onMainDispatcher {
                 undoManager.flush()
-                notifyItemInserted(groupList.size - 1)
-
                 if (group.type == GroupType.SUBSCRIPTION) {
                     GroupUpdater.startUpdate(group, true)
                 }
@@ -362,11 +487,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override suspend fun groupRemoved(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) return
+            val remaining = runCatching { SagerDatabase.groupDao.allGroups().size }.getOrDefault(0)
             onMainDispatcher {
                 undoManager.flush()
-                if (SagerDatabase.groupDao.allGroups().size <= 2) {
+                allGroups.removeAll { it.id == groupId }
+                groupMemberNames.remove(groupId)
+                val index = groupList.indexOfFirst { it.id == groupId }
+                if (index == -1) return@onMainDispatcher
+                if (remaining <= 2) {
                     runOnDefaultDispatcher {
                         reload()
                     }
@@ -378,27 +506,46 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override suspend fun groupUpdated(group: ProxyGroup) {
-            val index = groupList.indexOfFirst { it.id == group.id }
-            if (index == -1) {
-                reload()
-                return
-            }
-            groupList[index] = group
+            val memberNames = runCatching {
+                SagerDatabase.proxyDao.getByGroup(group.id).mapNotNull { it.displayName() }
+            }.getOrDefault(emptyList())
             onMainDispatcher {
+                val allIdx = allGroups.indexOfFirst { it.id == group.id }
+                if (allIdx == -1) {
+                    runOnDefaultDispatcher { reload() }
+                    return@onMainDispatcher
+                }
+                allGroups[allIdx] = group
+                groupMemberNames[group.id] = memberNames
+                val index = groupList.indexOfFirst { it.id == group.id }
+                if (index != -1) {
+                    groupList[index] = group
+                }
                 undoManager.flush()
-
-                notifyItemChanged(index)
+                if (currentSearchQuery.isNotBlank()) {
+                    applyFilter(currentSearchQuery)
+                } else if (index != -1) {
+                    notifyItemChanged(index)
+                }
             }
         }
 
         override suspend fun groupUpdated(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) {
-                reload()
-                return
-            }
+            val memberNames = runCatching {
+                SagerDatabase.proxyDao.getByGroup(groupId).mapNotNull { it.displayName() }
+            }.getOrDefault(emptyList())
             onMainDispatcher {
-                notifyItemChanged(index)
+                if (allGroups.none { it.id == groupId }) {
+                    runOnDefaultDispatcher { reload() }
+                    return@onMainDispatcher
+                }
+                groupMemberNames[groupId] = memberNames
+                val index = groupList.indexOfFirst { it.id == groupId }
+                if (currentSearchQuery.isNotBlank()) {
+                    applyFilter(currentSearchQuery)
+                } else if (index != -1) {
+                    notifyItemChanged(index)
+                }
             }
         }
 

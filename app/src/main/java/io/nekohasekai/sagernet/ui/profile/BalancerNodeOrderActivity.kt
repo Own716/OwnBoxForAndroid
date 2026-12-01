@@ -301,6 +301,7 @@ class BalancerNodeOrderActivity : ThemedActivity() {
         pickProfileLauncher.launch(
             Intent(this, ProfileSelectActivity::class.java).apply {
                 putExtra(ProfileSelectActivity.EXTRA_MULTI_SELECT, true)
+                putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_BALANCERS, true)
                 putExtra(ProfileSelectActivity.EXTRA_SELECTED_IDS, nodeList.map { it.id }.toLongArray())
                 if (excludeIds.isNotEmpty()) {
                     putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, excludeIds)
@@ -314,6 +315,7 @@ class BalancerNodeOrderActivity : ThemedActivity() {
         val excludeIds = excludeIdSet.toLongArray()
         pickProfileLauncher.launch(
             Intent(this, ProfileSelectActivity::class.java).apply {
+                putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_BALANCERS, true)
                 putExtra(ProfileSelectActivity.EXTRA_SELECTED, entity)
                 if (excludeIds.isNotEmpty()) {
                     putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, excludeIds)

@@ -419,7 +419,8 @@
             android:configChanges="uiMode"
             android:label="@string/select_profile"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.StunActivity"
             android:configChanges="uiMode"

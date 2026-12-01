@@ -14,19 +14,37 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
-            android:id="@+id/group_list"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:padding="4dp"
-            android:scrollbars="none"
-            android:scrollbarSize="0dp"
-            app:fastScrollAutoHide="true"
-            app:fastScrollTrackColor="@android:color/transparent"
-            app:fastScrollThumbColor="?colorPrimary"
-            app:fastScrollThumbInactiveColor="?colorPrimary">
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-        </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
+            <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+                android:id="@+id/group_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="4dp"
+                android:scrollbars="none"
+                android:scrollbarSize="0dp"
+                app:fastScrollAutoHide="true"
+                app:fastScrollTrackColor="@android:color/transparent"
+                app:fastScrollThumbColor="?colorPrimary"
+                app:fastScrollThumbInactiveColor="?colorPrimary">
+
+            </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
+
+            <TextView
+                android:id="@+id/empty_group_search_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:padding="24dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+        </FrameLayout>
 
     </LinearLayout>
 

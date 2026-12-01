@@ -11,6 +11,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -42,6 +43,7 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
         const val EXTRA_MULTI_SELECT = "multi_select"
         const val EXTRA_SELECTED_IDS = "selected_ids"
         const val EXTRA_EXCLUDE_IDS = "exclude_ids"
+        const val EXTRA_EXCLUDE_BALANCERS = "exclude_balancers"
         const val EXTRA_PROFILE_IDS = "profile_ids"
     }
 
@@ -56,6 +58,7 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
         isMultiSelect = intent.getBooleanExtra(EXTRA_MULTI_SELECT, false)
         val initialSelected = intent.getLongArrayExtra(EXTRA_SELECTED_IDS)
         val excludeIds = intent.getLongArrayExtra(EXTRA_EXCLUDE_IDS)
+        val excludeBalancers = intent.getBooleanExtra(EXTRA_EXCLUDE_BALANCERS, false)
 
         if (initialSelected != null) {
             selectedIds.addAll(initialSelected.toList())
@@ -125,12 +128,20 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
                 titleRes = if (isMultiSelect) R.string.select_multi_profile else R.string.select_profile,
                 multiSelect = isMultiSelect,
                 initialSelectedIds = initialSelected,
-                excludedIds = excludeIds
+                excludedIds = excludeIds,
+                excludeBalancers = excludeBalancers
             ).also {
                 supportFragmentManager.beginTransaction()
                     .replace(R.id.fragment_holder, it)
                     .commitAllowingStateLoss()
             }
+
+        onBackPressedDispatcher.addCallback(this) {
+            if (currentConfigurationFragment()?.handleSelectBackPressed() == true) {
+                return@addCallback
+            }
+            finish()
+        }
     }
 
     private fun updateBottomBar() {
@@ -143,6 +154,11 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
         countArrow?.isVisible = count > 0
         countContainer?.isClickable = count > 0
         btnConfirm?.isEnabled = true
+        btnConfirm?.text = if (count > 0) {
+            getString(R.string.select_confirm_count, count)
+        } else {
+            getString(R.string.btn_confirm)
+        }
     }
 
     private fun currentConfigurationFragment(): ConfigurationFragment? {
@@ -325,6 +341,12 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
         } else {
             selectedIds.remove(profileId)
         }
+        updateBottomBar()
+    }
+
+    override fun onMultiSelectionChanged(selectedIds: Collection<Long>) {
+        this.selectedIds.clear()
+        this.selectedIds.addAll(selectedIds)
         updateBottomBar()
     }
 }

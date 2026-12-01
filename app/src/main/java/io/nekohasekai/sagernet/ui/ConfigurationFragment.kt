@@ -25,11 +25,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import androidx.appcompat.widget.ActionMenuView
 import androidx.appcompat.widget.PopupMenu
@@ -61,6 +64,7 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -97,6 +101,7 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
+import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.RawUpdater
@@ -180,7 +185,8 @@ class ConfigurationFragment @JvmOverloads constructor(
     val titleRes: Int = 0,
     val multiSelect: Boolean = false,
     val initialSelectedIds: LongArray? = null,
-    val excludedIds: LongArray? = null
+    val excludedIds: LongArray? = null,
+    val excludeBalancers: Boolean = false,
 ) : ToolbarFragment(R.layout.layout_group_list),
     PopupMenu.OnMenuItemClickListener,
     Toolbar.OnMenuItemClickListener,
@@ -190,6 +196,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     interface SelectCallback {
         fun returnProfile(profileId: Long)
         fun onProfileToggled(profileId: Long, isSelected: Boolean, totalSelected: Int) {}
+        fun onMultiSelectionChanged(selectedIds: Collection<Long>) {}
     }
 
     companion object {
@@ -321,6 +328,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (isBatchMode) {
             updateToolbarForBatchMode()
         }
+        if (select && multiSelect) {
+            refreshSelectUiState()
+        }
         (activity as? SelectCallback)?.onProfileToggled(profileId, isNowSelected, count)
     }
 
@@ -340,6 +350,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (isBatchMode) {
             updateToolbarForBatchMode()
         }
+        if (select && multiSelect) {
+            refreshSelectUiState()
+        }
         (activity as? SelectCallback)?.onProfileToggled(profileId, false, count)
     }
 
@@ -358,12 +371,240 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (isBatchMode) {
             updateToolbarForBatchMode()
         }
+        if (select && multiSelect) {
+            refreshSelectUiState()
+        }
     }
 
     @Volatile
     private var selectedProxySnapshot = selectedItem?.id ?: 0L
 
     var currentSearchQuery: String = ""
+    var hideUnavailableInSelect: Boolean = false
+        private set
+
+    val groupNameMap = ConcurrentHashMap<Long, String>()
+
+    private var selectSearchPanel: View? = null
+    private var selectSearchCard: MaterialCardView? = null
+    private var selectSearchEdit: EditText? = null
+    private var selectSearchClear: ImageButton? = null
+    private var selectBatchActionsRow: View? = null
+    private var selectHideUnavailableChip: MaterialCardView? = null
+    private var selectHideUnavailableIcon: ImageView? = null
+    private var selectHideUnavailableText: TextView? = null
+    private var selectMatchCountText: TextView? = null
+    private var btnSelectAllVisible: MaterialCardView? = null
+    private var btnSelectAllVisibleText: TextView? = null
+
+    internal fun matchesActiveFilter(entity: ProxyEntity, query: String = currentSearchQuery): Boolean {
+        return NodeSearchMatcher.matchesProfileSearch(
+            entity = entity,
+            query = query,
+            nameOnly = select,
+            hideUnavailable = select && hideUnavailableInSelect,
+        )
+    }
+
+    internal fun clearSelectSearchQuery() {
+        val edit = selectSearchEdit
+        if (edit != null && edit.text?.isNotEmpty() == true) {
+            edit.setText("")
+        } else {
+            applySelectSearchFilter("")
+        }
+    }
+
+    internal fun handleSelectBackPressed(): Boolean {
+        val edit = selectSearchEdit
+        if (currentSearchQuery.isNotEmpty() || edit?.text?.isNotEmpty() == true) {
+            clearSelectSearchQuery()
+            edit?.clearFocus()
+            hideSoftKeyboard(edit)
+            return true
+        }
+        if (edit?.hasFocus() == true) {
+            edit.clearFocus()
+            hideSoftKeyboard(edit)
+            return true
+        }
+        return false
+    }
+
+    internal fun hideSoftKeyboard(target: View? = selectSearchEdit) {
+        val v = target ?: view ?: return
+        val ctx = context ?: return
+        val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    private fun applySelectSearchFilter(query: String) {
+        currentSearchQuery = query
+        searchJob?.cancel()
+        searchJob = lifecycleScope.launch {
+            if (query.isNotBlank()) {
+                delay(120)
+            }
+            val groupFragment = getCurrentGroupFragment()
+            val ad = groupFragment?.adapter
+            if (ad != null) {
+                val hideUnavail = hideUnavailableInSelect
+                val matched = withContext(Dispatchers.Default) {
+                    val all = ad.allConfigurationIdList.toList()
+                    val map = ad.configurationList
+                    if (query.isBlank() && !hideUnavail) {
+                        all
+                    } else {
+                        all.filter { id ->
+                            val entity = map[id] ?: return@filter false
+                            NodeSearchMatcher.matchesProfileSearch(
+                                entity = entity,
+                                query = query,
+                                nameOnly = true,
+                                hideUnavailable = hideUnavail,
+                            )
+                        }
+                    }
+                }
+                ad.applyFilterResult(matched)
+            }
+            refreshSelectUiState()
+        }
+    }
+
+    private fun toggleSelectAllCurrentVisible() {
+        hideSoftKeyboard()
+        val visibleIds = getCurrentGroupFragment()?.adapter?.configurationIdList?.toList().orEmpty()
+        if (visibleIds.isEmpty()) return
+
+        val visibleSet = visibleIds.toHashSet()
+        val selectedSnapshot: List<Long>
+        synchronized(multiSelectedIds) {
+            val allVisibleSelected = visibleIds.all { it in multiSelectedIds }
+            if (allVisibleSelected) {
+                multiSelectedIds.removeAll(visibleSet)
+            } else {
+                multiSelectedIds.addAll(visibleIds)
+            }
+            selectedSnapshot = ArrayList(multiSelectedIds)
+        }
+
+        if (::adapter.isInitialized) {
+            adapter.groupFragments.values.forEach { fragment ->
+                fragment.adapter?.refreshProfileState(visibleSet)
+            }
+        }
+        refreshSelectUiState()
+        (activity as? SelectCallback)?.onMultiSelectionChanged(selectedSnapshot)
+    }
+
+    internal fun refreshSelectUiState() {
+        if (!select) return
+        val ctx = context ?: return
+        selectSearchClear?.isVisible = currentSearchQuery.isNotEmpty() || (selectSearchEdit?.text?.isNotEmpty() == true)
+
+        val primaryColor = ctx.getColorAttr(R.attr.colorPrimary)
+        val secondaryColor = ctx.getColorAttr(android.R.attr.textColorSecondary)
+        val strokeColor = ctx.getColour(R.color.card_stroke)
+        val surfaceColor = ctx.getColorAttr(com.google.android.material.R.attr.colorSurface)
+
+        selectHideUnavailableChip?.let { chip ->
+            if (hideUnavailableInSelect) {
+                chip.setCardBackgroundColor(ColorUtils.setAlphaComponent(primaryColor, 26))
+                chip.strokeColor = primaryColor
+                selectHideUnavailableIcon?.isVisible = true
+                selectHideUnavailableIcon?.setColorFilter(primaryColor)
+                selectHideUnavailableText?.setTextColor(primaryColor)
+            } else {
+                chip.setCardBackgroundColor(surfaceColor)
+                chip.strokeColor = strokeColor
+                selectHideUnavailableIcon?.isVisible = false
+                selectHideUnavailableText?.setTextColor(secondaryColor)
+            }
+        }
+
+        val currentIds = getCurrentGroupFragment()?.adapter?.configurationIdList ?: emptyList()
+        val matchCount = currentIds.size
+        selectMatchCountText?.text = getString(R.string.select_matched_count, matchCount)
+
+        if (multiSelect) {
+            val allSelected = matchCount > 0 && synchronized(multiSelectedIds) {
+                currentIds.all { it in multiSelectedIds }
+            }
+            btnSelectAllVisibleText?.text = getString(
+                if (allSelected) R.string.deselect_all_current else R.string.select_all_current,
+                matchCount,
+            )
+            btnSelectAllVisible?.let { btn ->
+                btn.isEnabled = matchCount > 0
+                btn.isClickable = matchCount > 0
+                btn.alpha = if (matchCount > 0) 1f else 0.45f
+                if (allSelected) {
+                    btn.setCardBackgroundColor(primaryColor)
+                    btn.strokeColor = primaryColor
+                    btnSelectAllVisibleText?.setTextColor(Color.WHITE)
+                } else {
+                    btn.setCardBackgroundColor(ColorUtils.setAlphaComponent(primaryColor, 22))
+                    btn.strokeColor = ColorUtils.setAlphaComponent(primaryColor, 140)
+                    btnSelectAllVisibleText?.setTextColor(primaryColor)
+                }
+            }
+        }
+        getCurrentGroupFragment()?.updateEmptySearchState()
+    }
+
+    private fun initSelectSearchPanel(rootView: View) {
+        selectSearchPanel = rootView.findViewById(R.id.select_search_panel)
+        selectSearchCard = rootView.findViewById(R.id.select_search_card)
+        selectSearchEdit = rootView.findViewById(R.id.select_search_edit)
+        selectSearchClear = rootView.findViewById(R.id.select_search_clear)
+        selectBatchActionsRow = rootView.findViewById(R.id.select_batch_actions_row)
+        selectHideUnavailableChip = rootView.findViewById(R.id.select_hide_unavailable_chip)
+        selectHideUnavailableIcon = rootView.findViewById(R.id.select_hide_unavailable_icon)
+        selectHideUnavailableText = rootView.findViewById(R.id.select_hide_unavailable_text)
+        selectMatchCountText = rootView.findViewById(R.id.select_match_count_text)
+        btnSelectAllVisible = rootView.findViewById(R.id.btn_select_all_visible)
+        btnSelectAllVisibleText = rootView.findViewById(R.id.btn_select_all_visible_text)
+
+        if (!select) {
+            selectSearchPanel?.isVisible = false
+            return
+        }
+
+        selectSearchPanel?.isVisible = true
+        selectBatchActionsRow?.isVisible = multiSelect
+
+        val ctx = requireContext()
+        val surfaceColor = ctx.getColorAttr(com.google.android.material.R.attr.colorSurface)
+        val strokeColor = ctx.getColour(R.color.card_stroke)
+        selectSearchCard?.setCardBackgroundColor(surfaceColor)
+        selectSearchCard?.strokeColor = strokeColor
+
+        selectSearchClear?.setOnClickListener {
+            clearSelectSearchQuery()
+        }
+        selectSearchEdit?.addTextChangedListener { editable ->
+            val q = editable?.toString().orEmpty()
+            selectSearchClear?.isVisible = q.isNotEmpty()
+            applySelectSearchFilter(q)
+        }
+        selectSearchEdit?.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideSoftKeyboard(v)
+                true
+            } else {
+                false
+            }
+        }
+        selectHideUnavailableChip?.setOnClickListener {
+            hideUnavailableInSelect = !hideUnavailableInSelect
+            applySelectSearchFilter(currentSearchQuery)
+        }
+        btnSelectAllVisible?.setOnClickListener {
+            toggleSelectAllCurrentVisible()
+        }
+        refreshSelectUiState()
+    }
 
     @Volatile
     private var currentProfileSnapshot = 0L
@@ -521,7 +762,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var pendingSelectedGroupSaveId: Long? = null
 
     private fun registerPageChangeCallbackIfNeeded() {
-        if (select || !::groupPager.isInitialized || isPageChangeCallbackRegistered) return
+        if (!::groupPager.isInitialized || isPageChangeCallbackRegistered) return
         groupPager.registerOnPageChangeCallback(updateSelectedCallback)
         isPageChangeCallbackRegistered = true
     }
@@ -535,11 +776,14 @@ class ConfigurationFragment @JvmOverloads constructor(
     val updateSelectedCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrollStateChanged(state: Int) {
             isUserInteractingWithPager = (state == ViewPager2.SCROLL_STATE_DRAGGING || state == ViewPager2.SCROLL_STATE_SETTLING)
+            if (state == ViewPager2.SCROLL_STATE_DRAGGING && select) {
+                hideSoftKeyboard()
+            }
             if (state == ViewPager2.SCROLL_STATE_IDLE) {
                 val pendingId = pendingSelectedGroupSaveId
                 if (pendingId != null) {
                     pendingSelectedGroupSaveId = null
-                    if (DataStore.selectedGroup != pendingId) {
+                    if (!select && DataStore.selectedGroup != pendingId) {
                         DataStore.selectedGroup = pendingId
                     }
                 }
@@ -557,11 +801,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val group = adapter.groupList[position]
                 adapter.selectedGroupIndex = position
                 updateToolbarMenuTitles()
-                if (currentSearchQuery.isNotEmpty()) {
+                if (currentSearchQuery.isNotEmpty() || (select && hideUnavailableInSelect)) {
                     getCurrentGroupFragment()?.adapter?.filter(currentSearchQuery)
+                } else if (select) {
+                    refreshSelectUiState()
                 }
-                // Skip updating DataStore.selectedGroup for the synthetic "All" tab
-                if (group.id == ALL_GROUPS_SENTINEL_ID) {
+                if (select || group.id == ALL_GROUPS_SENTINEL_ID) {
                     pendingSelectedGroupSaveId = null
                     return
                 }
@@ -586,64 +831,39 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     private var searchJob: Job? = null
 
-    override fun onQueryTextChange(query: String): Boolean {
+    private fun runHomeSearch(query: String, delayMs: Long) {
         currentSearchQuery = query
         searchJob?.cancel()
         searchJob = lifecycleScope.launch {
-            if (query.isNotBlank()) {
-                delay(180)
+            if (delayMs > 0L && query.isNotBlank()) {
+                delay(delayMs)
             }
             val groupFragment = getCurrentGroupFragment() ?: return@launch
             val adapter = groupFragment.adapter ?: return@launch
-            val trimmed = query.trim()
-            if (trimmed.isEmpty()) {
+            if (query.trim().isEmpty()) {
                 adapter.filter("")
             } else {
-                val lower = trimmed.lowercase()
                 val matched = withContext(Dispatchers.Default) {
-                    val all = adapter.allConfigurationIdList
+                    val all = adapter.allConfigurationIdList.toList()
                     val map = adapter.configurationList
                     all.filter { id ->
                         val entity = map[id] ?: return@filter false
-                        (entity.displayName()?.lowercase()?.contains(lower) == true) ||
-                                (entity.displayType()?.lowercase()?.contains(lower) == true) ||
-                                (entity.displayAddress()?.lowercase()?.contains(lower) == true)
+                        matchesActiveFilter(entity, query)
                     }
                 }
                 adapter.applyFilterResult(matched)
             }
             updateToolbarMenuTitles()
         }
+    }
+
+    override fun onQueryTextChange(query: String): Boolean {
+        runHomeSearch(query, delayMs = 180L)
         return true
     }
 
     override fun onQueryTextSubmit(query: String): Boolean {
-        currentSearchQuery = query
-        searchJob?.cancel()
-        val groupFragment = getCurrentGroupFragment()
-        val adapter = groupFragment?.adapter
-        if (adapter != null) {
-            val trimmed = query.trim()
-            if (trimmed.isEmpty()) {
-                adapter.filter("")
-            } else {
-                val lower = trimmed.lowercase()
-                lifecycleScope.launch {
-                    val matched = withContext(Dispatchers.Default) {
-                        val all = adapter.allConfigurationIdList
-                        val map = adapter.configurationList
-                        all.filter { id ->
-                            val entity = map[id] ?: return@filter false
-                            (entity.displayName()?.lowercase()?.contains(lower) == true) ||
-                                    (entity.displayType()?.lowercase()?.contains(lower) == true) ||
-                                    (entity.displayAddress()?.lowercase()?.contains(lower) == true)
-                        }
-                    }
-                    adapter.applyFilterResult(matched)
-                    updateToolbarMenuTitles()
-                }
-            }
-        }
+        runHomeSearch(query, delayMs = 0L)
         return true
     }
 
@@ -1934,6 +2154,20 @@ class ConfigurationFragment @JvmOverloads constructor(
             adjustToolbarActionButtons()
         } else {
             toolbar.title = null
+            toolbar.inflateMenu(R.menu.menu_profile_select)
+            toolbar.setOnMenuItemClickListener { item ->
+                if (item.itemId == R.id.action_select_search) {
+                    val edit = selectSearchEdit
+                    if (edit != null) {
+                        edit.requestFocus()
+                        edit.setSelection(edit.text?.length ?: 0)
+                        showSoftKeyboard(edit)
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
             toolbar.setNavigationIcon(R.drawable.ic_navigation_close)
             toolbar.navigationIcon?.let {
                 val tinted = it.mutate()
@@ -1943,6 +2177,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             toolbar.setNavigationOnClickListener {
                 requireActivity().finish()
             }
+            tintMenuIcons(toolbar.menu, primaryTextColor)
             adjustToolbarActionButtons()
         }
 
@@ -2030,6 +2265,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
         styleCapsuleTabLayout()
+        initSelectSearchPanel(view)
 
         val searchItem = toolbar.menu.findItem(R.id.action_search)
         val searchView = (searchItem?.actionView as? SearchView) ?: toolbar.findViewById<SearchView>(R.id.action_search)
@@ -4368,7 +4604,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             val generation = reloadGeneration.incrementAndGet()
 
             runOnDefaultDispatcher {
-                var newGroupList = ArrayList(SagerDatabase.groupDao.allGroups())
+                val allInDb = SagerDatabase.groupDao.allGroups()
+                groupNameMap.clear()
+                allInDb.filter { !it.ungrouped }.forEach { groupNameMap[it.id] = it.displayName() }
+                var newGroupList = ArrayList(allInDb)
                 // 彻底过滤已禁用的分组，绝不在主界面顶部 Tab 栏与轮播列表中展示
                 newGroupList.removeAll { !it.ungrouped && DataStore.isGroupDisabled(it.id) }
                 // 若存在其他有效分组且未分组中没有配置，不在主界面顶部 Tab 中冗余展示空未分组
@@ -4382,11 +4621,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val browsingGroupId = if (selectedGroupIndex in currentSnapshot.indices) {
                     currentSnapshot[selectedGroupIndex].id
                 } else {
-                    DataStore.selectedGroup
+                    if (select) ALL_GROUPS_SENTINEL_ID else DataStore.selectedGroup
                 }
                 val wasOnAllGroupsTab = browsingGroupId == ALL_GROUPS_SENTINEL_ID
                 var selectedGroup = if (browsingGroupId > 0L && newGroupList.any { it.id == browsingGroupId }) {
                     browsingGroupId
+                } else if (select) {
+                    selectedItem?.groupId?.takeIf { gid -> newGroupList.any { it.id == gid } }
+                        ?: newGroupList.firstOrNull { it.id > 0L }?.id
+                        ?: 0L
                 } else {
                     selectedItem?.groupId?.takeIf { gid -> newGroupList.any { it.id == gid } }
                         ?: DataStore.selectedGroup.takeIf { gid -> gid > 0L && newGroupList.any { it.id == gid } }
@@ -4396,7 +4639,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (newGroupList.none { it.id == selectedGroup }) {
                     selectedGroup = newGroupList.firstOrNull()?.id ?: 0L
                 }
-                if (DataStore.selectedGroup != selectedGroup) {
+                if (!select && DataStore.selectedGroup != selectedGroup) {
                     DataStore.selectedGroup = selectedGroup
                 }
                 var newSelectedGroupIndex: Int? = null
@@ -4404,14 +4647,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                     newSelectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }.takeIf { it >= 0 }
                 } else if (newGroupList.isNotEmpty()) {
                     selectedGroup = newGroupList[0].id
-                    if (DataStore.selectedGroup != selectedGroup) {
+                    if (!select && DataStore.selectedGroup != selectedGroup) {
                         DataStore.selectedGroup = selectedGroup
                     }
                     newSelectedGroupIndex = 0
                 }
 
                 // 校验当前选中节点是否属于已禁用的分组；若属于，则平滑降级切换至首个未禁用的可用节点
-                if (DataStore.selectedProxy > 0L) {
+                if (!select && DataStore.selectedProxy > 0L) {
                     val currentProxy = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
                     if (currentProxy != null && DataStore.isGroupDisabled(currentProxy.groupId)) {
                         val fallback = SagerDatabase.proxyDao.getAll().firstOrNull { !DataStore.isGroupDisabled(it.groupId) }
@@ -4419,14 +4662,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
 
-                // Inject "All" tab sentinel at position 0 when the setting is enabled
-                if (DataStore.showAllGroupsTab && newGroupList.isNotEmpty()) {
+                // Inject "All" tab sentinel at position 0 in select mode or when user setting enables it
+                if ((select || DataStore.showAllGroupsTab) && newGroupList.isNotEmpty()) {
                     val sentinelGroup = ProxyGroup().apply {
                         id = ALL_GROUPS_SENTINEL_ID
                         name = app.getString(R.string.group_tab_all)
                     }
                     newGroupList.add(0, sentinelGroup)
-                    if (wasOnAllGroupsTab) {
+                    val preferAllDefault = select && (multiSelect || selectedItem == null) && !hasInitializedTabs
+                    if (wasOnAllGroupsTab || preferAllDefault) {
                         newSelectedGroupIndex = 0
                     } else if (newSelectedGroupIndex != null && newSelectedGroupIndex!! >= 0) {
                         // Shift the real-group index by 1 to account for sentinel at 0
@@ -4524,6 +4768,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     centerSelectedTab(selectedGroupIndex, smooth = false, afterLayout = true)
                                 }
                                 registerPageChangeCallbackIfNeeded()
+                                if (select) {
+                                    refreshSelectUiState()
+                                }
                             }
                         }
                     }
@@ -4598,7 +4845,9 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         override suspend fun onAdd(profile: ProxyEntity) {
             if (groupList.find { it.id == profile.groupId } == null) {
-                DataStore.selectedGroup = profile.groupId
+                if (!select) {
+                    DataStore.selectedGroup = profile.groupId
+                }
                 reload()
             }
         }
@@ -5070,9 +5319,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         adapter?.flushPendingTrafficUpdates()
+                    } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING && select) {
+                        (parentFragment as? ConfigurationFragment)?.hideSoftKeyboard()
                     }
                 }
             })
+
+            view.findViewById<View>(R.id.btn_empty_clear_search)?.setOnClickListener {
+                (parentFragment as? ConfigurationFragment)?.clearSelectSearchQuery()
+            }
 
             if (!select) {
                 undoManager = UndoSnackbarManager(activity as MainActivity, adapter!!)
@@ -5081,6 +5336,32 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             view.findViewById<View>(R.id.btn_save_reorder)?.setOnClickListener {
                 (parentFragment as? ConfigurationFragment)?.saveReorder()
+            }
+        }
+
+        fun updateEmptySearchState() {
+            val root = view ?: return
+            val emptyContainer = root.findViewById<View>(R.id.empty_search_container) ?: return
+            val ad = adapter
+            if (ad == null || !ad.hasLoadedOnce) {
+                emptyContainer.isGone = true
+                return
+            }
+            val pf = parentFragment as? ConfigurationFragment ?: return
+            val query = pf.currentSearchQuery.trim()
+            val showEmpty = ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect))
+            emptyContainer.isVisible = showEmpty
+            configurationListView.isVisible = !showEmpty
+            if (showEmpty) {
+                val emptyText = root.findViewById<TextView>(R.id.empty_search_text)
+                val clearBtn = root.findViewById<View>(R.id.btn_empty_clear_search)
+                if (query.isNotEmpty()) {
+                    emptyText?.text = getString(R.string.select_empty_search_title, query)
+                    clearBtn?.isVisible = select
+                } else {
+                    emptyText?.setText(R.string.select_empty_available_title)
+                    clearBtn?.isVisible = false
+                }
             }
         }
 
@@ -5573,14 +5854,31 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return b.displayNodeOnly()
             }
 
+            fun resolveProfileMiddleText(p: ProxyEntity, bean: AbstractBean = p.requireBean()): String {
+                if (p.type == ProxyEntity.TYPE_BALANCER) {
+                    return resolveBalancerDisplay(p, bean as? BalancerBean)
+                }
+                val pf = parentFragment as? ConfigurationFragment
+                val groupLabel = if (isAllGroupsTab) {
+                    pf?.groupNameMap?.get(p.groupId)?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+                val serverAddr = if (alwaysShowAddress && bean.name.isNotBlank()) {
+                    bean.displayAddress()
+                } else {
+                    ""
+                }
+                return when {
+                    groupLabel != null && serverAddr.isNotBlank() -> "$groupLabel · $serverAddr"
+                    groupLabel != null -> groupLabel
+                    else -> serverAddr
+                }
+            }
+
             private fun hasMiddleRow(p: ProxyEntity): Boolean {
                 val showTraffic = (DataStore.profileViewMode == 0) && (p.rx + p.tx != 0L)
-                val bean = p.requireBean()
-                val address = if (p.type == ProxyEntity.TYPE_BALANCER) {
-                    resolveBalancerDisplay(p, bean as? BalancerBean)
-                } else if (alwaysShowAddress && bean.name.isNotBlank()) {
-                    bean.displayAddress()
-                } else ""
+                val address = resolveProfileMiddleText(p)
                 return !((!showTraffic || p.status <= 0) && address.isBlank())
             }
 
@@ -5781,26 +6079,31 @@ class ConfigurationFragment @JvmOverloads constructor(
                 configurationIdList.clear()
                 configurationIdList.addAll(matched)
                 notifyDataSetChanged()
+                updateEmptySearchState()
+                if (select) {
+                    (parentFragment as? ConfigurationFragment)?.refreshSelectUiState()
+                }
             }
 
             fun filter(name: String) {
+                val pf = parentFragment as? ConfigurationFragment
                 val query = name.trim()
-                if (query.isEmpty()) {
-                    configurationIdList.clear()
-                    configurationIdList.addAll(allConfigurationIdList)
-                    notifyDataSetChanged()
-                    return
-                }
+                val hideUnavailable = select && pf?.hideUnavailableInSelect == true
                 configurationIdList.clear()
-                val lower = query.lowercase()
-                val matched = allConfigurationIdList.filter { id ->
-                    val entity = configurationList[id] ?: return@filter false
-                    (entity.displayName()?.lowercase()?.contains(lower) == true) ||
-                            (entity.displayType()?.lowercase()?.contains(lower) == true) ||
-                            (entity.displayAddress()?.lowercase()?.contains(lower) == true)
+                if (query.isEmpty() && !hideUnavailable) {
+                    configurationIdList.addAll(allConfigurationIdList)
+                } else {
+                    val matched = allConfigurationIdList.filter { id ->
+                        val entity = configurationList[id] ?: return@filter false
+                        pf?.matchesActiveFilter(entity, query) ?: true
+                    }
+                    configurationIdList.addAll(matched)
                 }
-                configurationIdList.addAll(matched)
                 notifyDataSetChanged()
+                updateEmptySearchState()
+                if (select) {
+                    pf?.refreshSelectUiState()
+                }
             }
 
             fun move(from: Int, to: Int) {
@@ -6088,8 +6391,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
 
-                    if (excludeSet != null) {
-                        newProfiles = newProfiles.filter { it.id !in excludeSet }
+                    val excludeSet = pf?.excludedIds?.takeIf { it.isNotEmpty() }?.toSet()
+                    val excludeBalancers = pf?.excludeBalancers == true
+                    if (excludeSet != null || excludeBalancers) {
+                        newProfiles = newProfiles.filter { entity ->
+                            (excludeSet == null || entity.id !in excludeSet) &&
+                                (!excludeBalancers || entity.type != ProxyEntity.TYPE_BALANCER)
+                        }
                     }
                     val currentOrder = if (isAll) DataStore.allGroupsOrder else groupSnapshot.order
                     when (currentOrder) {
@@ -6116,7 +6424,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         }
                     }
 
-                    if (DataStore.hideUnavailableProfiles) {
+                    if (!select && DataStore.hideUnavailableProfiles) {
                         val selectedProxy = selectedItemId ?: DataStore.selectedProxy
                         val available = newProfiles.filter { it.status == 0 || it.status == 1 || it.id == selectedProxy }
                         // 兜底策略：若某个分组内所有节点均测试不通，需有合理的空状态或全部展示兜底逻辑，避免列表直接变成空白界面。
@@ -6156,22 +6464,25 @@ class ConfigurationFragment @JvmOverloads constructor(
                             allConfigurationIdList.clear()
                             allConfigurationIdList.addAll(newProfileIds)
 
-                            val activeQuery = (parentFragment as? ConfigurationFragment)?.currentSearchQuery?.trim().orEmpty()
+                            val pfRef = parentFragment as? ConfigurationFragment
+                            val activeQuery = pfRef?.currentSearchQuery?.trim().orEmpty()
+                            val hideUnavailable = select && pfRef?.hideUnavailableInSelect == true
                             configurationIdList.clear()
-                            if (activeQuery.isNotEmpty()) {
-                                val lower = activeQuery.lowercase()
+                            if (activeQuery.isNotEmpty() || hideUnavailable) {
                                 configurationIdList.addAll(
                                     newProfileIds.filter { id ->
                                         val entity = newProfileMap[id] ?: return@filter false
-                                        (entity.displayName()?.lowercase()?.contains(lower) == true) ||
-                                            (entity.displayType()?.lowercase()?.contains(lower) == true) ||
-                                            (entity.displayAddress()?.lowercase()?.contains(lower) == true)
+                                        pfRef?.matchesActiveFilter(entity, activeQuery) ?: true
                                     }
                                 )
                             } else {
                                 configurationIdList.addAll(newProfileIds)
                             }
                             notifyDataSetChanged()
+                            updateEmptySearchState()
+                            if (select) {
+                                pfRef?.refreshSelectUiState()
+                            }
 
                             val pendingId = pendingLocateProfileId
                             if (pendingId != null && pendingId > 0L) {
@@ -6281,6 +6592,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val trafficText: TextView = view.findViewById(R.id.traffic_text)
             private val card = view as MaterialCardView
             private val selectedIndicator: View = view.findViewById(R.id.selected_indicator)
+            private val selectCheckIcon: ImageView? = view.findViewById(R.id.select_check_icon)
             val editButton: ImageView = view.findViewById(R.id.edit)
             val doubleColumnMenuButton: ImageView = view.findViewById(R.id.double_column_menu)
             val dragHandle: ImageView = view.findViewById(R.id.drag_handle)
@@ -6525,8 +6837,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val ctx = card.context
                 val surface = ctx.getColorAttr(R.attr.colorSurface)
                 card.setCardBackgroundColor(surface)
+                val primary = ctx.getColorAttr(R.attr.colorPrimary)
                 if (DataStore.profileCardStyle == 1) {
-                    val primary = ctx.getColorAttr(R.attr.colorPrimary)
                     selectedIndicator.isVisible = false
                     card.cardElevation = 0f
                     if (selected) {
@@ -6548,6 +6860,37 @@ class ConfigurationFragment @JvmOverloads constructor(
                     card.strokeWidth = 0
                     card.cardElevation =
                         ctx.resources.getDimension(R.dimen.profile_card_elevation_classic)
+                }
+
+                val pf = parentFragment as? ConfigurationFragment
+                val showCheck = pf != null && (pf.multiSelect || pf.isBatchMode)
+                selectCheckIcon?.let { icon ->
+                    icon.isVisible = showCheck
+                    if (showCheck) {
+                        val density = ctx.resources.displayMetrics.density
+                        if (selected) {
+                            icon.background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(primary)
+                            }
+                            icon.setImageResource(R.drawable.ic_baseline_check_24)
+                            icon.setColorFilter(Color.WHITE)
+                            val pad = (3f * density + 0.5f).toInt()
+                            icon.setPadding(pad, pad, pad, pad)
+                        } else {
+                            val secondary = ctx.getColorAttr(android.R.attr.textColorSecondary)
+                            icon.background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.TRANSPARENT)
+                                setStroke(
+                                    (1.5f * density + 0.5f).toInt().coerceAtLeast(1),
+                                    ColorUtils.setAlphaComponent(secondary, 115),
+                                )
+                            }
+                            icon.setImageDrawable(null)
+                            icon.setPadding(0, 0, 0, 0)
+                        }
+                    }
                 }
             }
 
@@ -6673,6 +7016,22 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val isCompactRow = DataStore.compactProfileRows
                 if (isCompactRow) {
+                    val groupLabel = if (isAllGroupsTab) {
+                        pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                    if (groupLabel != null) {
+                        val raw = bean.displayName()
+                        val suffix = "  · $groupLabel"
+                        val secondary = requireContext().getColorAttr(android.R.attr.textColorSecondary)
+                        profileName.text = SpannableStringBuilder(raw).apply {
+                            val start = length
+                            append(suffix)
+                            setSpan(ForegroundColorSpan(secondary), start, length, SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(RelativeSizeSpan(0.86f), start, length, SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
                     profileType.isGone = true
                     profileAddress.isGone = true
                     trafficText.isGone = true
@@ -6768,13 +7127,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     )
                 }
 
-                val address = if (proxyEntity.type == ProxyEntity.TYPE_BALANCER) {
-                    adapter?.resolveBalancerDisplay(proxyEntity, bean as? BalancerBean) ?: ""
-                } else if (pf.alwaysShowAddress && bean.name.isNotBlank()) {
-                    bean.displayAddress()
-                } else {
-                    ""
-                }
+                val address = adapter?.resolveProfileMiddleText(proxyEntity, bean) ?: ""
                 profileAddress.text = address
                 profileAddress.setTextColor(requireContext().getColorAttr(android.R.attr.textColorSecondary))
                 profileAddress.isSelected = true
