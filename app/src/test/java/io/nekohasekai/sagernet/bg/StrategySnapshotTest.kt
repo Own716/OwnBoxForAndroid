@@ -312,6 +312,68 @@ class StrategySnapshotTest {
     }
 
     @Test
+    fun sortMembersForDisplayLatencyAscOrdersLowestDelayFirstAndSinksUnavailable() {
+        val failed1 = StrategyMemberSnapshot(
+            tag = "out-f1", profileId = 1, name = "Failed 1", delay = 0, error = "i/o timeout", lastCheckMs = 0L,
+            active = false, pinned = false, role = "failed",
+        )
+        val activeSlow = StrategyMemberSnapshot(
+            tag = "out-active", profileId = 2, name = "Active 220", delay = 220, error = "", lastCheckMs = 0L,
+            active = true, pinned = false, role = "active",
+        )
+        val standby180 = StrategyMemberSnapshot(
+            tag = "out-180", profileId = 3, name = "Standby 180", delay = 180, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby",
+        )
+        val standby93 = StrategyMemberSnapshot(
+            tag = "out-93", profileId = 4, name = "Standby 93", delay = 93, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby",
+        )
+        val untested = StrategyMemberSnapshot(
+            tag = "out-untested", profileId = 5, name = "Untested", delay = 0, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "reserve",
+        )
+        val standby111 = StrategyMemberSnapshot(
+            tag = "out-111", profileId = 6, name = "Standby 111", delay = 111, error = "", lastCheckMs = 0L,
+            active = false, pinned = false, role = "standby",
+        )
+        val failed2 = StrategyMemberSnapshot(
+            tag = "out-f2", profileId = 7, name = "Failed 2", delay = 0, error = "connection refused", lastCheckMs = 0L,
+            active = false, pinned = false, role = "failed",
+        )
+
+        val input = listOf(failed1, activeSlow, standby180, standby93, untested, standby111, failed2)
+
+        val latencySorted = StrategySnapshot.sortMembersForDisplay(
+            input,
+            StrategySnapshot.MemberDisplaySort.LATENCY_ASC,
+        )
+        assertEquals(
+            listOf("out-93", "out-111", "out-180", "out-active", "out-untested", "out-f1", "out-f2"),
+            latencySorted.map { it.tag },
+        )
+
+        val defaultSorted = StrategySnapshot.sortMembersForDisplay(
+            input,
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER,
+        )
+        assertEquals(
+            listOf("out-active", "out-180", "out-93", "out-untested", "out-111", "out-f1", "out-f2"),
+            defaultSorted.map { it.tag },
+        )
+    }
+
+    @Test
+    fun shouldWrapToolbarSubtitleAvoidsDoubleWrapping() {
+        assertTrue(StrategySnapshot.shouldWrapToolbarSubtitle("日本"))
+        assertFalse(StrategySnapshot.shouldWrapToolbarSubtitle("(日本🇯🇵)策略组：最低延迟"))
+        assertFalse(StrategySnapshot.shouldWrapToolbarSubtitle("日本策略组"))
+        assertFalse(StrategySnapshot.shouldWrapToolbarSubtitle("香港策略組"))
+        assertFalse(StrategySnapshot.shouldWrapToolbarSubtitle("(US)"))
+        assertFalse(StrategySnapshot.shouldWrapToolbarSubtitle("   "))
+    }
+
+    @Test
     fun classifyErrorMapsWrappedGoErrorsBeforeGenericProbeWrapper() {
         assertEquals(StrategySnapshot.ErrorKind.NONE, StrategySnapshot.classifyError("   "))
         assertEquals(

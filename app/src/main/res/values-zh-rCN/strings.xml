@@ -1690,4 +1690,7 @@
     <string name="balancer_select_group_search_hint">搜索订阅或分组名称…</string>
     <string name="balancer_select_group_selected_count">已选 %1$d / %2$d 个</string>
     <string name="balancer_select_group_empty">未找到匹配的分组</string>
+    <string name="strategy_sort_latency_asc">排序：延迟升序</string>
+    <string name="strategy_sort_default">排序：策略顺位</string>
+    <string name="strategy_check_done">检查完成：%1$d 个中 %2$d 个可用</string>
 </resources>

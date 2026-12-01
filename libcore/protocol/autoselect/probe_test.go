@@ -397,3 +397,49 @@ func TestProberTwoPhaseStartupSplitsTop8ThenRemaining(t *testing.T) {
 		t.Fatalf("expected all %d unique nodes probed across two phases, got %d", len(tags), len(seen))
 	}
 }
+
+func TestProberCommitsCompletedResultsOnBatchDeadlineExceeded(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	opts := AutoSelectOptions{
+		Outbounds: []string{"n1", "n2", "n3"},
+	}.normalized()
+	hist := urltest.NewHistoryStorage()
+	s := newScorer([]string{"n1", "n2", "n3"}, opts)
+	p := newProber(opts, s, nil, hist, nil, nil, nil)
+	p.nowFn = func() time.Time { return now }
+
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		switch tag {
+		case "n1":
+			return 45, nil
+		case "n2":
+			return 70, nil
+		default:
+			<-ctx.Done()
+			return 0, ctx.Err()
+		}
+	}
+
+	batchCtx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+
+	delays := p.runProbeBatch(batchCtx, []string{"n1", "n2", "n3"}, now)
+	if delays["n1"] != 45 || delays["n2"] != 70 {
+		t.Fatalf("expected completed probes n1=45 and n2=70 preserved on deadline, got %v", delays)
+	}
+	total1, fails1, delay1 := s.sampleCounts("n1")
+	total2, fails2, delay2 := s.sampleCounts("n2")
+	total3, fails3, _ := s.sampleCounts("n3")
+	if total1 != 1 || fails1 != 0 || delay1 != 45 {
+		t.Fatalf("expected n1 recorded cleanly, got total=%d fails=%d delay=%d", total1, fails1, delay1)
+	}
+	if total2 != 1 || fails2 != 0 || delay2 != 70 {
+		t.Fatalf("expected n2 recorded cleanly, got total=%d fails=%d delay=%d", total2, fails2, delay2)
+	}
+	if total3 != 0 || fails3 != 0 {
+		t.Fatalf("expected deadline-canceled n3 not falsely marked failed, got total=%d fails=%d", total3, fails3)
+	}
+	if p.LastCheckTime().IsZero() {
+		t.Fatalf("expected LastCheckTime to update when completed probes commit")
+	}
+}

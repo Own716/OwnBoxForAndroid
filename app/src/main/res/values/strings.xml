@@ -1769,4 +1769,7 @@
     <string name="balancer_select_group_search_hint">Search subscription or group name…</string>
     <string name="balancer_select_group_selected_count">Selected %1$d / %2$d</string>
     <string name="balancer_select_group_empty">No matching groups</string>
+    <string name="strategy_sort_latency_asc">Sort: Latency ↑</string>
+    <string name="strategy_sort_default">Sort: Default</string>
+    <string name="strategy_check_done">Check finished: %2$d of %1$d available</string>
 </resources>

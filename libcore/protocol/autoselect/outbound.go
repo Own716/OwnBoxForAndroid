@@ -115,7 +115,13 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 
 	persistedLoaded := false
 	if persisted, ok := loadPersistedGroupState(cfg.cacheKey, now); ok {
-		persistedLoaded = g.scorer.restorePersisted(persisted.ActiveTag, persisted.Delays, now)
+		modeMatches := persisted.SelectionMode == cfg.selectionMode ||
+			(persisted.SelectionMode == "" && cfg.selectionMode == SelectionModeLatency)
+		activeToRestore := ""
+		if modeMatches {
+			activeToRestore = persisted.ActiveTag
+		}
+		persistedLoaded = g.scorer.restorePersisted(activeToRestore, persisted.Delays, now)
 		if history != nil {
 			for memberTag, delay := range persisted.Delays {
 				if delay > 0 && validMembers[memberTag] {
@@ -126,7 +132,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 				}
 			}
 		}
-		if g.passive != nil && len(persisted.Sites) > 0 {
+		if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
 			g.passive.ImportSites(persisted.Sites, validMembers, now)
 		}
 	}
@@ -246,10 +252,11 @@ func (g *AutoSelect) saveState() {
 		return
 	}
 	savePersistedGroupState(g.cfg.cacheKey, persistedGroupState{
-		ActiveTag: activeTag,
-		Delays:    delays,
-		Sites:     sites,
-		SavedAtMs: now.UnixMilli(),
+		ActiveTag:     activeTag,
+		SelectionMode: g.cfg.selectionMode,
+		Delays:        delays,
+		Sites:         sites,
+		SavedAtMs:     now.UnixMilli(),
 	})
 }
 

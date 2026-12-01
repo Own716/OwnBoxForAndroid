@@ -613,6 +613,14 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         }
     }
 
+    fun getStrategyStatsSortByLatency(): Boolean {
+        return configurationStore.getBoolean("strategy_stats_sort_by_latency", true)
+    }
+
+    fun setStrategyStatsSortByLatency(enabled: Boolean) {
+        configurationStore.putBoolean("strategy_stats_sort_by_latency", enabled)
+    }
+
     var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)
     var subscriptionForceResolve by profileCacheStore.boolean(Key.SUBSCRIPTION_FORCE_RESOLVE)
     var subscriptionDeduplication by profileCacheStore.boolean(Key.SUBSCRIPTION_DEDUPLICATION)

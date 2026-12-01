@@ -20,10 +20,11 @@ type persistedSiteRecord struct {
 }
 
 type persistedGroupState struct {
-	ActiveTag string                `json:"active_tag,omitempty"`
-	Delays    map[string]uint16     `json:"delays,omitempty"`
-	Sites     []persistedSiteRecord `json:"sites,omitempty"`
-	SavedAtMs int64                 `json:"saved_at_ms,omitempty"`
+	ActiveTag     string                `json:"active_tag,omitempty"`
+	SelectionMode string                `json:"selection_mode,omitempty"`
+	Delays        map[string]uint16     `json:"delays,omitempty"`
+	Sites         []persistedSiteRecord `json:"sites,omitempty"`
+	SavedAtMs     int64                 `json:"saved_at_ms,omitempty"`
 }
 
 type persistedCacheRoot struct {

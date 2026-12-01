@@ -163,14 +163,54 @@ object StrategySnapshot {
         return member.failCount >= 2 && member.checkCount > 0 && member.failCount * 10 >= member.checkCount * 3
     }
 
-    fun sortMembersForDisplay(members: List<StrategyMemberSnapshot>): List<StrategyMemberSnapshot> {
+    enum class MemberDisplaySort {
+        DEFAULT_ORDER,
+        LATENCY_ASC,
+    }
+
+    fun sortMembersForDisplay(
+        members: List<StrategyMemberSnapshot>,
+        sortMode: MemberDisplaySort = MemberDisplaySort.DEFAULT_ORDER,
+    ): List<StrategyMemberSnapshot> {
         if (members.size <= 1) return members
-        return members.sortedBy { member ->
-            when {
-                member.isUnavailable -> 2
-                member.pinned || member.active || member.role == "active" -> 0
-                else -> 1
+        return when (sortMode) {
+            MemberDisplaySort.DEFAULT_ORDER -> members.sortedBy { member ->
+                when {
+                    member.isUnavailable -> 2
+                    member.pinned || member.active || member.role == "active" -> 0
+                    else -> 1
+                }
             }
+
+            MemberDisplaySort.LATENCY_ASC -> members.sortedWith(
+                compareBy<StrategyMemberSnapshot> { member ->
+                    when {
+                        member.isUnavailable -> 2
+                        member.delay > 0 -> 0
+                        else -> 1
+                    }
+                }.thenBy { member ->
+                    if (!member.isUnavailable && member.delay > 0) member.delay else Int.MAX_VALUE
+                }
+            )
+        }
+    }
+
+    fun shouldWrapToolbarSubtitle(groupName: String): Boolean {
+        val trimmed = groupName.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.contains("策略组") || trimmed.contains("策略組")) return false
+        if (trimmed.startsWith("(") && trimmed.endsWith(")")) return false
+        return true
+    }
+
+    fun formatToolbarSubtitle(context: Context, groupName: String): String? {
+        val trimmed = groupName.trim()
+        if (trimmed.isEmpty()) return null
+        return if (shouldWrapToolbarSubtitle(trimmed)) {
+            context.getString(R.string.strategy_toolbar_subtitle_group, trimmed)
+        } else {
+            trimmed
         }
     }
 

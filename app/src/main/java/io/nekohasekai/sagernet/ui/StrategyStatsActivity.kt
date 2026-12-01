@@ -59,6 +59,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
     private var checkingNow = false
     private var pinUpdating = false
     private var activityVisible = false
+    private var sortByLatency = true
     private var fallbackEditProfileId = 0L
     private var fallbackEditGroupId = 0L
 
@@ -87,8 +88,16 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             itemAnimator = null
         }
 
+        sortByLatency = DataStore.getStrategyStatsSortByLatency()
+        binding.btnToggleSort.setOnClickListener {
+            sortByLatency = !sortByLatency
+            DataStore.setStrategyStatsSortByLatency(sortByLatency)
+            updateSortButtonState()
+            currentSnapshot?.let { renderMemberList(it) }
+        }
         binding.btnCheckAll.setOnClickListener { triggerCheckAll() }
         binding.btnRestoreAuto.setOnClickListener { triggerRestoreAuto() }
+        updateSortButtonState()
 
         connection.connect(this, this)
     }
@@ -241,6 +250,13 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 if (snap != null) {
                     snapshotReceivedAtMs = System.currentTimeMillis()
                     renderSnapshot(snap)
+                    val total = snap.totalCount.coerceAtLeast(snap.members.size)
+                    val avail = snap.availableCount.coerceIn(0, total)
+                    Toast.makeText(
+                        this@StrategyStatsActivity,
+                        getString(R.string.strategy_check_done, total, avail),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 } else {
                     refreshSnapshot()
                 }
@@ -354,6 +370,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         binding.textStrategyCounts.visibility = View.GONE
         binding.textStrategySubtitle.text = ""
         binding.textStrategySubtitle.visibility = View.GONE
+        binding.btnToggleSort.visibility = View.GONE
         binding.btnRestoreAuto.visibility = View.GONE
         binding.btnCheckAll.isEnabled = false
         binding.btnCheckAll.setText(R.string.strategy_check_all)
@@ -424,26 +441,42 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun renderSnapshot(snap: StrategyGroupSnapshot) {
         currentSnapshot = snap
-        supportActionBar?.subtitle = snap.groupName.takeIf { it.isNotBlank() }?.let {
-            getString(R.string.strategy_toolbar_subtitle_group, it)
-        }
+        supportActionBar?.subtitle = StrategySnapshot.formatToolbarSubtitle(this, snap.groupName)
 
         renderHeader(snap)
 
         binding.btnRestoreAuto.visibility = if (snap.isPinned) View.VISIBLE else View.GONE
+        updateSortButtonState()
         updateCheckButtonState(coreChecking = snap.checking)
+        renderMemberList(snap)
+        invalidateOptionsMenu()
+    }
 
+    private fun updateSortButtonState() {
+        val snap = currentSnapshot
+        val showSort = snap != null && snap.members.size > 1
+        binding.btnToggleSort.visibility = if (showSort) View.VISIBLE else View.GONE
+        binding.btnToggleSort.setText(
+            if (sortByLatency) R.string.strategy_sort_latency_asc else R.string.strategy_sort_default
+        )
+    }
+
+    private fun renderMemberList(snap: StrategyGroupSnapshot) {
         val hasMembers = snap.members.isNotEmpty()
         binding.textStrategyEmpty.visibility = if (hasMembers) View.GONE else View.VISIBLE
         binding.recyclerStrategyMembers.visibility = if (hasMembers) View.VISIBLE else View.GONE
 
-        val sortedMembers = StrategySnapshot.sortMembersForDisplay(snap.members)
+        val sortMode = if (sortByLatency) {
+            StrategySnapshot.MemberDisplaySort.LATENCY_ASC
+        } else {
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER
+        }
+        val sortedMembers = StrategySnapshot.sortMembersForDisplay(snap.members, sortMode)
         val previousMembers = memberAdapter.currentList
         memberAdapter.submitList(sortedMembers)
         if (hasMembers && previousMembers == sortedMembers) {
             memberAdapter.notifyItemRangeChanged(0, sortedMembers.size, PAYLOAD_TIME)
         }
-        invalidateOptionsMenu()
     }
 
     private fun updateCheckButtonState(coreChecking: Boolean) {

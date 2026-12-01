@@ -349,4 +349,7 @@
     <string name="motion_step_3">3檔</string>
     <string name="motion_step_4">4檔</string>
     <string name="motion_step_5">5檔</string>
+    <string name="strategy_sort_latency_asc">排序：延遲升序</string>
+    <string name="strategy_sort_default">排序：策略順位</string>
+    <string name="strategy_check_done">檢查完成：%1$d 個中 %2$d 個可用</string>
 </resources>

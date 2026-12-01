@@ -171,3 +171,67 @@ func TestPassiveConnReadWriteBufferAndReplaceableContract(t *testing.T) {
 		t.Fatalf("expected succeeded and both replaceable flags true after downlink response")
 	}
 }
+
+func TestAutoSelectPersistModeChangeIgnoresStaleActiveTag(t *testing.T) {
+	persistCacheFileOverride = filepath.Join(t.TempDir(), "mode_switch_cache.json")
+	t.Cleanup(func() { persistCacheFileOverride = "" })
+
+	mgr1 := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"hk-1": newMockMember("hk-1"),
+			"hk-2": newMockMember("hk-2"),
+		},
+	}
+	ctx1 := newAutoSelectTestContext(mgr1)
+	defer func() { _ = mgr1.Close() }()
+
+	g1, err := NewAutoSelect(ctx1, nil, nil, "group-main", AutoSelectOptions{
+		Outbounds:     []string{"hk-1", "hk-2"},
+		CacheKey:      "profile_mode_switch_test",
+		SelectionMode: SelectionModeLatency,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect g1 failed: %v", err)
+	}
+	baseNow := time.Now()
+	g1.nowFn = func() time.Time { return baseNow }
+	g1.scorer.recordSample("hk-1", 120, nil, baseNow)
+	g1.scorer.recordSample("hk-2", 25, nil, baseNow)
+	g1.scorer.evaluate(baseNow, g1.passive)
+	if g1.Now() != "hk-2" {
+		t.Fatalf("expected hk-2 active under latency mode, got %q", g1.Now())
+	}
+	g1.passive.RecordSuccess("hk-2", "api.telegram.org", 20*time.Millisecond)
+	_ = g1.Close()
+
+	mgr2 := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"hk-1": newMockMember("hk-1"),
+			"hk-2": newMockMember("hk-2"),
+		},
+	}
+	ctx2 := newAutoSelectTestContext(mgr2)
+	defer func() { _ = mgr2.Close() }()
+
+	fallbackAutoRevert := false
+	g2, err := NewAutoSelect(ctx2, nil, nil, "group-main", AutoSelectOptions{
+		Outbounds:          []string{"hk-1", "hk-2"},
+		CacheKey:           "profile_mode_switch_test",
+		SelectionMode:      SelectionModeFallback,
+		FallbackAutoRevert: &fallbackAutoRevert,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect g2 failed: %v", err)
+	}
+	defer func() { _ = g2.Close() }()
+
+	if g2.Now() != "hk-1" {
+		t.Fatalf("expected fallback mode switch to select primary node hk-1 instead of stale hk-2, got %q", g2.Now())
+	}
+	if !g2.scorer.hasMemberDelay("hk-1") || !g2.scorer.hasMemberDelay("hk-2") {
+		t.Fatalf("expected latency cache preserved across selection mode change")
+	}
+	if pref := g2.passive.PreferredSiteNode("web.telegram.org", baseNow); pref != "" {
+		t.Fatalf("expected stale site memory from old selection mode to be ignored, got %q", pref)
+	}
+}

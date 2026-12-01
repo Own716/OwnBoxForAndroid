@@ -891,12 +891,35 @@ func (b *BoxInstance) GetGroupSnapshotJSON(groupTag string) string {
 	return string(data)
 }
 
+func manualCheckTimeout(memberCount int) time.Duration {
+	if memberCount <= 0 {
+		return 20 * time.Second
+	}
+	waves := (memberCount + 7) / 8
+	if waves < 1 {
+		waves = 1
+	}
+	timeout := time.Duration(waves)*7*time.Second + 8*time.Second
+	if timeout < 20*time.Second {
+		return 20 * time.Second
+	}
+	if timeout > 60*time.Second {
+		return 60 * time.Second
+	}
+	return timeout
+}
+
 func (b *BoxInstance) CheckGroupOutboundsJSON(groupTag string) string {
 	ctrl := b.resolveStrategyController(groupTag)
 	if ctrl == nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	initialSnap := ctrl.GroupSnapshot()
+	memberCount := len(initialSnap.Members)
+	if initialSnap.TotalCount > memberCount {
+		memberCount = initialSnap.TotalCount
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), manualCheckTimeout(memberCount))
 	defer cancel()
 	snap := ctrl.CheckAndSnapshot(ctx)
 	data, err := json.Marshal(snap)

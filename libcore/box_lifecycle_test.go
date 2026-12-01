@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestBoxCloseAfterStartFailureNormalizesAlreadyClosed(t *testing.T) {
@@ -69,5 +70,20 @@ func TestBoxCloseReturnsUnknownErrorOnceAndThenIsIdempotent(t *testing.T) {
 	}
 	if closeCalls != 1 {
 		t.Fatalf("underlying Close() calls = %d, want 1", closeCalls)
+	}
+}
+
+func TestManualCheckTimeoutScaling(t *testing.T) {
+	if got := manualCheckTimeout(0); got != 20*time.Second {
+		t.Fatalf("manualCheckTimeout(0) = %s, want 20s", got)
+	}
+	if got := manualCheckTimeout(8); got != 20*time.Second {
+		t.Fatalf("manualCheckTimeout(8) = %s, want 20s", got)
+	}
+	if got := manualCheckTimeout(17); got != 29*time.Second {
+		t.Fatalf("manualCheckTimeout(17) = %s, want 29s", got)
+	}
+	if got := manualCheckTimeout(78); got != 60*time.Second {
+		t.Fatalf("manualCheckTimeout(78) = %s, want 60s", got)
 	}
 }

@@ -286,6 +286,13 @@ func (p *prober) Close() {
 	p.mu.Unlock()
 }
 
+func (p *prober) isClosed() bool {
+	p.mu.Lock()
+	closed := p.closed
+	p.mu.Unlock()
+	return closed
+}
+
 func (p *prober) InterfaceUpdated(ctx context.Context) {
 	now := p.now()
 	p.mu.Lock()
@@ -437,7 +444,11 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 		})
 	}
 	resMap, _ := b.WaitAndGetResult()
-	if ctx.Err() != nil {
+	if p.isClosed() {
+		return nil
+	}
+	deadlineExceeded := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	if ctx.Err() != nil && !deadlineExceeded {
 		return nil
 	}
 
@@ -451,12 +462,19 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 	for _, tag := range uniq {
 		if r, ok := resMap[tag]; ok && r.Err == nil {
 			out := r.Value
+			if deadlineExceeded && out.err != nil &&
+				(errors.Is(out.err, context.DeadlineExceeded) || errors.Is(out.err, context.Canceled)) {
+				continue
+			}
 			outcomes = append(outcomes, out)
 			if out.err == nil && out.delay > 0 {
 				successCount++
 				delays[tag] = out.delay
 			}
 		}
+	}
+	if len(outcomes) == 0 {
+		return nil
 	}
 
 	// Outage immunity: when >= 2 targets tested and 100% failed, roll back only when local device/service is paused/offline.
