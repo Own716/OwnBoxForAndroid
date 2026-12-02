@@ -573,3 +573,149 @@ func TestProberTriggerUrgentProbeRespectsCooldown(t *testing.T) {
 		t.Fatalf("expected 2 urgent probe rounds total, got %d", rounds)
 	}
 }
+
+func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
+	cur := time.Unix(1_700_000_000, 0)
+	var mu sync.Mutex
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	tags := []string{"n1", "n2", "n3", "n4", "n5"}
+	opts := AutoSelectOptions{
+		Outbounds:     tags,
+		SelectionMode: SelectionModePriority,
+	}.normalized()
+	s := newScorer(tags, opts)
+	s.recordSample("n1", 40, nil, cur)
+	s.recordSample("n2", 50, nil, cur)
+	s.evaluate(cur, nil)
+
+	p := newProber(opts, s, nil, nil, nil, nil, nil)
+	p.nowFn = getNow
+	p.mu.Lock()
+	p.started = true
+	p.ctx = context.Background()
+	p.mu.Unlock()
+	defer p.Close()
+
+	var failTopThree atomic.Bool
+	var probedMu sync.Mutex
+	var probedTags []string
+	batchDone := make(chan struct{}, 10)
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		probedMu.Lock()
+		probedTags = append(probedTags, tag)
+		probedMu.Unlock()
+		if failTopThree.Load() && (tag == "n1" || tag == "n2" || tag == "n3") {
+			return 0, errTestFail
+		}
+		return 60, nil
+	}
+	p.onPersistFn = func() {
+		select {
+		case batchDone <- struct{}{}:
+		default:
+		}
+	}
+
+	// 1. Device wake probes lightweight subset (3 nodes) instead of all 5.
+	if !p.OnDeviceWake() {
+		t.Fatalf("expected OnDeviceWake to trigger probe")
+	}
+	select {
+	case <-batchDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for wake subset probe")
+	}
+	probedMu.Lock()
+	count1 := len(probedTags)
+	probedTags = nil
+	probedMu.Unlock()
+	if count1 != 3 {
+		t.Fatalf("expected OnDeviceWake to probe 3 subset nodes, got %d", count1)
+	}
+
+	// 2. Call within 30s cooldown must be rejected.
+	advance(10 * time.Second)
+	if p.OnDeviceWake() {
+		t.Fatalf("expected OnDeviceWake within 30s cooldown to be suppressed")
+	}
+
+	// 3. Past 30s cooldown when top 3 fail -> automatically falls back to probing full group and recovers n4/n5.
+	advance(25 * time.Second)
+	failTopThree.Store(true)
+	if !p.OnDeviceWake() {
+		t.Fatalf("expected OnDeviceWake past cooldown to trigger")
+	}
+	select {
+	case <-batchDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for wake full-group fallback probe")
+	}
+	// Drain potential second batchDone from full-group fallback.
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if s.activeTagSnapshot() == "n4" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if s.activeTagSnapshot() != "n4" {
+		t.Fatalf("expected wake full-group fallback to promote healthy n4 when top 3 failed, got %q", s.activeTagSnapshot())
+	}
+}
+
+func TestProberActiveBlipConfirmationPreventsFalseSwitchWhenTrafficRecent(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	opts := AutoSelectOptions{
+		Outbounds:     []string{"n1", "n2"},
+		SelectionMode: SelectionModePriority,
+	}.normalized()
+	s := newScorer([]string{"n1", "n2"}, opts)
+	s.recordSample("n1", 40, nil, now)
+	s.recordSample("n2", 80, nil, now)
+	s.evaluate(now, nil)
+
+	p := newProber(opts, s, nil, nil, nil, nil, nil)
+	p.nowFn = func() time.Time { return now }
+	p.recentTrafficSuccessFn = func(tag string, _ time.Time) bool {
+		return tag == "n1"
+	}
+
+	var n1Attempts atomic.Int32
+	var forceFailBoth atomic.Bool
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n1" {
+			attempt := n1Attempts.Add(1)
+			if forceFailBoth.Load() || attempt == 1 {
+				return 0, errTestFail
+			}
+			return 45, nil
+		}
+		return 80, nil
+	}
+
+	// Single probe blip on active node with recent real traffic -> confirms immediately and keeps n1 active!
+	p.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(5*time.Second))
+	if n1Attempts.Load() != 2 {
+		t.Fatalf("expected confirmation retry on n1 blip, got %d attempts", n1Attempts.Load())
+	}
+	if s.activeTagSnapshot() != "n1" {
+		t.Fatalf("expected n1 to stay active after confirmation probe passed, got %q", s.activeTagSnapshot())
+	}
+
+	// When both initial probe AND confirmation probe fail -> must fail over to n2 immediately!
+	forceFailBoth.Store(true)
+	p.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(15*time.Second))
+	if s.activeTagSnapshot() != "n2" {
+		t.Fatalf("expected immediate failover to n2 when confirmation probe also failed, got %q", s.activeTagSnapshot())
+	}
+}

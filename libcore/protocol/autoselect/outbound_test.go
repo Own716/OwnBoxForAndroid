@@ -779,7 +779,7 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 		t.Fatalf("expected lazy DialContext success not to restore n1 while noRespFails active, got %q", ob.Now())
 	}
 
-	// A passing probe clears noRespFails so n1 can recover cleanly on probe pass.
+	// A passing probe clears noRespFails immediately, while flap protection holds n2 until 2 clean passes + 60s cooldown.
 	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
 		if tag == "n1" {
 			return 35, nil
@@ -787,10 +787,208 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 		return 90, nil
 	}
 	ob.prober.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(20*time.Second))
-	if ob.Now() != "n1" {
-		t.Fatalf("expected priority failback to n1 after probe passes, got %q", ob.Now())
-	}
 	if ob.isNoRespRecentlyFailed("n1", now.Add(20*time.Second), 2) {
 		t.Fatalf("expected noRespFails cleared after probe success")
+	}
+	if ob.Now() != "n2" {
+		t.Fatalf("expected flap protection to hold backup n2 after only 1 recovery pass within cooldown, got %q", ob.Now())
+	}
+
+	// Second clean probe after 60s cooldown completes failback to n1.
+	ob.prober.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(65*time.Second))
+	if ob.Now() != "n1" {
+		t.Fatalf("expected priority failback to n1 after 2 clean probes past cooldown, got %q", ob.Now())
+	}
+}
+
+func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlowSite(t *testing.T) {
+	m1 := newIdleTrackedMockMember("n1")
+	m2 := newIdleTrackedMockMember("n2")
+
+	var holdServers []net.Conn
+	defer func() {
+		for _, c := range holdServers {
+			_ = c.Close()
+		}
+	}()
+	// Server accepts uplink write and silently hangs without responding or closing (pure blackhole or very slow origin).
+	m1.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		holdServers = append(holdServers, server)
+		go func() {
+			buf := make([]byte, 256)
+			_, _ = server.Read(buf)
+		}()
+		return client, nil
+	}
+
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{"n1": m1, "n2": m2},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	router := &stubAutoSelectRouter{}
+	interruptFalse := false
+
+	ob, err := NewAutoSelect(ctx, router, log.NewNOPFactory().Logger(), "auto-stall", AutoSelectOptions{
+		Outbounds:                 []string{"n1", "n2"},
+		SelectionMode:             SelectionModeLatency,
+		InterruptExistConnections: interruptFalse,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	defer ob.Close()
+
+	now := time.Unix(1_700_000_000, 0)
+	ob.nowFn = func() time.Time { return now }
+	ob.prober.nowFn = func() time.Time { return now }
+	ob.stallTimeout = 50 * time.Millisecond
+
+	ob.scorer.recordSample("n1", 40, nil, now)
+	ob.scorer.recordSample("n2", 80, nil, now)
+	ob.scorer.evaluate(now, ob.passive)
+
+	var probeShouldFail atomic.Bool
+	probeDone := make(chan struct{}, 5)
+	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n1" {
+			defer func() {
+				select {
+				case probeDone <- struct{}{}:
+				default:
+				}
+			}()
+			if probeShouldFail.Load() {
+				return 0, errors.New("n1 blackhole")
+			}
+			return 45, nil
+		}
+		return 80, nil
+	}
+	ob.started.Store(true)
+	ob.prober.mu.Lock()
+	ob.prober.started = true
+	ob.prober.ctx = context.Background()
+	ob.prober.mu.Unlock()
+
+	extCtx := interrupt.ContextWithIsExternalConnection(context.Background(), true)
+	dest := metadata.ParseSocksaddrHostPort("slow.example.com", 443)
+
+	// 1. Slow origin while n1 itself passes probe -> stall watchdog probes n1, confirms healthy, keeps n1 and connection alive.
+	slowConn, err := ob.DialContext(extCtx, N.NetworkTCP, dest)
+	if err != nil {
+		t.Fatalf("dial slowConn unexpected error: %v", err)
+	}
+	_, _ = slowConn.Write([]byte("GET /slow HTTP/1.1\r\n\r\n"))
+
+	select {
+	case <-probeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for stall watchdog probe on hung connection")
+	}
+	ob.prober.probeMu.Lock()
+	ob.prober.probeMu.Unlock()
+	if ob.Now() != "n1" {
+		t.Fatalf("expected healthy n1 to stay active when target site is slow, got %q", ob.Now())
+	}
+	_ = slowConn.Close()
+
+	// 2. Real blackhole on n1 -> stall watchdog triggers urgent probe -> probe fails -> failover to n2 + interrupts hung conn.
+	now = now.Add(15 * time.Second)
+	probeShouldFail.Store(true)
+
+	trackedPipe1, trackedPipe2 := net.Pipe()
+	defer trackedPipe2.Close()
+	trackedConn := ob.interruptGroup.NewConn(trackedPipe1, true)
+
+	hungConn, err := ob.DialContext(extCtx, N.NetworkTCP, dest)
+	if err != nil {
+		t.Fatalf("dial hungConn unexpected error: %v", err)
+	}
+	_, _ = hungConn.Write([]byte("GET /blackhole HTTP/1.1\r\n\r\n"))
+
+	select {
+	case <-probeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for blackhole stall watchdog probe")
+	}
+	ob.prober.probeMu.Lock()
+	ob.prober.probeMu.Unlock()
+
+	if ob.Now() != "n2" {
+		t.Fatalf("expected stall watchdog failover to n2 on blackhole probe failure, got %q", ob.Now())
+	}
+	if m1.closeIdleCalls.Load() < 1 || router.resetCalls.Load() < 1 {
+		t.Fatalf("expected n1 pool flush and router reset on blackhole failover, idle=%d resets=%d", m1.closeIdleCalls.Load(), router.resetCalls.Load())
+	}
+	_ = trackedConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	one := make([]byte, 1)
+	if _, readErr := trackedConn.Read(one); readErr == nil {
+		t.Fatalf("expected hung tracked connection interrupted on blackhole failover")
+	}
+	_ = hungConn.Close()
+}
+
+func TestAutoSelectColdStartRaceDoesNotMarkLazyDialVerifiedUntilResponse(t *testing.T) {
+	slow := newMockMember("slow-1")
+	lazy := newMockMember("lazy-2")
+
+	slow.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(1500 * time.Millisecond):
+			return nil, errors.New("slow timeout")
+		}
+	}
+	lazy.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			buf := make([]byte, 128)
+			_, _ = server.Read(buf)
+			_, _ = server.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+		}()
+		return client, nil
+	}
+
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{"slow-1": slow, "lazy-2": lazy},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "auto-cold", AutoSelectOptions{
+		Outbounds:     []string{"slow-1", "lazy-2"},
+		SelectionMode: SelectionModeLatency,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	defer ob.Close()
+
+	conn, err := ob.DialContext(context.Background(), N.NetworkTCP, metadata.ParseSocksaddrHostPort("example.com", 443))
+	if err != nil {
+		t.Fatalf("cold-start race failed: %v", err)
+	}
+	// Lazy dial handshake alone must NOT mark lazy-2 verified healthy or record a fake dial latency.
+	if ob.scorer.hasAnyVerifiedHealthy() {
+		t.Fatalf("expected lazy-handshake dial not to mark node verified before server response bytes")
+	}
+	if _, _, delay := ob.scorer.sampleCounts("lazy-2"); delay != 0 {
+		t.Fatalf("expected zero delay recorded before server response, got %d", delay)
+	}
+
+	_, _ = conn.Write([]byte("GET / HTTP/1.1\r\n\r\n"))
+	resp := make([]byte, 32)
+	n, err := conn.Read(resp)
+	if err != nil || n == 0 {
+		t.Fatalf("expected server response bytes, got n=%d err=%v", n, err)
+	}
+	_ = conn.Close()
+
+	if !ob.scorer.hasAnyVerifiedHealthy() {
+		t.Fatalf("expected lazy-2 verified healthy once real response bytes arrived")
+	}
+	if !ob.scorer.hasMemberDelay("lazy-2") {
+		t.Fatalf("expected positive TTFB delay recorded after response bytes arrived")
 	}
 }

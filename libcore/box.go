@@ -772,9 +772,22 @@ func (b *BoxInstance) warmUpMainTunnel() {
 	wg.Wait()
 }
 
+type wakeAwareOutbound interface {
+	OnDeviceWake()
+}
+
 func (b *BoxInstance) Wake() {
 	if b.pauseManager != nil {
 		b.pauseManager.DeviceWake()
+	}
+	if b.Box != nil {
+		if outboundManager := b.Box.Outbound(); outboundManager != nil {
+			for _, ob := range outboundManager.Outbounds() {
+				if waker, ok := ob.(wakeAwareOutbound); ok {
+					waker.OnDeviceWake()
+				}
+			}
+		}
 	}
 }
 

@@ -2,18 +2,14 @@ package autoselect
 
 import (
 	"container/list"
-	"io"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/sagernet/sing/common/buf"
-	"github.com/sagernet/sing/common/bufio"
-	M "github.com/sagernet/sing/common/metadata"
-	N "github.com/sagernet/sing/common/network"
+	customUrltest "libcore/protocol/urltest"
+
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -391,239 +387,18 @@ func normalizeSiteKey(raw string) string {
 	return host
 }
 
-// passiveConn intercepts initial Write/Read traffic to capture TTFB and unanswered failures,
-// supporting zero-copy ExtendedConn / ReadWaiter / VectorisedWriter fast paths and releasing
-// direct replacement once a response has arrived.
-type passiveConn struct {
-	conn         net.Conn
-	ext          N.ExtendedConn
-	onSuccess    func(ttfb time.Duration)
-	onFail       func()
-	nowFn        func() time.Time
-	written      atomic.Bool
-	responded    atomic.Bool
-	closed       atomic.Bool
-	reported     atomic.Bool
-	firstWriteNs atomic.Int64
+func newPassiveConn(conn net.Conn, onSuccess func(time.Duration), onFail func(), nowFn func() time.Time) *customUrltest.PassiveConn {
+	return customUrltest.NewPassiveConn(conn, onSuccess, onFail, nil, 0, nowFn)
 }
 
-func newPassiveConn(conn net.Conn, onSuccess func(time.Duration), onFail func(), nowFn func() time.Time) *passiveConn {
-	if nowFn == nil {
-		nowFn = time.Now
-	}
-	return &passiveConn{
-		conn:      conn,
-		ext:       bufio.NewExtendedConn(conn),
-		onSuccess: onSuccess,
-		onFail:    onFail,
-		nowFn:     nowFn,
-	}
+func newPassiveConnWithStall(conn net.Conn, onSuccess func(time.Duration), onFail func(), onStall func(), stallTimeout time.Duration, nowFn func() time.Time) *customUrltest.PassiveConn {
+	return customUrltest.NewPassiveConn(conn, onSuccess, onFail, onStall, stallTimeout, nowFn)
 }
 
-func (c *passiveConn) recordUplink() {
-	if c.written.CompareAndSwap(false, true) {
-		c.firstWriteNs.CompareAndSwap(0, c.nowFn().UnixNano())
-	}
+func newPassivePacketConn(conn net.PacketConn, onSuccess func(time.Duration), onFail func(), nowFn func() time.Time) *customUrltest.PassivePacketConn {
+	return customUrltest.NewPassivePacketConn(conn, onSuccess, onFail, nil, 0, nowFn)
 }
 
-func (c *passiveConn) recordDownlink(hasBytes bool, err error) {
-	if hasBytes && c.responded.CompareAndSwap(false, true) {
-		var ttfb time.Duration
-		if fw := c.firstWriteNs.Load(); fw > 0 {
-			ttfb = time.Duration(c.nowFn().UnixNano() - fw)
-			if ttfb < 0 {
-				ttfb = 0
-			}
-		}
-		if c.reported.CompareAndSwap(false, true) && c.onSuccess != nil {
-			c.onSuccess(ttfb)
-		}
-	} else if err != nil && c.written.Load() && !c.responded.Load() {
-		if err != io.EOF || !hasBytes {
-			c.reportFailureOnce()
-		}
-	}
+func newPassivePacketConnWithStall(conn net.PacketConn, onSuccess func(time.Duration), onFail func(), onStall func(), stallTimeout time.Duration, nowFn func() time.Time) *customUrltest.PassivePacketConn {
+	return customUrltest.NewPassivePacketConn(conn, onSuccess, onFail, onStall, stallTimeout, nowFn)
 }
-
-func (c *passiveConn) Read(b []byte) (int, error) {
-	n, err := c.conn.Read(b)
-	c.recordDownlink(n > 0, err)
-	return n, err
-}
-
-func (c *passiveConn) Write(b []byte) (int, error) {
-	if len(b) > 0 {
-		c.recordUplink()
-	}
-	return c.conn.Write(b)
-}
-
-func (c *passiveConn) ReadBuffer(buffer *buf.Buffer) error {
-	err := c.ext.ReadBuffer(buffer)
-	c.recordDownlink(buffer != nil && buffer.Len() > 0, err)
-	return err
-}
-
-func (c *passiveConn) WriteBuffer(buffer *buf.Buffer) error {
-	if buffer != nil && buffer.Len() > 0 {
-		c.recordUplink()
-	}
-	return c.ext.WriteBuffer(buffer)
-}
-
-func (c *passiveConn) CreateReadWaiter() (N.ReadWaiter, bool) {
-	waiter, ok := bufio.CreateReadWaiter(c.conn)
-	if !ok {
-		return nil, false
-	}
-	return &passiveReadWaiter{
-		ReadWaiter: waiter,
-		passive:    c,
-	}, true
-}
-
-func (c *passiveConn) CreateVectorisedWriter() (N.VectorisedWriter, bool) {
-	writer, ok := bufio.CreateVectorisedWriter(c.conn)
-	if !ok {
-		return nil, false
-	}
-	return &passiveVectorisedWriter{
-		VectorisedWriter: writer,
-		passive:          c,
-	}, true
-}
-
-type passiveReadWaiter struct {
-	N.ReadWaiter
-	passive *passiveConn
-}
-
-func (w *passiveReadWaiter) WaitReadBuffer() (*buf.Buffer, error) {
-	buffer, err := w.ReadWaiter.WaitReadBuffer()
-	w.passive.recordDownlink(buffer != nil && buffer.Len() > 0, err)
-	return buffer, err
-}
-
-type passiveVectorisedWriter struct {
-	N.VectorisedWriter
-	passive *passiveConn
-}
-
-func (w *passiveVectorisedWriter) WriteVectorised(buffers []*buf.Buffer) error {
-	if buf.LenMulti(buffers) > 0 {
-		w.passive.recordUplink()
-	}
-	return w.VectorisedWriter.WriteVectorised(buffers)
-}
-
-func (c *passiveConn) Close() error {
-	c.closed.Store(true)
-	if c.written.Load() && !c.responded.Load() {
-		c.reportFailureOnce()
-	}
-	return c.conn.Close()
-}
-
-func (c *passiveConn) reportFailureOnce() {
-	if c.reported.CompareAndSwap(false, true) && c.onFail != nil {
-		c.onFail()
-	}
-}
-
-func (c *passiveConn) LocalAddr() net.Addr                { return c.conn.LocalAddr() }
-func (c *passiveConn) RemoteAddr() net.Addr               { return c.conn.RemoteAddr() }
-func (c *passiveConn) SetDeadline(t time.Time) error      { return c.conn.SetDeadline(t) }
-func (c *passiveConn) SetReadDeadline(t time.Time) error  { return c.conn.SetReadDeadline(t) }
-func (c *passiveConn) SetWriteDeadline(t time.Time) error { return c.conn.SetWriteDeadline(t) }
-func (c *passiveConn) Upstream() any                      { return c.conn }
-func (c *passiveConn) ReaderReplaceable() bool            { return c.responded.Load() }
-func (c *passiveConn) WriterReplaceable() bool            { return c.written.Load() && c.responded.Load() }
-
-// passivePacketConn mirrors passiveConn monitoring for UDP packet connections
-// while preserving sing N.NetPacketConn ReadPacket/WritePacket zero-copy support.
-type passivePacketConn struct {
-	N.NetPacketConn
-	origConn     net.PacketConn
-	onSuccess    func(ttfb time.Duration)
-	onFail       func()
-	nowFn        func() time.Time
-	written      atomic.Bool
-	responded    atomic.Bool
-	reported     atomic.Bool
-	firstWriteNs atomic.Int64
-}
-
-func newPassivePacketConn(conn net.PacketConn, onSuccess func(time.Duration), onFail func(), nowFn func() time.Time) *passivePacketConn {
-	if nowFn == nil {
-		nowFn = time.Now
-	}
-	return &passivePacketConn{
-		NetPacketConn: bufio.NewPacketConn(conn),
-		origConn:      conn,
-		onSuccess:     onSuccess,
-		onFail:        onFail,
-		nowFn:         nowFn,
-	}
-}
-
-func (c *passivePacketConn) recordDownlink() {
-	if c.responded.CompareAndSwap(false, true) {
-		var ttfb time.Duration
-		if fw := c.firstWriteNs.Load(); fw > 0 {
-			ttfb = time.Duration(c.nowFn().UnixNano() - fw)
-			if ttfb < 0 {
-				ttfb = 0
-			}
-		}
-		if c.reported.CompareAndSwap(false, true) && c.onSuccess != nil {
-			c.onSuccess(ttfb)
-		}
-	}
-}
-
-func (c *passivePacketConn) recordUplink() {
-	if c.written.CompareAndSwap(false, true) {
-		c.firstWriteNs.CompareAndSwap(0, c.nowFn().UnixNano())
-	}
-}
-
-func (c *passivePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
-	n, addr, err := c.NetPacketConn.ReadFrom(p)
-	if n > 0 {
-		c.recordDownlink()
-	}
-	return n, addr, err
-}
-
-func (c *passivePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
-	if len(p) > 0 {
-		c.recordUplink()
-	}
-	return c.NetPacketConn.WriteTo(p, addr)
-}
-
-func (c *passivePacketConn) ReadPacket(buffer *buf.Buffer) (M.Socksaddr, error) {
-	dest, err := c.NetPacketConn.ReadPacket(buffer)
-	if err == nil && buffer != nil && buffer.Len() > 0 {
-		c.recordDownlink()
-	}
-	return dest, err
-}
-
-func (c *passivePacketConn) WritePacket(buffer *buf.Buffer, destination M.Socksaddr) error {
-	if buffer != nil && buffer.Len() > 0 {
-		c.recordUplink()
-	}
-	return c.NetPacketConn.WritePacket(buffer, destination)
-}
-
-func (c *passivePacketConn) Close() error {
-	if c.written.Load() && !c.responded.Load() && c.reported.CompareAndSwap(false, true) && c.onFail != nil {
-		c.onFail()
-	}
-	return c.NetPacketConn.Close()
-}
-
-func (c *passivePacketConn) Upstream() any           { return c.origConn }
-func (c *passivePacketConn) ReaderReplaceable() bool { return c.responded.Load() }
-func (c *passivePacketConn) WriterReplaceable() bool { return c.written.Load() && c.responded.Load() }

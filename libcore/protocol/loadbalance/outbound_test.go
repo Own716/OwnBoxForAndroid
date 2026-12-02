@@ -2,13 +2,19 @@ package loadbalance
 
 import (
 	"context"
+	"net"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/common/interrupt"
+	singUrltest "github.com/sagernet/sing-box/common/urltest"
 	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
+	"github.com/sagernet/sing/service/pause"
 )
 
 func TestStrategies(t *testing.T) {
@@ -592,6 +598,263 @@ func TestLeastPingToleranceHysteresis(t *testing.T) {
 	indices = lb.candidateIndices(nil, M.Socksaddr{})
 	if indices[0] != 1 {
 		t.Fatalf("expected switch to index 1 when exceeding tolerance (delta=60ms > 50ms), got %d", indices[0])
+	}
+}
+
+type stubLBRouter struct {
+	adapter.Router
+	resetCalls atomic.Int64
+}
+
+func (r *stubLBRouter) ResetNetwork() {
+	r.resetCalls.Add(1)
+}
+
+type idleTrackedLBMember struct {
+	*lbMockOutbound
+	closeIdleCalls    atomic.Int64
+	ifaceUpdatedCalls atomic.Int64
+}
+
+var (
+	_ adapter.IdleConnectionKeeper    = (*idleTrackedLBMember)(nil)
+	_ adapter.InterfaceUpdateListener = (*idleTrackedLBMember)(nil)
+)
+
+func (m *idleTrackedLBMember) SetKeepIdleConnections(_ bool) {}
+
+func (m *idleTrackedLBMember) CloseIdleConnections() {
+	m.closeIdleCalls.Add(1)
+}
+
+func (m *idleTrackedLBMember) InterfaceUpdated(_ context.Context) {
+	m.ifaceUpdatedCalls.Add(1)
+}
+
+func TestLoadBalanceUnansweredWritesDegradeLazyNodeAndFlushPool(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	m0 := &idleTrackedLBMember{lbMockOutbound: newLBMockOutbound("lb-0")}
+	m1 := &idleTrackedLBMember{lbMockOutbound: newLBMockOutbound("lb-1")}
+
+	m0.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			buf := make([]byte, 128)
+			_, _ = server.Read(buf)
+		}()
+		return client, nil
+	}
+	m1.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			buf := make([]byte, 128)
+			_, _ = server.Read(buf)
+			_, _ = server.Write([]byte("OK"))
+		}()
+		return client, nil
+	}
+
+	router := &stubLBRouter{}
+	var urgentCalls atomic.Int64
+	probeDone := make(chan struct{}, 2)
+
+	lb := &LoadBalance{
+		tags:           []string{"lb-0", "lb-1"},
+		outbounds:      []adapter.Outbound{m0, m1},
+		stats:          []*nodeStats{new(nodeStats), new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64), new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "consistentHash",
+		stickySessions: make(map[string]stickyEntry),
+		history:        singUrltest.NewHistoryStorage(),
+		router:         router,
+		started:        true,
+		close:          make(chan struct{}),
+		nowFn:          func() time.Time { return now },
+		stallTimeout:   5 * time.Second,
+	}
+	lb.checkFn = func(ctx context.Context) {
+		urgentCalls.Add(1)
+		select {
+		case probeDone <- struct{}{}:
+		default:
+		}
+	}
+	lb.ring = newConsistentHashRing(lb.tags)
+	lb.lastSelectedIdx.Store(-1)
+	defer lb.Close()
+
+	// Pin consistentHash sticky session for example.com to node 0 first.
+	lb.setStickySession("example.com", 0)
+	dest := M.ParseSocksaddrHostPort("example.com", 443)
+	for i := 0; i < 2; i++ {
+		c, err := lb.DialContext(context.Background(), N.NetworkTCP, dest)
+		if err != nil {
+			t.Fatalf("dial %d unexpected error: %v", i, err)
+		}
+		_, _ = c.Write([]byte("ping"))
+		buf := make([]byte, 32)
+		_, _ = c.Read(buf)
+		_ = c.Close()
+	}
+
+	if !lb.isNodeDegraded(0, now.UnixMilli()) {
+		t.Fatalf("expected node 0 degraded after 2 unanswered writes despite lazy DialContext success")
+	}
+	if m0.closeIdleCalls.Load() < 1 || m0.ifaceUpdatedCalls.Load() < 1 {
+		t.Fatalf("expected degraded node 0 pool flushed, idle=%d iface=%d", m0.closeIdleCalls.Load(), m0.ifaceUpdatedCalls.Load())
+	}
+	if router.resetCalls.Load() < 1 {
+		t.Fatalf("expected router.ResetNetwork() called on unanswered failover, got %d", router.resetCalls.Load())
+	}
+	if _, stickyExists := lb.getStickySession("example.com", now.UnixMilli()); stickyExists {
+		t.Fatalf("expected sticky session pointing to degraded node 0 evicted")
+	}
+	select {
+	case <-probeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for urgent check on unanswered writes")
+	}
+	if urgentCalls.Load() != 1 {
+		t.Fatalf("expected 1 urgent check trigger, got %d", urgentCalls.Load())
+	}
+
+	next := lb.candidateIndices(context.Background(), dest)
+	if len(next) == 0 || next[0] != 1 {
+		t.Fatalf("expected next candidates to route around degraded node 0 to node 1, got %v", next)
+	}
+}
+
+func TestLoadBalanceFirstByteStallWatchdogTriggersUrgentCheck(t *testing.T) {
+	m0 := newLBMockOutbound("lb-0")
+	var holdServers []net.Conn
+	defer func() {
+		for _, s := range holdServers {
+			_ = s.Close()
+		}
+	}()
+	m0.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		holdServers = append(holdServers, server)
+		go func() {
+			buf := make([]byte, 128)
+			_, _ = server.Read(buf)
+		}()
+		return client, nil
+	}
+
+	triggered := make(chan struct{}, 2)
+	lb := &LoadBalance{
+		tags:           []string{"lb-0"},
+		outbounds:      []adapter.Outbound{m0},
+		stats:          []*nodeStats{new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "round_robin",
+		started:        true,
+		close:          make(chan struct{}),
+		nowFn:          time.Now,
+		stallTimeout:   50 * time.Millisecond,
+	}
+	lb.checkFn = func(ctx context.Context) {
+		select {
+		case triggered <- struct{}{}:
+		default:
+		}
+	}
+	defer lb.Close()
+
+	conn, err := lb.DialContext(context.Background(), N.NetworkTCP, M.ParseSocksaddrHostPort("example.com", 443))
+	if err != nil {
+		t.Fatalf("DialContext unexpected error: %v", err)
+	}
+	_, _ = conn.Write([]byte("GET / HTTP/1.1\r\n\r\n"))
+
+	select {
+	case <-triggered:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("expected first-byte stall watchdog in LoadBalance to trigger urgent check")
+	}
+	_ = conn.Close()
+}
+
+func TestLoadBalanceInterfaceUpdatedAndDeviceWakeTriggerChecks(t *testing.T) {
+	cur := time.Unix(1_700_000_000, 0)
+	var mu sync.Mutex
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	ctx := pause.WithDefaultManager(context.Background())
+	pm := pause.FromContext(ctx)
+
+	var checks atomic.Int64
+	doneCh := make(chan struct{}, 10)
+	lb := &LoadBalance{
+		tags:           []string{"lb-0"},
+		outbounds:      []adapter.Outbound{newLBMockOutbound("lb-0")},
+		stats:          []*nodeStats{new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "consistentHash",
+		pause:          pm,
+		started:        true,
+		close:          make(chan struct{}),
+		nowFn:          getNow,
+		lastInterfaceAt: cur,
+	}
+	lb.checkFn = func(ctx context.Context) {
+		checks.Add(1)
+		select {
+		case doneCh <- struct{}{}:
+		default:
+		}
+	}
+	defer lb.Close()
+
+	// Pause recovery inside debounce window defers a check when remaining debounce elapses.
+	pm.NetworkPause()
+	advance(lbMinInterfaceDebounce - 120*time.Millisecond)
+	lb.InterfaceUpdated(context.Background())
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("expected deferred InterfaceUpdated recovery check to fire")
+	}
+
+	// DeviceWake inside 30s cooldown is suppressed; past 30s cooldown fires cleanly.
+	if lb.OnDeviceWake() {
+		// lastInterfaceAt advanced to cur; wait until OnDeviceWake tracks separately
+		select {
+		case <-doneCh:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for first wake check")
+		}
+	}
+	advance(10 * time.Second)
+	if lb.OnDeviceWake() {
+		t.Fatalf("expected OnDeviceWake inside 30s cooldown to be rejected")
+	}
+	advance(25 * time.Second)
+	if !lb.OnDeviceWake() {
+		t.Fatalf("expected OnDeviceWake past 30s cooldown to trigger")
+	}
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for second wake check")
+	}
+	if checks.Load() != 3 {
+		t.Fatalf("expected 3 check triggers total, got %d", checks.Load())
 	}
 }
 

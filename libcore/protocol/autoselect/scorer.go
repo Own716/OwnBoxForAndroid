@@ -7,7 +7,13 @@ import (
 	"time"
 )
 
-const recentFailureWindow = 45 * time.Second
+const (
+	recentFailureWindow        = 45 * time.Second
+	flapWindow                 = 10 * time.Minute
+	flapFailCountThreshold     = 2
+	flapRecoveryPassesRequired = 2
+	flapFailbackCooldown       = 60 * time.Second
+)
 
 type memberState struct {
 	tag              string
@@ -16,6 +22,9 @@ type memberState struct {
 	checkCount       int
 	failCount        int
 	consecutiveFails int
+	consecutivePasses int
+	recentFailTimes  []time.Time
+	lastFailAt       time.Time
 	available        bool
 	lastCheckedAt    time.Time
 	lastDelay        uint16
@@ -92,6 +101,51 @@ func newScorer(order []string, cfg normalizedConfig) *scorer {
 	}
 }
 
+func recordFailureEventLocked(st *memberState, now time.Time) {
+	if st == nil {
+		return
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	st.consecutivePasses = 0
+	st.lastFailAt = now
+	cutoff := now.Add(-flapWindow)
+	pruned := st.recentFailTimes[:0]
+	for _, ts := range st.recentFailTimes {
+		if !ts.Before(cutoff) {
+			pruned = append(pruned, ts)
+		}
+	}
+	st.recentFailTimes = append(pruned, now)
+}
+
+func (s *scorer) isFlapGatedLocked(st *memberState, now time.Time) bool {
+	if st == nil || len(st.recentFailTimes) == 0 {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	cutoff := now.Add(-flapWindow)
+	pruned := st.recentFailTimes[:0]
+	for _, ts := range st.recentFailTimes {
+		if !ts.Before(cutoff) {
+			pruned = append(pruned, ts)
+		}
+	}
+	st.recentFailTimes = pruned
+	if len(st.recentFailTimes) < flapFailCountThreshold {
+		return false
+	}
+	if st.consecutivePasses < flapRecoveryPassesRequired ||
+		(!st.lastFailAt.IsZero() && now.Sub(st.lastFailAt) < flapFailbackCooldown) {
+		return true
+	}
+	st.recentFailTimes = nil
+	return false
+}
+
 func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -109,6 +163,7 @@ func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time
 	st.lastCheckedAt = now
 	if okProbe {
 		st.consecutiveFails = 0
+		st.consecutivePasses++
 		st.available = true
 		st.lastDelay = delay
 		st.lastError = ""
@@ -117,6 +172,7 @@ func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time
 
 	st.failCount++
 	st.consecutiveFails++
+	recordFailureEventLocked(st, now)
 	if err != nil {
 		st.lastError = err.Error()
 	} else {
@@ -138,6 +194,36 @@ func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time
 	// Single probe failure marks the node unavailable immediately in latency/priority modes.
 	st.available = false
 	st.lastDelay = 0
+}
+
+func (s *scorer) recordTrafficVerified(tag string, ttfb time.Duration, now time.Time) {
+	if tag == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	st, ok := s.members[tag]
+	if !ok {
+		return
+	}
+	if st.available && st.lastDelay > 0 {
+		return
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	ms := ttfb.Milliseconds()
+	if ms < 1 {
+		ms = 1
+	} else if ms > 65535 {
+		ms = 65535
+	}
+	st.available = true
+	st.lastDelay = uint16(ms)
+	st.consecutiveFails = 0
+	st.lastError = ""
+	st.lastCheckedAt = now
 }
 
 func (s *scorer) sampleCounts(tag string) (total, fails int, lastDelay uint16) {
@@ -396,8 +482,9 @@ func (s *scorer) evaluateLocked(now time.Time) (string, string, bool, bool) {
 
 func (s *scorer) evaluateFallbackLocked(now time.Time, items []scoredEntryRef, current *scoredEntryRef) (string, string, bool, bool) {
 	var firstHealthy *scoredEntryRef
+	skipFlap := current != nil && current.available
 	for i := range items {
-		if items[i].available {
+		if items[i].available && (!skipFlap || items[i].st.tag == current.st.tag || !s.isFlapGatedLocked(items[i].st, now)) {
 			firstHealthy = &items[i]
 			break
 		}
@@ -433,8 +520,9 @@ func (s *scorer) evaluatePriorityLocked(now time.Time, items []scoredEntryRef, c
 		return s.evaluatePriorityTieredLocked(now, items, current)
 	}
 	var firstHealthy *scoredEntryRef
+	skipFlap := current != nil && current.available
 	for i := range items {
-		if items[i].available {
+		if items[i].available && (!skipFlap || items[i].st.tag == current.st.tag || !s.isFlapGatedLocked(items[i].st, now)) {
 			firstHealthy = &items[i]
 			break
 		}
@@ -481,11 +569,15 @@ func betterTieredFallback(a, b *scoredEntryRef) bool {
 }
 
 func (s *scorer) evaluatePriorityTieredLocked(now time.Time, items []scoredEntryRef, current *scoredEntryRef) (string, string, bool, bool) {
+	skipFlap := current != nil && current.available
 	bestTier := -1
 	var bestInTier *scoredEntryRef
 	for i := range items {
 		it := &items[i]
 		if !it.available {
+			continue
+		}
+		if skipFlap && it.st.tag != current.st.tag && s.isFlapGatedLocked(it.st, now) {
 			continue
 		}
 		t := it.st.tier
@@ -550,9 +642,10 @@ func (s *scorer) evaluatePriorityTieredLocked(now time.Time, items []scoredEntry
 }
 
 func (s *scorer) evaluateLatencyLocked(now time.Time, items []scoredEntryRef, current *scoredEntryRef) (string, string, bool, bool) {
+	skipFlap := current != nil && current.available
 	healthy := make([]scoredEntryRef, 0, len(items))
 	for _, it := range items {
-		if it.available {
+		if it.available && (!skipFlap || it.st.tag == current.st.tag || !s.isFlapGatedLocked(it.st, now)) {
 			healthy = append(healthy, it)
 		}
 	}
@@ -628,6 +721,7 @@ func (s *scorer) switchFromConnectionFailure(
 	if now.IsZero() {
 		now = time.Now()
 	}
+	recordFailureEventLocked(s.members[failedTag], now)
 
 	threshold := s.failureThresholdLocked()
 	type cand struct {

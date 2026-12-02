@@ -272,3 +272,73 @@ func TestScorerPriorityTiersSelectionFailoverFailbackAndBalance(t *testing.T) {
 		t.Fatalf("expected candidateOrder to lead with t1-fast, got %v", cand)
 	}
 }
+
+func TestScorerFlapProtectionRequiresTwoCleanProbesAndCooldownWhileBackupHealthy(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+
+	// 1. Priority mode: repeated failures gate failback while n2 is healthy until 2 clean probes + 60s cooldown.
+	optsPri := AutoSelectOptions{
+		Outbounds:     []string{"n1", "n2"},
+		SelectionMode: SelectionModePriority,
+	}.normalized()
+	s := newScorer([]string{"n1", "n2"}, optsPri)
+	s.recordSample("n1", 30, nil, now)
+	s.recordSample("n2", 90, nil, now)
+	if active, _ := s.evaluate(now, nil); active != "n1" {
+		t.Fatalf("expected n1 active initially, got %q", active)
+	}
+
+	// Failure #1 -> failover to n2, recovers once, then Failure #2 within flapWindow -> n1 is flap-gated.
+	s.recordSample("n1", 0, errTestFail, now.Add(5*time.Second))
+	if active, _ := s.evaluate(now.Add(5*time.Second), nil); active != "n2" {
+		t.Fatalf("expected failover to n2, got %q", active)
+	}
+	s.recordSample("n1", 30, nil, now.Add(10*time.Second))
+	if active, _ := s.evaluate(now.Add(10*time.Second), nil); active != "n1" {
+		t.Fatalf("expected isolated single failure to allow immediate failback, got %q", active)
+	}
+	fail2At := now.Add(15 * time.Second)
+	s.recordSample("n1", 0, errTestFail, fail2At)
+	if active, _ := s.evaluate(fail2At, nil); active != "n2" {
+		t.Fatalf("expected second failover to n2, got %q", active)
+	}
+
+	// Pass #1 at +10s -> still gated (needs 2 passes and 60s cooldown).
+	s.recordSample("n1", 25, nil, fail2At.Add(10*time.Second))
+	if active, _ := s.evaluate(fail2At.Add(10*time.Second), nil); active != "n2" {
+		t.Fatalf("expected flap gate to hold n2 after 1st pass, got %q", active)
+	}
+
+	// Pass #2 at +20s -> 2 passes, STILL inside 60s cooldown -> must hold n2.
+	s.recordSample("n1", 25, nil, fail2At.Add(20*time.Second))
+	if active, _ := s.evaluate(fail2At.Add(20*time.Second), nil); active != "n2" {
+		t.Fatalf("expected flap gate to hold n2 inside 60s cooldown, got %q", active)
+	}
+
+	// Pass #3 at +65s -> past 60s cooldown with >= 2 clean passes -> failback allowed to n1.
+	s.recordSample("n1", 25, nil, fail2At.Add(65*time.Second))
+	if active, reason := s.evaluate(fail2At.Add(65*time.Second), nil); active != "n1" || reason != "priority failback" {
+		t.Fatalf("expected priority failback to n1 after cooldown & clean probes, got %q (%q)", active, reason)
+	}
+
+	// 2. Emergency bypass: even when n1 IS flap-gated, if backup n2 fails, must immediately fail over to n1.
+	optsLat := AutoSelectOptions{
+		Outbounds:     []string{"n1", "n2"},
+		SelectionMode: SelectionModeLatency,
+	}.normalized()
+	sLat := newScorer([]string{"n1", "n2"}, optsLat)
+	sLat.recordSample("n1", 30, nil, now)
+	sLat.recordSample("n2", 90, nil, now)
+	sLat.evaluate(now, nil)
+	sLat.recordSample("n1", 0, errTestFail, now.Add(5*time.Second))
+	sLat.recordSample("n1", 0, errTestFail, now.Add(10*time.Second))
+	sLat.evaluate(now.Add(10*time.Second), nil)
+	sLat.recordSample("n1", 20, nil, now.Add(15*time.Second)) // 1st pass while flap-gated
+	if active, _ := sLat.evaluate(now.Add(15*time.Second), nil); active != "n2" {
+		t.Fatalf("expected latency mode to hold n2 while n1 is flap-gated, got %q", active)
+	}
+	sLat.recordSample("n2", 0, errTestFail, now.Add(20*time.Second))
+	if active, _ := sLat.evaluate(now.Add(20*time.Second), nil); active != "n1" {
+		t.Fatalf("expected immediate failover to n1 when backup n2 fails even if n1 is flap-gated, got %q", active)
+	}
+}

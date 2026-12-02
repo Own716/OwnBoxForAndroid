@@ -19,9 +19,11 @@ import (
 )
 
 const (
-	probeConcurrency     = 8
-	probeTimeout         = 5 * time.Second
-	minInterfaceDebounce = 15 * time.Second
+	probeConcurrency        = 8
+	probeTimeout            = 5 * time.Second
+	minInterfaceDebounce    = 15 * time.Second
+	minWakeProbeCooldown    = 30 * time.Second
+	recentTrafficBlipWindow = 30 * time.Second
 )
 
 type probeOutcome struct {
@@ -45,23 +47,25 @@ type prober struct {
 	onProbeSuccessFn func(tag string)
 
 	// Injectable hooks for deterministic unit testing
-	probeFn             func(ctx context.Context, tag string) (uint16, error)
-	connectivityCheckFn func(ctx context.Context) bool
-	nowFn               func() time.Time
+	probeFn                func(ctx context.Context, tag string) (uint16, error)
+	connectivityCheckFn    func(ctx context.Context) bool
+	recentTrafficSuccessFn func(tag string, now time.Time) bool
+	nowFn                  func() time.Time
 
 	checking     atomic.Bool
 	localOffline atomic.Bool
 
-	probeMu         sync.Mutex
-	mu              sync.Mutex
-	started         bool
-	closed          bool
-	closeCh         chan struct{}
-	cancelFn        context.CancelFunc
-	lastCheckAt           time.Time
-	nextCheckAt           time.Time
-	lastInterfaceAt       time.Time
-	lastUrgentProbeAt     time.Time
+	probeMu                sync.Mutex
+	mu                     sync.Mutex
+	started                bool
+	closed                 bool
+	closeCh                chan struct{}
+	cancelFn               context.CancelFunc
+	lastCheckAt            time.Time
+	nextCheckAt            time.Time
+	lastInterfaceAt        time.Time
+	lastUrgentProbeAt      time.Time
+	lastWakeProbeAt        time.Time
 	hadRealInterfaceUpdate bool
 	pendingInterfaceTimer  *time.Timer
 	pendingInterfaceCtx    context.Context
@@ -229,6 +233,14 @@ func (p *prober) startSchedulers(ctx context.Context) {
 	if p.cfg.balanceEnabled && p.cfg.balanceMode == BalanceModeTimedRotation {
 		p.rotateTicker = registerTicker(p.cfg.balanceInterval)
 	}
+	if p.pauseMgr != nil {
+		cb := p.pauseMgr.RegisterCallback(func(event int) {
+			if event == pause.EventDeviceWake || event == pause.EventNetworkWake {
+				go p.OnDeviceWake()
+			}
+		})
+		p.pauseCallbacks = append(p.pauseCallbacks, cb)
+	}
 	p.nextCheckAt = p.now().Add(p.cfg.checkInterval)
 
 	checkT := p.checkTicker
@@ -279,11 +291,7 @@ func (p *prober) Close() {
 			t.Stop()
 		}
 	}
-	for _, cb := range p.pauseCallbacks {
-		if p.pauseMgr != nil && cb != nil {
-			p.pauseMgr.UnregisterCallback(cb)
-		}
-	}
+	pauseCallbacks := p.pauseCallbacks
 	p.pauseCallbacks = nil
 	p.checkTicker = nil
 	p.rotateTicker = nil
@@ -293,6 +301,12 @@ func (p *prober) Close() {
 	}
 	p.pendingInterfaceCtx = nil
 	p.mu.Unlock()
+
+	for _, cb := range pauseCallbacks {
+		if p.pauseMgr != nil && cb != nil {
+			p.pauseMgr.UnregisterCallback(cb)
+		}
+	}
 }
 
 func (p *prober) isClosed() bool {
@@ -403,7 +417,51 @@ func (p *prober) TriggerUrgentProbe(focusTag string) bool {
 		targets = reordered
 	}
 	go func() {
-		p.runProbeBatch(baseCtx, targets, time.Time{})
+		p.runProbeBatchWithOptions(baseCtx, targets, time.Time{}, false)
+	}()
+	return true
+}
+
+func (p *prober) wakeTargets(limit int) []string {
+	if p.scorer == nil {
+		return nil
+	}
+	if limit <= 0 {
+		return p.allTargets()
+	}
+	phase1, _ := p.scorer.startupPhaseSplit(limit)
+	return phase1
+}
+
+func (p *prober) OnDeviceWake() bool {
+	if p == nil {
+		return false
+	}
+	now := p.now()
+	p.mu.Lock()
+	if p.closed || !p.started {
+		p.mu.Unlock()
+		return false
+	}
+	if (!p.lastWakeProbeAt.IsZero() && now.Sub(p.lastWakeProbeAt) < minWakeProbeCooldown) ||
+		(!p.lastCheckAt.IsZero() && now.Sub(p.lastCheckAt) < minWakeProbeCooldown) {
+		p.mu.Unlock()
+		return false
+	}
+	p.lastWakeProbeAt = now
+	baseCtx := p.ctx
+	p.mu.Unlock()
+
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	targets := p.wakeTargets(3)
+	allTargets := p.allTargets()
+	go func() {
+		delays := p.runProbeBatchWithOptions(baseCtx, targets, time.Time{}, true)
+		if len(delays) == 0 && !p.localOffline.Load() && !p.isClosed() && len(allTargets) > len(targets) {
+			p.runProbeBatchWithOptions(baseCtx, allTargets, time.Time{}, true)
+		}
 	}()
 	return true
 }
@@ -438,6 +496,10 @@ func (p *prober) defaultConnectivityCheck(ctx context.Context) bool {
 }
 
 func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.Time) map[string]uint16 {
+	return p.runProbeBatchWithOptions(ctx, targets, now, true)
+}
+
+func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string, now time.Time, confirmActiveBlip bool) map[string]uint16 {
 	if len(targets) == 0 {
 		return nil
 	}
@@ -503,6 +565,10 @@ func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.T
 		memberTag := tag
 		b.Go(memberTag, func() (probeOutcome, error) {
 			delay, err := p.probeFn(ctx, memberTag)
+			if (err != nil || delay == 0) && confirmActiveBlip && memberTag == activeAtStart && activeAtStart != "" &&
+				p.recentTrafficSuccessFn != nil && p.recentTrafficSuccessFn(memberTag, p.now()) && ctx.Err() == nil {
+				delay, err = p.probeFn(ctx, memberTag)
+			}
 			if err != nil || delay == 0 {
 				if memberTag == activeAtStart && activeAtStart != "" {
 					activeFailureMu.Lock()

@@ -145,7 +145,15 @@ class BaseService {
 
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
-                    proxy?.box?.wake()
+                    val elapsedSinceOff = if (lastScreenOffTime > 0L) {
+                        android.os.SystemClock.elapsedRealtime() - lastScreenOffTime
+                    } else {
+                        0L
+                    }
+                    if (elapsedSinceOff >= 30_000L) {
+                        lastScreenOffTime = 0L
+                        proxy?.box?.wake()
+                    }
                     proxy?.looper?.triggerWakeup()
                     runOnDefaultDispatcher {
                         proxy?.looper?.postLastSnapshotSpeed()

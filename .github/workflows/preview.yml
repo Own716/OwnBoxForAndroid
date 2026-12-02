@@ -121,7 +121,7 @@ jobs:
               sleep 3
             }
           done
-          go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... .
+          go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... ./protocol/loadbalance/... .
           touch .tests-passed
       - name: Gomobile Tools Cache
         if: steps.cache.outputs.cache-hit != 'true'

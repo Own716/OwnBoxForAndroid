@@ -63,11 +63,14 @@ type AutoSelect struct {
 	prober         *prober
 	history        *singUrltest.HistoryStorage
 	interruptGroup *interrupt.Group
-	dialFailMu     sync.Mutex
-	dialFails      map[string]dialFailState
-	noRespFails    map[string]dialFailState
-	nowFn          func() time.Time
-	started        atomic.Bool
+	dialFailMu         sync.Mutex
+	dialFails          map[string]dialFailState
+	noRespFails        map[string]dialFailState
+	lastTrafficMu      sync.RWMutex
+	lastTrafficSuccess map[string]time.Time
+	stallTimeout       time.Duration
+	nowFn              func() time.Time
+	started            atomic.Bool
 }
 
 func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options AutoSelectOptions) (*AutoSelect, error) {
@@ -103,9 +106,11 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		passive:        passive,
 		history:        history,
 		interruptGroup: interrupt.NewGroup(),
-		dialFails:      make(map[string]dialFailState),
-		noRespFails:    make(map[string]dialFailState),
-		nowFn:          time.Now,
+		dialFails:          make(map[string]dialFailState),
+		noRespFails:        make(map[string]dialFailState),
+		lastTrafficSuccess: make(map[string]time.Time),
+		stallTimeout:       customUrltest.DefaultFirstByteStallTimeout,
+		nowFn:              time.Now,
 	}
 
 	g.resolveOutboundsLocked()
@@ -186,6 +191,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		}
 	}
 	g.prober.onPersistFn = g.saveState
+	g.prober.recentTrafficSuccessFn = g.hasRecentTrafficSuccess
 	return g, nil
 }
 
@@ -306,6 +312,46 @@ func (g *AutoSelect) InterfaceUpdated(ctx context.Context) {
 	}
 }
 
+func (g *AutoSelect) OnDeviceWake() {
+	if g.started.Load() && g.prober != nil {
+		g.prober.OnDeviceWake()
+	}
+}
+
+func (g *AutoSelect) recordTrafficSuccess(tag string, now time.Time) {
+	if tag == "" {
+		return
+	}
+	if now.IsZero() {
+		now = g.now()
+	}
+	g.lastTrafficMu.Lock()
+	g.lastTrafficSuccess[tag] = now
+	g.lastTrafficMu.Unlock()
+}
+
+func (g *AutoSelect) hasRecentTrafficSuccess(tag string, now time.Time) bool {
+	if tag == "" {
+		return false
+	}
+	if now.IsZero() {
+		now = g.now()
+	}
+	g.lastTrafficMu.RLock()
+	ts, ok := g.lastTrafficSuccess[tag]
+	g.lastTrafficMu.RUnlock()
+	return ok && !ts.IsZero() && now.Sub(ts) <= recentTrafficBlipWindow
+}
+
+func (g *AutoSelect) onPassiveStall(tag string) {
+	if tag == "" || !g.started.Load() || g.prober == nil {
+		return
+	}
+	if tag == g.scorer.activeTagSnapshot() {
+		g.prober.TriggerUrgentProbe(tag)
+	}
+}
+
 func (g *AutoSelect) PinnedOutbound() string {
 	return g.scorer.pinned()
 }
@@ -353,22 +399,7 @@ func (g *AutoSelect) resetFailedOutbound(tag string) {
 	if tag == "" {
 		return
 	}
-	ob := g.outboundByTag(tag)
-	if ob == nil {
-		return
-	}
-	if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
-		keeper.CloseIdleConnections()
-	}
-	if _, isGroup := ob.(adapter.OutboundGroup); !isGroup && ob.Type() != TypeAutoSelect {
-		if listener, ok := ob.(adapter.InterfaceUpdateListener); ok {
-			ctx := g.ctx
-			if ctx == nil {
-				ctx = context.Background()
-			}
-			listener.InterfaceUpdated(ctx)
-		}
-	}
+	customUrltest.ResetFailedOutbound(g.ctx, g.outboundByTag(tag))
 }
 
 func (g *AutoSelect) onActiveNodeSwitched() {
@@ -462,15 +493,20 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
-	conn = newPassiveConn(conn, func(ttfb time.Duration) {
+	conn = newPassiveConnWithStall(conn, func(ttfb time.Duration) {
+		now := g.now()
+		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
+		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
 		if g.cfg.learnFromConnections && g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
 	}, func() {
 		g.onPassiveFailure(nodeTag, destHost)
-	}, g.nowFn)
+	}, func() {
+		g.onPassiveStall(nodeTag)
+	}, g.stallTimeout, g.nowFn)
 	if g.interruptGroup != nil {
 		conn = g.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -481,15 +517,20 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
-	pConn = newPassivePacketConn(pConn, func(ttfb time.Duration) {
+	pConn = newPassivePacketConnWithStall(pConn, func(ttfb time.Duration) {
+		now := g.now()
+		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
+		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
 		if g.cfg.learnFromConnections && g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
 	}, func() {
 		g.onPassiveFailure(nodeTag, destHost)
-	}, g.nowFn)
+	}, func() {
+		g.onPassiveStall(nodeTag)
+	}, g.stallTimeout, g.nowFn)
 	if g.interruptGroup != nil {
 		pConn = g.interruptGroup.NewPacketConn(pConn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -510,10 +551,9 @@ func (g *AutoSelect) dialColdStartRace(
 	now time.Time,
 ) (net.Conn, error) {
 	type raceResult struct {
-		tag    string
-		conn   net.Conn
-		err    error
-		dialMs uint16
+		tag  string
+		conn net.Conn
+		err  error
 	}
 	raceCtx, cancelRace := context.WithCancel(ctx)
 	results := make(chan raceResult, len(candidates))
@@ -536,9 +576,7 @@ func (g *AutoSelect) dialColdStartRace(
 				return
 			}
 			attemptCtx, cancelAttempt := withAttemptTimeout(raceCtx, len(candidates) > 1)
-			dialStart := g.now()
 			conn, err := c.ob.DialContext(attemptCtx, network, destination)
-			elapsedMs := g.now().Sub(dialStart).Milliseconds()
 			if cancelAttempt != nil {
 				cancelAttempt()
 			}
@@ -548,16 +586,7 @@ func (g *AutoSelect) dialColdStartRace(
 				}
 				return
 			}
-			var measured uint16
-			if err == nil {
-				if elapsedMs <= 0 {
-					elapsedMs = 1
-				} else if elapsedMs > 65535 {
-					elapsedMs = 65535
-				}
-				measured = uint16(elapsedMs)
-			}
-			results <- raceResult{tag: c.tag, conn: conn, err: err, dialMs: measured}
+			results <- raceResult{tag: c.tag, conn: conn, err: err}
 		}(i, cand)
 	}
 
@@ -577,7 +606,6 @@ func (g *AutoSelect) dialColdStartRace(
 					}
 				}
 			}()
-			g.scorer.recordSample(res.tag, res.dialMs, nil, now)
 			return g.wrapDialConn(ctx, res.conn, res.tag, siteHost), nil
 		}
 		if res.err != nil {
