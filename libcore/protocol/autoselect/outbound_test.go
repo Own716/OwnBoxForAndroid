@@ -11,6 +11,7 @@ import (
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/outbound"
+	"github.com/sagernet/sing-box/common/interrupt"
 	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing/common/metadata"
@@ -538,5 +539,249 @@ func TestAutoSelectSwitchInvalidatesStaleSiteSticky(t *testing.T) {
 	cand := ob.scorer.candidateOrder("video.example.com", now.Add(30*time.Second), ob.passive)
 	if len(cand) == 0 || cand[0] != "node-b" {
 		t.Fatalf("expected new active node-b first for site after switch, got %v", cand)
+	}
+}
+
+type idleTrackedMockMember struct {
+	*mockMemberOutbound
+	closeIdleCalls    atomic.Int64
+	ifaceUpdatedCalls atomic.Int64
+}
+
+func newIdleTrackedMockMember(tag string) *idleTrackedMockMember {
+	return &idleTrackedMockMember{
+		mockMemberOutbound: newMockMember(tag),
+	}
+}
+
+func (m *idleTrackedMockMember) CloseIdleConnections() {
+	m.closeIdleCalls.Add(1)
+}
+
+func (m *idleTrackedMockMember) InterfaceUpdated(_ context.Context) {
+	m.ifaceUpdatedCalls.Add(1)
+}
+
+type stubAutoSelectRouter struct {
+	adapter.Router
+	resetCalls atomic.Int64
+}
+
+func (r *stubAutoSelectRouter) ResetNetwork() {
+	r.resetCalls.Add(1)
+}
+
+type externalCtxCaptureCM struct {
+	adapter.ConnectionManager
+	tcpExternal atomic.Bool
+	udpExternal atomic.Bool
+	gotTCP      chan struct{}
+	gotUDP      chan struct{}
+}
+
+func (m *externalCtxCaptureCM) NewConnection(ctx context.Context, ob adapter.Outbound, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	m.tcpExternal.Store(interrupt.IsExternalConnectionFromContext(ctx))
+	_ = conn.Close()
+	if onClose != nil {
+		onClose(nil)
+	}
+	select {
+	case m.gotTCP <- struct{}{}:
+	default:
+	}
+}
+
+func (m *externalCtxCaptureCM) NewPacketConnection(ctx context.Context, ob adapter.Outbound, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	m.udpExternal.Store(interrupt.IsExternalConnectionFromContext(ctx))
+	_ = conn.Close()
+	if onClose != nil {
+		onClose(nil)
+	}
+	select {
+	case m.gotUDP <- struct{}{}:
+	default:
+	}
+}
+
+func TestAutoSelectNewConnectionTagsExternalContext(t *testing.T) {
+	m1 := newMockMember("n1")
+	mgr := &mockOutboundManager{items: map[string]adapter.Outbound{"n1": m1}}
+	cm := &externalCtxCaptureCM{
+		gotTCP: make(chan struct{}, 1),
+		gotUDP: make(chan struct{}, 1),
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	ctx = service.ContextWith[adapter.ConnectionManager](ctx, cm)
+
+	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "auto-ext", AutoSelectOptions{
+		Outbounds: []string{"n1"},
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+
+	c1, c2 := net.Pipe()
+	defer c2.Close()
+	ob.NewConnection(context.Background(), c1, adapter.InboundContext{}, nil)
+	select {
+	case <-cm.gotTCP:
+	case <-time.After(time.Second):
+		t.Fatalf("timed out waiting for NewConnection")
+	}
+	if !cm.tcpExternal.Load() {
+		t.Fatalf("expected NewConnection to mark context as external")
+	}
+
+	pConn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("ListenPacket error: %v", err)
+	}
+	ob.NewPacketConnection(context.Background(), pConn.(N.PacketConn), adapter.InboundContext{}, nil)
+	select {
+	case <-cm.gotUDP:
+	case <-time.After(time.Second):
+		t.Fatalf("timed out waiting for NewPacketConnection")
+	}
+	if !cm.udpExternal.Load() {
+		t.Fatalf("expected NewPacketConnection to mark context as external")
+	}
+}
+
+func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(t *testing.T) {
+	m1 := newIdleTrackedMockMember("n1")
+	m2 := newIdleTrackedMockMember("n2")
+
+	// m1 accepts connections (lazy handshake) but drops after uplink write without any response bytes.
+	m1.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			buf := make([]byte, 256)
+			_, _ = server.Read(buf)
+		}()
+		return client, nil
+	}
+	m2.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			buf := make([]byte, 256)
+			_, _ = server.Read(buf)
+			_, _ = server.Write([]byte("OK"))
+		}()
+		return client, nil
+	}
+
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{"n1": m1, "n2": m2},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	router := &stubAutoSelectRouter{}
+	learnFalse := false
+	interruptFalse := false
+
+	ob, err := NewAutoSelect(ctx, router, log.NewNOPFactory().Logger(), "auto-noresp", AutoSelectOptions{
+		Outbounds:                 []string{"n1", "n2"},
+		SelectionMode:             SelectionModePriority,
+		LearnFromConnections:      &learnFalse,
+		InterruptExistConnections: &interruptFalse,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	now := time.Unix(1_700_000_000, 0)
+	ob.nowFn = func() time.Time { return now }
+	ob.prober.nowFn = func() time.Time { return now }
+
+	ob.scorer.recordSample("n1", 40, nil, now)
+	ob.scorer.recordSample("n2", 90, nil, now)
+	ob.scorer.evaluate(now, ob.passive)
+	if ob.Now() != "n1" {
+		t.Fatalf("expected initial active node n1, got %q", ob.Now())
+	}
+
+	var urgentProbeCalls atomic.Int64
+	probeDone := make(chan struct{}, 2)
+	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n1" {
+			urgentProbeCalls.Add(1)
+			select {
+			case probeDone <- struct{}{}:
+			default:
+			}
+			return 0, errors.New("n1 still stalled")
+		}
+		return 85, nil
+	}
+	ob.started.Store(true)
+	ob.prober.mu.Lock()
+	ob.prober.started = true
+	ob.prober.ctx = context.Background()
+	ob.prober.mu.Unlock()
+
+	// Open an idle external connection tracked by interruptGroup while InterruptExistConnections=false.
+	extCtx := interrupt.ContextWithIsExternalConnection(context.Background(), true)
+	trackedPipe1, trackedPipe2 := net.Pipe()
+	defer trackedPipe2.Close()
+	trackedConn := ob.interruptGroup.NewConn(trackedPipe1, interrupt.IsExternalConnectionFromContext(extCtx))
+
+	// Trigger 2 unanswered writes on n1 -> passive failover even though LearnFromConnections=false!
+	dest := metadata.ParseSocksaddrHostPort("example.com", 443)
+	for i := 0; i < 2; i++ {
+		c, dialErr := ob.DialContext(extCtx, N.NetworkTCP, dest)
+		if dialErr != nil {
+			t.Fatalf("dial %d unexpected error: %v", i, dialErr)
+		}
+		_, _ = c.Write([]byte("ping"))
+		buf := make([]byte, 32)
+		_, _ = c.Read(buf) // EOF with 0 response bytes -> onPassiveFailure
+		_ = c.Close()
+	}
+
+	if ob.Now() != "n2" {
+		t.Fatalf("expected failover to n2 after 2 unanswered writes, got %q", ob.Now())
+	}
+	if m1.closeIdleCalls.Load() < 1 || m1.ifaceUpdatedCalls.Load() < 1 {
+		t.Fatalf("expected failed outbound n1 pool & transport flushed, idle=%d iface=%d", m1.closeIdleCalls.Load(), m1.ifaceUpdatedCalls.Load())
+	}
+	if router.resetCalls.Load() < 1 {
+		t.Fatalf("expected router.ResetNetwork() called on switch, got %d", router.resetCalls.Load())
+	}
+
+	// Failover must interrupt existing external connections even when InterruptExistConnections=false.
+	_ = trackedConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	oneByte := make([]byte, 1)
+	if _, readErr := trackedConn.Read(oneByte); readErr == nil {
+		t.Fatalf("expected tracked external connection to be interrupted on failover")
+	}
+
+	select {
+	case <-probeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for TriggerUrgentProbe on passive failover")
+	}
+	if urgentProbeCalls.Load() != 1 {
+		t.Fatalf("expected 1 urgent probe call, got %d", urgentProbeCalls.Load())
+	}
+
+	// Simulate another lazy DialContext success on n1 without response bytes: must NOT promote n1 back!
+	ob.promoteOnDialSuccess("n1")
+	if ob.Now() != "n2" {
+		t.Fatalf("expected lazy DialContext success not to restore n1 while noRespFails active, got %q", ob.Now())
+	}
+
+	// A passing probe clears noRespFails so n1 can recover cleanly on probe pass.
+	ob.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n1" {
+			return 35, nil
+		}
+		return 90, nil
+	}
+	ob.prober.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(20*time.Second))
+	if ob.Now() != "n1" {
+		t.Fatalf("expected priority failback to n1 after probe passes, got %q", ob.Now())
+	}
+	if ob.isNoRespRecentlyFailed("n1", now.Add(20*time.Second), 2) {
+		t.Fatalf("expected noRespFails cleared after probe success")
 	}
 }

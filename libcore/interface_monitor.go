@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -226,8 +227,11 @@ func (m *interfaceMonitor) UpdateDefaultInterface(interfaceName string, interfac
 	m.defaultInterface = newInterface
 	m.defaultInterfaceInitialized = true
 
-	// 官方：name+index 未变则不通知（不 ResetNetwork）
-	if oldInterface != nil && oldInterface.Name == newInterface.Name && oldInterface.Index == newInterface.Index {
+	// 官方：name+index 与有效 IP 未变则不通知（不 ResetNetwork）
+	if oldInterface != nil &&
+		oldInterface.Name == newInterface.Name &&
+		oldInterface.Index == newInterface.Index &&
+		sameInterfaceAddresses(oldInterface, newInterface) {
 		m.access.Unlock()
 		m.logger.Debug("default interface unchanged ", newInterface.Name,
 			" index ", newInterface.Index, " source ", source,
@@ -263,4 +267,27 @@ func (m *interfaceMonitor) UpdateDefaultInterface(interfaceName string, interfac
 	for _, callback := range callbacks {
 		callback(newInterface, 0)
 	}
+}
+
+func canonicalInterfaceAddresses(iface *control.Interface) []string {
+	if iface == nil || len(iface.Addresses) == 0 {
+		return nil
+	}
+	addrs := make([]string, 0, len(iface.Addresses))
+	for _, prefix := range iface.Addresses {
+		addr := prefix.Addr()
+		if !addr.IsValid() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified() {
+			continue
+		}
+		if addr.Is6() && (!addr.IsGlobalUnicast() || addr.IsPrivate()) {
+			continue
+		}
+		addrs = append(addrs, prefix.String())
+	}
+	slices.Sort(addrs)
+	return slices.Compact(addrs)
+}
+
+func sameInterfaceAddresses(a, b *control.Interface) bool {
+	return slices.Equal(canonicalInterfaceAddresses(a), canonicalInterfaceAddresses(b))
 }

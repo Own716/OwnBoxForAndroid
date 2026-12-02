@@ -58,10 +58,14 @@ type prober struct {
 	closed          bool
 	closeCh         chan struct{}
 	cancelFn        context.CancelFunc
-	lastCheckAt     time.Time
-	nextCheckAt     time.Time
-	lastInterfaceAt time.Time
-	checkDoneMu     sync.Mutex
+	lastCheckAt           time.Time
+	nextCheckAt           time.Time
+	lastInterfaceAt       time.Time
+	lastUrgentProbeAt     time.Time
+	hadRealInterfaceUpdate bool
+	pendingInterfaceTimer  *time.Timer
+	pendingInterfaceCtx    context.Context
+	checkDoneMu           sync.Mutex
 	checkDoneCh     chan struct{}
 
 	checkTicker    *time.Ticker
@@ -283,6 +287,11 @@ func (p *prober) Close() {
 	p.pauseCallbacks = nil
 	p.checkTicker = nil
 	p.rotateTicker = nil
+	if p.pendingInterfaceTimer != nil {
+		p.pendingInterfaceTimer.Stop()
+		p.pendingInterfaceTimer = nil
+	}
+	p.pendingInterfaceCtx = nil
 	p.mu.Unlock()
 }
 
@@ -293,6 +302,8 @@ func (p *prober) isClosed() bool {
 	return closed
 }
 
+const minUrgentProbeCooldown = 10 * time.Second
+
 func (p *prober) InterfaceUpdated(ctx context.Context) {
 	now := p.now()
 	p.mu.Lock()
@@ -301,10 +312,48 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 		return
 	}
 	if !p.lastInterfaceAt.IsZero() && now.Sub(p.lastInterfaceAt) < minInterfaceDebounce {
+		if p.localOffline.Load() || p.hadRealInterfaceUpdate {
+			remaining := minInterfaceDebounce - now.Sub(p.lastInterfaceAt)
+			if remaining < 50*time.Millisecond {
+				remaining = 50 * time.Millisecond
+			}
+			p.pendingInterfaceCtx = ctx
+			if p.pendingInterfaceTimer == nil {
+				p.pendingInterfaceTimer = time.AfterFunc(remaining, func() {
+					p.mu.Lock()
+					if p.closed {
+						p.pendingInterfaceTimer = nil
+						p.pendingInterfaceCtx = nil
+						p.mu.Unlock()
+						return
+					}
+					p.pendingInterfaceTimer = nil
+					deferredCtx := p.ctx
+					if deferredCtx == nil {
+						deferredCtx = p.pendingInterfaceCtx
+					}
+					p.pendingInterfaceCtx = nil
+					p.lastInterfaceAt = p.now()
+					p.hadRealInterfaceUpdate = true
+					p.mu.Unlock()
+
+					if deferredCtx == nil {
+						deferredCtx = context.Background()
+					}
+					p.runProbeBatch(deferredCtx, p.allTargets(), time.Time{})
+				})
+			}
+		}
 		p.mu.Unlock()
 		return
 	}
+	if p.pendingInterfaceTimer != nil {
+		p.pendingInterfaceTimer.Stop()
+		p.pendingInterfaceTimer = nil
+	}
+	p.pendingInterfaceCtx = nil
 	p.lastInterfaceAt = now
+	p.hadRealInterfaceUpdate = true
 	baseCtx := p.ctx
 	p.mu.Unlock()
 
@@ -314,6 +363,49 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 	go func() {
 		p.runProbeBatch(baseCtx, p.allTargets(), time.Time{})
 	}()
+}
+
+func (p *prober) TriggerUrgentProbe(focusTag string) bool {
+	if p == nil {
+		return false
+	}
+	now := p.now()
+	p.mu.Lock()
+	if p.closed || !p.started {
+		p.mu.Unlock()
+		return false
+	}
+	if !p.lastUrgentProbeAt.IsZero() && now.Sub(p.lastUrgentProbeAt) < minUrgentProbeCooldown {
+		p.mu.Unlock()
+		return false
+	}
+	p.lastUrgentProbeAt = now
+	baseCtx := p.ctx
+	p.mu.Unlock()
+
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	targets := p.allTargets()
+	if focusTag != "" {
+		reordered := make([]string, 0, len(targets))
+		for _, t := range targets {
+			if t == focusTag {
+				reordered = append(reordered, t)
+				break
+			}
+		}
+		for _, t := range targets {
+			if t != focusTag {
+				reordered = append(reordered, t)
+			}
+		}
+		targets = reordered
+	}
+	go func() {
+		p.runProbeBatch(baseCtx, targets, time.Time{})
+	}()
+	return true
 }
 
 func (p *prober) CheckAllNow(ctx context.Context) {

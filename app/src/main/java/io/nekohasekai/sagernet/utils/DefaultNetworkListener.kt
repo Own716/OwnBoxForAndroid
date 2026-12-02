@@ -18,9 +18,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
 import java.net.UnknownHostException
 
 object DefaultNetworkListener {
+
+    internal fun buildAddressSignature(addresses: Iterable<InetAddress?>): String {
+        val usable = ArrayList<String>()
+        for (addr in addresses) {
+            if (addr == null) continue
+            if (NetworkIPv6Detector.isUsableIPv4Address(addr) || NetworkIPv6Detector.isPublicIPv6Address(addr)) {
+                addr.hostAddress?.let { usable.add(it) }
+            }
+        }
+        usable.sort()
+        return usable.joinToString(",")
+    }
+
+    fun buildAddressSignature(linkProperties: LinkProperties?): String {
+        if (linkProperties == null) return ""
+        return buildAddressSignature(linkProperties.linkAddresses.mapNotNull { it.address })
+    }
     private sealed class NetworkMessage {
         class Start(val key: Any, val listener: (Network?) -> Unit) : NetworkMessage() {
             val processed = CompletableDeferred<Unit>()
@@ -129,6 +147,9 @@ object DefaultNetworkListener {
         @Volatile
         private var lastKnownInterfaceName: String? = null
 
+        @Volatile
+        private var lastKnownAddressSignature: String? = null
+
         private fun cancelPendingUpdate() {
             pendingUpdateRunnable?.let {
                 callbackHandler.removeCallbacks(it)
@@ -143,6 +164,7 @@ object DefaultNetworkListener {
             val lp = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull()
             lastKnownPublicIPv6 = lp?.let { NetworkIPv6Detector.inspectLinkProperties(it).hasPublicIPv6 }
             lastKnownInterfaceName = lp?.interfaceName
+            lastKnownAddressSignature = lp?.let { buildAddressSignature(it) }
             if (lp != null) {
                 NetworkIPv6Detector.syncToCore(lp)
             }
@@ -154,16 +176,19 @@ object DefaultNetworkListener {
             if (lastUpdateNetwork != null && lastUpdateNetwork != network) return
             val hasPublicIPv6 = NetworkIPv6Detector.inspectLinkProperties(linkProperties).hasPublicIPv6
             val newIfaceName = linkProperties.interfaceName
+            val newAddrSignature = buildAddressSignature(linkProperties)
             val ipv6Changed = lastKnownPublicIPv6 != hasPublicIPv6
             val ifaceChanged = !newIfaceName.isNullOrBlank() && lastKnownInterfaceName != newIfaceName
-            if (!ipv6Changed && !ifaceChanged) return
+            val addrChanged = lastKnownAddressSignature != newAddrSignature
+            if (!ipv6Changed && !ifaceChanged && !addrChanged) return
             lastKnownPublicIPv6 = hasPublicIPv6
             if (!newIfaceName.isNullOrBlank()) {
                 lastKnownInterfaceName = newIfaceName
             }
+            lastKnownAddressSignature = newAddrSignature
             NetworkIPv6Detector.syncToCore(linkProperties)
-            Logs.i("DefaultNetworkListener onLinkPropertiesChanged network=$network iface=$newIfaceName hasPublicIPv6=$hasPublicIPv6")
-            if (ifaceChanged && lastUpdateNetwork == network) {
+            Logs.i("DefaultNetworkListener onLinkPropertiesChanged network=$network iface=$newIfaceName hasPublicIPv6=$hasPublicIPv6 addrChanged=$addrChanged")
+            if ((ifaceChanged || addrChanged) && (lastUpdateNetwork == null || lastUpdateNetwork == network)) {
                 runBlocking { networkActor.send(NetworkMessage.Update(network)) }
             }
         }
@@ -197,6 +222,7 @@ object DefaultNetworkListener {
             lastUpdateTime = 0L
             lastKnownPublicIPv6 = null
             lastKnownInterfaceName = null
+            lastKnownAddressSignature = null
             Logs.d("DefaultNetworkListener onLost enter network=$network thread=${Thread.currentThread().name}")
             runBlocking { networkActor.send(NetworkMessage.Lost(network)) }
         }

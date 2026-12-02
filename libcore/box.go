@@ -945,9 +945,14 @@ func (b *BoxInstance) resetStatefulUDPTransports() {
 	if outboundManager := b.Box.Outbound(); outboundManager != nil {
 		for _, ob := range outboundManager.Outbounds() {
 			switch ob.Type() {
-			case constant.TypeHysteria2, constant.TypeHysteria, constant.TypeTUIC, juicity.TypeJuicity:
+			case constant.TypeHysteria2, constant.TypeHysteria, constant.TypeTUIC, juicity.TypeJuicity, constant.TypeVLESS, mieru.TypeMieru:
 				if listener, ok := ob.(adapter.InterfaceUpdateListener); ok {
 					listener.InterfaceUpdated(ctx)
+				}
+			}
+			if _, isGroup := ob.(adapter.OutboundGroup); !isGroup {
+				if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
+					keeper.CloseIdleConnections()
 				}
 			}
 		}

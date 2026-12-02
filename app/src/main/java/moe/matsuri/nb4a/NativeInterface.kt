@@ -25,6 +25,12 @@ import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
 import io.nekohasekai.sagernet.utils.PackageCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import libcore.BoxPlatformInterface
 import libcore.InterfaceUpdateListener
@@ -139,6 +145,10 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
+        val state = reportState(listener)
+        synchronized(state) {
+            state.closed = false
+        }
         // 必须同步注册：官方内核拨号时 DefaultInterface()==nil 会秒报
         // "no available network interface"（见 libcore/interface_monitor.go 批注）。
         // 原先 runOnDefaultDispatcher 异步注册，测试盒 box.Start() 后立刻拨号，
@@ -154,11 +164,19 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
+        val state = reportState(listener)
+        synchronized(state) {
+            state.closed = true
+            state.retryJob?.cancel()
+            state.retryJob = null
+        }
         // 与 start 对称同步化，避免 box.Close 后监听者残留/时序错乱。
         runBlocking {
             DefaultNetworkListener.stop(listener)
         }
     }
+
+    private val ifaceRetryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // 每个监听器（box）的上报状态：用于 Info 去重 + 风暴计数诊断。
     // WeakHashMap 键为 gomobile 代理对象，box close 后不泄漏。
@@ -166,8 +184,11 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         var name: String? = null
         var index: Int = Int.MIN_VALUE
         var network: Network? = null
+        var addressSignature: String? = null
         var suppressed: Int = 0
         var lastCheckTime: Long = 0L
+        var retryJob: Job? = null
+        var closed: Boolean = false
     }
 
     private val ifaceReportStates = Collections.synchronizedMap(
@@ -179,33 +200,54 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             ifaceReportStates.getOrPut(listener) { IfaceReportState() }
         }
 
-    private fun checkDefaultInterfaceUpdate(listener: InterfaceUpdateListener, network: Network?) {
+    private fun checkDefaultInterfaceUpdate(
+        listener: InterfaceUpdateListener,
+        network: Network?,
+        allowRetry: Boolean = true
+    ) {
         // 诊断：入口线程 + 全程耗时（验证事件链是否跑在主线程、单次事件成本）
         val start = SystemClock.elapsedRealtime()
         Logs.d("checkDefaultInterfaceUpdate enter network=$network thread=${Thread.currentThread().name}")
-        // 同步「网络变化时重置出站」开关到 Go：控制 name/index 变化时是否
+        // 同步「网络变化时重置出站」开关到 Go：控制 name/index/IP 变化时是否
         // callback → 官方 ResetNetwork（见 libcore/interface_monitor.go）。
         Libcore.setNetworkChangeResetConnections(DataStore.networkChangeResetConnections)
         val state = reportState(listener)
+        synchronized(state) {
+            if (state.closed) return
+            state.retryJob?.cancel()
+            state.retryJob = null
+        }
         if (network == null) {
             Logs.i("checkDefaultInterfaceUpdate network=null -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
-            state.name = null
-            state.index = Int.MIN_VALUE
-            state.network = null
-            state.suppressed = 0
-            state.lastCheckTime = 0L
+            synchronized(state) {
+                state.name = null
+                state.index = Int.MIN_VALUE
+                state.network = null
+                state.addressSignature = null
+                state.suppressed = 0
+                state.lastCheckTime = 0L
+            }
             cachedInterfaces = null
             listener.updateDefaultInterface("", -1)
             return
         }
         val now = SystemClock.elapsedRealtime()
-        if (state.network == network && state.name != null && now - state.lastCheckTime < 500L) {
-            state.suppressed++
-            return
+        val canDebounce = synchronized(state) {
+            state.network == network && state.name != null && state.index >= 0 && now - state.lastCheckTime < 500L
+        }
+        if (canDebounce) {
+            val quickAddrSig = runCatching {
+                DefaultNetworkListener.buildAddressSignature(SagerNet.connectivity.getLinkProperties(network))
+            }.getOrNull()
+            if (quickAddrSig != null && quickAddrSig == state.addressSignature) {
+                state.suppressed++
+                return
+            }
         }
         state.lastCheckTime = now
         // LinkProperties / NetworkInterface 可能短暂未就绪，参考 husi/SFA 重试
         repeat(10) { attempt ->
+            if (state.closed) return
             val linkProperties = SagerNet.connectivity.getLinkProperties(network)
             if (linkProperties == null) {
                 Logs.d("checkDefaultInterfaceUpdate attempt=${attempt + 1} linkProperties=null network=$network")
@@ -219,35 +261,58 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                 Thread.sleep(100)
                 return@repeat
             }
-            // 结果与上次完全相同：短路，不调 Go。
+            val addrSignature = DefaultNetworkListener.buildAddressSignature(linkProperties)
+            // 结果与上次完全相同（含同网卡 IP 签名）：短路，不调 Go。
             // Go 侧 unchanged 路径本就只是 UpdateInterfaces 刷缓存后 skip ResetNetwork，
             // 不上报零语义损失（下次真实变化时全链照跑、缓存照刷）。
             // 批量测速时每个 test box 挂一个监听器，onCapabilitiesChanged 风暴 ×
             // N 个 box × (JNI + Go UpdateInterfaces 全量枚举) 曾把主线程按秒阻塞。
-            if (state.name == linkProperties.interfaceName && state.index == interfaceIndex && state.network == network) {
+            if (state.name == linkProperties.interfaceName &&
+                state.index == interfaceIndex &&
+                state.network == network &&
+                state.addressSignature == addrSignature
+            ) {
                 state.suppressed++
                 if (state.suppressed == 1 || state.suppressed % 20 == 0) {
                     Logs.d("checkDefaultInterfaceUpdate duplicate #${state.suppressed} name=${linkProperties.interfaceName} index=$interfaceIndex network=$network elapsed=${SystemClock.elapsedRealtime() - start}ms (unchanged, skip Go)")
                 }
                 return
             }
-            Logs.i("checkDefaultInterfaceUpdate ok name=${linkProperties.interfaceName} index=$interfaceIndex network=$network attempt=${attempt + 1} suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
-            state.name = linkProperties.interfaceName
-            state.index = interfaceIndex
-            state.network = network
-            state.suppressed = 0
+            Logs.i("checkDefaultInterfaceUpdate ok name=${linkProperties.interfaceName} index=$interfaceIndex network=$network addrChanged=${state.addressSignature != addrSignature} attempt=${attempt + 1} suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
+            synchronized(state) {
+                state.name = linkProperties.interfaceName
+                state.index = interfaceIndex
+                state.network = network
+                state.addressSignature = addrSignature
+                state.suppressed = 0
+            }
             clearInterfaceCache()
             NetworkIPv6Detector.syncToCore(linkProperties)
             listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex)
             return
         }
-        Logs.w("checkDefaultInterfaceUpdate exhausted retries network=$network -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
-        state.name = null
-        state.index = Int.MIN_VALUE
-        state.network = null
-        state.suppressed = 0
+        Logs.w("checkDefaultInterfaceUpdate exhausted retries network=$network allowRetry=$allowRetry -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
+        synchronized(state) {
+            state.name = null
+            state.index = Int.MIN_VALUE
+            state.network = null
+            state.addressSignature = null
+            state.suppressed = 0
+        }
         clearInterfaceCache()
         listener.updateDefaultInterface("", -1)
+        if (allowRetry) {
+            synchronized(state) {
+                if (!state.closed) {
+                    state.retryJob = ifaceRetryScope.launch {
+                        delay(1500L)
+                        if (state.closed) return@launch
+                        val targetNetwork = SagerNet.underlyingNetwork ?: network
+                        checkDefaultInterfaceUpdate(listener, targetNetwork, allowRetry = false)
+                    }
+                }
+            }
+        }
     }
 
     // 平台网络接口枚举（sing-box 官方内核拨号路径强制要求，否则报 no available network interface）。

@@ -443,3 +443,133 @@ func TestProberCommitsCompletedResultsOnBatchDeadlineExceeded(t *testing.T) {
 		t.Fatalf("expected LastCheckTime to update when completed probes commit")
 	}
 }
+
+func TestProberDefersInterfaceUpdatedAfterOfflineRecovery(t *testing.T) {
+	cur := time.Unix(1_700_000_000, 0)
+	var mu sync.Mutex
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	opts := AutoSelectOptions{
+		Outbounds: []string{"n1", "n2"},
+	}.normalized()
+	s := newScorer([]string{"n1", "n2"}, opts)
+	p := newProber(opts, s, nil, nil, nil, nil, nil)
+	p.nowFn = getNow
+
+	var probeRounds atomic.Int64
+	doneCh := make(chan struct{}, 10)
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n1" {
+			probeRounds.Add(1)
+			select {
+			case doneCh <- struct{}{}:
+			default:
+			}
+		}
+		return 40, nil
+	}
+
+	p.Start(context.Background())
+	defer p.Close()
+
+	// Drain initial startup probe.
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for startup probe")
+	}
+
+	// Simulate post-offline state inside the 15s debounce window (with 120ms remaining).
+	p.localOffline.Store(true)
+	advance(minInterfaceDebounce - 120*time.Millisecond)
+	p.InterfaceUpdated(context.Background())
+
+	// Should not fire immediately before 120ms remaining elapses, then must fire via pendingInterfaceTimer.
+	if rounds := probeRounds.Load(); rounds != 1 {
+		t.Fatalf("expected no immediate probe while inside debounce window, got %d rounds", rounds)
+	}
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for deferred post-offline recovery probe")
+	}
+	if rounds := probeRounds.Load(); rounds != 2 {
+		t.Fatalf("expected deferred recovery probe to run once, got %d rounds", rounds)
+	}
+}
+
+func TestProberTriggerUrgentProbeRespectsCooldown(t *testing.T) {
+	cur := time.Unix(1_700_000_000, 0)
+	var mu sync.Mutex
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	opts := AutoSelectOptions{
+		Outbounds: []string{"n1", "n2"},
+	}.normalized()
+	s := newScorer([]string{"n1", "n2"}, opts)
+	p := newProber(opts, s, nil, nil, nil, nil, nil)
+	p.nowFn = getNow
+	p.mu.Lock()
+	p.started = true
+	p.ctx = context.Background()
+	p.mu.Unlock()
+	defer p.Close()
+
+	var probeRounds atomic.Int64
+	doneCh := make(chan struct{}, 10)
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "n2" {
+			probeRounds.Add(1)
+			select {
+			case doneCh <- struct{}{}:
+			default:
+			}
+		}
+		return 50, nil
+	}
+
+	if !p.TriggerUrgentProbe("n2") {
+		t.Fatalf("expected first TriggerUrgentProbe to run")
+	}
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for first urgent probe")
+	}
+
+	advance(5 * time.Second)
+	if p.TriggerUrgentProbe("n2") {
+		t.Fatalf("expected TriggerUrgentProbe inside 10s cooldown to be rejected")
+	}
+
+	advance(5 * time.Second)
+	if !p.TriggerUrgentProbe("n2") {
+		t.Fatalf("expected TriggerUrgentProbe after 10s cooldown to run")
+	}
+	select {
+	case <-doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for post-cooldown urgent probe")
+	}
+	if rounds := probeRounds.Load(); rounds != 2 {
+		t.Fatalf("expected 2 urgent probe rounds total, got %d", rounds)
+	}
+}

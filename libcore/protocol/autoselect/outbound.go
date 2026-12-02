@@ -48,6 +48,7 @@ type dialFailState struct {
 type AutoSelect struct {
 	outbound.Adapter
 	ctx        context.Context
+	router     adapter.Router
 	outbound   adapter.OutboundManager
 	connection adapter.ConnectionManager
 	logger     log.Logger
@@ -64,6 +65,7 @@ type AutoSelect struct {
 	interruptGroup *interrupt.Group
 	dialFailMu     sync.Mutex
 	dialFails      map[string]dialFailState
+	noRespFails    map[string]dialFailState
 	nowFn          func() time.Time
 	started        atomic.Bool
 }
@@ -90,6 +92,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	g := &AutoSelect{
 		Adapter:        outbound.NewAdapter(TypeAutoSelect, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
 		ctx:            ctx,
+		router:         router,
 		outbound:       outboundMgr,
 		connection:     service.FromContext[adapter.ConnectionManager](ctx),
 		logger:         logger,
@@ -101,6 +104,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		history:        history,
 		interruptGroup: interrupt.NewGroup(),
 		dialFails:      make(map[string]dialFailState),
+		noRespFails:    make(map[string]dialFailState),
 		nowFn:          time.Now,
 	}
 
@@ -176,6 +180,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	}
 	g.prober.onProbeSuccessFn = func(tag string) {
 		g.resetDialFail(tag)
+		g.resetNoRespFail(tag)
 		if g.passive != nil {
 			g.passive.ClearNodeFailure(tag)
 		}
@@ -312,6 +317,7 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		}
 		g.dialFailMu.Lock()
 		g.dialFails = make(map[string]dialFailState)
+		g.noRespFails = make(map[string]dialFailState)
 		g.dialFailMu.Unlock()
 		g.scorer.evaluate(g.now(), g.passive)
 		if g.history != nil {
@@ -329,7 +335,11 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 	} else {
 		g.dialFailMu.Lock()
 		delete(g.dialFails, tag)
+		delete(g.noRespFails, tag)
 		g.dialFailMu.Unlock()
+	}
+	if g.router != nil {
+		g.router.ResetNetwork()
 	}
 	g.handleSwitchInterrupt()
 	go g.saveState()
@@ -339,20 +349,54 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 	return true
 }
 
+func (g *AutoSelect) resetFailedOutbound(tag string) {
+	if tag == "" {
+		return
+	}
+	ob := g.outboundByTag(tag)
+	if ob == nil {
+		return
+	}
+	if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
+		keeper.CloseIdleConnections()
+	}
+	if _, isGroup := ob.(adapter.OutboundGroup); !isGroup && ob.Type() != TypeAutoSelect {
+		if listener, ok := ob.(adapter.InterfaceUpdateListener); ok {
+			ctx := g.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			listener.InterfaceUpdated(ctx)
+		}
+	}
+}
+
 func (g *AutoSelect) onActiveNodeSwitched() {
 	if g.passive != nil {
 		if active := g.scorer.activeTagSnapshot(); active != "" {
 			g.passive.InvalidateSitesForOtherNodes(active)
 		}
 	}
-	g.handleSwitchInterrupt()
+	prevTag, _, reason := g.scorer.lastTransition()
+	isFailover := strings.Contains(reason, "failover") || reason == "dial recovered"
+	if isFailover && prevTag != "" {
+		g.resetFailedOutbound(prevTag)
+	}
+	if g.router != nil {
+		g.router.ResetNetwork()
+	}
+	g.interruptConnections(isFailover)
 }
 
 func (g *AutoSelect) handleSwitchInterrupt() {
+	g.interruptConnections(false)
+}
+
+func (g *AutoSelect) interruptConnections(force bool) {
 	if g.interruptGroup == nil {
 		return
 	}
-	if g.cfg.interruptOnSwitch {
+	if force || g.cfg.interruptOnSwitch {
 		g.interruptGroup.Interrupt(true)
 	}
 }
@@ -386,11 +430,14 @@ func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	now := g.now()
 	hadDialFail := g.resetDialFail(tag)
 	threshold := g.failureThreshold()
+	if g.isNoRespRecentlyFailed(tag, now, threshold) {
+		return
+	}
 	if !hadDialFail && g.isPassiveRecentlyFailed(tag, now, threshold) {
 		return
 	}
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
-		return g.isDialRecentlyFailed(active, now, threshold)
+		return g.isDialOrNoRespRecentlyFailed(active, now, threshold)
 	}) {
 		g.onActiveNodeSwitched()
 		if g.history != nil {
@@ -413,16 +460,17 @@ func (g *AutoSelect) promoteOnTrafficSuccess(tag string) {
 
 func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteHost string) net.Conn {
 	g.promoteOnDialSuccess(tag)
-	if g.cfg.learnFromConnections && g.passive != nil {
-		nodeTag := tag
-		destHost := siteHost
-		conn = newPassiveConn(conn, func(ttfb time.Duration) {
+	nodeTag := tag
+	destHost := siteHost
+	conn = newPassiveConn(conn, func(ttfb time.Duration) {
+		g.resetNoRespFail(nodeTag)
+		if g.cfg.learnFromConnections && g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
-			g.promoteOnTrafficSuccess(nodeTag)
-		}, func() {
-			g.onPassiveFailure(nodeTag, destHost)
-		}, g.nowFn)
-	}
+		}
+		g.promoteOnTrafficSuccess(nodeTag)
+	}, func() {
+		g.onPassiveFailure(nodeTag, destHost)
+	}, g.nowFn)
 	if g.interruptGroup != nil {
 		conn = g.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -431,16 +479,17 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 
 func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketConn, tag, siteHost string) net.PacketConn {
 	g.promoteOnDialSuccess(tag)
-	if g.cfg.learnFromConnections && g.passive != nil {
-		nodeTag := tag
-		destHost := siteHost
-		pConn = newPassivePacketConn(pConn, func(ttfb time.Duration) {
+	nodeTag := tag
+	destHost := siteHost
+	pConn = newPassivePacketConn(pConn, func(ttfb time.Duration) {
+		g.resetNoRespFail(nodeTag)
+		if g.cfg.learnFromConnections && g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
-			g.promoteOnTrafficSuccess(nodeTag)
-		}, func() {
-			g.onPassiveFailure(nodeTag, destHost)
-		}, g.nowFn)
-	}
+		}
+		g.promoteOnTrafficSuccess(nodeTag)
+	}, func() {
+		g.onPassiveFailure(nodeTag, destHost)
+	}, g.nowFn)
 	if g.interruptGroup != nil {
 		pConn = g.interruptGroup.NewPacketConn(pConn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -552,7 +601,7 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()
 	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
-		return g.isDialRecentlyFailed(tag, now, threshold)
+		return g.isDialOrNoRespRecentlyFailed(tag, now, threshold)
 	})
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
@@ -657,7 +706,7 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()
 	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
-		return g.isDialRecentlyFailed(tag, now, threshold)
+		return g.isDialOrNoRespRecentlyFailed(tag, now, threshold)
 	})
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
@@ -712,12 +761,51 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	return nil, lastErr
 }
 
+func resetFailMapLocked(m map[string]dialFailState, tag string) bool {
+	if tag == "" || m == nil {
+		return false
+	}
+	st, ok := m[tag]
+	delete(m, tag)
+	return ok && st.count > 0
+}
+
+func recordFailMapLocked(m map[string]dialFailState, tag string, now time.Time) int {
+	st := m[tag]
+	if !st.lastFailAt.IsZero() && now.Sub(st.lastFailAt) > recentFailureWindow {
+		st.count = 0
+	}
+	st.count++
+	st.lastFailAt = now
+	m[tag] = st
+	return st.count
+}
+
+func isRecentFailMapLocked(m map[string]dialFailState, tag string, now time.Time, threshold int) bool {
+	if tag == "" || m == nil {
+		return false
+	}
+	st, ok := m[tag]
+	if !ok || st.count < threshold {
+		return false
+	}
+	if !st.lastFailAt.IsZero() && now.Sub(st.lastFailAt) > recentFailureWindow {
+		delete(m, tag)
+		return false
+	}
+	return true
+}
+
 func (g *AutoSelect) resetDialFail(tag string) bool {
 	g.dialFailMu.Lock()
-	st, ok := g.dialFails[tag]
-	delete(g.dialFails, tag)
-	g.dialFailMu.Unlock()
-	return ok && st.count > 0
+	defer g.dialFailMu.Unlock()
+	return resetFailMapLocked(g.dialFails, tag)
+}
+
+func (g *AutoSelect) resetNoRespFail(tag string) bool {
+	g.dialFailMu.Lock()
+	defer g.dialFailMu.Unlock()
+	return resetFailMapLocked(g.noRespFails, tag)
 }
 
 func (g *AutoSelect) failureThreshold() int {
@@ -728,20 +816,22 @@ func (g *AutoSelect) failureThreshold() int {
 }
 
 func (g *AutoSelect) isDialRecentlyFailed(tag string, now time.Time, threshold int) bool {
-	if tag == "" {
-		return false
-	}
 	g.dialFailMu.Lock()
 	defer g.dialFailMu.Unlock()
-	st, ok := g.dialFails[tag]
-	if !ok || st.count < threshold {
-		return false
-	}
-	if !st.lastFailAt.IsZero() && now.Sub(st.lastFailAt) > recentFailureWindow {
-		delete(g.dialFails, tag)
-		return false
-	}
-	return true
+	return isRecentFailMapLocked(g.dialFails, tag, now, threshold)
+}
+
+func (g *AutoSelect) isNoRespRecentlyFailed(tag string, now time.Time, threshold int) bool {
+	g.dialFailMu.Lock()
+	defer g.dialFailMu.Unlock()
+	return isRecentFailMapLocked(g.noRespFails, tag, now, threshold)
+}
+
+func (g *AutoSelect) isDialOrNoRespRecentlyFailed(tag string, now time.Time, threshold int) bool {
+	g.dialFailMu.Lock()
+	defer g.dialFailMu.Unlock()
+	return isRecentFailMapLocked(g.dialFails, tag, now, threshold) ||
+		isRecentFailMapLocked(g.noRespFails, tag, now, threshold)
 }
 
 func (g *AutoSelect) isPassiveRecentlyFailed(tag string, now time.Time, threshold int) bool {
@@ -761,28 +851,38 @@ func (g *AutoSelect) isNodeRecentlyFailed(tag string, now time.Time) bool {
 		return false
 	}
 	threshold := g.failureThreshold()
-	if g.isDialRecentlyFailed(tag, now, threshold) {
+	if g.isDialOrNoRespRecentlyFailed(tag, now, threshold) {
 		return true
 	}
 	return g.isPassiveRecentlyFailed(tag, now, threshold)
 }
 
 func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
-	if !g.cfg.learnFromConnections || g.passive == nil {
-		return
-	}
 	now := g.now()
-	g.passive.RecordFailure(tag, siteHost)
-	_, _, consecFails := g.passive.NodeStats(tag, now)
+	g.dialFailMu.Lock()
+	noRespCount := recordFailMapLocked(g.noRespFails, tag, now)
+	g.dialFailMu.Unlock()
+
+	passiveFails := 0
+	if g.cfg.learnFromConnections && g.passive != nil {
+		g.passive.RecordFailure(tag, siteHost)
+		_, _, passiveFails = g.passive.NodeStats(tag, now)
+	}
 	threshold := g.failureThreshold()
-	if consecFails >= threshold && tag == g.scorer.activeTagSnapshot() {
-		if g.scorer.switchFromConnectionFailure(tag, "passive failover", now, g.passive, func(candTag string) bool {
-			return g.isDialRecentlyFailed(candTag, now, threshold)
-		}) {
+	if (noRespCount >= threshold || passiveFails >= threshold) && tag == g.scorer.activeTagSnapshot() {
+		switched := g.scorer.switchFromConnectionFailure(tag, "passive failover", now, g.passive, func(candTag string) bool {
+			return g.isDialOrNoRespRecentlyFailed(candTag, now, threshold)
+		})
+		if switched {
 			g.onActiveNodeSwitched()
 			if g.history != nil {
 				g.history.NotifyUpdated()
 			}
+		} else {
+			g.resetFailedOutbound(tag)
+		}
+		if g.started.Load() && g.prober != nil {
+			g.prober.TriggerUrgentProbe(tag)
 		}
 	}
 }
@@ -794,20 +894,13 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 		_, _, passiveFails = g.passive.NodeStats(tag, now)
 	}
 	g.dialFailMu.Lock()
-	st := g.dialFails[tag]
-	if !st.lastFailAt.IsZero() && now.Sub(st.lastFailAt) > recentFailureWindow {
-		st.count = 0
-	}
-	st.count++
-	st.lastFailAt = now
-	g.dialFails[tag] = st
-	count := st.count
+	count := recordFailMapLocked(g.dialFails, tag, now)
 	g.dialFailMu.Unlock()
 
 	threshold := g.failureThreshold()
 	if count >= threshold || passiveFails >= threshold {
 		if g.scorer.switchFromConnectionFailure(tag, "dial failover", now, g.passive, func(candTag string) bool {
-			return g.isDialRecentlyFailed(candTag, now, threshold)
+			return g.isDialOrNoRespRecentlyFailed(candTag, now, threshold)
 		}) {
 			g.onActiveNodeSwitched()
 			if g.history != nil {
@@ -818,6 +911,7 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 }
 
 func (g *AutoSelect) NewConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	ctx = interrupt.ContextWithIsExternalConnection(ctx, true)
 	if g.connection != nil {
 		g.connection.NewConnection(ctx, g, conn, metadata, onClose)
 		return
@@ -826,6 +920,7 @@ func (g *AutoSelect) NewConnection(ctx context.Context, conn net.Conn, metadata 
 }
 
 func (g *AutoSelect) NewPacketConnection(ctx context.Context, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	ctx = interrupt.ContextWithIsExternalConnection(ctx, true)
 	if g.connection != nil {
 		g.connection.NewPacketConnection(ctx, g, conn, metadata, onClose)
 		return
