@@ -55,7 +55,7 @@ jobs:
           key: libcore-aar-v2-${{ hashFiles('libcore_fingerprint') }}
       - name: Install Golang
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version: "1.26.x"
           cache: true
