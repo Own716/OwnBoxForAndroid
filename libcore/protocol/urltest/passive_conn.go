@@ -2,7 +2,6 @@ package urltest
 
 import (
 	"context"
-	"io"
 	"net"
 	"sync"
 	"sync/atomic"
