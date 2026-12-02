@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -805,8 +806,11 @@ func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlow
 	m1 := newIdleTrackedMockMember("n1")
 	m2 := newIdleTrackedMockMember("n2")
 
+	var srvMu sync.Mutex
 	var holdServers []net.Conn
 	defer func() {
+		srvMu.Lock()
+		defer srvMu.Unlock()
 		for _, c := range holdServers {
 			_ = c.Close()
 		}
@@ -814,7 +818,9 @@ func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlow
 	// Server accepts uplink write and silently hangs without responding or closing (pure blackhole or very slow origin).
 	m1.dialFn = func(ctx context.Context, network string, destination metadata.Socksaddr) (net.Conn, error) {
 		client, server := net.Pipe()
+		srvMu.Lock()
 		holdServers = append(holdServers, server)
+		srvMu.Unlock()
 		go func() {
 			buf := make([]byte, 256)
 			_, _ = server.Read(buf)
@@ -839,14 +845,20 @@ func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlow
 	}
 	defer ob.Close()
 
+	var nowMu sync.Mutex
 	now := time.Unix(1_700_000_000, 0)
-	ob.nowFn = func() time.Time { return now }
-	ob.prober.nowFn = func() time.Time { return now }
+	getNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		return now
+	}
+	ob.nowFn = getNow
+	ob.prober.nowFn = getNow
 	ob.stallTimeout = 50 * time.Millisecond
 
-	ob.scorer.recordSample("n1", 40, nil, now)
-	ob.scorer.recordSample("n2", 80, nil, now)
-	ob.scorer.evaluate(now, ob.passive)
+	ob.scorer.recordSample("n1", 40, nil, getNow())
+	ob.scorer.recordSample("n2", 80, nil, getNow())
+	ob.scorer.evaluate(getNow(), ob.passive)
 
 	var probeShouldFail atomic.Bool
 	probeDone := make(chan struct{}, 5)
@@ -891,17 +903,30 @@ func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlow
 	if ob.Now() != "n1" {
 		t.Fatalf("expected healthy n1 to stay active when target site is slow, got %q", ob.Now())
 	}
+	srvMu.Lock()
+	srv0 := holdServers[0]
+	srvMu.Unlock()
+	go func() {
+		_, _ = srv0.Write([]byte("SLOW-OK"))
+	}()
+	slowResp := make([]byte, 16)
+	if n, rErr := slowConn.Read(slowResp); rErr != nil || n == 0 {
+		t.Fatalf("expected slow response to arrive cleanly, got n=%d err=%v", n, rErr)
+	}
 	_ = slowConn.Close()
 
 	// 2. Real blackhole on n1 -> stall watchdog triggers urgent probe -> probe fails -> failover to n2 + interrupts hung conn.
+	nowMu.Lock()
 	now = now.Add(15 * time.Second)
+	nowMu.Unlock()
 	probeShouldFail.Store(true)
 
 	trackedPipe1, trackedPipe2 := net.Pipe()
 	defer trackedPipe2.Close()
 	trackedConn := ob.interruptGroup.NewConn(trackedPipe1, true)
 
-	hungConn, err := ob.DialContext(extCtx, N.NetworkTCP, dest)
+	hungDest := metadata.ParseSocksaddrHostPort("blackhole.example", 443)
+	hungConn, err := ob.DialContext(extCtx, N.NetworkTCP, hungDest)
 	if err != nil {
 		t.Fatalf("dial hungConn unexpected error: %v", err)
 	}

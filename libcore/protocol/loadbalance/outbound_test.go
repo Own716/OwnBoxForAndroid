@@ -14,6 +14,7 @@ import (
 	singUrltest "github.com/sagernet/sing-box/common/urltest"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
+	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
 )
 
@@ -795,7 +796,7 @@ func TestLoadBalanceInterfaceUpdatedAndDeviceWakeTriggerChecks(t *testing.T) {
 	}
 
 	ctx := pause.WithDefaultManager(context.Background())
-	pm := pause.FromContext(ctx)
+	pm := service.FromContext[pause.Manager](ctx)
 
 	var checks atomic.Int64
 	doneCh := make(chan struct{}, 10)
