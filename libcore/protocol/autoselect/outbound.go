@@ -40,9 +40,76 @@ func RegisterAutoSelect(registry *outbound.Registry) {
 	})
 }
 
+const (
+	bulkTransferWindowSec = 4
+	bulkTransferMinBytes  = 64 * 1024
+	liveDataStallExempt   = 6 * time.Second
+)
+
 type dialFailState struct {
 	count      int
 	lastFailAt time.Time
+}
+
+type nodeTransferMeter struct {
+	mu         sync.Mutex
+	bucketSec  [bulkTransferWindowSec]int64
+	bucketByte [bulkTransferWindowSec]int64
+	lastDataAt time.Time
+}
+
+func (m *nodeTransferMeter) record(now time.Time, n int) {
+	if m == nil || n <= 0 {
+		return
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	sec := now.Unix()
+	idx := int(sec % bulkTransferWindowSec)
+	if idx < 0 {
+		idx += bulkTransferWindowSec
+	}
+	m.mu.Lock()
+	if now.After(m.lastDataAt) {
+		m.lastDataAt = now
+	}
+	if m.bucketSec[idx] != sec {
+		m.bucketSec[idx] = sec
+		m.bucketByte[idx] = 0
+	}
+	m.bucketByte[idx] += int64(n)
+	m.mu.Unlock()
+}
+
+func (m *nodeTransferMeter) recentBytes(now time.Time) int64 {
+	if m == nil {
+		return 0
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	sec := now.Unix()
+	cutoff := sec - bulkTransferWindowSec + 1
+	var total int64
+	m.mu.Lock()
+	for i := 0; i < bulkTransferWindowSec; i++ {
+		if m.bucketSec[i] >= cutoff && m.bucketSec[i] <= sec {
+			total += m.bucketByte[i]
+		}
+	}
+	m.mu.Unlock()
+	return total
+}
+
+func (m *nodeTransferMeter) lastActive() time.Time {
+	if m == nil {
+		return time.Time{}
+	}
+	m.mu.Lock()
+	ts := m.lastDataAt
+	m.mu.Unlock()
+	return ts
 }
 
 type AutoSelect struct {
@@ -58,16 +125,18 @@ type AutoSelect struct {
 	outboundsMu sync.RWMutex
 	outbounds   map[string]adapter.Outbound
 
-	scorer         *scorer
-	passive        *passiveTracker
-	prober         *prober
-	history        *singUrltest.HistoryStorage
-	interruptGroup *interrupt.Group
+	scorer             *scorer
+	passive            *passiveTracker
+	prober             *prober
+	history            *singUrltest.HistoryStorage
+	interruptGroup     *interrupt.Group
 	dialFailMu         sync.Mutex
 	dialFails          map[string]dialFailState
 	noRespFails        map[string]dialFailState
 	lastTrafficMu      sync.RWMutex
 	lastTrafficSuccess map[string]time.Time
+	transferMu         sync.RWMutex
+	transferMeters     map[string]*nodeTransferMeter
 	stallTimeout       time.Duration
 	nowFn              func() time.Time
 	started            atomic.Bool
@@ -109,6 +178,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		dialFails:          make(map[string]dialFailState),
 		noRespFails:        make(map[string]dialFailState),
 		lastTrafficSuccess: make(map[string]time.Time),
+		transferMeters:     make(map[string]*nodeTransferMeter, len(options.Outbounds)),
 		stallTimeout:       customUrltest.DefaultFirstByteStallTimeout,
 		nowFn:              time.Now,
 	}
@@ -192,6 +262,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	}
 	g.prober.onPersistFn = g.saveState
 	g.prober.recentTrafficSuccessFn = g.hasRecentTrafficSuccess
+	g.prober.isBulkTransferActiveFn = g.isBulkTransferActive
 	return g, nil
 }
 
@@ -318,6 +389,73 @@ func (g *AutoSelect) OnDeviceWake() {
 	}
 }
 
+func (g *AutoSelect) meterFor(tag string) *nodeTransferMeter {
+	if g == nil || tag == "" {
+		return nil
+	}
+	g.transferMu.RLock()
+	m := g.transferMeters[tag]
+	g.transferMu.RUnlock()
+	if m != nil {
+		return m
+	}
+	g.transferMu.Lock()
+	if g.transferMeters == nil {
+		g.transferMeters = make(map[string]*nodeTransferMeter)
+	}
+	if m = g.transferMeters[tag]; m == nil {
+		m = &nodeTransferMeter{}
+		g.transferMeters[tag] = m
+	}
+	g.transferMu.Unlock()
+	return m
+}
+
+func (g *AutoSelect) recordTrafficActivity(tag string, now time.Time, n int) {
+	if tag == "" || n <= 0 {
+		return
+	}
+	if now.IsZero() {
+		now = g.now()
+	}
+	if m := g.meterFor(tag); m != nil {
+		m.record(now, n)
+	}
+}
+
+func (g *AutoSelect) hasRecentLiveData(tag string, now time.Time, window time.Duration) bool {
+	if tag == "" || window <= 0 {
+		return false
+	}
+	if now.IsZero() {
+		now = g.now()
+	}
+	g.transferMu.RLock()
+	m := g.transferMeters[tag]
+	g.transferMu.RUnlock()
+	if m == nil {
+		return false
+	}
+	ts := m.lastActive()
+	return !ts.IsZero() && now.Sub(ts) <= window
+}
+
+func (g *AutoSelect) isBulkTransferActive(tag string, now time.Time) bool {
+	if tag == "" {
+		return false
+	}
+	if now.IsZero() {
+		now = g.now()
+	}
+	g.transferMu.RLock()
+	m := g.transferMeters[tag]
+	g.transferMu.RUnlock()
+	if m == nil {
+		return false
+	}
+	return m.recentBytes(now) >= bulkTransferMinBytes
+}
+
 func (g *AutoSelect) recordTrafficSuccess(tag string, now time.Time) {
 	if tag == "" {
 		return
@@ -337,6 +475,9 @@ func (g *AutoSelect) hasRecentTrafficSuccess(tag string, now time.Time) bool {
 	if now.IsZero() {
 		now = g.now()
 	}
+	if g.hasRecentLiveData(tag, now, recentTrafficBlipWindow) {
+		return true
+	}
 	g.lastTrafficMu.RLock()
 	ts, ok := g.lastTrafficSuccess[tag]
 	g.lastTrafficMu.RUnlock()
@@ -347,9 +488,13 @@ func (g *AutoSelect) onPassiveStall(tag string) {
 	if tag == "" || !g.started.Load() || g.prober == nil {
 		return
 	}
-	if tag == g.scorer.activeTagSnapshot() {
-		g.prober.TriggerUrgentProbe(tag)
+	if tag != g.scorer.activeTagSnapshot() {
+		return
 	}
+	if g.hasRecentLiveData(tag, g.now(), liveDataStallExempt) {
+		return
+	}
+	g.prober.TriggerUrgentProbe(tag)
 }
 
 func (g *AutoSelect) PinnedOutbound() string {
@@ -493,7 +638,7 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
-	conn = newPassiveConnWithStall(conn, func(ttfb time.Duration) {
+	pc := newPassiveConnWithStall(conn, func(ttfb time.Duration) {
 		now := g.now()
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
@@ -507,6 +652,10 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 	}, func() {
 		g.onPassiveStall(nodeTag)
 	}, g.stallTimeout, g.nowFn)
+	pc.SetOnActivity(func(n int) {
+		g.recordTrafficActivity(nodeTag, g.now(), n)
+	})
+	conn = pc
 	if g.interruptGroup != nil {
 		conn = g.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -517,7 +666,9 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
-	pConn = newPassivePacketConnWithStall(pConn, func(ttfb time.Duration) {
+	// UDP connections frequently experience legitimate one-way/fallback closes; monitor TTFB and live
+	// throughput without treating unanswered UDP closes or quiet intervals as node blackhole failures.
+	ppc := newPassivePacketConn(pConn, func(ttfb time.Duration) {
 		now := g.now()
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
@@ -526,11 +677,11 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
-	}, func() {
-		g.onPassiveFailure(nodeTag, destHost)
-	}, func() {
-		g.onPassiveStall(nodeTag)
-	}, g.stallTimeout, g.nowFn)
+	}, nil, g.nowFn)
+	ppc.SetOnActivity(func(n int) {
+		g.recordTrafficActivity(nodeTag, g.now(), n)
+	})
+	pConn = ppc
 	if g.interruptGroup != nil {
 		pConn = g.interruptGroup.NewPacketConn(pConn, interrupt.IsExternalConnectionFromContext(ctx))
 	}
@@ -898,6 +1049,13 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 	}
 	threshold := g.failureThreshold()
 	if (noRespCount >= threshold || passiveFails >= threshold) && tag == g.scorer.activeTagSnapshot() {
+		if g.hasRecentLiveData(tag, now, liveDataStallExempt) {
+			return
+		}
+		if g.started.Load() && g.prober != nil {
+			g.prober.TriggerUrgentProbe(tag)
+			return
+		}
 		switched := g.scorer.switchFromConnectionFailure(tag, "passive failover", now, g.passive, func(candTag string) bool {
 			return g.isDialOrNoRespRecentlyFailed(candTag, now, threshold)
 		})
@@ -908,9 +1066,6 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 			}
 		} else {
 			g.resetFailedOutbound(tag)
-		}
-		if g.started.Load() && g.prober != nil {
-			g.prober.TriggerUrgentProbe(tag)
 		}
 	}
 }

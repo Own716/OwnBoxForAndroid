@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"sync"
@@ -279,7 +280,16 @@ func canonicalInterfaceAddresses(iface *control.Interface) []string {
 		if !addr.IsValid() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified() {
 			continue
 		}
-		if addr.Is6() && (!addr.IsGlobalUnicast() || addr.IsPrivate()) {
+		if addr.Is6() {
+			if !addr.IsGlobalUnicast() || addr.IsPrivate() {
+				continue
+			}
+			// Collapse 5G/SLAAC temporary IPv6 privacy address rotations within the same /64 prefix.
+			bits := prefix.Bits()
+			if bits > 64 {
+				bits = 64
+			}
+			addrs = append(addrs, netip.PrefixFrom(addr, bits).Masked().String())
 			continue
 		}
 		addrs = append(addrs, prefix.String())

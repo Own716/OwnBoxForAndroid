@@ -40,21 +40,23 @@ func ResetFailedOutbound(ctx context.Context, ob adapter.Outbound) {
 // PassiveConn intercepts initial Write/Read traffic to capture TTFB, unanswered failures,
 // and first-byte blackhole stalls, releasing zero-copy fast paths once a response arrives.
 type PassiveConn struct {
-	conn         net.Conn
-	ext          N.ExtendedConn
-	onSuccess    func(ttfb time.Duration)
-	onFail       func()
-	onStall      func()
-	stallTimeout time.Duration
-	nowFn        func() time.Time
-	written      atomic.Bool
-	responded    atomic.Bool
-	closed       atomic.Bool
-	reported     atomic.Bool
-	stalled      atomic.Bool
-	firstWriteNs atomic.Int64
-	stallMu      sync.Mutex
-	stallTimer   *time.Timer
+	conn              net.Conn
+	ext               N.ExtendedConn
+	onSuccess         func(ttfb time.Duration)
+	onFail            func()
+	onStall           func()
+	onActivity        func(n int)
+	stallTimeout      time.Duration
+	nowFn             func() time.Time
+	written           atomic.Bool
+	responded         atomic.Bool
+	closed            atomic.Bool
+	reported          atomic.Bool
+	stalled           atomic.Bool
+	firstWriteNs      atomic.Int64
+	lastUplinkResetNs atomic.Int64
+	stallMu           sync.Mutex
+	stallTimer        *time.Timer
 }
 
 func NewPassiveConn(
@@ -79,6 +81,13 @@ func NewPassiveConn(
 	}
 }
 
+// SetOnActivity registers a callback invoked with byte counts of confirmed bidirectional data flow.
+func (c *PassiveConn) SetOnActivity(fn func(n int)) {
+	if c != nil {
+		c.onActivity = fn
+	}
+}
+
 func (c *PassiveConn) armStallTimer() {
 	if c.onStall == nil || c.stallTimeout <= 0 || c.closed.Load() || c.responded.Load() {
 		return
@@ -98,6 +107,17 @@ func (c *PassiveConn) armStallTimer() {
 	})
 }
 
+func (c *PassiveConn) resetStallTimer() {
+	if c.onStall == nil || c.stallTimeout <= 0 || c.closed.Load() || c.responded.Load() {
+		return
+	}
+	c.stallMu.Lock()
+	if !c.closed.Load() && !c.responded.Load() && c.stallTimer != nil {
+		c.stallTimer.Reset(c.stallTimeout)
+	}
+	c.stallMu.Unlock()
+}
+
 func (c *PassiveConn) stopStallTimer() {
 	c.stallMu.Lock()
 	timer := c.stallTimer
@@ -108,56 +128,86 @@ func (c *PassiveConn) stopStallTimer() {
 	}
 }
 
-func (c *PassiveConn) recordUplink() {
+func (c *PassiveConn) recordUplink(n int) {
+	if n <= 0 {
+		return
+	}
+	nowNs := c.nowFn().UnixNano()
 	if c.written.CompareAndSwap(false, true) {
-		c.firstWriteNs.CompareAndSwap(0, c.nowFn().UnixNano())
+		c.firstWriteNs.CompareAndSwap(0, nowNs)
+		c.lastUplinkResetNs.Store(nowNs)
 		c.armStallTimer()
+		return
+	}
+	if c.responded.Load() {
+		if c.onActivity != nil {
+			c.onActivity(n)
+		}
+		return
+	}
+	if !c.closed.Load() && c.stallTimeout > 0 {
+		step := int64(c.stallTimeout / 4)
+		minStep := int64(5 * time.Millisecond)
+		if step < minStep {
+			step = minStep
+		}
+		prev := c.lastUplinkResetNs.Load()
+		if nowNs-prev >= step && c.lastUplinkResetNs.CompareAndSwap(prev, nowNs) {
+			c.resetStallTimer()
+		}
 	}
 }
 
-func (c *PassiveConn) recordDownlink(hasBytes bool, err error) {
-	if hasBytes && c.responded.CompareAndSwap(false, true) {
-		c.stopStallTimer()
-		var ttfb time.Duration
-		if fw := c.firstWriteNs.Load(); fw > 0 {
-			ttfb = time.Duration(c.nowFn().UnixNano() - fw)
-			if ttfb < 0 {
-				ttfb = 0
+func (c *PassiveConn) recordDownlink(n int, err error) {
+	if n > 0 {
+		if c.responded.CompareAndSwap(false, true) {
+			c.stopStallTimer()
+			var ttfb time.Duration
+			if fw := c.firstWriteNs.Load(); fw > 0 {
+				ttfb = time.Duration(c.nowFn().UnixNano() - fw)
+				if ttfb < 0 {
+					ttfb = 0
+				}
+			}
+			if c.reported.CompareAndSwap(false, true) && c.onSuccess != nil {
+				c.onSuccess(ttfb)
 			}
 		}
-		if c.reported.CompareAndSwap(false, true) && c.onSuccess != nil {
-			c.onSuccess(ttfb)
+		if c.onActivity != nil {
+			c.onActivity(n)
 		}
 	} else if err != nil && c.written.Load() && !c.responded.Load() {
-		if err != io.EOF || !hasBytes {
-			c.stopStallTimer()
-			c.reportFailureOnce()
-		}
+		c.stopStallTimer()
+		c.reportFailureOnce()
 	}
 }
 
 func (c *PassiveConn) Read(b []byte) (int, error) {
 	n, err := c.conn.Read(b)
-	c.recordDownlink(n > 0, err)
+	c.recordDownlink(n, err)
 	return n, err
 }
 
 func (c *PassiveConn) Write(b []byte) (int, error) {
 	if len(b) > 0 {
-		c.recordUplink()
+		c.recordUplink(len(b))
 	}
 	return c.conn.Write(b)
 }
 
 func (c *PassiveConn) ReadBuffer(buffer *buf.Buffer) error {
 	err := c.ext.ReadBuffer(buffer)
-	c.recordDownlink(buffer != nil && buffer.Len() > 0, err)
+	n := 0
+	if buffer != nil {
+		n = buffer.Len()
+	}
+	c.recordDownlink(n, err)
 	return err
 }
 
 func (c *PassiveConn) WriteBuffer(buffer *buf.Buffer) error {
 	if buffer != nil && buffer.Len() > 0 {
-		c.recordUplink()
+		c.recordUplink(buffer.Len())
 	}
 	return c.ext.WriteBuffer(buffer)
 }
@@ -191,7 +241,11 @@ type passiveReadWaiter struct {
 
 func (w *passiveReadWaiter) WaitReadBuffer() (*buf.Buffer, error) {
 	buffer, err := w.ReadWaiter.WaitReadBuffer()
-	w.passive.recordDownlink(buffer != nil && buffer.Len() > 0, err)
+	n := 0
+	if buffer != nil {
+		n = buffer.Len()
+	}
+	w.passive.recordDownlink(n, err)
 	return buffer, err
 }
 
@@ -201,8 +255,8 @@ type passiveVectorisedWriter struct {
 }
 
 func (w *passiveVectorisedWriter) WriteVectorised(buffers []*buf.Buffer) error {
-	if buf.LenMulti(buffers) > 0 {
-		w.passive.recordUplink()
+	if total := buf.LenMulti(buffers); total > 0 {
+		w.passive.recordUplink(total)
 	}
 	return w.VectorisedWriter.WriteVectorised(buffers)
 }
@@ -247,6 +301,7 @@ type PassivePacketConn struct {
 	onSuccess    func(ttfb time.Duration)
 	onFail       func()
 	onStall      func()
+	onActivity   func(n int)
 	stallTimeout time.Duration
 	nowFn        func() time.Time
 	written      atomic.Bool
@@ -310,7 +365,17 @@ func (c *PassivePacketConn) stopStallTimer() {
 	}
 }
 
-func (c *PassivePacketConn) recordDownlink() {
+// SetOnActivity registers a callback invoked with byte counts of confirmed bidirectional packet flow.
+func (c *PassivePacketConn) SetOnActivity(fn func(n int)) {
+	if c != nil {
+		c.onActivity = fn
+	}
+}
+
+func (c *PassivePacketConn) recordDownlink(n int) {
+	if n <= 0 {
+		return
+	}
 	if c.responded.CompareAndSwap(false, true) {
 		c.stopStallTimer()
 		var ttfb time.Duration
@@ -324,19 +389,29 @@ func (c *PassivePacketConn) recordDownlink() {
 			c.onSuccess(ttfb)
 		}
 	}
+	if c.onActivity != nil {
+		c.onActivity(n)
+	}
 }
 
-func (c *PassivePacketConn) recordUplink() {
+func (c *PassivePacketConn) recordUplink(n int) {
+	if n <= 0 {
+		return
+	}
 	if c.written.CompareAndSwap(false, true) {
 		c.firstWriteNs.CompareAndSwap(0, c.nowFn().UnixNano())
 		c.armStallTimer()
+		return
+	}
+	if c.responded.Load() && c.onActivity != nil {
+		c.onActivity(n)
 	}
 }
 
 func (c *PassivePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	n, addr, err := c.NetPacketConn.ReadFrom(p)
 	if n > 0 {
-		c.recordDownlink()
+		c.recordDownlink(n)
 	} else if err != nil && c.written.Load() && !c.responded.Load() {
 		c.stopStallTimer()
 	}
@@ -345,7 +420,7 @@ func (c *PassivePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 
 func (c *PassivePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	if len(p) > 0 {
-		c.recordUplink()
+		c.recordUplink(len(p))
 	}
 	return c.NetPacketConn.WriteTo(p, addr)
 }
@@ -353,7 +428,7 @@ func (c *PassivePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 func (c *PassivePacketConn) ReadPacket(buffer *buf.Buffer) (M.Socksaddr, error) {
 	dest, err := c.NetPacketConn.ReadPacket(buffer)
 	if err == nil && buffer != nil && buffer.Len() > 0 {
-		c.recordDownlink()
+		c.recordDownlink(buffer.Len())
 	} else if err != nil && c.written.Load() && !c.responded.Load() {
 		c.stopStallTimer()
 	}
@@ -362,7 +437,7 @@ func (c *PassivePacketConn) ReadPacket(buffer *buf.Buffer) (M.Socksaddr, error) 
 
 func (c *PassivePacketConn) WritePacket(buffer *buf.Buffer, destination M.Socksaddr) error {
 	if buffer != nil && buffer.Len() > 0 {
-		c.recordUplink()
+		c.recordUplink(buffer.Len())
 	}
 	return c.NetPacketConn.WritePacket(buffer, destination)
 }

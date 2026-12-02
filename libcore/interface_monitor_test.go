@@ -187,12 +187,34 @@ func TestCanonicalInterfaceAddressesAndSameInterfaceAddresses(t *testing.T) {
 	}
 
 	got := canonicalInterfaceAddresses(a)
-	want := []string{"10.0.0.2/32", "240e:940:602::100/64"}
+	want := []string{"10.0.0.2/32", "240e:940:602::/64"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected canonical addresses: got=%v want=%v", got, want)
 	}
+	eRotatedPrivacyIPv6 := &control.Interface{
+		Name:  "rmnet0",
+		Index: 5,
+		Addresses: []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.2/32"),
+			netip.MustParsePrefix("240e:940:602:0:1234:5678:9abc:def0/64"),
+		},
+	}
+	fChangedPrefixIPv6 := &control.Interface{
+		Name:  "rmnet0",
+		Index: 5,
+		Addresses: []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.2/32"),
+			netip.MustParsePrefix("240e:940:603::100/64"),
+		},
+	}
 	if !sameInterfaceAddresses(a, bSameDifferentOrder) {
 		t.Fatalf("expected order-independent equality ignoring link-local/ULA/loopback")
+	}
+	if !sameInterfaceAddresses(a, eRotatedPrivacyIPv6) {
+		t.Fatalf("expected temporary IPv6 privacy address rotation within same /64 prefix to be treated as unchanged")
+	}
+	if sameInterfaceAddresses(a, fChangedPrefixIPv6) {
+		t.Fatalf("expected IPv6 /64 prefix change on same interface to return false")
 	}
 	if sameInterfaceAddresses(a, cChangedIPv4) {
 		t.Fatalf("expected IPv4 change on same interface to return false")

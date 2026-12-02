@@ -69,6 +69,7 @@ type nodeStats struct {
 	lastFailTime     atomic.Int64 // UnixMilli
 	noRespFails      atomic.Int32
 	lastNoRespTime   atomic.Int64 // UnixMilli
+	lastDataAtMs     atomic.Int64 // UnixMilli
 	totalDials       atomic.Int64
 	successDials     atomic.Int64
 	latencyEmaMs     atomic.Int64
@@ -99,9 +100,33 @@ func (s *nodeStats) recordSuccess(latencyMs int64) {
 	s.updateLatencyEma(latencyMs)
 }
 
-func (s *nodeStats) recordTrafficSuccess(latencyMs int64) {
+func (s *nodeStats) recordLiveData(nowMs int64) {
+	if s == nil || nowMs <= 0 {
+		return
+	}
+	for {
+		prev := s.lastDataAtMs.Load()
+		if nowMs <= prev {
+			return
+		}
+		if s.lastDataAtMs.CompareAndSwap(prev, nowMs) {
+			return
+		}
+	}
+}
+
+func (s *nodeStats) hasRecentLiveData(nowMs, windowMs int64) bool {
+	if s == nil || windowMs <= 0 {
+		return false
+	}
+	last := s.lastDataAtMs.Load()
+	return last > 0 && nowMs-last <= windowMs
+}
+
+func (s *nodeStats) recordTrafficSuccess(latencyMs, nowMs int64) {
 	s.consecutiveFails.Store(0)
 	s.noRespFails.Store(0)
+	s.recordLiveData(nowMs)
 	s.updateLatencyEma(latencyMs)
 }
 
@@ -583,9 +608,14 @@ func (s *LoadBalance) triggerUrgentCheck() bool {
 	return true
 }
 
+const lbLiveDataStallExemptMs int64 = 6000
+
 func (s *LoadBalance) onNodePassiveFailure(idx int) {
 	nowMs := s.now().UnixMilli()
 	if idx >= 0 && idx < len(s.stats) && s.stats[idx] != nil {
+		if s.stats[idx].hasRecentLiveData(nowMs, lbLiveDataStallExemptMs) {
+			return
+		}
 		fails := s.stats[idx].recordNoRespFailure(nowMs)
 		if fails >= 2 {
 			s.invalidateStickyForNode(idx)
@@ -600,6 +630,9 @@ func (s *LoadBalance) onNodePassiveFailure(idx int) {
 
 func (s *LoadBalance) onNodePassiveStall(idx int) {
 	if idx < 0 || idx >= len(s.stats) || s.stats[idx] == nil {
+		return
+	}
+	if s.stats[idx].hasRecentLiveData(s.now().UnixMilli(), lbLiveDataStallExemptMs) {
 		return
 	}
 	s.triggerUrgentCheck()
@@ -1359,15 +1392,21 @@ func (s *LoadBalance) DialContext(ctx context.Context, network string, destinati
 				}
 			}
 			nodeIdx := idx
-			conn = urltestPkg.NewPassiveConn(conn, func(ttfb time.Duration) {
+			pc := urltestPkg.NewPassiveConn(conn, func(ttfb time.Duration) {
 				if nodeIdx >= 0 && nodeIdx < len(s.stats) && s.stats[nodeIdx] != nil {
-					s.stats[nodeIdx].recordTrafficSuccess(ttfb.Milliseconds())
+					s.stats[nodeIdx].recordTrafficSuccess(ttfb.Milliseconds(), s.now().UnixMilli())
 				}
 			}, func() {
 				s.onNodePassiveFailure(nodeIdx)
 			}, func() {
 				s.onNodePassiveStall(nodeIdx)
 			}, s.stallTimeout, s.nowFn)
+			pc.SetOnActivity(func(_ int) {
+				if nodeIdx >= 0 && nodeIdx < len(s.stats) && s.stats[nodeIdx] != nil {
+					s.stats[nodeIdx].recordLiveData(s.now().UnixMilli())
+				}
+			})
+			conn = pc
 			return s.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
 		}
 		s.recordDialOutcomeFailure(idx)
@@ -1489,15 +1528,19 @@ func (s *LoadBalance) ListenPacket(ctx context.Context, destination M.Socksaddr)
 				}
 			}
 			nodeIdx := idx
-			conn = urltestPkg.NewPassivePacketConn(conn, func(ttfb time.Duration) {
+			// Monitor UDP TTFB and active byte flow without treating one-way/fallback packet closes
+			// as node blackhole failures.
+			ppc := urltestPkg.NewPassivePacketConn(conn, func(ttfb time.Duration) {
 				if nodeIdx >= 0 && nodeIdx < len(s.stats) && s.stats[nodeIdx] != nil {
-					s.stats[nodeIdx].recordTrafficSuccess(ttfb.Milliseconds())
+					s.stats[nodeIdx].recordTrafficSuccess(ttfb.Milliseconds(), s.now().UnixMilli())
 				}
-			}, func() {
-				s.onNodePassiveFailure(nodeIdx)
-			}, func() {
-				s.onNodePassiveStall(nodeIdx)
-			}, s.stallTimeout, s.nowFn)
+			}, nil, nil, 0, s.nowFn)
+			ppc.SetOnActivity(func(_ int) {
+				if nodeIdx >= 0 && nodeIdx < len(s.stats) && s.stats[nodeIdx] != nil {
+					s.stats[nodeIdx].recordLiveData(s.now().UnixMilli())
+				}
+			})
+			conn = ppc
 			return s.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
 		}
 		s.recordDialOutcomeFailure(idx)

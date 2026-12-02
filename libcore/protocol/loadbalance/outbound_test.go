@@ -859,3 +859,62 @@ func TestLoadBalanceInterfaceUpdatedAndDeviceWakeTriggerChecks(t *testing.T) {
 	}
 }
 
+func TestLoadBalanceLiveDataAndUdpExemptFromPassiveBlackholeDegradation(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	m0 := &idleTrackedLBMember{lbMockOutbound: newLBMockOutbound("lb-0")}
+	m0.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			buf := make([]byte, 128)
+			_, _ = server.Read(buf)
+			_ = server.Close()
+		}()
+		return client, nil
+	}
+
+	var urgentCalls atomic.Int64
+	lb := &LoadBalance{
+		tags:           []string{"lb-0"},
+		outbounds:      []adapter.Outbound{m0},
+		stats:          []*nodeStats{new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "consistentHash",
+		started:        true,
+		close:          make(chan struct{}),
+		nowFn:          func() time.Time { return now },
+		stallTimeout:   5 * time.Second,
+	}
+	lb.checkFn = func(ctx context.Context) {
+		urgentCalls.Add(1)
+	}
+	defer lb.Close()
+
+	// 1. UDP ListenPacket unanswered close must never increment noRespFails or degrade node.
+	pConn, err := lb.ListenPacket(context.Background(), M.ParseSocksaddrHostPort("quic.example", 443))
+	if err != nil {
+		t.Fatalf("ListenPacket error: %v", err)
+	}
+	_ = pConn.Close()
+	if lb.stats[0].noRespFails.Load() != 0 || urgentCalls.Load() != 0 {
+		t.Fatalf("expected UDP close not to count as passive failure, noResp=%d urgent=%d", lb.stats[0].noRespFails.Load(), urgentCalls.Load())
+	}
+
+	// 2. When lb-0 has recent live bidirectional data, 2 cancelled TCP connections must not degrade it.
+	lb.stats[0].recordLiveData(now.UnixMilli())
+	dest := M.ParseSocksaddrHostPort("cancelled.example", 443)
+	for i := 0; i < 2; i++ {
+		c, dErr := lb.DialContext(context.Background(), N.NetworkTCP, dest)
+		if dErr != nil {
+			t.Fatalf("DialContext %d error: %v", i, dErr)
+		}
+		_, _ = c.Write([]byte("ping"))
+		_, _ = c.Read(make([]byte, 16))
+		_ = c.Close()
+	}
+	lb.onNodePassiveStall(0)
+	if lb.isNodeDegraded(0, now.UnixMilli()) || urgentCalls.Load() != 0 {
+		t.Fatalf("expected recent live data to exempt lb-0 from degradation/urgent check, degraded=%v urgent=%d", lb.isNodeDegraded(0, now.UnixMilli()), urgentCalls.Load())
+	}
+}
+

@@ -32,6 +32,11 @@ type probeOutcome struct {
 	err   error
 }
 
+type probeBatchOptions struct {
+	confirmActiveBlip       bool
+	deferOptimizationIfBusy bool
+}
+
 type prober struct {
 	ctx        context.Context
 	cfg        normalizedConfig
@@ -50,6 +55,7 @@ type prober struct {
 	probeFn                func(ctx context.Context, tag string) (uint16, error)
 	connectivityCheckFn    func(ctx context.Context) bool
 	recentTrafficSuccessFn func(tag string, now time.Time) bool
+	isBulkTransferActiveFn func(tag string, now time.Time) bool
 	nowFn                  func() time.Time
 
 	checking     atomic.Bool
@@ -195,9 +201,13 @@ func (p *prober) Start(parent context.Context) {
 		case <-timer.C:
 		}
 		phase1, phase2 := p.startupPhases()
-		p.runProbeBatch(ctx, phase1, time.Time{})
+		startupOpts := probeBatchOptions{
+			confirmActiveBlip:       true,
+			deferOptimizationIfBusy: true,
+		}
+		p.runProbeBatchWithOpts(ctx, phase1, time.Time{}, startupOpts)
 		if len(phase2) > 0 && ctx.Err() == nil {
-			p.runProbeBatch(ctx, phase2, time.Time{})
+			p.runProbeBatchWithOpts(ctx, phase2, time.Time{}, startupOpts)
 		}
 	}()
 }
@@ -255,7 +265,10 @@ func (p *prober) startSchedulers(ctx context.Context) {
 				case <-closeCh:
 					return
 				case <-checkT.C:
-					p.runProbeBatch(ctx, p.allTargets(), time.Time{})
+					p.runProbeBatchWithOpts(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
+						confirmActiveBlip:       true,
+						deferOptimizationIfBusy: true,
+					})
 				}
 			}
 		}()
@@ -354,7 +367,10 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 					if deferredCtx == nil {
 						deferredCtx = context.Background()
 					}
-					p.runProbeBatch(deferredCtx, p.allTargets(), time.Time{})
+					p.runProbeBatchWithOpts(deferredCtx, p.allTargets(), time.Time{}, probeBatchOptions{
+						confirmActiveBlip:       true,
+						deferOptimizationIfBusy: true,
+					})
 				})
 			}
 		}
@@ -375,7 +391,10 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 		baseCtx = ctx
 	}
 	go func() {
-		p.runProbeBatch(baseCtx, p.allTargets(), time.Time{})
+		p.runProbeBatchWithOpts(baseCtx, p.allTargets(), time.Time{}, probeBatchOptions{
+			confirmActiveBlip:       true,
+			deferOptimizationIfBusy: true,
+		})
 	}()
 }
 
@@ -400,37 +419,10 @@ func (p *prober) TriggerUrgentProbe(focusTag string) bool {
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
-	targets := p.allTargets()
-	if focusTag != "" {
-		reordered := make([]string, 0, len(targets))
-		for _, t := range targets {
-			if t == focusTag {
-				reordered = append(reordered, t)
-				break
-			}
-		}
-		for _, t := range targets {
-			if t != focusTag {
-				reordered = append(reordered, t)
-			}
-		}
-		targets = reordered
-	}
 	go func() {
-		p.runProbeBatchWithOptions(baseCtx, targets, time.Time{}, false)
+		p.verifyActiveHealth(baseCtx, focusTag)
 	}()
 	return true
-}
-
-func (p *prober) wakeTargets(limit int) []string {
-	if p.scorer == nil {
-		return nil
-	}
-	if limit <= 0 {
-		return p.allTargets()
-	}
-	phase1, _ := p.scorer.startupPhaseSplit(limit)
-	return phase1
 }
 
 func (p *prober) OnDeviceWake() bool {
@@ -455,13 +447,19 @@ func (p *prober) OnDeviceWake() bool {
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
-	targets := p.wakeTargets(3)
-	allTargets := p.allTargets()
+	activeTag := ""
+	if p.scorer != nil {
+		activeTag = p.scorer.activeTagSnapshot()
+	}
 	go func() {
-		delays := p.runProbeBatchWithOptions(baseCtx, targets, time.Time{}, true)
-		if len(delays) == 0 && !p.localOffline.Load() && !p.isClosed() && len(allTargets) > len(targets) {
-			p.runProbeBatchWithOptions(baseCtx, allTargets, time.Time{}, true)
+		if activeTag != "" {
+			p.verifyActiveHealth(baseCtx, activeTag)
+			return
 		}
+		p.runProbeBatchWithOpts(baseCtx, p.allTargets(), time.Time{}, probeBatchOptions{
+			confirmActiveBlip:       true,
+			deferOptimizationIfBusy: true,
+		})
 	}()
 	return true
 }
@@ -496,10 +494,20 @@ func (p *prober) defaultConnectivityCheck(ctx context.Context) bool {
 }
 
 func (p *prober) runProbeBatch(ctx context.Context, targets []string, now time.Time) map[string]uint16 {
-	return p.runProbeBatchWithOptions(ctx, targets, now, true)
+	return p.runProbeBatchWithOpts(ctx, targets, now, probeBatchOptions{
+		confirmActiveBlip:       true,
+		deferOptimizationIfBusy: false,
+	})
 }
 
 func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string, now time.Time, confirmActiveBlip bool) map[string]uint16 {
+	return p.runProbeBatchWithOpts(ctx, targets, now, probeBatchOptions{
+		confirmActiveBlip:       confirmActiveBlip,
+		deferOptimizationIfBusy: false,
+	})
+}
+
+func (p *prober) runProbeBatchWithOpts(ctx context.Context, targets []string, now time.Time, opts probeBatchOptions) map[string]uint16 {
 	if len(targets) == 0 {
 		return nil
 	}
@@ -510,7 +518,231 @@ func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string,
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
 
-	if ctx.Err() != nil {
+	return p.runProbeBatchLocked(ctx, targets, now, opts)
+}
+
+func (p *prober) beginCheckingLocked() chan struct{} {
+	p.checkDoneMu.Lock()
+	doneCh := make(chan struct{})
+	p.checkDoneCh = doneCh
+	p.checking.Store(true)
+	p.checkDoneMu.Unlock()
+	return doneCh
+}
+
+func (p *prober) endCheckingLocked(doneCh chan struct{}) {
+	p.checking.Store(false)
+	p.checkDoneMu.Lock()
+	close(doneCh)
+	if p.checkDoneCh == doneCh {
+		p.checkDoneCh = nil
+	}
+	p.checkDoneMu.Unlock()
+}
+
+// verifyActiveHealth probes only the current active node so wake/anomaly checks never trigger
+// pre-interval latency optimization switches or reset the periodic check timer when active is healthy.
+// Only when the active node fails verification does it probe backups and fail over.
+func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	p.probeMu.Lock()
+	defer p.probeMu.Unlock()
+
+	if ctx.Err() != nil || p.isClosed() {
+		return
+	}
+
+	activeTag := ""
+	if p.scorer != nil {
+		activeTag = p.scorer.activeTagSnapshot()
+	}
+	if activeTag == "" {
+		activeTag = focusTag
+	}
+	if activeTag == "" {
+		p.runProbeBatchLocked(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
+			confirmActiveBlip:       true,
+			deferOptimizationIfBusy: true,
+		})
+		return
+	}
+
+	doneCh := p.beginCheckingLocked()
+	defer p.endCheckingLocked(doneCh)
+
+	delay, err := p.probeFn(ctx, activeTag)
+	if (err != nil || delay == 0) && p.recentTrafficSuccessFn != nil && p.recentTrafficSuccessFn(activeTag, p.now()) && ctx.Err() == nil {
+		delay, err = p.probeFn(ctx, activeTag)
+	}
+	if p.isClosed() {
+		return
+	}
+	deadlineExceeded := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	if ctx.Err() != nil && !deadlineExceeded {
+		return
+	}
+	if deadlineExceeded && err != nil &&
+		(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+		return
+	}
+
+	now := p.now()
+	if err == nil && delay > 0 {
+		p.localOffline.Store(false)
+		p.scorer.recordSample(activeTag, delay, nil, now)
+		if p.onProbeSuccessFn != nil {
+			p.onProbeSuccessFn(activeTag)
+		}
+		if p.history != nil {
+			p.history.StoreURLTestHistory(activeTag, &adapter.URLTestHistory{
+				Time:  now,
+				Delay: delay,
+			})
+			p.history.NotifyUpdated()
+		}
+		return
+	}
+
+	// Active node failed health verification: collect backup targets and fail over to a healthy node.
+	allTargets := p.allTargets()
+	others := make([]string, 0, len(allTargets))
+	seen := map[string]bool{activeTag: true}
+	for _, t := range allTargets {
+		if t != "" && !seen[t] {
+			seen[t] = true
+			others = append(others, t)
+		}
+	}
+
+	if len(others) == 0 {
+		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
+			p.localOffline.Store(true)
+			return
+		}
+		p.localOffline.Store(false)
+		p.scorer.recordSample(activeTag, delay, err, now)
+		if p.history != nil {
+			p.history.DeleteURLTestHistory(activeTag)
+			p.history.NotifyUpdated()
+		}
+		if p.onPersistFn != nil {
+			p.onPersistFn()
+		}
+		return
+	}
+
+	var earlyMu sync.Mutex
+	recordedEarly := make(map[string]bool, len(others)+1)
+	var activeFailureRecorded atomic.Bool
+
+	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](probeConcurrency))
+	for _, tag := range others {
+		memberTag := tag
+		b.Go(memberTag, func() (probeOutcome, error) {
+			bDelay, bErr := p.probeFn(ctx, memberTag)
+			if bErr != nil || bDelay == 0 {
+				return probeOutcome{tag: memberTag, delay: bDelay, err: bErr}, nil
+			}
+			if activeFailureRecorded.CompareAndSwap(false, true) {
+				failNow := p.now()
+				earlyMu.Lock()
+				recordedEarly[activeTag] = true
+				earlyMu.Unlock()
+				p.scorer.recordSample(activeTag, delay, err, failNow)
+				if p.history != nil {
+					p.history.DeleteURLTestHistory(activeTag)
+				}
+			}
+			earlyMu.Lock()
+			recordedEarly[memberTag] = true
+			earlyMu.Unlock()
+			p.recordProbeProgress(memberTag, bDelay, p.now())
+			return probeOutcome{tag: memberTag, delay: bDelay, err: bErr}, nil
+		})
+	}
+	resMap, _ := b.WaitAndGetResult()
+	if p.isClosed() {
+		return
+	}
+	deadlineExceeded = errors.Is(ctx.Err(), context.DeadlineExceeded)
+	if ctx.Err() != nil && !deadlineExceeded {
+		return
+	}
+
+	finishNow := p.now()
+	outcomes := make([]probeOutcome, 0, len(others)+1)
+	outcomes = append(outcomes, probeOutcome{tag: activeTag, delay: delay, err: err})
+	successCount := 0
+	for _, tag := range others {
+		if r, ok := resMap[tag]; ok && r.Err == nil {
+			out := r.Value
+			if deadlineExceeded && out.err != nil &&
+				(errors.Is(out.err, context.DeadlineExceeded) || errors.Is(out.err, context.Canceled)) {
+				continue
+			}
+			outcomes = append(outcomes, out)
+			if out.err == nil && out.delay > 0 {
+				successCount++
+			}
+		}
+	}
+
+	if len(outcomes) >= 2 && successCount == 0 {
+		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
+			p.localOffline.Store(true)
+			p.mu.Lock()
+			p.resetCheckScheduleLocked(finishNow)
+			p.mu.Unlock()
+			return
+		}
+	}
+	p.localOffline.Store(false)
+
+	p.mu.Lock()
+	p.lastCheckAt = finishNow
+	p.resetCheckScheduleLocked(finishNow)
+	p.mu.Unlock()
+
+	for _, out := range outcomes {
+		earlyMu.Lock()
+		alreadyRecorded := recordedEarly[out.tag]
+		earlyMu.Unlock()
+		if alreadyRecorded {
+			continue
+		}
+		p.scorer.recordSample(out.tag, out.delay, out.err, finishNow)
+		if out.err == nil && out.delay > 0 && p.onProbeSuccessFn != nil {
+			p.onProbeSuccessFn(out.tag)
+		}
+		if p.history != nil {
+			if out.err == nil && out.delay > 0 {
+				p.history.StoreURLTestHistory(out.tag, &adapter.URLTestHistory{
+					Time:  finishNow,
+					Delay: out.delay,
+				})
+			} else {
+				p.history.DeleteURLTestHistory(out.tag)
+			}
+		}
+	}
+
+	_, _, switched, _ := p.scorer.evaluateWithTransition(finishNow, p.passive)
+	if p.history != nil {
+		p.history.NotifyUpdated()
+	}
+	if switched && p.onSwitchFn != nil {
+		p.onSwitchFn()
+	}
+	if p.onPersistFn != nil {
+		p.onPersistFn()
+	}
+}
+
+func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now time.Time, opts probeBatchOptions) map[string]uint16 {
+	if len(targets) == 0 || ctx.Err() != nil {
 		return nil
 	}
 
@@ -537,21 +769,8 @@ func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string,
 		}
 	}
 
-	p.checkDoneMu.Lock()
-	doneCh := make(chan struct{})
-	p.checkDoneCh = doneCh
-	p.checking.Store(true)
-	p.checkDoneMu.Unlock()
-
-	defer func() {
-		p.checking.Store(false)
-		p.checkDoneMu.Lock()
-		close(doneCh)
-		if p.checkDoneCh == doneCh {
-			p.checkDoneCh = nil
-		}
-		p.checkDoneMu.Unlock()
-	}()
+	doneCh := p.beginCheckingLocked()
+	defer p.endCheckingLocked(doneCh)
 
 	var earlyMu sync.Mutex
 	recordedEarly := make(map[string]bool, len(uniq))
@@ -565,7 +784,7 @@ func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string,
 		memberTag := tag
 		b.Go(memberTag, func() (probeOutcome, error) {
 			delay, err := p.probeFn(ctx, memberTag)
-			if (err != nil || delay == 0) && confirmActiveBlip && memberTag == activeAtStart && activeAtStart != "" &&
+			if (err != nil || delay == 0) && opts.confirmActiveBlip && memberTag == activeAtStart && activeAtStart != "" &&
 				p.recentTrafficSuccessFn != nil && p.recentTrafficSuccessFn(memberTag, p.now()) && ctx.Err() == nil {
 				delay, err = p.probeFn(ctx, memberTag)
 			}
@@ -675,7 +894,16 @@ func (p *prober) runProbeBatchWithOptions(ctx context.Context, targets []string,
 		}
 	}
 
-	_, _, switched, _ := p.scorer.evaluateWithTransition(now, p.passive)
+	activeAtEnd := p.scorer.activeTagSnapshot()
+	deferSwitch := opts.deferOptimizationIfBusy &&
+		activeAtEnd != "" &&
+		p.scorer.isCurrentActiveHealthy() &&
+		p.isBulkTransferActiveFn != nil &&
+		p.isBulkTransferActiveFn(activeAtEnd, now)
+	switched := false
+	if !deferSwitch {
+		_, _, switched, _ = p.scorer.evaluateWithTransition(now, p.passive)
+	}
 	if p.history != nil {
 		p.history.NotifyUpdated()
 	}

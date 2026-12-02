@@ -189,7 +189,7 @@ jobs:
             if [ -f "$apk" ]; then
               signed_apk="${apk%-unsigned.apk}-signed.apk"
               echo "Signing $apk -> $signed_apk"
-              $APKSIGNER sign --ks release.keystore --ks-pass pass:"$KEYSTORE_PASS" --key-pass pass:"${ALIAS_PASS:-$KEYSTORE_PASS}" --ks-key-alias "${ALIAS_NAME:-ownbox}" --out "$signed_apk" "$apk"
+              $APKSIGNER sign --ks release.keystore --ks-pass pass:"$KEYSTORE_PASS" --key-pass pass:"${ALIAS_PASS:-$KEYSTORE_PASS}" --ks-key-alias "${ALIAS_NAME:-ownbox}" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$signed_apk" "$apk"
               rm "$apk"
             fi
           done

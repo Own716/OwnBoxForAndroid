@@ -591,31 +591,40 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 	tags := []string{"n1", "n2", "n3", "n4", "n5"}
 	opts := AutoSelectOptions{
 		Outbounds:     tags,
-		SelectionMode: SelectionModePriority,
+		SelectionMode: SelectionModeLatency,
+		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
 	s := newScorer(tags, opts)
-	s.recordSample("n1", 40, nil, cur)
-	s.recordSample("n2", 50, nil, cur)
+	s.recordSample("n1", 80, nil, cur)
+	s.recordSample("n2", 120, nil, cur)
 	s.evaluate(cur, nil)
 
-	p := newProber(opts, s, nil, nil, nil, nil, nil)
+	p := newProber(opts, s, nil, urltest.NewHistoryStorage(), nil, nil, nil)
 	p.nowFn = getNow
 	p.mu.Lock()
 	p.started = true
 	p.ctx = context.Background()
+	p.nextCheckAt = cur.Add(300 * time.Second)
 	p.mu.Unlock()
 	defer p.Close()
 
 	var failTopThree atomic.Bool
 	var probedMu sync.Mutex
 	var probedTags []string
+	var switchCount atomic.Int64
 	batchDone := make(chan struct{}, 10)
+	p.onSwitchFn = func() {
+		switchCount.Add(1)
+	}
 	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
 		probedMu.Lock()
 		probedTags = append(probedTags, tag)
 		probedMu.Unlock()
 		if failTopThree.Load() && (tag == "n1" || tag == "n2" || tag == "n3") {
 			return 0, errTestFail
+		}
+		if tag == "n2" {
+			return 20, nil
 		}
 		return 60, nil
 	}
@@ -626,21 +635,37 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 		}
 	}
 
-	// 1. Device wake probes lightweight subset (3 nodes) instead of all 5.
+	// 1. Device wake probes ONLY active node n1 when healthy, never pre-switches or resets 300s schedule.
 	if !p.OnDeviceWake() {
-		t.Fatalf("expected OnDeviceWake to trigger probe")
+		t.Fatalf("expected OnDeviceWake to trigger active health verification")
 	}
-	select {
-	case <-batchDone:
-	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting for wake subset probe")
+	deadlineWait := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadlineWait) {
+		if !p.IsChecking() {
+			probedMu.Lock()
+			c := len(probedTags)
+			probedMu.Unlock()
+			if c > 0 {
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
+
 	probedMu.Lock()
-	count1 := len(probedTags)
+	gotProbed := append([]string(nil), probedTags...)
 	probedTags = nil
 	probedMu.Unlock()
-	if count1 != 3 {
-		t.Fatalf("expected OnDeviceWake to probe 3 subset nodes, got %d", count1)
+	if len(gotProbed) != 1 || gotProbed[0] != "n1" {
+		t.Fatalf("expected OnDeviceWake when active healthy to probe ONLY n1, got %v", gotProbed)
+	}
+	if s.activeTagSnapshot() != "n1" || switchCount.Load() != 0 {
+		t.Fatalf("expected wake check not to pre-switch healthy n1 before 300s, active=%q switches=%d", s.activeTagSnapshot(), switchCount.Load())
+	}
+	if rem := p.NextCheckRemainingSec(cur); rem != 300 {
+		t.Fatalf("expected 300s periodic countdown untouched on healthy wake check, got %ds", rem)
 	}
 
 	// 2. Call within 30s cooldown must be rejected.
@@ -649,7 +674,7 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 		t.Fatalf("expected OnDeviceWake within 30s cooldown to be suppressed")
 	}
 
-	// 3. Past 30s cooldown when top 3 fail -> automatically falls back to probing full group and recovers n4/n5.
+	// 3. Past 30s cooldown when active n1 fails -> probes backups and fails over to healthy n4.
 	advance(25 * time.Second)
 	failTopThree.Store(true)
 	if !p.OnDeviceWake() {
@@ -660,16 +685,10 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for wake full-group fallback probe")
 	}
-	// Drain potential second batchDone from full-group fallback.
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		if s.activeTagSnapshot() == "n4" {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
 	if s.activeTagSnapshot() != "n4" {
-		t.Fatalf("expected wake full-group fallback to promote healthy n4 when top 3 failed, got %q", s.activeTagSnapshot())
+		t.Fatalf("expected wake verification to fail over to healthy n4 when active n1 died, got %q", s.activeTagSnapshot())
 	}
 }
 
