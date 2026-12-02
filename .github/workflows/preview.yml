@@ -114,7 +114,15 @@ jobs:
       - name: Run LibCore Unit Tests
         if: steps.test_cache.outputs.cache-hit != 'true'
         run: |
-          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... . && touch .tests-passed
+          cd libcore
+          for i in 1 2 3; do
+            go mod tidy && break || {
+              [ "$i" -eq 3 ] && exit 1
+              sleep 3
+            }
+          done
+          go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... .
+          touch .tests-passed
       - name: Gomobile Tools Cache
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
