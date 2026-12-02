@@ -29,6 +29,38 @@ object StrategySnapshotHelper {
         val displayGroupName: String,
     )
 
+    internal fun resolveBalancerStrategyTag(
+        currentProfileId: Long,
+        currentProfileType: Int,
+        configActiveStrategyKind: String,
+        configActiveStrategyId: Long,
+        configActiveStrategyTag: String,
+        balancerTagMap: Map<Long, String>,
+    ): Pair<Long, String>? {
+        return when (currentProfileType) {
+            ProxyEntity.TYPE_BALANCER -> {
+                if (currentProfileId <= 0L) return null
+                val tag = balancerTagMap[currentProfileId]?.takeIf { it.isNotBlank() }
+                    ?: if (currentProfileId == configActiveStrategyId) {
+                        configActiveStrategyTag.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                if (tag.isNullOrBlank()) null else currentProfileId to tag
+            }
+            ProxyEntity.TYPE_CHAIN -> {
+                if (configActiveStrategyKind == "balancer" && configActiveStrategyId > 0L) {
+                    val tag = balancerTagMap[configActiveStrategyId]?.takeIf { it.isNotBlank() }
+                        ?: configActiveStrategyTag.takeIf { it.isNotBlank() }
+                    if (tag.isNullOrBlank()) null else configActiveStrategyId to tag
+                } else {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
     fun resolveActiveStrategy(proxy: ProxyInstance): ActiveStrategyContext? {
         if (!proxy.isInitialized()) return null
         val config = proxy.config
@@ -46,33 +78,30 @@ object StrategySnapshotHelper {
             )
         }
         val curProfile = proxy.profile
-        val balancerId = when {
-            curProfile.type == ProxyEntity.TYPE_BALANCER -> curProfile.id
-            config.activeStrategyKind == "balancer" && config.activeStrategyId > 0L -> config.activeStrategyId
-            else -> 0L
+        val resolved = resolveBalancerStrategyTag(
+            currentProfileId = curProfile.id,
+            currentProfileType = curProfile.type,
+            configActiveStrategyKind = config.activeStrategyKind,
+            configActiveStrategyId = config.activeStrategyId,
+            configActiveStrategyTag = config.activeStrategyTag,
+            balancerTagMap = config.balancerTagMap,
+        ) ?: return null
+        val (balancerId, tag) = resolved
+        val displayName = if (curProfile.type == ProxyEntity.TYPE_BALANCER) {
+            curProfile.displayName()
+        } else {
+            val balancerName = runCatching { SagerDatabase.proxyDao.getById(balancerId)?.displayName() }.getOrNull()
+            balancerName?.takeIf { it.isNotBlank() } ?: curProfile.displayName()
         }
-        if (balancerId > 0L) {
-            val tag = (config.activeStrategyTag.takeIf { it.isNotBlank() }
-                ?: config.balancerTagMap[balancerId])
-                ?.takeIf { it.isNotBlank() }
-                ?: return null
-            val displayName = if (curProfile.type == ProxyEntity.TYPE_BALANCER) {
-                curProfile.displayName()
-            } else {
-                val balancerName = runCatching { SagerDatabase.proxyDao.getById(balancerId)?.displayName() }.getOrNull()
-                balancerName?.takeIf { it.isNotBlank() } ?: curProfile.displayName()
-            }
-            return ActiveStrategyContext(
-                strategyTag = tag,
-                strategyKey = "balancer_$balancerId",
-                kind = "balancer",
-                strategyId = balancerId,
-                editProfileId = balancerId,
-                editGroupId = 0L,
-                displayGroupName = displayName,
-            )
-        }
-        return null
+        return ActiveStrategyContext(
+            strategyTag = tag,
+            strategyKey = "balancer_$balancerId",
+            kind = "balancer",
+            strategyId = balancerId,
+            editProfileId = balancerId,
+            editGroupId = 0L,
+            displayGroupName = displayName,
+        )
     }
 
     fun applyPersistedPin(proxy: BoxInstance) {

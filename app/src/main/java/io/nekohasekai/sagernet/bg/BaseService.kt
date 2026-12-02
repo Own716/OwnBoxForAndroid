@@ -443,28 +443,33 @@ class BaseService {
                 val tag = proxy.config.profileTagMap[DataStore.selectedProxy] ?: ""
                 if (box != null && tag.isNotBlank()) {
                     try {
-                        box.selectOutbound(tag)
-                        val newProfileId = DataStore.selectedProxy
-                        val newProfile = SagerDatabase.proxyDao.getById(newProfileId)
-                        if (newProfile != null) {
-                            proxy.profile = newProfile
-                            proxy.config.mainEntId = newProfileId
-                            DataStore.currentProfile = newProfileId
-                            runCatching { StrategySnapshotHelper.applyPersistedPin(proxy) }
-                            ActiveOutboundTracker.onProfileSwitched(newProfile)
-                            LandingIpManager.clearCache(resetBackoff = true)
-                            val newTitle = ActiveOutboundTracker.formatNotificationTitle(newProfile)
-                            proxy.displayProfileName = newTitle
-                            runOnDefaultDispatcher {
-                                proxy.looper?.selectMain(newProfileId)
-                                proxy.looper?.triggerWakeup()
-                                data.notification?.refresh(newTitle)
-                                data.binder.broadcast { cb ->
-                                    cb.cbSelectorUpdate(newProfileId)
+                        val selected = box.selectOutbound(tag)
+                        if (!selected) {
+                            Logs.w("selectOutbound($tag) returned false, restarting service")
+                        } else {
+                            val newProfileId = DataStore.selectedProxy
+                            val newProfile = SagerDatabase.proxyDao.getById(newProfileId)
+                            if (newProfile != null) {
+                                proxy.profile = newProfile
+                                proxy.config.mainEntId = newProfileId
+                                DataStore.currentProfile = newProfileId
+                                runCatching { StrategySnapshotHelper.applyPersistedPin(proxy) }
+                                ActiveOutboundTracker.onProfileSwitched(newProfile)
+                                runCatching { ActiveOutboundTracker.checkAndUpdate(data) }
+                                LandingIpManager.clearCache(resetBackoff = true)
+                                val newTitle = ActiveOutboundTracker.formatNotificationTitle(newProfile)
+                                proxy.displayProfileName = newTitle
+                                runOnDefaultDispatcher {
+                                    proxy.looper?.selectMain(newProfileId)
+                                    proxy.looper?.triggerWakeup()
+                                    data.notification?.refresh(newTitle)
+                                    data.binder.broadcast { cb ->
+                                        cb.cbSelectorUpdate(newProfileId)
+                                    }
                                 }
                             }
+                            return
                         }
-                        return
                     } catch (e: Exception) {
                         Logs.w("Failed to selectOutbound($tag): ${e.message}, restarting service")
                     }

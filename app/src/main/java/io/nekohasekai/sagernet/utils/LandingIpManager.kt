@@ -231,6 +231,7 @@ object LandingIpManager {
     fun clearCache(resetBackoff: Boolean = false) {
         queryGeneration.incrementAndGet()
         activeCall.getAndSet(null)?.cancel()
+        evictConnectionPool()
         currentCache = null
         cachedProfileId = -1L
         activeQueryProfileId = -1L
@@ -331,17 +332,27 @@ object LandingIpManager {
         return "$flag $region (点击重试)"
     }
 
-    private val strictBaseClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(3500L, TimeUnit.MILLISECONDS)
-            .readTimeout(3500L, TimeUnit.MILLISECONDS)
-            .writeTimeout(3500L, TimeUnit.MILLISECONDS)
-            .build()
+    @Volatile
+    private var strictBaseClientInstance: OkHttpClient? = null
+
+    private fun getOrCreateStrictBaseClient(): OkHttpClient {
+        return strictBaseClientInstance ?: synchronized(this) {
+            strictBaseClientInstance ?: OkHttpClient.Builder()
+                .connectTimeout(3500L, TimeUnit.MILLISECONDS)
+                .readTimeout(3500L, TimeUnit.MILLISECONDS)
+                .writeTimeout(3500L, TimeUnit.MILLISECONDS)
+                .build()
+                .also { strictBaseClientInstance = it }
+        }
+    }
+
+    internal fun evictConnectionPool() {
+        runCatching { strictBaseClientInstance?.connectionPool?.evictAll() }
     }
 
     private fun buildStrictProxyOkHttpClient(): OkHttpClient? {
         if (!DataStore.serviceState.connected) return null
-        val builder = strictBaseClient.newBuilder()
+        val builder = getOrCreateStrictBaseClient().newBuilder()
         if (!DataStore.mixedInboundDisabled) {
             val mixedPort = DataStore.mixedPort
             if (mixedPort <= 0) return null
@@ -755,6 +766,7 @@ object LandingIpManager {
         if (forceRefresh) {
             queryGeneration.incrementAndGet()
             activeCall.getAndSet(null)?.cancel()
+            evictConnectionPool()
             currentCache = null
             cachedProfileId = -1L
         } else {

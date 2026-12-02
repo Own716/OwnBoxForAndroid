@@ -904,6 +904,14 @@ class StatsBar @JvmOverloads constructor(
         }
     }
 
+    fun resetForPendingSwitch() {
+        runOnUi {
+            landingIpJob?.cancel()
+            landingIpJob = null
+            updateStatusViews()
+        }
+    }
+
     fun refreshDisplay() {
         runOnUi {
             updateThemeColors()

@@ -90,4 +90,34 @@ class LandingIpManagerTest {
         assertTrue("refreshLandingIp must sync querying text to modernIpText", fnBlock.contains("modernIpText?.text = queryingText"))
         assertTrue("refreshLandingIp must sync intermediate IP display to modernIpText", fnBlock.contains("modernIpText?.text = display"))
     }
+
+    @Test
+    fun hotSwitchFixes_evictPoolSyncActiveNodeAndGuardSwitchDebounce() {
+        val landingIpSrc = sourceFile("src/main/java/io/nekohasekai/sagernet/utils/LandingIpManager.kt").readText()
+        val clearStart = landingIpSrc.indexOf("fun clearCache(")
+        val clearEnd = landingIpSrc.indexOf("fun getCachedInfo(", clearStart)
+        val clearBlock = landingIpSrc.substring(clearStart, clearEnd)
+        assertTrue("clearCache must evict stale OkHttp connections", clearBlock.contains("evictConnectionPool()"))
+
+        val queryStart = landingIpSrc.indexOf("suspend fun queryLandingIp(")
+        val queryBlock = landingIpSrc.substring(queryStart)
+        val forceIdx = queryBlock.indexOf("if (forceRefresh)")
+        val forceEnd = queryBlock.indexOf("} else {", forceIdx)
+        val forceBlock = queryBlock.substring(forceIdx, forceEnd)
+        assertTrue("forceRefresh path must evict stale OkHttp connections", forceBlock.contains("evictConnectionPool()"))
+
+        val baseServiceSrc = sourceFile("src/main/java/io/nekohasekai/sagernet/bg/BaseService.kt").readText()
+        val reloadStart = baseServiceSrc.indexOf("fun reload(")
+        val reloadEnd = baseServiceSrc.indexOf("fun canReloadSelector(", reloadStart)
+        val reloadBlock = baseServiceSrc.substring(reloadStart, reloadEnd)
+        assertTrue("reload must check box.selectOutbound return value", reloadBlock.contains("val selected = box.selectOutbound(tag)"))
+        assertTrue("reload must sync ActiveOutboundTracker after selector switch", reloadBlock.contains("ActiveOutboundTracker.checkAndUpdate(data)"))
+
+        val mainActivitySrc = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt").readText()
+        val prefStart = mainActivitySrc.indexOf("Key.PROFILE_ID ->")
+        val prefEnd = mainActivitySrc.indexOf("Key.SHOW_LANDING_IP ->", prefStart)
+        val prefBlock = mainActivitySrc.substring(prefStart, prefEnd)
+        assertTrue("Key.PROFILE_ID must guard against pending switch debounce", prefBlock.contains("DataStore.selectedProxy != DataStore.currentProfile"))
+        assertTrue("Key.PROFILE_ID must reset bar without probing while switchPending", prefBlock.contains("binding.stats.resetForPendingSwitch()"))
+    }
 }

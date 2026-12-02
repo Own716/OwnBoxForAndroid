@@ -1450,10 +1450,15 @@ class MainActivity : ThemedActivity(),
                     LandingIpManager.clearCache(resetBackoff = true)
                     binding.stats.resetAutoTestBackoff()
                     if (DataStore.serviceState.connected) {
-                        if (DataStore.showLandingIp) {
-                            binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = false)
+                        val switchPending = DataStore.selectedProxy > 0L && DataStore.selectedProxy != DataStore.currentProfile
+                        if (switchPending) {
+                            binding.stats.resetForPendingSwitch()
+                        } else {
+                            if (DataStore.showLandingIp) {
+                                binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = false)
+                            }
+                            binding.stats.testConnection(silent = true)
                         }
-                        binding.stats.testConnection(silent = true)
                     }
                 }
                 Key.SHOW_LANDING_IP -> {

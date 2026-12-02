@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg
 
 import io.nekohasekai.sagernet.bg.StrategySnapshot.TimeBucket
+import io.nekohasekai.sagernet.database.ProxyEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -504,5 +505,57 @@ class StrategySnapshotTest {
             StrategySnapshot.ErrorKind.UNKNOWN,
             StrategySnapshot.classifyError("custom backend error"),
         )
+    }
+
+    @Test
+    fun resolveBalancerStrategyTagTracksHotSwitchedBalancerAndClearsOnSingleNode() {
+        val balancerTagMap = mapOf(
+            10L to "香港",
+            20L to "美国",
+        )
+
+        // Switched from initial balancer (10 -> "香港") to another balancer (20 -> "美国")
+        val switchedBalancer = StrategySnapshotHelper.resolveBalancerStrategyTag(
+            currentProfileId = 20L,
+            currentProfileType = ProxyEntity.TYPE_BALANCER,
+            configActiveStrategyKind = "balancer",
+            configActiveStrategyId = 10L,
+            configActiveStrategyTag = "香港",
+            balancerTagMap = balancerTagMap,
+        )
+        assertEquals(20L to "美国", switchedBalancer)
+
+        // Staying on initial balancer falls back to configActiveStrategyTag if balancerTagMap lacks entry
+        val fallbackInitial = StrategySnapshotHelper.resolveBalancerStrategyTag(
+            currentProfileId = 10L,
+            currentProfileType = ProxyEntity.TYPE_BALANCER,
+            configActiveStrategyKind = "balancer",
+            configActiveStrategyId = 10L,
+            configActiveStrategyTag = "香港",
+            balancerTagMap = emptyMap(),
+        )
+        assertEquals(10L to "香港", fallbackInitial)
+
+        // Switching to a plain single node must not inherit the old startup balancer
+        val switchedSingleNode = StrategySnapshotHelper.resolveBalancerStrategyTag(
+            currentProfileId = 30L,
+            currentProfileType = ProxyEntity.TYPE_VMESS,
+            configActiveStrategyKind = "balancer",
+            configActiveStrategyId = 10L,
+            configActiveStrategyTag = "香港",
+            balancerTagMap = balancerTagMap,
+        )
+        assertNull(switchedSingleNode)
+
+        // Chain profile backed by a balancer keeps the chain's balancer tag
+        val chainWithBalancer = StrategySnapshotHelper.resolveBalancerStrategyTag(
+            currentProfileId = 40L,
+            currentProfileType = ProxyEntity.TYPE_CHAIN,
+            configActiveStrategyKind = "balancer",
+            configActiveStrategyId = 20L,
+            configActiveStrategyTag = "美国",
+            balancerTagMap = balancerTagMap,
+        )
+        assertEquals(20L to "美国", chainWithBalancer)
     }
 }
