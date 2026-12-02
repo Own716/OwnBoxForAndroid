@@ -1072,11 +1072,13 @@ func TestAutoSelectLiveTrafficProtectsCancelledSocketsUdpAndLongUpload(t *testin
 	mgr := &mockOutboundManager{items: map[string]adapter.Outbound{"n1": m1, "n2": m2}}
 	ctx := newAutoSelectTestContext(mgr)
 	tol := uint16(15)
+	learnFalse := false
 	ob, err := NewAutoSelect(ctx, &stubAutoSelectRouter{}, log.NewNOPFactory().Logger(), "auto-live", AutoSelectOptions{
 		Outbounds:                 []string{"n1", "n2"},
 		SelectionMode:             SelectionModeLatency,
 		Tolerance:                 &tol,
 		InterruptExistConnections: true,
+		LearnFromConnections:      &learnFalse,
 	})
 	if err != nil {
 		t.Fatalf("NewAutoSelect error: %v", err)
