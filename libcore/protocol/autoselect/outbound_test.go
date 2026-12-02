@@ -1052,6 +1052,13 @@ func TestAutoSelectLiveTrafficProtectsCancelledSocketsUdpAndLongUpload(t *testin
 					n, err := server.Read(buf)
 					if n > 0 && destination.Fqdn == "download.example" {
 						_, _ = server.Write([]byte("DATA-CHUNK"))
+					} else if n > 0 && destination.Fqdn == "upload.example" {
+						for i := 0; i < n; i++ {
+							if buf[i] == '!' {
+								_, _ = server.Write([]byte("UPLOAD-OK"))
+								break
+							}
+						}
 					}
 					if err != nil {
 						return
@@ -1149,6 +1156,11 @@ func TestAutoSelectLiveTrafficProtectsCancelledSocketsUdpAndLongUpload(t *testin
 	}
 	if probeCalls.Load() != 0 || ob.Now() != "n1" {
 		t.Fatalf("expected continuous upload progress to prevent stall probe, active=%q probes=%d", ob.Now(), probeCalls.Load())
+	}
+	_, _ = uploadConn.Write([]byte("!"))
+	ack := make([]byte, 32)
+	if n, rErr := uploadConn.Read(ack); rErr != nil || n == 0 {
+		t.Fatalf("expected final upload ACK, got n=%d err=%v", n, rErr)
 	}
 	_ = uploadConn.Close()
 	_ = liveConn.Close()

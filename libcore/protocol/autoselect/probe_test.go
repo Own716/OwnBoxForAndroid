@@ -626,6 +626,12 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 		if tag == "n2" {
 			return 20, nil
 		}
+		if tag == "n4" {
+			return 40, nil
+		}
+		if tag == "n5" {
+			return 90, nil
+		}
 		return 60, nil
 	}
 	p.onPersistFn = func() {

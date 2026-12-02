@@ -602,6 +602,31 @@ func withAttemptTimeout(ctx context.Context, apply bool) (context.Context, conte
 	return ctx, nil
 }
 
+func (g *AutoSelect) isActiveFailureConfirmed(active string, now time.Time, threshold int) bool {
+	if g.isDialRecentlyFailed(active, now, threshold) {
+		return true
+	}
+	// When prober is running, passive no-response counts trigger verifyActiveHealth rather than
+	// switching active before probe confirmation.
+	if !g.started.Load() || g.prober == nil {
+		return g.isNoRespRecentlyFailed(active, now, threshold) || g.isPassiveRecentlyFailed(active, now, threshold)
+	}
+	return false
+}
+
+func (g *AutoSelect) candidateFailurePredicate(now time.Time, threshold int) func(tag string) bool {
+	activeTag := g.scorer.activeTagSnapshot()
+	return func(tag string) bool {
+		if g.isDialRecentlyFailed(tag, now, threshold) {
+			return true
+		}
+		if tag == activeTag && g.started.Load() && g.prober != nil {
+			return false
+		}
+		return g.isNoRespRecentlyFailed(tag, now, threshold)
+	}
+}
+
 func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	now := g.now()
 	hadDialFail := g.resetDialFail(tag)
@@ -613,7 +638,7 @@ func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 		return
 	}
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
-		return g.isDialOrNoRespRecentlyFailed(active, now, threshold)
+		return g.isActiveFailureConfirmed(active, now, threshold)
 	}) {
 		g.onActiveNodeSwitched()
 		if g.history != nil {
@@ -624,8 +649,9 @@ func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 
 func (g *AutoSelect) promoteOnTrafficSuccess(tag string) {
 	now := g.now()
+	threshold := g.failureThreshold()
 	if g.scorer.promoteRecoveredNode(tag, now, func(active string) bool {
-		return g.isNodeRecentlyFailed(active, now)
+		return g.isActiveFailureConfirmed(active, now, threshold)
 	}) {
 		g.onActiveNodeSwitched()
 		if g.history != nil {
@@ -779,9 +805,7 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()
-	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
-		return g.isDialOrNoRespRecentlyFailed(tag, now, threshold)
-	})
+	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, g.candidateFailurePredicate(now, threshold))
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
 		maxAttempts = 6
@@ -884,9 +908,7 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()
-	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, func(tag string) bool {
-		return g.isDialOrNoRespRecentlyFailed(tag, now, threshold)
-	})
+	candidates, allRecentlyFailed := g.scorer.candidateOrderWithFailures(normalizeSiteKey(siteHost), now, g.passive, g.candidateFailurePredicate(now, threshold))
 	maxAttempts := len(candidates)
 	if maxAttempts > 6 {
 		maxAttempts = 6

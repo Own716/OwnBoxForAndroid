@@ -862,6 +862,9 @@ func TestLoadBalanceInterfaceUpdatedAndDeviceWakeTriggerChecks(t *testing.T) {
 func TestLoadBalanceLiveDataAndUdpExemptFromPassiveBlackholeDegradation(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	m0 := &idleTrackedLBMember{lbMockOutbound: newLBMockOutbound("lb-0")}
+	m0.packetFn = func(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+		return net.ListenPacket("udp", "127.0.0.1:0")
+	}
 	m0.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 		client, server := net.Pipe()
 		go func() {
@@ -895,6 +898,7 @@ func TestLoadBalanceLiveDataAndUdpExemptFromPassiveBlackholeDegradation(t *testi
 	if err != nil {
 		t.Fatalf("ListenPacket error: %v", err)
 	}
+	_, _ = pConn.WriteTo([]byte("quic-init"), &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1})
 	_ = pConn.Close()
 	if lb.stats[0].noRespFails.Load() != 0 || urgentCalls.Load() != 0 {
 		t.Fatalf("expected UDP close not to count as passive failure, noResp=%d urgent=%d", lb.stats[0].noRespFails.Load(), urgentCalls.Load())
