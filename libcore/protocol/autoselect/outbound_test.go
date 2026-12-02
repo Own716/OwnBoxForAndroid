@@ -549,11 +549,18 @@ type idleTrackedMockMember struct {
 	ifaceUpdatedCalls atomic.Int64
 }
 
+var (
+	_ adapter.IdleConnectionKeeper    = (*idleTrackedMockMember)(nil)
+	_ adapter.InterfaceUpdateListener = (*idleTrackedMockMember)(nil)
+)
+
 func newIdleTrackedMockMember(tag string) *idleTrackedMockMember {
 	return &idleTrackedMockMember{
 		mockMemberOutbound: newMockMember(tag),
 	}
 }
+
+func (m *idleTrackedMockMember) SetKeepIdleConnections(_ bool) {}
 
 func (m *idleTrackedMockMember) CloseIdleConnections() {
 	m.closeIdleCalls.Add(1)
@@ -760,6 +767,8 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for TriggerUrgentProbe on passive failover")
 	}
+	ob.prober.probeMu.Lock()
+	ob.prober.probeMu.Unlock()
 	if urgentProbeCalls.Load() != 1 {
 		t.Fatalf("expected 1 urgent probe call, got %d", urgentProbeCalls.Load())
 	}

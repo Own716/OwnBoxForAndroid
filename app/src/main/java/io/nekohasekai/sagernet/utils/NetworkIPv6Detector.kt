@@ -43,6 +43,23 @@ object NetworkIPv6Detector {
             !addr.isAnyLocalAddress
     }
 
+    internal fun buildAddressSignature(addresses: Iterable<InetAddress?>): String {
+        val usable = ArrayList<String>()
+        for (addr in addresses) {
+            if (addr == null) continue
+            if (isUsableIPv4Address(addr) || isPublicIPv6Address(addr)) {
+                addr.hostAddress?.let { usable.add(it) }
+            }
+        }
+        usable.sort()
+        return usable.joinToString(",")
+    }
+
+    fun buildAddressSignature(linkProperties: LinkProperties?): String {
+        if (linkProperties == null) return ""
+        return buildAddressSignature(linkProperties.linkAddresses.mapNotNull { it.address })
+    }
+
     internal fun evaluateCapabilities(
         addresses: Collection<InetAddress>,
         hasRoutesInfo: Boolean,

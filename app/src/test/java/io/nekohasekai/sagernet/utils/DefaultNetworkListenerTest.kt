@@ -9,9 +9,10 @@ class DefaultNetworkListenerTest {
 
     @Test
     fun buildAddressSignatureFiltersNoiseIsOrderIndependentAndDetectsIpChanges() {
-        val initial = DefaultNetworkListener.buildAddressSignature(
+        val v6Addr = InetAddress.getByName("240e:940:602::100")
+        val initial = NetworkIPv6Detector.buildAddressSignature(
             listOf(
-                InetAddress.getByName("240e:940:602::100"),
+                v6Addr,
                 InetAddress.getByName("fe80::1"),
                 InetAddress.getByName("fd12::1"),
                 InetAddress.getByName("127.0.0.1"),
@@ -20,7 +21,7 @@ class DefaultNetworkListenerTest {
                 InetAddress.getByName("10.0.0.2"),
             )
         )
-        val reorderedSameWithExtraNoise = DefaultNetworkListener.buildAddressSignature(
+        val reorderedSameWithExtraNoise = NetworkIPv6Detector.buildAddressSignature(
             listOf(
                 InetAddress.getByName("10.0.0.2"),
                 InetAddress.getByName("::1"),
@@ -29,10 +30,10 @@ class DefaultNetworkListenerTest {
                 InetAddress.getByName("240e:940:602::100"),
             )
         )
-        assertEquals("10.0.0.2,240e:940:602::100", initial)
+        assertEquals("10.0.0.2,${v6Addr.hostAddress}", initial)
         assertEquals(initial, reorderedSameWithExtraNoise)
 
-        val changedIpv4 = DefaultNetworkListener.buildAddressSignature(
+        val changedIpv4 = NetworkIPv6Detector.buildAddressSignature(
             listOf(
                 InetAddress.getByName("10.0.0.8"),
                 InetAddress.getByName("240e:940:602::100"),
@@ -40,7 +41,7 @@ class DefaultNetworkListenerTest {
         )
         assertNotEquals(initial, changedIpv4)
 
-        val changedIpv6Only = DefaultNetworkListener.buildAddressSignature(
+        val changedIpv6Only = NetworkIPv6Detector.buildAddressSignature(
             listOf(
                 InetAddress.getByName("10.0.0.2"),
             )

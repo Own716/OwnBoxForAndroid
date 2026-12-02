@@ -80,22 +80,41 @@ jobs:
           {
             echo "go=1.26"
             grep '^SINGBOX_VERSION=' nb4a.properties | tr -d '\r'
-            git ls-files buildScript/lib/core buildScript/lib/core.sh buildScript/init/env.sh buildScript/init/env_ndk.sh libcore | LC_ALL=C sort | xargs sha1sum
+            git ls-files buildScript/lib/core buildScript/lib/core.sh buildScript/init/env.sh buildScript/init/env_ndk.sh libcore | grep -v '_test\.go$' | LC_ALL=C sort | xargs sha1sum
           } | sha1sum > libcore_fingerprint
+          {
+            echo "go=1.26"
+            grep '^SINGBOX_VERSION=' nb4a.properties | tr -d '\r'
+            git ls-files buildScript/lib/core buildScript/lib/core.sh buildScript/init/env.sh buildScript/init/env_ndk.sh libcore | LC_ALL=C sort | xargs sha1sum
+          } | sha1sum > libcore_test_fingerprint
       - name: LibCore Cache
         id: cache
         uses: actions/cache@v4
         with:
           path: |
             app/libs/libcore.aar
-          key: libcore-aar-v2-${{ hashFiles('libcore_fingerprint') }}
+          key: libcore-aar-v3-${{ hashFiles('libcore_fingerprint') }}
+      - name: LibCore Test Cache
+        id: test_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            libcore/.tests-passed
+          key: libcore-test-v1-${{ hashFiles('libcore_test_fingerprint') }}
       - name: Install Golang
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' || steps.test_cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
           cache: true
           cache-dependency-path: libcore/go.sum
+      - name: Prepare Sing-Box Source
+        if: steps.cache.outputs.cache-hit != 'true' || steps.test_cache.outputs.cache-hit != 'true'
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Run LibCore Unit Tests
+        if: steps.test_cache.outputs.cache-hit != 'true'
+        run: |
+          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... . && touch .tests-passed
       - name: Gomobile Tools Cache
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
@@ -107,10 +126,6 @@ jobs:
       - name: Native Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./run lib core
-      - name: Run LibCore Unit Tests
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... .
       - name: Verify LibCore AAR
         run: |
           test -s app/libs/libcore.aar

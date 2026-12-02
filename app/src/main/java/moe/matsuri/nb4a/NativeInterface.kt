@@ -237,7 +237,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         }
         if (canDebounce) {
             val quickAddrSig = runCatching {
-                DefaultNetworkListener.buildAddressSignature(SagerNet.connectivity.getLinkProperties(network))
+                NetworkIPv6Detector.buildAddressSignature(SagerNet.connectivity.getLinkProperties(network))
             }.getOrNull()
             if (quickAddrSig != null && quickAddrSig == state.addressSignature) {
                 state.suppressed++
@@ -261,7 +261,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                 Thread.sleep(100)
                 return@repeat
             }
-            val addrSignature = DefaultNetworkListener.buildAddressSignature(linkProperties)
+            val addrSignature = NetworkIPv6Detector.buildAddressSignature(linkProperties)
             // 结果与上次完全相同（含同网卡 IP 签名）：短路，不调 Go。
             // Go 侧 unchanged 路径本就只是 UpdateInterfaces 刷缓存后 skip ResetNetwork，
             // 不上报零语义损失（下次真实变化时全链照跑、缓存照刷）。

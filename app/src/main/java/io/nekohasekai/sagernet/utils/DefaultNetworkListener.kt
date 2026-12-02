@@ -18,27 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.runBlocking
-import java.net.InetAddress
 import java.net.UnknownHostException
 
 object DefaultNetworkListener {
-
-    internal fun buildAddressSignature(addresses: Iterable<InetAddress?>): String {
-        val usable = ArrayList<String>()
-        for (addr in addresses) {
-            if (addr == null) continue
-            if (NetworkIPv6Detector.isUsableIPv4Address(addr) || NetworkIPv6Detector.isPublicIPv6Address(addr)) {
-                addr.hostAddress?.let { usable.add(it) }
-            }
-        }
-        usable.sort()
-        return usable.joinToString(",")
-    }
-
-    fun buildAddressSignature(linkProperties: LinkProperties?): String {
-        if (linkProperties == null) return ""
-        return buildAddressSignature(linkProperties.linkAddresses.mapNotNull { it.address })
-    }
     private sealed class NetworkMessage {
         class Start(val key: Any, val listener: (Network?) -> Unit) : NetworkMessage() {
             val processed = CompletableDeferred<Unit>()
@@ -164,7 +146,7 @@ object DefaultNetworkListener {
             val lp = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull()
             lastKnownPublicIPv6 = lp?.let { NetworkIPv6Detector.inspectLinkProperties(it).hasPublicIPv6 }
             lastKnownInterfaceName = lp?.interfaceName
-            lastKnownAddressSignature = lp?.let { buildAddressSignature(it) }
+            lastKnownAddressSignature = lp?.let { NetworkIPv6Detector.buildAddressSignature(it) }
             if (lp != null) {
                 NetworkIPv6Detector.syncToCore(lp)
             }
@@ -176,7 +158,7 @@ object DefaultNetworkListener {
             if (lastUpdateNetwork != null && lastUpdateNetwork != network) return
             val hasPublicIPv6 = NetworkIPv6Detector.inspectLinkProperties(linkProperties).hasPublicIPv6
             val newIfaceName = linkProperties.interfaceName
-            val newAddrSignature = buildAddressSignature(linkProperties)
+            val newAddrSignature = NetworkIPv6Detector.buildAddressSignature(linkProperties)
             val ipv6Changed = lastKnownPublicIPv6 != hasPublicIPv6
             val ifaceChanged = !newIfaceName.isNullOrBlank() && lastKnownInterfaceName != newIfaceName
             val addrChanged = lastKnownAddressSignature != newAddrSignature
