@@ -14,6 +14,7 @@ import (
 	"github.com/sagernet/sing-box/common/interrupt"
 	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing/common/bufio"
 	"github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
@@ -579,7 +580,7 @@ type externalCtxCaptureCM struct {
 	gotUDP      chan struct{}
 }
 
-func (m *externalCtxCaptureCM) NewConnection(ctx context.Context, ob adapter.Outbound, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+func (m *externalCtxCaptureCM) NewConnection(ctx context.Context, this N.Dialer, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
 	m.tcpExternal.Store(interrupt.IsExternalConnectionFromContext(ctx))
 	_ = conn.Close()
 	if onClose != nil {
@@ -591,7 +592,7 @@ func (m *externalCtxCaptureCM) NewConnection(ctx context.Context, ob adapter.Out
 	}
 }
 
-func (m *externalCtxCaptureCM) NewPacketConnection(ctx context.Context, ob adapter.Outbound, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+func (m *externalCtxCaptureCM) NewPacketConnection(ctx context.Context, this N.Dialer, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
 	m.udpExternal.Store(interrupt.IsExternalConnectionFromContext(ctx))
 	_ = conn.Close()
 	if onClose != nil {
@@ -636,7 +637,7 @@ func TestAutoSelectNewConnectionTagsExternalContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListenPacket error: %v", err)
 	}
-	ob.NewPacketConnection(context.Background(), pConn.(N.PacketConn), adapter.InboundContext{}, nil)
+	ob.NewPacketConnection(context.Background(), bufio.NewPacketConn(pConn), adapter.InboundContext{}, nil)
 	select {
 	case <-cm.gotUDP:
 	case <-time.After(time.Second):
@@ -678,13 +679,12 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 	ctx := newAutoSelectTestContext(mgr)
 	router := &stubAutoSelectRouter{}
 	learnFalse := false
-	interruptFalse := false
 
 	ob, err := NewAutoSelect(ctx, router, log.NewNOPFactory().Logger(), "auto-noresp", AutoSelectOptions{
 		Outbounds:                 []string{"n1", "n2"},
 		SelectionMode:             SelectionModePriority,
 		LearnFromConnections:      &learnFalse,
-		InterruptExistConnections: &interruptFalse,
+		InterruptExistConnections: false,
 	})
 	if err != nil {
 		t.Fatalf("NewAutoSelect error: %v", err)
