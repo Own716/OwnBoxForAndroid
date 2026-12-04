@@ -9,12 +9,12 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="54dp"
+    android:minHeight="52dp"
     android:orientation="horizontal"
     android:paddingStart="16dp"
-    android:paddingTop="10dp"
+    android:paddingTop="7dp"
     android:paddingEnd="16dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="7dp">
 
     <TextView
         android:id="@+id/text_member_index"
@@ -56,9 +56,10 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="2"
                 android:textColor="?android:attr/textColorPrimary"
-                android:textSize="15sp"
+                android:textSize="14.5sp"
                 tools:text="🇯🇵 日本·移联02" />
 
             <TextView
@@ -80,14 +81,29 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/text_member_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="11.5sp"
+            android:visibility="gone"
+            tools:text="Kitty Network."
+            tools:visibility="visible" />
+
+        <TextView
             android:id="@+id/text_member_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="3"
             android:textColor="?android:attr/textColorSecondary"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:visibility="gone"
             tools:text="Head &quot;http://cp.cloudflare.com/&quot;: context deadline exceeded"
             tools:visibility="visible" />

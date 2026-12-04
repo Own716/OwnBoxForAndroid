@@ -201,8 +201,8 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     companion object {
-        /** Synthetic ProxyGroup ID used for the "All Groups" tab. Must be negative to avoid DB collision. */
-        const val ALL_GROUPS_SENTINEL_ID = -1L
+        /** Synthetic ProxyGroup ID used for the "All Groups" tab. Must be negative and != RecyclerView.NO_ID (-1L). */
+        const val ALL_GROUPS_SENTINEL_ID = -2L
         val recentlyUpdatedGroupIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
@@ -4616,6 +4616,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         fun reload(now: Boolean = false) {
             val generation = reloadGeneration.incrementAndGet()
+            val isSwitchPopup = select && (activity is SwitchActivity)
 
             runOnDefaultDispatcher {
                 val allInDb = SagerDatabase.groupDao.allGroups()
@@ -4631,17 +4632,28 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
 
+                val activeSelectedGroupId = when {
+                    selectedItem != null -> selectedItem.groupId
+                    isSwitchPopup && DataStore.selectedProxy > 0L ->
+                        SagerDatabase.proxyDao.getById(DataStore.selectedProxy)?.groupId
+                            ?: DataStore.selectedGroup.takeIf { it > 0L }
+                    else -> null
+                }
+
                 val currentSnapshot = groupList.toList()
                 val browsingGroupId = if (selectedGroupIndex in currentSnapshot.indices) {
                     currentSnapshot[selectedGroupIndex].id
+                } else if (!hasInitializedTabs) {
+                    0L
                 } else {
-                    if (select) ALL_GROUPS_SENTINEL_ID else DataStore.selectedGroup
+                    if (select && !isSwitchPopup) ALL_GROUPS_SENTINEL_ID else DataStore.selectedGroup
                 }
                 val wasOnAllGroupsTab = browsingGroupId == ALL_GROUPS_SENTINEL_ID
                 var selectedGroup = if (browsingGroupId > 0L && newGroupList.any { it.id == browsingGroupId }) {
                     browsingGroupId
                 } else if (select) {
-                    selectedItem?.groupId?.takeIf { gid -> newGroupList.any { it.id == gid } }
+                    activeSelectedGroupId?.takeIf { gid -> newGroupList.any { it.id == gid } }
+                        ?: DataStore.selectedGroup.takeIf { gid -> isSwitchPopup && gid > 0L && newGroupList.any { it.id == gid } }
                         ?: newGroupList.firstOrNull { it.id > 0L }?.id
                         ?: 0L
                 } else {
@@ -4676,14 +4688,19 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
 
-                // Inject "All" tab sentinel at position 0 in select mode or when user setting enables it
-                if ((select || DataStore.showAllGroupsTab) && newGroupList.isNotEmpty()) {
+                // Inject "All" tab sentinel at position 0 in node-picker mode or when user setting enables it
+                val shouldShowAllGroupsTab = if (isSwitchPopup) {
+                    DataStore.showAllGroupsTab
+                } else {
+                    select || DataStore.showAllGroupsTab
+                }
+                if (shouldShowAllGroupsTab && newGroupList.isNotEmpty()) {
                     val sentinelGroup = ProxyGroup().apply {
                         id = ALL_GROUPS_SENTINEL_ID
                         name = app.getString(R.string.group_tab_all)
                     }
                     newGroupList.add(0, sentinelGroup)
-                    val preferAllDefault = select && (multiSelect || selectedItem == null) && !hasInitializedTabs
+                    val preferAllDefault = select && !isSwitchPopup && (multiSelect || selectedItem == null) && !hasInitializedTabs
                     if (wasOnAllGroupsTab || preferAllDefault) {
                         newSelectedGroupIndex = 0
                     } else if (newSelectedGroupIndex != null && newSelectedGroupIndex!! >= 0) {
@@ -5116,7 +5133,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     configurationListView.adapter = adapter
                 }
                 lastCompactProfileRows = DataStore.compactProfileRows
-                if (adapter?.hasLoadedOnce == false) {
+                if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
                     adapter?.reloadProfiles()
                 }
             } else {
@@ -5326,6 +5343,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             configurationListView.adapter = adapter
             (configurationListView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
             configurationListView.setItemViewCacheSize(20)
+            if (adapter?.hasTriggeredLoad == false) {
+                adapter?.reloadProfiles()
+            }
             io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
                 configurationListView.attachSmoothOverscroll()
             }
@@ -6351,6 +6371,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             @Volatile
             var hasLoadedOnce: Boolean = false
+            @Volatile
+            var hasTriggeredLoad: Boolean = false
             private val reloadGeneration = AtomicLong(0L)
 
             override suspend fun groupUpdated(group: ProxyGroup) {
@@ -6385,6 +6407,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun reloadProfiles() {
                 if (!::proxyGroup.isInitialized) return
+                hasTriggeredLoad = true
                 val generation = reloadGeneration.incrementAndGet()
                 val isAll = isAllGroupsTab
                 val groupSnapshot = proxyGroup
