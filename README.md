@@ -33,7 +33,7 @@
     <td width="50%" valign="top">
       <strong>花海云</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
-      <a href="https://huahaiyun.xyz/#/register?code=dRjMxEhb">注册入口</a>
+      <a href="https://huahaiyun.xyz/#/register?code=dRjMxEhb">注册入口</a>　|　<a href="https://t.me/KarenOwn/266">套餐详情</a>
     </td>
     <td width="50%" valign="top">
       <strong>Kitty Network</strong><br />
@@ -45,7 +45,7 @@
     <td width="50%" valign="top">
       <strong>五毛节点</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
-      <a href="https://apexkey.top/register?ref=SK64WNQK">注册入口</a>
+      <a href="https://apexkey.top/register?ref=SK64WNQK">注册入口</a>　|　<a href="https://t.me/KarenOwn/258">套餐详情</a>
     </td>
     <td width="50%" valign="top">
       <strong>NIVA</strong><br />
