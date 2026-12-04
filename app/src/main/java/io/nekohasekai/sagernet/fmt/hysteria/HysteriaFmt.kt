@@ -5,9 +5,67 @@ import io.nekohasekai.sagernet.fmt.LOCALHOST
 import io.nekohasekai.sagernet.ktx.*
 import moe.matsuri.nb4a.SingBoxOptions
 import moe.matsuri.nb4a.utils.listByLineOrComma
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.File
+import java.util.Base64
+
+internal fun parseBoolFlag(value: String?): Boolean {
+    return when (value?.trim()?.lowercase()) {
+        "1", "true", "yes" -> true
+        else -> false
+    }
+}
+
+private fun HttpUrl.queryParamIgnoreCase(vararg names: String): String? {
+    for (name in names) {
+        queryParameter(name)?.let { return it }
+    }
+    for (i in 0 until querySize) {
+        val paramName = queryParameterName(i)
+        if (names.any { it.equals(paramName, ignoreCase = true) }) {
+            return queryParameterValue(i)
+        }
+    }
+    return null
+}
+
+/**
+ * Normalizes user- or subscription-supplied SHA-256 certificate pin values into
+ * standard Base64-encoded 32-byte digests accepted by sing-box `certificate_sha256`.
+ * Invalid values (e.g. uTLS browser names like "chrome") are ignored.
+ */
+fun normalizeHysteriaPinSha256(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.split('\n', ',')
+        .mapNotNull { normalizeSinglePinSha256(it) }
+        .distinct()
+}
+
+private fun normalizeSinglePinSha256(token: String): String? {
+    var s = token.trim()
+    if (s.isEmpty()) return null
+    if (s.startsWith("sha256/", ignoreCase = true) || s.startsWith("sha256:", ignoreCase = true)) {
+        s = s.substring(7).trim()
+    }
+    val hexCandidate = s.replace(":", "").replace("-", "").replace(Regex("\\s+"), "")
+    if (hexCandidate.length == 64 && hexCandidate.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        val bytes = ByteArray(32) { idx ->
+            hexCandidate.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+        }
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+    var b64Candidate = s.replace(Regex("\\s+"), "").replace('-', '+').replace('_', '/')
+    when (b64Candidate.length % 4) {
+        1 -> return null
+        2 -> b64Candidate += "=="
+        3 -> b64Candidate += "="
+    }
+    val decoded = runCatching { Base64.getDecoder().decode(b64Candidate) }.getOrNull() ?: return null
+    if (decoded.size != 32) return null
+    return Base64.getEncoder().encodeToString(decoded)
+}
 
 
 // hysteria://host:port?auth=123456&peer=sni.domain&insecure=1|0&upmbps=100&downmbps=100&alpn=hysteria&obfs=xplus&obfsParam=123456#remarks
@@ -31,8 +89,8 @@ fun parseHysteria1(url: String): HysteriaBean {
             authPayloadType = HysteriaBean.TYPE_STRING
             authPayload = it
         }
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
+        link.queryParamIgnoreCase("insecure", "allowInsecure", "allow_insecure", "skip-cert-verify", "skip_cert_verify")?.also {
+            allowInsecure = parseBoolFlag(it)
         }
         link.queryParameter("upmbps")?.also {
             uploadMbps = it.toIntOrNull() ?: uploadMbps
@@ -80,11 +138,14 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParameter("mport")?.also {
             serverPorts = it
         }
-        link.queryParameter("sni")?.also {
+        link.queryParamIgnoreCase("sni", "peer")?.takeIf { it.isNotBlank() }?.also {
             sni = it
         }
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
+        link.queryParamIgnoreCase("insecure", "allowInsecure", "allow_insecure", "skip-cert-verify", "skip_cert_verify")?.also {
+            allowInsecure = parseBoolFlag(it)
+        }
+        link.queryParamIgnoreCase("alpn")?.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }?.also {
+            alpn = it
         }
 //        link.queryParameter("upmbps")?.also {
 //            uploadMbps = it.toIntOrNull() ?: uploadMbps
@@ -98,21 +159,27 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParameter("obfs-password")?.also {
             obfuscation = it
         }
-//        link.queryParameter("pinSHA256")?.also {
-//            // TODO your box do not support it
-//        }
+        link.queryParamIgnoreCase("pinSHA256", "pin_sha256", "pin-sha256", "fingerprint", "certificate_sha256")?.trim()?.takeIf {
+            normalizeHysteriaPinSha256(it).isNotEmpty()
+        }?.also {
+            pinSha256 = it
+        }
+        link.queryParamIgnoreCase("ca", "cert")?.takeIf { it.contains("BEGIN CERTIFICATE") }?.also {
+            caText = it
+        }
     }
 }
 
 fun HysteriaBean.toUri(): String {
     var un = ""
     var pw = ""
+    val auth = authPayload.orEmpty()
     if (protocolVersion == 2) {
-        if (authPayload.contains(":")) {
-            un = authPayload.substringBefore(":")
-            pw = authPayload.substringAfter(":")
+        if (auth.contains(":")) {
+            un = auth.substringBefore(":")
+            pw = auth.substringAfter(":")
         } else {
-            un = authPayload
+            un = auth
         }
     }
     //
@@ -124,25 +191,25 @@ fun HysteriaBean.toUri(): String {
     if (isMultiPort(displayAddress())) {
         builder.addQueryParameter("mport", serverPorts)
     }
-    if (name.isNotBlank()) {
+    if (!name.isNullOrBlank()) {
         builder.encodedFragment(name.urlSafe())
     }
-    if (allowInsecure) {
+    if (allowInsecure == true) {
         builder.addQueryParameter("insecure", "1")
     }
     if (protocolVersion == 1) {
-        if (sni.isNotBlank()) {
+        if (!sni.isNullOrBlank()) {
             builder.addQueryParameter("peer", sni)
         }
-        if (authPayload.isNotBlank()) {
-            builder.addQueryParameter("auth", authPayload)
+        if (auth.isNotBlank()) {
+            builder.addQueryParameter("auth", auth)
         }
         builder.addQueryParameter("upmbps", "$uploadMbps")
         builder.addQueryParameter("downmbps", "$downloadMbps")
-        if (alpn.isNotBlank()) {
+        if (!alpn.isNullOrBlank()) {
             builder.addQueryParameter("alpn", alpn)
         }
-        if (obfuscation.isNotBlank()) {
+        if (!obfuscation.isNullOrBlank()) {
             builder.addQueryParameter("obfs", "xplus")
             builder.addQueryParameter("obfsParam", obfuscation)
         }
@@ -156,10 +223,13 @@ fun HysteriaBean.toUri(): String {
             }
         }
     } else {
-        if (sni.isNotBlank()) {
+        if (!sni.isNullOrBlank()) {
             builder.addQueryParameter("sni", sni)
         }
-        if (obfuscation.isNotBlank()) {
+        if (!pinSha256.isNullOrBlank()) {
+            builder.addQueryParameter("pinSHA256", pinSha256)
+        }
+        if (!obfuscation.isNullOrBlank()) {
             val effObfsType = obfsType?.takeIf { it.isNotBlank() } ?: "salamander"
             builder.addQueryParameter("obfs", effObfsType)
             builder.addQueryParameter("obfs-password", obfuscation)
@@ -312,10 +382,16 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 } else {
                     alpn = listOf("h3")
                 }
+                val effectiveInsecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
                 if (!bean.caText.isNullOrBlank()) {
                     certificate = bean.caText
+                } else if (!effectiveInsecure) {
+                    val pinned = normalizeHysteriaPinSha256(bean.pinSha256)
+                    if (pinned.isNotEmpty()) {
+                        certificate_sha256 = pinned
+                    }
                 }
-                insecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                insecure = effectiveInsecure
                 enabled = true
             }
         }
@@ -375,10 +451,16 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 } else {
                     alpn = listOf("h3")
                 }
+                val effectiveInsecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
                 if (!bean.caText.isNullOrBlank()) {
                     certificate = bean.caText
+                } else if (!effectiveInsecure) {
+                    val pinned = normalizeHysteriaPinSha256(bean.pinSha256)
+                    if (pinned.isNotEmpty()) {
+                        certificate_sha256 = pinned
+                    }
                 }
-                insecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                insecure = effectiveInsecure
                 enabled = true
             }
         }

@@ -25,6 +25,7 @@ public class HysteriaBean extends AbstractBean {
     public String obfsType;
     public String sni;
     public String caText;
+    public String pinSha256;
     public Integer uploadMbps;
     public Integer downloadMbps;
     public Boolean allowInsecure;
@@ -65,6 +66,7 @@ public class HysteriaBean extends AbstractBean {
         if (sni == null) sni = "";
         if (alpn == null) alpn = "";
         if (caText == null) caText = "";
+        if (pinSha256 == null) pinSha256 = "";
         if (allowInsecure == null) allowInsecure = false;
 
         if (protocolVersion == 1) {
@@ -84,7 +86,7 @@ public class HysteriaBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(8);
+        output.writeInt(9);
         super.serialize(output);
 
         output.writeInt(protocolVersion);
@@ -107,6 +109,7 @@ public class HysteriaBean extends AbstractBean {
         output.writeInt(hopInterval);
         output.writeString(serverPorts);
         output.writeString(obfsType);
+        output.writeString(pinSha256);
     }
 
     @Override
@@ -155,6 +158,11 @@ public class HysteriaBean extends AbstractBean {
             obfsType = input.readString();
         } else {
             obfsType = "salamander";
+        }
+        if (version >= 9) {
+            pinSha256 = input.readString();
+        } else {
+            pinSha256 = "";
         }
     }
 

@@ -106,7 +106,11 @@ object Protocols {
                 "DNS 解析失败"
             }
 
-            msgL.contains("certificate") || msgL.contains("handshake") || msgL.contains("tls:") || msgL.contains("x509") -> {
+            msgL.contains("x509") || msgL.contains("certificate") || msgL.contains("unknown authority") || msgL.contains("self-signed") || msgL.contains("self signed") -> {
+                "TLS 证书校验失败"
+            }
+
+            msgL.contains("handshake") || msgL.contains("tls:") -> {
                 "TLS 握手失败"
             }
 

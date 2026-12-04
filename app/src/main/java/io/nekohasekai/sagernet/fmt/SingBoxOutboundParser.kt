@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.fmt
 
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.fmt.juicity.JuicityBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
@@ -133,6 +134,9 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
             uploadMbps = json.getIntNya("up_mbps")
             downloadMbps = json.getIntNya("down_mbps")
             json.optJSONObject("obfs")?.let {
+                it.getStr("type")?.takeIf { t -> t.isNotBlank() }?.let { t ->
+                    obfsType = t
+                }
                 obfuscation = it.getStr("password") ?: ""
             }
             json.getIntNya("stream_receive_window")?.let { streamReceiveWindow = it }
@@ -141,8 +145,12 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
             parseSingBoxHopInterval(json)?.let { hopInterval = it }
             if (tls != null) {
                 sni = tls.sni
+                alpn = tls.alpn
                 caText = tls.certificates
                 allowInsecure = tls.allowInsecure
+                if (normalizeHysteriaPinSha256(tls.certificateSha256).isNotEmpty()) {
+                    pinSha256 = tls.certificateSha256
+                }
             }
         }
 
@@ -327,6 +335,7 @@ private class SingBoxTLSFields {
     var alpn: String = ""
     var allowInsecure: Boolean = false
     var certificates: String = ""
+    var certificateSha256: String = ""
     var clientCertificate: String = ""
     var clientKey: String = ""
     var utlsFingerprint: String = ""
@@ -348,6 +357,11 @@ private fun JSONObject.parseSingBoxTLS(): SingBoxTLSFields? {
         certificates = when (val cert = tls.opt("certificate")) {
             is String -> cert
             is JSONArray -> cert.toStringList().joinToString("\n")
+            else -> ""
+        }
+        certificateSha256 = when (val pin = tls.opt("certificate_sha256")) {
+            is String -> pin
+            is JSONArray -> pin.toStringList().joinToString("\n")
             else -> ""
         }
         clientCertificate = tls.getStr("client_certificate_path")

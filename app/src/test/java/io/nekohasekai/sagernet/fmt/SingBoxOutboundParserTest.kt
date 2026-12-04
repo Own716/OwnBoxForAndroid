@@ -285,4 +285,39 @@ class SingBoxOutboundParserTest {
         assertTrue(checkTfo(io.nekohasekai.sagernet.fmt.trojan.TrojanBean()))
         assertTrue(checkTfo(io.nekohasekai.sagernet.fmt.v2ray.VMessBean().apply { type = "tcp" }))
     }
+
+    @Test
+    fun parseHy2WithTlsPinAlpnAndObfsType() {
+        val expectedBase64 = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 0x11.toByte() })
+        val json = JSONObject(
+            """
+            {
+              "type": "hysteria2",
+              "tag": "HY2-Pinned",
+              "server": "hy2.example.com",
+              "server_port": 443,
+              "password": "secret",
+              "obfs": {
+                "type": "salamander",
+                "password": "obfspassword"
+              },
+              "tls": {
+                "enabled": true,
+                "server_name": "bing.com",
+                "alpn": ["h3", "h2"],
+                "insecure": false,
+                "certificate_sha256": ["$expectedBase64"]
+              }
+            }
+            """.trimIndent()
+        )
+        val bean = parseSingBoxOutbound(json) as HysteriaBean
+        assertEquals(2, bean.protocolVersion)
+        assertEquals("salamander", bean.obfsType)
+        assertEquals("obfspassword", bean.obfuscation)
+        assertEquals("bing.com", bean.sni)
+        assertEquals("h3\nh2", bean.alpn)
+        assertFalse(bean.allowInsecure)
+        assertEquals(expectedBase64, bean.pinSha256)
+    }
 }

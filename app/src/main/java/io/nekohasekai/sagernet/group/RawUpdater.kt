@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.parseSingBoxOutbound
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria1Json
 import io.nekohasekai.sagernet.fmt.juicity.JuicityBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
@@ -46,6 +47,14 @@ import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
 import androidx.core.net.toUri
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal fun parseYamlBool(value: Any?): Boolean {
+    return when (value) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        else -> value?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes")
+    }
+}
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
@@ -561,7 +570,7 @@ object RawUpdater : GroupUpdater() {
                                 setTLS(proxy["tls"]?.toString() == "true")
                                 sni = proxy["sni"]?.toString()
                                 name = proxy["name"]?.toString()
-                                allowInsecure = proxy["skip-cert-verify"]?.toString() == "true"
+                                allowInsecure = parseYamlBool(proxy["skip-cert-verify"])
                             })
                         }
 
@@ -695,7 +704,7 @@ object RawUpdater : GroupUpdater() {
                                         (opt.value as? List<Any>)?.joinToString("\n")
 
                                     "skip-cert-verify" -> bean.allowInsecure =
-                                        opt.value as? Boolean == true
+                                        parseYamlBool(opt.value)
 
                                     "client-fingerprint" -> bean.utlsFingerprint =
                                         opt.value as String
@@ -863,7 +872,7 @@ object RawUpdater : GroupUpdater() {
 
                                     "sni" -> bean.sni = opt.value.toString()
                                     "skip-cert-verify" -> bean.allowInsecure =
-                                        opt.value.toString() == "true"
+                                        parseYamlBool(opt.value)
 
                                     "alpn" -> {
                                         val alpn = (opt.value as? (List<String>))
@@ -974,7 +983,13 @@ object RawUpdater : GroupUpdater() {
                                     "sni" -> bean.sni = opt.value.toString()
 
                                     "skip-cert-verify" -> bean.allowInsecure =
-                                        opt.value.toString() == "true"
+                                        parseYamlBool(opt.value)
+
+                                    "ca-str" -> bean.caText = opt.value.toString()
+
+                                    "ca" -> opt.value.toString().takeIf { it.contains("BEGIN CERTIFICATE") }?.let {
+                                        bean.caText = it
+                                    }
 
                                     "up" -> bean.uploadMbps =
                                         opt.value.toString().substringBefore(" ").toIntOrNull()
@@ -991,7 +1006,7 @@ object RawUpdater : GroupUpdater() {
                                         opt.value.toString().toIntOrNull() ?: 0
 
                                     "disable-mtu-discovery" -> bean.disableMtuDiscovery =
-                                        opt.value.toString() == "true" || opt.value.toString() == "1"
+                                        parseYamlBool(opt.value)
 
                                     "alpn" -> {
                                         val alpn = (opt.value as? (List<String>))
@@ -1017,14 +1032,43 @@ object RawUpdater : GroupUpdater() {
                                     "port" -> bean.serverPorts = opt.value.toString()
                                     "ports" -> hopPorts = opt.value.toString()
 
+                                    "obfs" -> opt.value.toString().takeIf { it.isNotBlank() }?.let {
+                                        bean.obfsType = it
+                                    }
+
                                     "obfs-password" -> bean.obfuscation = opt.value.toString()
 
                                     "password" -> bean.authPayload = opt.value.toString()
 
                                     "sni" -> bean.sni = opt.value.toString()
 
+                                    "alpn" -> {
+                                        bean.alpn = when (val v = opt.value) {
+                                            is List<*> -> v.mapNotNull {
+                                                it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() }
+                                            }.joinToString("\n")
+                                            else -> v.toString().trim()
+                                        }
+                                    }
+
                                     "skip-cert-verify" -> bean.allowInsecure =
-                                        opt.value.toString() == "true"
+                                        parseYamlBool(opt.value)
+
+                                    "ca-str" -> bean.caText = opt.value.toString()
+
+                                    "ca" -> opt.value.toString().takeIf { it.contains("BEGIN CERTIFICATE") }?.let {
+                                        bean.caText = it
+                                    }
+
+                                    "fingerprint", "pin-sha256", "pinsha256", "certificate-sha256" -> {
+                                        val rawPin = opt.value.toString().trim()
+                                        if (normalizeHysteriaPinSha256(rawPin).isNotEmpty()) {
+                                            bean.pinSha256 = rawPin
+                                        }
+                                    }
+
+                                    "disable-mtu-discovery" -> bean.disableMtuDiscovery =
+                                        parseYamlBool(opt.value)
 
                                     "up" -> bean.uploadMbps =
                                         opt.value.toString().substringBefore(" ").toIntOrNull() ?: 0
@@ -1060,7 +1104,7 @@ object RawUpdater : GroupUpdater() {
                                     "password" -> bean.token = opt.value.toString()
 
                                     "skip-cert-verify" -> bean.allowInsecure =
-                                        opt.value.toString() == "true"
+                                        parseYamlBool(opt.value)
 
                                     "disable-sni" -> bean.disableSNI =
                                         opt.value.toString() == "true"
@@ -1107,7 +1151,7 @@ object RawUpdater : GroupUpdater() {
                                     "uuid" -> bean.uuid = opt.value.toString()
                                     "password" -> bean.password = opt.value.toString()
                                     "sni", "servername" -> bean.sni = opt.value.toString()
-                                    "skip-cert-verify" -> bean.allowInsecure = opt.value.toString() == "true"
+                                    "skip-cert-verify" -> bean.allowInsecure = parseYamlBool(opt.value)
                                     "pinned-certchain-sha256", "pin-cert" -> bean.pinnedCertchainSha256 = opt.value.toString()
                                 }
                             }

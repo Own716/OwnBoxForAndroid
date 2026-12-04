@@ -179,6 +179,7 @@
     <string name="document">文件</string>
     <string name="early_data_header_name">前置資料標頭</string>
     <string name="certificates">憑證</string>
+    <string name="cert_pin_sha256">憑證 SHA-256 指紋</string>
     <string name="alpn">應用層通訊協定協商</string>
     <string name="grpc_service_name">gRPC 服務名稱</string>
     <string name="http_path">HTTP 路徑</string>
