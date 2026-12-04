@@ -57,14 +57,15 @@ type sniffOverrideOutbound struct {
 
 func (w *sniffOverrideOutbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	dest := customUrltest.RewriteSniffedDestination(ctx, destination)
-	return w.Outbound.DialContext(ctx, network, dest)
+	return w.Outbound.DialContext(customUrltest.MarkSniffOverrideConsumed(ctx), network, dest)
 }
 
 func (w *sniffOverrideOutbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	dest := customUrltest.RewriteSniffedDestination(ctx, destination)
-	conn, err := w.Outbound.ListenPacket(ctx, dest)
+	childCtx := customUrltest.MarkSniffOverrideConsumed(ctx)
+	conn, err := w.Outbound.ListenPacket(childCtx, dest)
 	if err != nil && dest != destination && strings.Contains(err.Error(), "domain destination is not supported") {
-		return w.Outbound.ListenPacket(ctx, destination)
+		return w.Outbound.ListenPacket(childCtx, destination)
 	}
 	return conn, err
 }

@@ -1326,6 +1326,7 @@ func (s *LoadBalance) recordDialOutcomeFailure(idx int) {
 
 func (s *LoadBalance) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	destination = urltestPkg.RewriteSniffedDestination(ctx, destination)
+	ctx = urltestPkg.MarkSniffOverrideConsumed(ctx)
 	s.Touch()
 	pinnedIdx := s.pinnedIndex()
 	var indices []int
@@ -1456,6 +1457,7 @@ func (c *trackedPacketConn) SyscallConn() (syscall.RawConn, error) {
 func (s *LoadBalance) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	origDest := destination
 	destination = urltestPkg.RewriteSniffedDestination(ctx, destination)
+	ctx = urltestPkg.MarkSniffOverrideConsumed(ctx)
 	s.Touch()
 	pinnedIdx := s.pinnedIndex()
 	var indices []int

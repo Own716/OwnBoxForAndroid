@@ -802,6 +802,7 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 		ctx = g.ctx
 	}
 	destination = customUrltest.RewriteSniffedDestination(ctx, destination)
+	ctx = customUrltest.MarkSniffOverrideConsumed(ctx)
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()
@@ -905,6 +906,7 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 	}
 	origDest := destination
 	destination = customUrltest.RewriteSniffedDestination(ctx, destination)
+	ctx = customUrltest.MarkSniffOverrideConsumed(ctx)
 	now := g.now()
 	siteHost := g.siteHostFromContext(ctx, destination)
 	threshold := g.failureThreshold()

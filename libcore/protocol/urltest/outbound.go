@@ -372,6 +372,7 @@ func dialURLTestWithFailover[T any](
 
 func (s *URLTest) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	destination = RewriteSniffedDestination(ctx, destination)
+	ctx = MarkSniffOverrideConsumed(ctx)
 	netName := N.NetworkName(network)
 	if netName != N.NetworkTCP && netName != N.NetworkUDP {
 		s.group.Touch()
@@ -393,6 +394,7 @@ func (s *URLTest) DialContext(ctx context.Context, network string, destination M
 func (s *URLTest) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	origDest := destination
 	rewritten := RewriteSniffedDestination(ctx, destination)
+	ctx = MarkSniffOverrideConsumed(ctx)
 	conn, err := dialURLTestWithFailover(
 		s,
 		ctx,

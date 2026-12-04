@@ -12,6 +12,8 @@ import (
 
 var sniffOverrideEnabled atomic.Bool
 
+type sniffOverrideConsumedKey struct{}
+
 func init() {
 	sniffOverrideEnabled.Store(true)
 }
@@ -20,6 +22,41 @@ func init() {
 // destination IPs to a sniffed domain when FakeIP or pre-VPN DNS poisoning occurs.
 func SetSniffOverrideEnabled(enabled bool) {
 	sniffOverrideEnabled.Store(enabled)
+}
+
+// MarkSniffOverrideConsumed records on ctx that outbound sniff rewriting has already been
+// evaluated for this connection, preventing downstream detour/chain hops from rewriting
+// an intermediate or landing proxy server address to the inner sniffed target domain.
+func MarkSniffOverrideConsumed(ctx context.Context) context.Context {
+	if ctx == nil {
+		return context.Background()
+	}
+	if isSniffOverrideConsumed(ctx) {
+		return ctx
+	}
+	return context.WithValue(ctx, sniffOverrideConsumedKey{}, true)
+}
+
+func isSniffOverrideConsumed(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	consumed, _ := ctx.Value(sniffOverrideConsumedKey{}).(bool)
+	return consumed
+}
+
+func sameSocksaddr(a, b M.Socksaddr) bool {
+	if a.Port != b.Port {
+		return false
+	}
+	if a.IsFqdn() || b.IsFqdn() {
+		return a.IsFqdn() && b.IsFqdn() &&
+			strings.EqualFold(strings.TrimSuffix(a.Fqdn, "."), strings.TrimSuffix(b.Fqdn, "."))
+	}
+	if !a.Addr.IsValid() || !b.Addr.IsValid() {
+		return a.Addr.IsValid() == b.Addr.IsValid()
+	}
+	return a.Addr.Unmap() == b.Addr.Unmap()
 }
 
 var (
@@ -57,7 +94,7 @@ func isTelegramDCAddr(addr netip.Addr) bool {
 // TLS/HTTP/QUIC domain (or FakeIP target domain) so connections queued against poisoned
 // pre-VPN DNS answers succeed immediately upon VPN startup without waiting for app retries.
 func RewriteSniffedDestination(ctx context.Context, destination M.Socksaddr) M.Socksaddr {
-	if !sniffOverrideEnabled.Load() || ctx == nil {
+	if !sniffOverrideEnabled.Load() || ctx == nil || isSniffOverrideConsumed(ctx) {
 		return destination
 	}
 	if destination.IsFqdn() || !destination.Addr.IsValid() || destination.Port == 0 {
@@ -75,6 +112,9 @@ func RewriteSniffedDestination(ctx context.Context, destination M.Socksaddr) M.S
 
 	meta := adapter.ContextFrom(ctx)
 	if meta == nil {
+		return destination
+	}
+	if meta.Destination.IsValid() && !sameSocksaddr(meta.Destination, destination) {
 		return destination
 	}
 	if !isFakeIP && len(meta.DestinationAddresses) > 0 {

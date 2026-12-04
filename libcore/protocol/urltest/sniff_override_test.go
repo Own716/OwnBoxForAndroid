@@ -54,4 +54,47 @@ func TestRewriteSniffedDestination(t *testing.T) {
 	if got != lanDest {
 		t.Fatalf("expected private IP to remain literal IP, got %+v", got)
 	}
+
+	// 6. When meta.Destination matches destination -> still rewrites to sniffed domain.
+	withTargetDest := func(protocol, domain string, metaDest M.Socksaddr) context.Context {
+		meta := &adapter.InboundContext{
+			Protocol:    protocol,
+			Domain:      domain,
+			Destination: metaDest,
+		}
+		return adapter.WithContext(context.Background(), meta)
+	}
+	got = RewriteSniffedDestination(withTargetDest("tls", "google.com", publicDest), publicDest)
+	if got.Fqdn != "google.com" || got.Port != 443 {
+		t.Fatalf("expected matching meta.Destination IP rewrite to google.com:443, got %+v", got)
+	}
+	got = RewriteSniffedDestination(withTargetDest("", "x.com", fakeDest), fakeDest)
+	if got.Fqdn != "x.com" || got.Port != 443 {
+		t.Fatalf("expected matching meta.Destination FakeIP rewrite to x.com:443, got %+v", got)
+	}
+
+	// 7. Chain proxy detour hop dialing a landing proxy server IP while meta.Destination holds
+	// the user's web target -> must NOT rewrite proxy server IP to the sniffed web domain!
+	landingProxyIP := M.Socksaddr{Addr: netip.MustParseAddr("203.0.113.10"), Port: 1080}
+	got = RewriteSniffedDestination(withTargetDest("tls", "google.com", publicDest), landingProxyIP)
+	if got != landingProxyIP {
+		t.Fatalf("expected chain detour proxy IP:port to remain untouched, got %+v", got)
+	}
+	landingProxySamePort := M.Socksaddr{Addr: netip.MustParseAddr("203.0.113.10"), Port: 443}
+	got = RewriteSniffedDestination(withTargetDest("tls", "google.com", publicDest), landingProxySamePort)
+	if got != landingProxySamePort {
+		t.Fatalf("expected chain detour proxy IP on port 443 to remain untouched, got %+v", got)
+	}
+	fqdnTarget := M.Socksaddr{Fqdn: "google.com", Port: 443}
+	got = RewriteSniffedDestination(withTargetDest("tls", "google.com", fqdnTarget), landingProxySamePort)
+	if got != landingProxySamePort {
+		t.Fatalf("expected chain detour proxy IP with FQDN meta.Destination to remain untouched, got %+v", got)
+	}
+
+	// 8. Once consumed at the outer outbound entry, inner hops must never rewrite again.
+	consumedCtx := MarkSniffOverrideConsumed(withTargetDest("tls", "google.com", publicDest))
+	got = RewriteSniffedDestination(consumedCtx, publicDest)
+	if got != publicDest {
+		t.Fatalf("expected consumed context not to rewrite destination, got %+v", got)
+	}
 }
