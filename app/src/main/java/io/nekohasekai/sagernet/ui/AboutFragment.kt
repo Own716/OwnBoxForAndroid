@@ -46,6 +46,7 @@ import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ui.about.AboutProjectFragment
 import io.nekohasekai.sagernet.ui.about.ContributorItem
 import io.nekohasekai.sagernet.ui.about.ContributorRepository
 import moe.matsuri.nb4a.utils.Util
@@ -93,7 +94,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         if (savedInstanceState == null) {
             childFragmentManager.beginTransaction()
                 .replace(R.id.about_fragment_holder, AboutContent())
-                .replace(R.id.about_project_holder, AboutProjectContent())
+                .replace(R.id.about_project_holder, AboutProjectFragment())
                 .commitAllowingStateLoss()
         }
 
@@ -223,7 +224,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
     companion object {
         private const val LICENSE_COLLAPSED_MAX_LINES = 8
 
-        private fun applyOwnBoxAboutCardListStyle(fragment: MaterialAboutFragment, view: View) {
+        internal fun applyOwnBoxAboutCardListStyle(fragment: MaterialAboutFragment, view: View) {
             val ctx = fragment.context ?: return
             view.layoutParams = (view.layoutParams ?: ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -244,7 +245,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 val cardStrokeWidth = ctx.resources.getDimensionPixelSize(R.dimen.card_stroke_width)
                 val cardStrokeColor = ContextCompat.getColor(ctx, R.color.card_stroke)
                 val cardCornerRadius = ctx.resources.getDimension(R.dimen.card_corner_radius)
-                fun applyCardStyle(child: View) {
+                fun applyApplicationCardStyle(child: View) {
                     (child as? MaterialCardView)?.apply {
                         strokeWidth = cardStrokeWidth
                         strokeColor = cardStrokeColor
@@ -256,14 +257,14 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 addOnChildAttachStateChangeListener(
                     object : RecyclerView.OnChildAttachStateChangeListener {
                         override fun onChildViewAttachedToWindow(child: View) {
-                            applyCardStyle(child)
+                            applyApplicationCardStyle(child)
                         }
 
                         override fun onChildViewDetachedFromWindow(child: View) = Unit
                     }
                 )
                 for (index in 0 until childCount) {
-                    applyCardStyle(getChildAt(index))
+                    applyApplicationCardStyle(getChildAt(index))
                 }
             }
         }
@@ -683,48 +684,6 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             private fun extractNumbers(segment: String): List<Long> =
                 numberRegex.findAll(segment).mapNotNull { it.value.toLongOrNull() }.toList()
 
-        }
-
-    }
-
-    class AboutProjectContent : MaterialAboutFragment() {
-
-        override fun getMaterialAboutList(activityContext: Context): MaterialAboutList {
-            return MaterialAboutList.Builder()
-                .addCard(
-                    MaterialAboutCard.Builder()
-                        .outline(true)
-                        .title(R.string.project)
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .icon(R.drawable.ic_baseline_sanitizer_24)
-                                .text(R.string.github)
-                                .setOnClickAction {
-                                    requireContext().launchCustomTab(
-                                        "https://github.com/Own716/OwnBoxForAndroid"
-                                    )
-                                }
-                                .build()
-                        )
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .icon(R.drawable.ic_qu_shadowsocks_foreground)
-                                .text(R.string.telegram)
-                                .setOnClickAction {
-                                    requireContext().launchCustomTab(
-                                        "https://t.me/OwnBoxs"
-                                    )
-                                }
-                                .build()
-                        )
-                        .build()
-                )
-                .build()
-        }
-
-        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-            super.onViewCreated(view, savedInstanceState)
-            applyOwnBoxAboutCardListStyle(this, view)
         }
 
     }
