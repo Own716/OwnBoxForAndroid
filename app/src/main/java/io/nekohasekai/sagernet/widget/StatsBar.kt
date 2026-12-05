@@ -1005,8 +1005,8 @@ class StatsBar @JvmOverloads constructor(
             val activity = context as? MainActivity
             val scope = activity?.lifecycleScope ?: CoroutineScope(Dispatchers.Main)
             landingIpJob = scope.launch {
-                if (forceRefresh) {
-                    delay(if (isAutoRefresh) AUTO_LANDING_IP_DEBOUNCE_MS else 120L)
+                if (forceRefresh && isAutoRefresh) {
+                    delay(AUTO_LANDING_IP_DEBOUNCE_MS)
                 }
                 if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@launch
                 if (!DataStore.showLandingIp) return@launch

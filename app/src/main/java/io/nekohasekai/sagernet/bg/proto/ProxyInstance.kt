@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.matsuri.nb4a.utils.JavaUtil
 
 class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = null) :
@@ -68,7 +69,13 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
         }
         try {
             runBlocking {
-                looper?.stop()
+                val completed = withTimeoutOrNull(2500L) {
+                    looper?.stop()
+                    true
+                }
+                if (completed == null) {
+                    Logs.w("ProxyInstance close timed out waiting for TrafficLooper.stop()")
+                }
                 looper = null
             }
         } catch (error: Throwable) {

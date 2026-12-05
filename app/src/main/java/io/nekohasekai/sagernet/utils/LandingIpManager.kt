@@ -6,9 +6,13 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,7 +30,7 @@ import java.net.Proxy
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 
@@ -101,6 +105,7 @@ data class LandingIpInfo(
 object LandingIpManager {
 
     const val CACHE_TTL_MS = 60_000L
+    private const val IP_DETAIL_CACHE_TTL_MS = 300_000L
     private const val AUTO_FAILURE_BACKOFF_MS = 8_000L
 
     @Volatile
@@ -120,9 +125,16 @@ object LandingIpManager {
     private var lastFailureTimeMs: Long = 0L
 
     private val queryGeneration = java.util.concurrent.atomic.AtomicLong(0L)
-    private val activeCall = AtomicReference<Call?>(null)
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val ipGeoCache = ConcurrentHashMap<String, ConnectionIpGeo>()
+    private val ipDetailCache = ConcurrentHashMap<String, LandingIpInfo>()
     private val profileCountryCache = ConcurrentHashMap<Long, String>()
+
+    private fun cancelAllActiveCalls() {
+        val snapshot = activeCalls.toList()
+        activeCalls.clear()
+        snapshot.forEach { runCatching { it.cancel() } }
+    }
 
     private const val PROFILE_LANDING_COUNTRY_KEY_PREFIX = "landing_country_"
 
@@ -230,7 +242,7 @@ object LandingIpManager {
 
     fun clearCache(resetBackoff: Boolean = false) {
         queryGeneration.incrementAndGet()
-        activeCall.getAndSet(null)?.cancel()
+        cancelAllActiveCalls()
         evictConnectionPool()
         currentCache = null
         cachedProfileId = -1L
@@ -338,9 +350,9 @@ object LandingIpManager {
     private fun getOrCreateStrictBaseClient(): OkHttpClient {
         return strictBaseClientInstance ?: synchronized(this) {
             strictBaseClientInstance ?: OkHttpClient.Builder()
-                .connectTimeout(3500L, TimeUnit.MILLISECONDS)
-                .readTimeout(3500L, TimeUnit.MILLISECONDS)
-                .writeTimeout(3500L, TimeUnit.MILLISECONDS)
+                .connectTimeout(2800L, TimeUnit.MILLISECONDS)
+                .readTimeout(2800L, TimeUnit.MILLISECONDS)
+                .writeTimeout(2800L, TimeUnit.MILLISECONDS)
                 .build()
                 .also { strictBaseClientInstance = it }
         }
@@ -387,32 +399,32 @@ object LandingIpManager {
             .build()
         val call = client.newCall(req)
         if (myGen != null) {
-            activeCall.getAndSet(call)?.cancel()
+            activeCalls.add(call)
         }
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation {
                 call.cancel()
                 if (myGen != null) {
-                    activeCall.compareAndSet(call, null)
+                    activeCalls.remove(call)
                 }
             }
             if (myGen != null && queryGeneration.get() != myGen) {
                 call.cancel()
-                activeCall.compareAndSet(call, null)
+                activeCalls.remove(call)
                 if (cont.isActive) cont.resume(null)
                 return@suspendCancellableCoroutine
             }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (myGen != null) {
-                        activeCall.compareAndSet(call, null)
+                        activeCalls.remove(call)
                     }
                     if (cont.isActive) cont.resume(null)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     if (myGen != null) {
-                        activeCall.compareAndSet(call, null)
+                        activeCalls.remove(call)
                     }
                     val body = try {
                         response.use { resp ->
@@ -427,66 +439,95 @@ object LandingIpManager {
         }
     }
 
-    // 第一步：快速解析真实出口 IP 地址（多源快速嗅探）
+    private suspend fun <T> raceFirstNonNull(
+        tasks: List<Pair<Long, suspend () -> T?>>,
+    ): T? = coroutineScope {
+        if (tasks.isEmpty()) return@coroutineScope null
+        val winner = CompletableDeferred<T?>()
+        val remaining = AtomicInteger(tasks.size)
+        val jobs = tasks.map { (delayMs, block) ->
+            launch {
+                try {
+                    if (delayMs > 0L) delay(delayMs)
+                    val value = block()
+                    if (value != null) {
+                        winner.complete(value)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                } finally {
+                    if (remaining.decrementAndGet() == 0 && !winner.isCompleted) {
+                        winner.complete(null)
+                    }
+                }
+            }
+        }
+        try {
+            winner.await()
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+    }
+
+    // 第一步：快速解析真实出口 IP 地址（多源交错并发竞速）
     private suspend fun fetchRawEgressIp(ua: String, myGen: Long? = null): Pair<String, String>? {
         val stillValid = { myGen == null || queryGeneration.get() == myGen }
 
-        // 1. 优先尝试 Cloudflare Anycast trace（全球边缘节点，100ms 极速响应）
-        coroutineContext.ensureActive()
-        if (!stillValid()) return null
-        try {
-            val body = executeStrictGet("https://cloudflare.com/cdn-cgi/trace", ua, myGen)
-            if (!body.isNullOrBlank()) {
-                var ip = ""
-                var loc = ""
-                for (line in body.lines()) {
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("ip=")) ip = trimmed.substring(3).trim()
-                    else if (trimmed.startsWith("loc=")) loc = trimmed.substring(4).trim().uppercase()
-                }
-                if (ip.isNotBlank()) {
-                    return Pair(ip, loc)
-                }
-            }
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-        }
-
-        // 2. 备选尝试 ip.sb
-        coroutineContext.ensureActive()
-        if (!stillValid()) return null
-        try {
-            val body = executeStrictGet("https://api.ip.sb/geoip", ua, myGen)
-            if (!body.isNullOrBlank()) {
-                val json = JSONObject(body)
-                val ip = json.optString("ip").trim()
-                if (ip.isNotBlank()) {
-                    val cc = json.optString("country_code").uppercase()
-                    return Pair(ip, cc)
-                }
-            }
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-        }
-
-        // 3. 备选尝试 ident.me (JSON)
-        coroutineContext.ensureActive()
-        if (!stillValid()) return null
-        try {
-            val body = executeStrictGet("https://ident.me/json", ua, myGen)
-            if (!body.isNullOrBlank()) {
-                val json = JSONObject(body)
-                val ip = json.optString("ip").trim()
-                if (ip.isNotBlank()) {
-                    val cc = json.optString("country_code", json.optString("cc")).uppercase()
-                    return Pair(ip, cc)
-                }
-            }
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-        }
-
-        return null
+        return raceFirstNonNull(
+            listOf(
+                // 1. 优先尝试 Cloudflare Anycast trace（全球边缘节点，100ms 极速响应）
+                0L to {
+                    coroutineContext.ensureActive()
+                    if (!stillValid()) null
+                    else {
+                        val body = executeStrictGet("https://cloudflare.com/cdn-cgi/trace", ua, myGen)
+                        if (!body.isNullOrBlank()) {
+                            var ip = ""
+                            var loc = ""
+                            for (line in body.lines()) {
+                                val trimmed = line.trim()
+                                if (trimmed.startsWith("ip=")) ip = trimmed.substring(3).trim()
+                                else if (trimmed.startsWith("loc=")) loc = trimmed.substring(4).trim().uppercase()
+                            }
+                            if (ip.isNotBlank()) Pair(ip, loc) else null
+                        } else null
+                    }
+                },
+                // 2. 350ms 后补发 ip.sb
+                350L to {
+                    coroutineContext.ensureActive()
+                    if (!stillValid()) null
+                    else {
+                        val body = executeStrictGet("https://api.ip.sb/geoip", ua, myGen)
+                        if (!body.isNullOrBlank()) {
+                            val json = JSONObject(body)
+                            val ip = json.optString("ip").trim()
+                            if (ip.isNotBlank()) {
+                                val cc = json.optString("country_code").uppercase()
+                                Pair(ip, cc)
+                            } else null
+                        } else null
+                    }
+                },
+                // 3. 350ms 后补发 ident.me (JSON)
+                350L to {
+                    coroutineContext.ensureActive()
+                    if (!stillValid()) null
+                    else {
+                        val body = executeStrictGet("https://ident.me/json", ua, myGen)
+                        if (!body.isNullOrBlank()) {
+                            val json = JSONObject(body)
+                            val ip = json.optString("ip").trim()
+                            if (ip.isNotBlank()) {
+                                val cc = json.optString("country_code", json.optString("cc")).uppercase()
+                                Pair(ip, cc)
+                            } else null
+                        } else null
+                    }
+                },
+            )
+        )
     }
 
     // 第二步：向 iplocate.io 查询 IP 质量与详细信息（对齐 FlClash _fromIpLocate）
@@ -765,7 +806,7 @@ object LandingIpManager {
 
         if (forceRefresh) {
             queryGeneration.incrementAndGet()
-            activeCall.getAndSet(null)?.cancel()
+            cancelAllActiveCalls()
             evictConnectionPool()
             currentCache = null
             cachedProfileId = -1L
@@ -780,7 +821,7 @@ object LandingIpManager {
         }
 
         val myGen = queryGeneration.incrementAndGet()
-        activeCall.getAndSet(null)?.cancel()
+        cancelAllActiveCalls()
         activeQueryProfileId = profileId
         isQuerying = true
         val startTime = System.currentTimeMillis()
@@ -788,8 +829,8 @@ object LandingIpManager {
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
         try {
-            // 第一步：先快速拿到真实出口 IP 字符串与国家（优先 Anycast 毫秒响应）
-            val ipPair = withTimeoutOrNull(3500L) { fetchRawEgressIp(ua, myGen) }
+            // 第一步：先快速拿到真实出口 IP 字符串与国家（多源交错竞速，优先 Anycast 毫秒响应）
+            val ipPair = withTimeoutOrNull(3000L) { fetchRawEgressIp(ua, myGen) }
             if (!isActive || queryGeneration.get() != myGen) {
                 return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
             }
@@ -801,49 +842,74 @@ object LandingIpManager {
                 return@withContext Result.failure(Exception("无法连接或获取出口 IP"))
             }
 
-            // 第二步：使用真实 IP 执行多梯队质量查询（优先 iplocate.io 对齐 FlClash，超时快速切入 ip-api.com）
-            var info = withTimeoutOrNull(2000L) { fetchFromIpLocate(rawIp, rawCc, ua, startTime, myGen) }
+            // 同 IP 详情缓存命中：出口 IP 没变且 5 分钟内查过详情时直接秒出
+            val cachedDetail = ipDetailCache[rawIp]
+            if (cachedDetail != null &&
+                System.currentTimeMillis() - cachedDetail.queryTimestamp < IP_DETAIL_CACHE_TTL_MS
+            ) {
+                val reusedInfo = cachedDetail.copy(
+                    durationMs = System.currentTimeMillis() - startTime,
+                    queryTimestamp = System.currentTimeMillis(),
+                )
+                lastFailureTimeMs = 0L
+                currentCache = reusedInfo
+                cachedProfileId = profileId
+                recordProfileCountry(profileId, reusedInfo.countryCode)
+                onUpdate?.invoke(reusedInfo)
+                return@withContext Result.success(reusedInfo)
+            }
+
+            // 拿到真实 IP 与国家代码后立刻先上屏，不再死等第二步第三方详情查询
+            val prelimFlag = countryCodeToFlagEmoji(rawCc)
+            val prelimCountry = localizeCountry(rawCc, rawCc)
+            val preliminaryInfo = LandingIpInfo(
+                ip = rawIp,
+                country = prelimCountry,
+                countryCode = rawCc,
+                countryFlag = prelimFlag,
+                city = "",
+                region = "",
+                isp = "未知",
+                org = "未知",
+                asn = "未知",
+                durationMs = System.currentTimeMillis() - startTime,
+                levelLabel = "普通",
+                typeLabel = "住宅",
+                hitTag = "无",
+                source = "cloudflare",
+                riskLevel = IpRiskLevel.LOW,
+                riskScore = 20,
+                networkType = "住宅",
+                threatTags = listOf("住宅"),
+            )
+            currentCache = preliminaryInfo
+            cachedProfileId = profileId
+            recordProfileCountry(profileId, rawCc)
+            onUpdate?.invoke(preliminaryInfo)
+
+            // 第二步：多梯队质量查询交错并发竞速（优先 iplocate.io，400ms 未回补发 ip-api.com，600ms 补发 ipquery.io）
+            var info = withTimeoutOrNull(2500L) {
+                raceFirstNonNull(
+                    listOf(
+                        0L to { fetchFromIpLocate(rawIp, rawCc, ua, startTime, myGen) },
+                        400L to { fetchFromIpApiCom(rawIp, rawCc, ua, startTime, myGen) },
+                        600L to { fetchFromIpQueryIo(rawIp, rawCc, ua, startTime, myGen) },
+                    )
+                )
+            }
             if (!isActive || queryGeneration.get() != myGen) {
                 return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
             }
 
-            // 备用第二梯队：ip-api.com（毫秒级极速通道）
-            if (info == null) {
-                info = withTimeoutOrNull(2000L) { fetchFromIpApiCom(rawIp, rawCc, ua, startTime, myGen) }
-                if (!isActive || queryGeneration.get() != myGen) {
-                    return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+            if (info != null) {
+                if (ipDetailCache.size > 64) {
+                    ipDetailCache.clear()
                 }
-            }
-
-            // 备用第三梯队：api.ipquery.io
-            if (info == null) {
-                info = withTimeoutOrNull(2000L) { fetchFromIpQueryIo(rawIp, rawCc, ua, startTime, myGen) }
-            }
-
-            // 终极保护：如果所有第三方智库均因网络受阻，绝不硬编码假数据（如 Cloudflare, Inc.），仅返回已知真实 IP
-            if (info == null) {
-                val flag = countryCodeToFlagEmoji(rawCc)
-                val country = localizeCountry(rawCc, rawCc)
-                val cost = System.currentTimeMillis() - startTime
-                info = LandingIpInfo(
-                    ip = rawIp,
-                    country = country,
-                    countryCode = rawCc,
-                    countryFlag = flag,
-                    city = "",
-                    region = "",
-                    isp = "未知",
-                    org = "未知",
-                    asn = "未知",
-                    durationMs = cost,
-                    levelLabel = "普通",
-                    typeLabel = "住宅",
-                    hitTag = "无",
+                ipDetailCache[rawIp] = info
+            } else {
+                info = preliminaryInfo.copy(
+                    durationMs = System.currentTimeMillis() - startTime,
                     source = "ident.me",
-                    riskLevel = IpRiskLevel.LOW,
-                    riskScore = 20,
-                    networkType = "住宅",
-                    threatTags = listOf("住宅"),
                 )
             }
 
@@ -864,7 +930,7 @@ object LandingIpManager {
             Result.failure(e)
         } finally {
             if (queryGeneration.get() == myGen) {
-                activeCall.getAndSet(null)?.cancel()
+                cancelAllActiveCalls()
                 isQuerying = false
                 activeQueryProfileId = -1L
             }

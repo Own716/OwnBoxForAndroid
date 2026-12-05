@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg
 
 import android.graphics.drawable.Icon
+import android.os.SystemClock
 import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.AppIcon
@@ -17,6 +18,7 @@ import android.service.quicksettings.TileService as BaseTileService
 class TileService : BaseTileService(), SagerConnection.Callback {
     private val defaultIcon by lazy { Icon.createWithResource(this, R.drawable.ic_throne_tile) }
     private var tapPending = false
+    private var lastToggleElapsedMs = 0L
 
     private fun getTileIcon(): Icon {
         val customTileBitmap = if (CustomIconManager.isTileApplied(this)) {
@@ -34,11 +36,21 @@ class TileService : BaseTileService(), SagerConnection.Callback {
         updateTile(state, profileName)
 
     override fun onServiceConnected(service: ISagerNetService) {
-        updateTile(BaseService.State.values()[service.state], service.profileName)
+        val states = BaseService.State.values()
+        val state = runCatching { states.getOrElse(service.state) { BaseService.State.Idle } }
+            .getOrDefault(BaseService.State.Idle)
+        val profileName = runCatching { service.profileName }.getOrNull()
+        updateTile(state, profileName)
         if (tapPending) {
             tapPending = false
             onClick()
         }
+    }
+
+    override fun onBinderDied() {
+        updateTile(BaseService.State.Idle, null)
+        connection.disconnect(this)
+        connection.connect(this, this)
     }
 
     override fun cbSelectorUpdate(id: Long) {
@@ -48,11 +60,8 @@ class TileService : BaseTileService(), SagerConnection.Callback {
 
     override fun onStartListening() {
         super.onStartListening()
+        updateTile(DataStore.serviceState, null)
         connection.connect(this, this)
-        qsTile?.apply {
-            icon = getTileIcon()
-            updateTile()
-        }
     }
 
     override fun onStopListening() {
@@ -90,7 +99,7 @@ class TileService : BaseTileService(), SagerConnection.Callback {
                 }
 
                 BaseService.State.Stopping -> {
-                    state = Tile.STATE_UNAVAILABLE
+                    state = Tile.STATE_INACTIVE
                     label = getString(R.string.stopping)
                 }
 
@@ -117,17 +126,35 @@ class TileService : BaseTileService(), SagerConnection.Callback {
     }
 
     private fun toggle() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastToggleElapsedMs < 500L) return
+        lastToggleElapsedMs = now
+
         val service = connection.service
         if (service == null) {
-            SagerNet.startService()
-        } else {
-            BaseService.State.values()[service.state].let { state ->
-                when {
-                    state == BaseService.State.Suspended -> SagerNet.smartResume()
-                    state.canStop -> SagerNet.stopService()
-                    state == BaseService.State.Stopped || state == BaseService.State.Idle -> SagerNet.startService()
-                }
+            if (DataStore.serviceState.canStop) {
+                SagerNet.stopService()
+                updateTile(BaseService.State.Stopped, null)
+            } else {
+                SagerNet.startService()
             }
+            return
+        }
+
+        val states = BaseService.State.values()
+        val state = runCatching { states.getOrElse(service.state) { BaseService.State.Idle } }
+            .getOrNull()
+        if (state == null) {
+            SagerNet.stopService()
+            updateTile(BaseService.State.Idle, null)
+            return
+        }
+
+        when {
+            state == BaseService.State.Suspended -> SagerNet.smartResume()
+            state == BaseService.State.Stopping -> SagerNet.stopService()
+            state.canStop -> SagerNet.stopService()
+            state == BaseService.State.Stopped || state == BaseService.State.Idle -> SagerNet.startService()
         }
     }
 }

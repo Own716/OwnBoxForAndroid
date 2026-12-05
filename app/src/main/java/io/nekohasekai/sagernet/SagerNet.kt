@@ -126,9 +126,12 @@ class SagerNet : Application(),
             }
             AppLocale.apply()
             AppIconManager.init(this)
-            DataStore.migrateSubscriptionUserAgents()
-            DataStore.migrateProfilesOnAppUpdate()
             runOnDefaultDispatcher {
+                runCatching {
+                    DataStore.migrateSubscriptionUserAgents()
+                    DataStore.migrateProfilesOnAppUpdate()
+                }.onFailure { Logs.w(it) }
+
                 DefaultNetworkListener.start(this) {
                     underlyingNetwork = it
                 }

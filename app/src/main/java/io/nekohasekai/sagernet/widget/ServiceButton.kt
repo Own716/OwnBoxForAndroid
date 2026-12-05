@@ -1,20 +1,18 @@
 package io.nekohasekai.sagernet.widget
 
+import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.AttributeSet
 import android.view.PointerIcon
 import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.TooltipCompat
-import androidx.vectordrawable.graphics.drawable.Animatable2Compat
 import androidx.vectordrawable.graphics.drawable.AnimatedVectorDrawableCompat
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.progressindicator.BaseProgressIndicator
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
-import java.util.*
 
 class ServiceButton @JvmOverloads constructor(
     context: Context,
@@ -23,45 +21,25 @@ class ServiceButton @JvmOverloads constructor(
 ) :
     FloatingActionButton(context, attrs, defStyleAttr) {
 
-    private val callback = object : Animatable2Compat.AnimationCallback() {
-        override fun onAnimationEnd(drawable: Drawable) {
-            super.onAnimationEnd(drawable)
-            var next = animationQueue.peek() ?: return
-            if (next.icon.current == drawable) {
-                animationQueue.pop()
-                next = animationQueue.peek() ?: return
-            }
-            next.start()
-        }
-    }
-
     private inner class AnimatedState(
         @DrawableRes resId: Int,
-        private val onStart: ServiceButton.() -> Unit = { hideProgress() }
     ) {
         val icon: AnimatedVectorDrawableCompat =
-            AnimatedVectorDrawableCompat.create(context, resId)!!.apply {
-                registerAnimationCallback(this@ServiceButton.callback)
-            }
+            AnimatedVectorDrawableCompat.create(context, resId)!!
 
         fun start() {
             setImageDrawable(icon)
             icon.start()
-            this@ServiceButton.onStart()
         }
 
         fun stop() = icon.stop()
     }
 
     private val iconStopped by lazy { AnimatedState(R.drawable.ic_service_stopped) }
-    private val iconConnecting by lazy {
-        AnimatedState(R.drawable.ic_service_connecting) {
-            showProgress()
-        }
-    }
+    private val iconConnecting by lazy { AnimatedState(R.drawable.ic_service_connecting) }
     private val iconConnected by lazy { AnimatedState(R.drawable.ic_service_connected) }
     private val iconStopping by lazy { AnimatedState(R.drawable.ic_service_stopping) }
-    private val animationQueue = ArrayDeque<AnimatedState>()
+    private var currentIcon: AnimatedState? = null
 
     private var checked = false
     private lateinit var progress: BaseProgressIndicator<*>
@@ -141,6 +119,11 @@ class ServiceButton @JvmOverloads constructor(
             }
             else -> changeState(iconStopped, animate)
         }
+        if (state == BaseService.State.Connecting) {
+            showProgress()
+        } else {
+            hideProgress(animated = animate && isAttachedToWindow && isShown)
+        }
         checked = state == BaseService.State.Connected
         refreshDrawableState()
         val description = context.getText(
@@ -160,19 +143,15 @@ class ServiceButton @JvmOverloads constructor(
     }
 
     private fun changeState(icon: AnimatedState, animate: Boolean) {
-        fun counters(a: AnimatedState, b: AnimatedState): Boolean =
-            a == iconStopped && b == iconConnecting ||
-                    a == iconConnecting && b == iconStopped ||
-                    a == iconConnected && b == iconStopping ||
-                    a == iconStopping && b == iconConnected
-        if (animate) {
-            if (animationQueue.size < 2 || !counters(animationQueue.last, icon)) {
-                animationQueue.add(icon)
-                if (animationQueue.size == 1) icon.start()
-            } else animationQueue.removeLast()
+        if (currentIcon !== icon) {
+            currentIcon?.stop()
+            currentIcon = icon
+        }
+        val animatorsEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+        val canAnimate = animate && isAttachedToWindow && isShown && animatorsEnabled
+        if (canAnimate) {
+            icon.start()
         } else {
-            animationQueue.peekFirst()?.stop()
-            animationQueue.clear()
             icon.start()    // force ensureAnimatorSet to be called so that stop() will work
             icon.stop()
         }

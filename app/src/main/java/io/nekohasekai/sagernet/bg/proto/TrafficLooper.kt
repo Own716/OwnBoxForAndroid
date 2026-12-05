@@ -64,50 +64,75 @@ class TrafficLooper
     }
 
     suspend fun stop() {
-        job?.cancelAndJoin()
+        val runningJob = job
         job = null
-        runCatching {
-            data.proxy?.box?.drainAppTrafficDeltaJSON()?.let { json ->
-                TrafficStatsRecorder.recordAppDeltasJson(json)
+        if (runningJob != null) {
+            runningJob.cancel()
+            val joined = withTimeoutOrNull(2000L) {
+                runningJob.join()
+                true
             }
-            TrafficStatsRecorder.flushToDb(force = true)
+            if (joined == null) {
+                Logs.w("TrafficLooper stop timed out waiting for loop job")
+            }
+        }
+        runCatching {
+            if (data.proxy?.isInitialized() == true) {
+                data.proxy?.box?.drainAppTrafficDeltaJSON()?.let { json ->
+                    TrafficStatsRecorder.recordAppDeltasJson(json)
+                }
+            }
+            val flushDone = CompletableDeferred<Unit>()
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                runCatching { TrafficStatsRecorder.flushToDb(force = true) }
+                flushDone.complete(Unit)
+            }
+            if (withTimeoutOrNull(2000L) { flushDone.await() } == null) {
+                Logs.w("TrafficLooper stop timed out flushing traffic stats")
+            }
         }
         LiveStatsRecorder.stopped(restart = data.isRestarting)
         // finally traffic post
         if (!DataStore.profileTrafficStatistics) return
-        withStateLock {
-            val traffic = mutableMapOf<Long, TrafficData>()
-            idMap.forEach { (id, item) ->
-                if (id > 0L) {
-                    if (item.rx != item.lastSavedRx || item.tx != item.lastSavedTx) {
-                        ProfileManager.updateTraffic(id, item.rx, item.tx)
-                        item.lastSavedRx = item.rx
-                        item.lastSavedTx = item.tx
+        val postCompleted = withTimeoutOrNull(2000L) {
+            withStateLock {
+                val traffic = mutableMapOf<Long, TrafficData>()
+                idMap.forEach { (id, item) ->
+                    if (id > 0L) {
+                        if (item.rx != item.lastSavedRx || item.tx != item.lastSavedTx) {
+                            ProfileManager.updateTraffic(id, item.rx, item.tx)
+                            item.lastSavedRx = item.rx
+                            item.lastSavedTx = item.tx
+                        }
+                        if (item.rx + item.tx > 0L) {
+                            traffic[id] = TrafficData(
+                                id = id,
+                                rx = item.rx,
+                                tx = item.tx,
+                            )
+                        }
                     }
-                    if (item.rx + item.tx > 0L) {
-                        traffic[id] = TrafficData(
-                            id = id,
-                            rx = item.rx,
-                            tx = item.tx,
-                        )
+                }
+                data.proxy?.config?.trafficMap?.forEach { (_, ents) ->
+                    for (ent in ents) {
+                        val item = idMap[ent.id] ?: continue
+                        ent.rx = item.rx
+                        ent.tx = item.tx
+                    }
+                }
+                if (traffic.isNotEmpty()) {
+                    val batches = traffic.values.chunked(TRAFFIC_BATCH_SIZE).map {
+                        TrafficDataBatch(ArrayList(it))
+                    }
+                    data.binder.broadcast { callback ->
+                        batches.forEach { callback.cbTrafficUpdate(it) }
                     }
                 }
             }
-            data.proxy?.config?.trafficMap?.forEach { (_, ents) ->
-                for (ent in ents) {
-                    val item = idMap[ent.id] ?: continue
-                    ent.rx = item.rx
-                    ent.tx = item.tx
-                }
-            }
-            if (traffic.isNotEmpty()) {
-                val batches = traffic.values.chunked(TRAFFIC_BATCH_SIZE).map {
-                    TrafficDataBatch(ArrayList(it))
-                }
-                data.binder.broadcast { callback ->
-                    batches.forEach { callback.cbTrafficUpdate(it) }
-                }
-            }
+            true
+        }
+        if (postCompleted == null) {
+            Logs.w("TrafficLooper stop timed out posting final traffic")
         }
         Logs.d("finally traffic post done")
     }
@@ -277,7 +302,10 @@ class TrafficLooper
                 delay(if (isForegroundUI) baseDelayMs else 3000L)
                 continue
             }
-            if (!proxy.isInitialized()) continue
+            if (!proxy.isInitialized()) {
+                delay(if (isForegroundUI) minOf(baseDelayMs, 200L) else 500L)
+                continue
+            }
 
             val snapshot = withStateLock {
                 val currentConfig = proxy.safeConfig ?: return@withStateLock null

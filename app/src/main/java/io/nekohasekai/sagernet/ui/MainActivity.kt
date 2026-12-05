@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
@@ -37,7 +38,16 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
@@ -99,6 +109,8 @@ class MainActivity : ThemedActivity(),
     private lateinit var drawerMenuItems: LinearLayout
     private lateinit var drawerMenuScroll: ScrollView
     private var currentMainFragment: ToolbarFragment? = null
+    private var lastFabClickElapsedMs = 0L
+    private var stateSyncJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -314,16 +326,14 @@ class MainActivity : ThemedActivity(),
         }
 
         binding.fab.setOnClickListener {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFabClickElapsedMs < 400L) return@setOnClickListener
+            lastFabClickElapsedMs = now
+
             if (DataStore.hapticFeedback) it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-            val liveState = connection.service?.let { svc ->
-                runCatching { BaseService.State.values().getOrElse(svc.state) { DataStore.serviceState } }
-                    .getOrDefault(DataStore.serviceState)
-            } ?: DataStore.serviceState
-            if (liveState != DataStore.serviceState) {
-                DataStore.serviceState = liveState
-            }
+            val state = DataStore.serviceState
             when {
-                liveState == BaseService.State.Suspended -> {
+                state == BaseService.State.Suspended -> {
                     if (DataStore.serviceMode == Key.MODE_VPN && android.net.VpnService.prepare(this) != null) {
                         SagerNet.stopService()
                         connect.launch(null)
@@ -331,7 +341,20 @@ class MainActivity : ThemedActivity(),
                         SagerNet.smartResume()
                     }
                 }
-                liveState.canStop -> SagerNet.stopService()
+                state == BaseService.State.Stopping -> {
+                    SagerNet.stopService()
+                    resyncServiceStateAsync()
+                }
+                state.canStop -> {
+                    SagerNet.stopService()
+                    if (connection.service == null) {
+                        changeState(BaseService.State.Stopped, animate = true)
+                        connection.disconnect(this)
+                        connection.connect(this, this)
+                    } else {
+                        resyncServiceStateAsync(initialDelayMs = 300L)
+                    }
+                }
                 else -> connect.launch(null)
             }
         }
@@ -401,6 +424,7 @@ class MainActivity : ThemedActivity(),
         applyBottomBarLayoutStyle()
         refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
         updateProxyModeCard()
+        resyncServiceStateAsync()
     }
 
     private var lastPromptedClipboard: String = ""
@@ -1367,7 +1391,10 @@ class MainActivity : ThemedActivity(),
         val previousState = DataStore.serviceState
         DataStore.serviceState = state
         refreshConfigurationProfileState()
-        io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(this)
+        val appContext = applicationContext
+        runOnDefaultDispatcher {
+            runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(appContext) }
+        }
 
         binding.fab.changeState(state, previousState, animate)
         binding.stats.changeState(state)
@@ -1402,8 +1429,45 @@ class MainActivity : ThemedActivity(),
 
     override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
     override fun onBinderDied() {
+        changeState(BaseService.State.Idle, animate = false)
         connection.disconnect(this)
         connection.connect(this, this)
+    }
+
+    private fun resyncServiceStateAsync(initialDelayMs: Long = 0L) {
+        stateSyncJob?.cancel()
+        stateSyncJob = lifecycleScope.launch {
+            if (initialDelayMs > 0L) delay(initialDelayMs)
+            val svc = connection.service
+            if (svc == null) {
+                if (!isDestroyed && !isFinishing &&
+                    (DataStore.serviceState.canStop || DataStore.serviceState == BaseService.State.Stopping)
+                ) {
+                    connection.disconnect(this@MainActivity)
+                    connection.connect(this@MainActivity, this@MainActivity)
+                    delay(400L)
+                    if (!isDestroyed && !isFinishing && connection.service == null &&
+                        (DataStore.serviceState.canStop || DataStore.serviceState == BaseService.State.Stopping)
+                    ) {
+                        changeState(BaseService.State.Stopped, animate = false)
+                    }
+                }
+                return@launch
+            }
+            val stateDone = CompletableDeferred<BaseService.State?>()
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                stateDone.complete(
+                    runCatching {
+                        val states = BaseService.State.values()
+                        states.getOrElse(svc.state) { BaseService.State.Idle }
+                    }.getOrNull()
+                )
+            }
+            val liveState = withTimeoutOrNull(1500L) { stateDone.await() }
+            if (!isDestroyed && !isFinishing && liveState != null && liveState != DataStore.serviceState) {
+                changeState(liveState, animate = false)
+            }
+        }
     }
 
     private val connect = registerForActivityResult(VpnRequestActivity.StartService()) {

@@ -33,6 +33,8 @@ import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.utils.Util
 import java.io.File
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
 
 class BaseService {
 
@@ -60,6 +62,7 @@ class BaseService {
         @Volatile var isRestarting = false
         @Volatile var pendingRestart = false
         @Volatile var manualStopRequested = false
+        @Volatile var stoppingSinceElapsedMs: Long = 0L
         var smartAutoStopController: SmartAutoStopController? = null
 
         var lastScreenOffTime = 0L
@@ -174,14 +177,18 @@ class BaseService {
 
         val binder = Binder(this)
         var connectingJob: Job? = null
+        var stopJob: Job? = null
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
             state = s
+            stoppingSinceElapsedMs = if (s == State.Stopping) SystemClock.elapsedRealtime() else 0L
             DataStore.serviceState = s
             runCatching { DataStore.serviceConnectedPersisted = (s == State.Connected) }
             binder.stateChanged(s, msg)
-            runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application) }
+            runOnDefaultDispatcher {
+                runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application) }
+            }
             if (s == State.Stopping || s == State.Stopped || s == State.Idle) {
                 notification?.listenPostSpeed = false
                 if (s == State.Stopped || s == State.Idle) {
@@ -207,7 +214,7 @@ class BaseService {
             }
         }
 
-        val callbackIdMap = mutableMapOf<ISagerNetServiceCallback, Int>()
+        val callbackIdMap = ConcurrentHashMap<ISagerNetServiceCallback, Int>()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
@@ -578,13 +585,27 @@ class BaseService {
                     "profileId=${proxy?.profile?.id ?: -1L} stage=kill begin"
             )
             try {
-                withContext(Dispatchers.IO) {
-                    proxy?.close()
+                if (proxy != null) {
+                    val closeDone = CompletableDeferred<Result<Unit>>()
+                    CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                        closeDone.complete(runCatching { proxy.close() })
+                    }
+                    val result = withTimeoutOrNull(5000L) { closeDone.await() }
+                    if (result == null) {
+                        val error = TimeoutException("proxy.close timed out after 5000ms")
+                        recordCleanupFailure("proxy-close", error)
+                    } else {
+                        val error = result.exceptionOrNull()
+                        if (error != null) {
+                            recordCleanupFailure("proxy-close", error)
+                        } else {
+                            Logs.i(
+                                "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
+                                    "profileId=${proxy.profile.id} stage=proxy-close success"
+                            )
+                        }
+                    }
                 }
-                Logs.i(
-                    "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "profileId=${proxy?.profile?.id ?: -1L} stage=proxy-close success"
-                )
             } catch (error: Throwable) {
                 recordCleanupFailure("proxy-close", error)
             }
@@ -598,7 +619,14 @@ class BaseService {
             }
 
             try {
-                DefaultNetworkListener.stop(this)
+                val stopped = withTimeoutOrNull(1500L) {
+                    DefaultNetworkListener.stop(this)
+                    true
+                }
+                if (stopped == null) {
+                    val error = TimeoutException("DefaultNetworkListener.stop timed out after 1500ms")
+                    recordCleanupFailure("network-listener-stop", error)
+                }
             } catch (error: Throwable) {
                 recordCleanupFailure("network-listener-stop", error)
             }
@@ -625,19 +653,30 @@ class BaseService {
                     "hasMessage=${msg != null} caller=$caller"
             )
             if (data.state == State.Stopping) {
-                if (restart) {
-                    data.pendingRestart = true
-                    data.manualStopRequested = false
-                } else {
-                    data.pendingRestart = false
-                    data.isRestarting = false
-                    data.manualStopRequested = true
+                val stuckElapsedMs = if (data.stoppingSinceElapsedMs > 0L) {
+                    SystemClock.elapsedRealtime() - data.stoppingSinceElapsedMs
+                } else 0L
+                if (stuckElapsedMs < 8000L) {
+                    if (restart) {
+                        data.pendingRestart = true
+                        data.manualStopRequested = false
+                    } else {
+                        data.pendingRestart = false
+                        data.isRestarting = false
+                        data.manualStopRequested = true
+                    }
+                    Logs.i(
+                        "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
+                            "stage=ignored-already-stopping pendingRestart=${data.pendingRestart}"
+                    )
+                    return
                 }
-                Logs.i(
+                Logs.w(
                     "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "stage=ignored-already-stopping pendingRestart=${data.pendingRestart}"
+                        "stage=forced-recovery-stuck-stopping elapsedMs=$stuckElapsedMs"
                 )
-                return
+                data.stopJob?.cancel()
+                data.stopJob = null
             }
 
             LandingIpManager.clearCache(resetBackoff = true)
@@ -663,7 +702,7 @@ class BaseService {
             data.changeState(State.Stopping)
             val originalMessage = msg
 
-            runOnMainDispatcher {
+            data.stopJob = runOnMainDispatcher {
                 var cleanupError: Throwable? = null
                 fun recordCleanupFailure(stage: String, error: Throwable) {
                     if (cleanupError == null) {
@@ -679,11 +718,23 @@ class BaseService {
                 }
 
                 try {
-                    data.connectingJob?.cancelAndJoin() // ensure stop connecting first
+                    val activeConnectingJob = data.connectingJob
+                    data.connectingJob = null
+                    if (activeConnectingJob != null) {
+                        activeConnectingJob.cancel()
+                        val joined = withTimeoutOrNull(3000L) {
+                            activeConnectingJob.join()
+                            true
+                        }
+                        if (joined == null) {
+                            recordCleanupFailure(
+                                "connecting-job-cancel",
+                                TimeoutException("connectingJob cancel/join timed out after 3000ms")
+                            )
+                        }
+                    }
                 } catch (error: Throwable) {
                     recordCleanupFailure("connecting-job-cancel", error)
-                } finally {
-                    data.connectingJob = null
                 }
 
                 try {
@@ -756,6 +807,10 @@ class BaseService {
                     }
                 } catch (error: Throwable) {
                     recordCleanupFailure("service-finish", error)
+                } finally {
+                    if (data.stopJob === coroutineContext[Job]) {
+                        data.stopJob = null
+                    }
                 }
             }
         }
@@ -775,11 +830,16 @@ class BaseService {
                 ?: getString(R.string.app_name)
             runOnMainDispatcher {
                 try {
-                    data.connectingJob?.cancelAndJoin()
+                    val activeConnectingJob = data.connectingJob
+                    data.connectingJob = null
+                    if (activeConnectingJob != null) {
+                        activeConnectingJob.cancel()
+                        withTimeoutOrNull(3000L) {
+                            activeConnectingJob.join()
+                        } ?: Logs.w("SmartAutoStop: connectingJob cancel timed out after 3000ms")
+                    }
                 } catch (e: Throwable) {
                     Logs.w("SmartAutoStop: connectingJob cancel error", e)
-                } finally {
-                    data.connectingJob = null
                 }
                 ActiveOutboundTracker.reset()
                 if (data.notification == null) {
@@ -1021,6 +1081,10 @@ class BaseService {
 
                         startProcesses()
                     }
+                    if (data.proxy !== proxy) {
+                        runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
                     if (data.isSmartStopped || data.manualStopRequested) {
                         killProcesses()
                         data.proxy = null
@@ -1043,7 +1107,14 @@ class BaseService {
                     }
                     lateInit()
                 } catch (_: CancellationException) { // if the job was cancelled, it is canceller's responsibility to call stopRunner
+                    if (data.proxy !== proxy) {
+                        runOnDefaultDispatcher { runCatching { proxy.close() } }
+                    }
                 } catch (_: UnknownHostException) {
+                    if (data.proxy !== proxy) {
+                        runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
                     if (data.networkSwitchRetryAttempts < 3 && !data.manualStopRequested && !data.isSmartStopped) {
                         data.networkSwitchRetryAttempts++
                         Logs.w("Network switch / transient DNS failure in startRunner: retrying in 600ms (attempt ${data.networkSwitchRetryAttempts}/3)...")
@@ -1062,11 +1133,19 @@ class BaseService {
                     }
                     stopRunner(false, getString(R.string.invalid_server))
                 } catch (e: PluginManager.PluginNotFoundException) {
+                    if (data.proxy !== proxy) {
+                        runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
                     Toast.makeText(this@Interface, e.readableMessage, Toast.LENGTH_SHORT).show()
                     Logs.w(e)
                     data.binder.missingPlugin(e.plugin)
                     stopRunner(false, null)
                 } catch (exc: Throwable) {
+                    if (data.proxy !== proxy) {
+                        runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
                     val msg = exc.readableMessage
                     val isCacheCorrupt = msg.contains("invalid freelist page", ignoreCase = true) ||
                             msg.contains("initialize cache-file: timeout", ignoreCase = true) ||
@@ -1127,7 +1206,9 @@ class BaseService {
                         false, "${getString(R.string.service_failed)}: ${exc.readableMessage}"
                     )
                 } finally {
-                    data.connectingJob = null
+                    if (data.connectingJob === coroutineContext[Job]) {
+                        data.connectingJob = null
+                    }
                 }
             }
             return Service.START_STICKY

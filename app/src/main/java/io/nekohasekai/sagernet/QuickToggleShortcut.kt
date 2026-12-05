@@ -126,6 +126,11 @@ internal object ShortcutHelper {
     ): Boolean {
         return when {
             state == BaseService.State.Stopping -> {
+                if (directService != null) {
+                    directService.stopRunner(false)
+                } else {
+                    SagerNet.stopService()
+                }
                 showToast("正在断开连接…")
                 false
             }
