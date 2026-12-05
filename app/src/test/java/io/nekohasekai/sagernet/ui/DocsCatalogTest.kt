@@ -122,6 +122,25 @@ class DocsCatalogTest {
     }
 
     @Test
+    fun catalogReflectsLatestV26121Features() {
+        val joined = allTextBlobs().joinToString("\n")
+        assertTrue("Expected traffic chart coverage", joined.contains("流量图表") && joined.contains("按应用"))
+        assertTrue("Expected native Mieru coverage", joined.contains("Mieru"))
+        assertTrue("Expected VLESS Reality dual-mode handshake coverage", joined.contains("VLESS Reality") && joined.contains("EOF"))
+        assertTrue("Expected Hysteria2 SHA-256 fingerprint pin coverage", joined.contains("证书 SHA-256 指纹"))
+        assertTrue("Expected plain-language multi-condition rule hint", joined.contains("只要满足其中任意一条就会生效"))
+        assertTrue("Expected LAN sharing live speed & 15s cleanup coverage", joined.contains("局域网共享") && joined.contains("15 秒"))
+        assertTrue("Expected strategy stats sort & source group coverage", joined.contains("延迟升序") && joined.contains("策略顺位"))
+        assertTrue("Expected bottom bar floating styles & 1-RTT retest coverage", joined.contains("悬浮一体") && joined.contains("1-RTT"))
+        assertTrue("Expected contributors card coverage", joined.contains("贡献者"))
+
+        val sourceFilterEntry = DocsCatalog.entries.first { it.id == "strategy_member_source_filter" }
+        assertFalse("Stale country code filter reference must be removed", sourceFilterEntry.desc.contains("国家代码"))
+        val routeMatchEntry = DocsCatalog.entries.first { it.id == "routing_match_order_and_logic" }
+        assertFalse("Main route tutorial prose should avoid raw OR jargon", routeMatchEntry.desc.contains("OR"))
+    }
+
+    @Test
     fun filterSupportsCategoryMultiTokenAndInternalKeySearch() {
         val allItems = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "")
         val headers = allItems.filterIsInstance<DocListItem.Header>()
