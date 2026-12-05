@@ -122,7 +122,7 @@
     <string name="lan_sharing_devices_category">Active Clients</string>
     <string name="lan_sharing_no_devices">No devices are currently using proxy</string>
     <string name="lan_sharing_devices_count">%1$d device(s) active</string>
-    <string name="lan_sharing_no_devices_hint">Configure proxy host and port on the client device. Active connections will appear here in real-time.</string>
+    <string name="lan_sharing_no_devices_hint">Configure proxy host and port on another device on the same hotspot or Wi-Fi. Active connections will appear here in real-time.</string>
     <string name="lan_sharing_device_hotspot">Hotspot Client</string>
     <string name="lan_sharing_device_wifi">LAN Client</string>
     <string name="lan_sharing_device_active">%1$d active connection(s)</string>

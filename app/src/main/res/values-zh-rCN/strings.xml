@@ -96,7 +96,7 @@
     <string name="lan_sharing_devices_category">正在使用代理</string>
     <string name="lan_sharing_no_devices">暂无设备正在使用代理</string>
     <string name="lan_sharing_devices_count">%1$d 台设备正在使用</string>
-    <string name="lan_sharing_no_devices_hint">请在连接热点的其他设备上设置代理主机与端口，发起网络请求后将在此实时显示</string>
+    <string name="lan_sharing_no_devices_hint">请在连接热点或同一 Wi-Fi 的其他设备上设置代理主机与端口，发起网络请求后将在此实时显示</string>
     <string name="lan_sharing_device_hotspot">热点客户端</string>
     <string name="lan_sharing_device_wifi">局域网客户端</string>
     <string name="lan_sharing_device_active">%1$d 个活跃连接</string>
