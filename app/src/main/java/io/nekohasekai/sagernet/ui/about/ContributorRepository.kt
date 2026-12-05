@@ -12,6 +12,7 @@ import android.util.LruCache
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.tryProxyOutbound
+import libcore.HTTPClient
 import libcore.Libcore
 import moe.matsuri.nb4a.utils.Util
 import org.json.JSONArray
@@ -81,7 +82,7 @@ fun parseContributorsJson(raw: String): List<ContributorItem> {
 
             github.isNotBlank() -> {
                 avatarAssetName = "${github.lowercase()}.jpg"
-                avatarUrl = "https://avatars.githubusercontent.com/$github?s=256"
+                avatarUrl = "https://avatars.githubusercontent.com/$github?s=128"
                 preferLiveAvatar = true
             }
         }
@@ -183,10 +184,27 @@ object ContributorRepository {
         return bmp
     }
 
+    /** One client per avatar batch so connections are reused (keep-alive). */
+    fun newAvatarHttpClient(): HTTPClient = Libcore.newHttpClient().apply {
+        modernTLS()
+        keepAlive()
+        tryProxyOutbound()
+    }
+
+    /** Memory/disk/bundled only, never touches the network. */
+    fun loadCachedAvatarBitmap(context: Context, item: ContributorItem): Bitmap? {
+        val appCtx = context.applicationContext
+        val key = cacheKeyFor(item)
+        memoryCache.get(key)?.let { return it }
+        val diskFile = File(avatarCacheDir(appCtx), "${sha256Hex(key)}.img")
+        return decodeFile(diskFile) ?: decodeBundledAsset(appCtx, item.avatarAssetName)
+    }
+
     fun loadAvatarBitmap(
         context: Context,
         item: ContributorItem,
         forceRefresh: Boolean = false,
+        client: HTTPClient? = null,
     ): Bitmap? {
         val appCtx = context.applicationContext
         val key = cacheKeyFor(item)
@@ -199,20 +217,20 @@ object ContributorRepository {
         var decoded: Bitmap? = null
 
         if (forceRefresh && item.avatarUrl.isNotBlank()) {
-            decoded = downloadAndDecode(item.avatarUrl, diskFile)
+            decoded = downloadAndDecode(item.avatarUrl, diskFile, client)
         }
 
         if (decoded == null && !item.preferLiveAvatar) {
             decoded = decodeBundledAsset(appCtx, item.avatarAssetName)
                 ?: decodeFile(diskFile)
-                ?: downloadAndDecode(item.avatarUrl, diskFile)
+                ?: downloadAndDecode(item.avatarUrl, diskFile, client)
         } else if (decoded == null) {
             val freshOnDisk = diskFile.isFile && (now - diskFile.lastModified() < AVATAR_TTL_MS)
             if (freshOnDisk) {
                 decoded = decodeFile(diskFile)
             }
             if (decoded == null) {
-                decoded = downloadAndDecode(item.avatarUrl, diskFile)
+                decoded = downloadAndDecode(item.avatarUrl, diskFile, client)
                     ?: decodeFile(diskFile)
                     ?: decodeBundledAsset(appCtx, item.avatarAssetName)
             }
@@ -246,8 +264,16 @@ object ContributorRepository {
         return out
     }
 
-    private fun cacheKeyFor(item: ContributorItem): String =
-        item.avatarUrl.ifBlank { item.avatarAssetName }.ifBlank { item.name }
+    private fun cacheKeyFor(item: ContributorItem): String {
+        val raw = item.avatarUrl.ifBlank { item.avatarAssetName }.ifBlank { item.name }
+        // Normalize to the legacy s=256 key so existing disk cache is reused
+        // even though avatars are now requested at s=128.
+        return if (raw.contains("avatars.githubusercontent.com")) {
+            raw.substringBefore('?') + "?s=256"
+        } else {
+            raw
+        }
+    }
 
     private fun decodeBundledAsset(context: Context, assetName: String): Bitmap? {
         if (assetName.isBlank()) return null
@@ -264,14 +290,15 @@ object ContributorRepository {
         }.getOrNull()
     }
 
-    private fun downloadAndDecode(url: String, targetFile: File): Bitmap? {
+    private fun downloadAndDecode(
+        url: String,
+        targetFile: File,
+        sharedClient: HTTPClient? = null,
+    ): Bitmap? {
         if (url.isBlank()) return null
         val tmpFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
         return try {
-            val client = Libcore.newHttpClient().apply {
-                modernTLS()
-                tryProxyOutbound()
-            }
+            val client = sharedClient ?: newAvatarHttpClient()
             val response = client.newRequest().apply {
                 setURL(url)
                 setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")

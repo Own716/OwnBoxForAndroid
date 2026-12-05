@@ -54,6 +54,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.StringReader
 import java.util.Properties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
@@ -98,7 +105,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             runOnIoDispatcher {
                 val remote = ContributorRepository.refreshRemoteIfNeeded(appCtx, force = true)
                 if (remote != null) {
-                    val randomized = remote.shuffled()
+                    val randomized = pinnedShuffle(remote)
                     onMainDispatcher {
                         if (isAdded && view != null) {
                             binding.contributorsCard.isVisible = true
@@ -110,18 +117,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             ).show()
                         }
                     }
-                    for (item in randomized) {
-                        val bmp = ContributorRepository.loadAvatarBitmap(
-                            appCtx,
-                            item,
-                            forceRefresh = true,
-                        ) ?: continue
-                        onMainDispatcher {
-                            if (isAdded && view != null) {
-                                binding.contributorsCloud.updateAvatar(item.name, bmp)
-                            }
-                        }
-                    }
+                    loadContributorAvatars(appCtx, binding, randomized, cachedOnly = true)
+                    loadContributorAvatars(appCtx, binding, randomized, forceRefresh = true)
                 } else {
                     onMainDispatcher {
                         if (isAdded && view != null) {
@@ -153,51 +150,26 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         runOnDefaultDispatcher {
             val initial = ContributorRepository.loadInitial(appCtx)
             if (initial.isNotEmpty()) {
-                val randomized = initial.shuffled()
+                val randomized = pinnedShuffle(initial)
                 onMainDispatcher {
                     if (!isAdded || view == null) return@onMainDispatcher
                     binding.contributorsCard.isVisible = true
                     binding.contributorsCloud.setContributors(randomized)
                 }
-                for (item in randomized) {
-                    val bundled = ContributorRepository.loadBundledAvatarSync(appCtx, item)
-                    if (bundled != null) {
-                        onMainDispatcher {
-                            if (isAdded && view != null) {
-                                binding.contributorsCloud.updateAvatar(item.name, bundled)
-                            }
-                        }
-                    }
-                }
-                for (item in randomized) {
-                    runOnIoDispatcher {
-                        val bmp = ContributorRepository.loadAvatarBitmap(appCtx, item) ?: return@runOnIoDispatcher
-                        onMainDispatcher {
-                            if (isAdded && view != null) {
-                                binding.contributorsCloud.updateAvatar(item.name, bmp)
-                            }
-                        }
-                    }
-                }
+                loadContributorAvatars(appCtx, binding, randomized, cachedOnly = true)
+                loadContributorAvatars(appCtx, binding, randomized)
             }
 
             runOnIoDispatcher {
                 val remote = ContributorRepository.refreshRemoteIfNeeded(appCtx) ?: return@runOnIoDispatcher
                 if (remote != initial) {
-                    val randomized = remote.shuffled()
+                    val randomized = pinnedShuffle(remote)
                     onMainDispatcher {
                         if (!isAdded || view == null) return@onMainDispatcher
                         binding.contributorsCard.isVisible = true
                         binding.contributorsCloud.setContributors(randomized)
                     }
-                    for (item in randomized) {
-                        val bmp = ContributorRepository.loadAvatarBitmap(appCtx, item) ?: continue
-                        onMainDispatcher {
-                            if (isAdded && view != null) {
-                                binding.contributorsCloud.updateAvatar(item.name, bmp)
-                            }
-                        }
-                    }
+                    loadContributorAvatars(appCtx, binding, randomized)
                 }
             }
         }
@@ -208,6 +180,50 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 binding.license.text = license
                 Linkify.addLinks(binding.license, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
             }
+        }
+    }
+
+    /**
+     * First [PINNED_CONTRIBUTORS] entries keep their list order (core maintainer
+     * in the center, the next ones around them); the rest are shuffled.
+     */
+    private fun pinnedShuffle(items: List<ContributorItem>): List<ContributorItem> =
+        items.take(PINNED_CONTRIBUTORS) + items.drop(PINNED_CONTRIBUTORS).shuffled()
+
+    private suspend fun loadContributorAvatars(
+        appCtx: Context,
+        binding: LayoutAboutBinding,
+        items: List<ContributorItem>,
+        forceRefresh: Boolean = false,
+        cachedOnly: Boolean = false,
+    ) {
+        val client = if (cachedOnly) null else ContributorRepository.newAvatarHttpClient()
+        val semaphore = Semaphore(AVATAR_PARALLELISM)
+        coroutineScope {
+            val jobs = items.map { item ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val bmp = if (cachedOnly) {
+                            ContributorRepository.loadCachedAvatarBitmap(appCtx, item)
+                        } else {
+                            ContributorRepository.loadAvatarBitmap(
+                                appCtx,
+                                item,
+                                forceRefresh = forceRefresh,
+                                client = client,
+                            )
+                        } ?: return@withPermit
+                        onMainDispatcher {
+                            if (isAdded && view != null) {
+                                binding.contributorsCloud.updateAvatar(item.name, bmp)
+                            }
+                        }
+                    }
+                }
+            }
+            // A single stuck download must not hold the whole batch (or the
+            // refresh button) hostage; late finishers still update the wall.
+            withTimeoutOrNull(AVATAR_BATCH_TIMEOUT_MS) { jobs.awaitAll() }
         }
     }
 
@@ -266,6 +282,9 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
     companion object {
         private const val LICENSE_COLLAPSED_MAX_LINES = 8
+        private const val PINNED_CONTRIBUTORS = 6
+        private const val AVATAR_PARALLELISM = 8
+        private const val AVATAR_BATCH_TIMEOUT_MS = 20_000L
 
         internal fun applyOwnBoxAboutCardListStyle(fragment: MaterialAboutFragment, view: View) {
             val ctx = fragment.context ?: return
