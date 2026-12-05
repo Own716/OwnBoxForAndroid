@@ -74,7 +74,7 @@ jobs:
       - name: Run LibCore Unit Tests
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... .
+          cd libcore && go test -tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api' ./protocol/urltest/... ./protocol/autoselect/... ./protocol/loadbalance/... ./protocol/vless/... .
       - name: Verify LibCore AAR
         run: |
           test -s app/libs/libcore.aar

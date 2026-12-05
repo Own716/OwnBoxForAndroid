@@ -89,6 +89,9 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
                 vlessEncryption = it
             }
             packetEncoding = parseSingBoxPacketEncoding(json.getStr("packet_encoding"))
+            if (json.has("reality_support_x25519mlkem768") && !json.isNull("reality_support_x25519mlkem768")) {
+                realitySupportX25519MLKEM768 = json.optBoolean("reality_support_x25519mlkem768")
+            }
             applySingBoxTransport(json)
             applySingBoxTLS(tls)
             applySingBoxMux(json)

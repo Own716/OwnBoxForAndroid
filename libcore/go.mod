@@ -9,6 +9,7 @@ require (
 	// 与 sing-box 1.14 兼容版本
 	github.com/exclavenetwork/sing-juicity v0.3.0
 	github.com/gofrs/uuid/v5 v5.5.1
+	github.com/metacubex/utls v1.9.0-alpha.1
 	github.com/miekg/dns v1.1.72
 	github.com/oschwald/maxminddb-golang v1.13.1
 	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1
@@ -20,7 +21,7 @@ require (
 	github.com/sagernet/sing-tun v0.9.7-0.20261130054406-f1dd9d4d8bb9
 	github.com/sagernet/sing-vmess v0.2.9-0.20261130040717-f97239c0f17e
 	github.com/ulikunitz/xz v0.5.15
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.59.0
 	golang.org/x/mobile v0.0.0-20231108233038-35478a0c49da
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
@@ -61,7 +62,6 @@ require (
 	github.com/logrusorgru/aurora v2.0.3+incompatible // indirect
 	github.com/mdlayher/netlink v1.11.2 // indirect
 	github.com/mdlayher/socket v0.6.0 // indirect
-	github.com/metacubex/utls v1.9.0-alpha.1 // indirect
 	github.com/mholt/acmez/v3 v3.1.6 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/sagernet/bbolt v0.0.0-20260915102804-500ee1e84832 // indirect

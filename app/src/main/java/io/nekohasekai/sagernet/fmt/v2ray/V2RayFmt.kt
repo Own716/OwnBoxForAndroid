@@ -266,6 +266,13 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl, defaultName: String? = null) {
             url.queryParameter("sid")?.let {
                 realityShortId = it
             }
+            (url.queryParameter("support-x25519mlkem768")
+                ?: url.queryParameter("support_x25519mlkem768"))?.trim()?.lowercase()?.let { rawFlag ->
+                when (rawFlag) {
+                    "1", "true", "yes" -> realitySupportX25519MLKEM768 = true
+                    "0", "false", "no" -> realitySupportX25519MLKEM768 = false
+                }
+            }
             // 社区格式: ech=<ECH查询域名>+<DoH地址>（Xray echConfigList 风格），或 ech=true/1
             url.queryParameter("ech")?.let {
                 if (it.isNotBlank() && !it.equals("none", true) && it != "0" && !it.equals("false", true)) {
@@ -903,7 +910,7 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
                 public_key = bean.realityPubKey.trim()
                 short_id = bean.realityShortId?.trim()?.lowercase() ?: ""
             }
-            if (fp.isNullOrBlank() || fp == "none" || fp == "random" || fp == "randomized") {
+            if (fp.isNullOrBlank() || fp == "none") {
                 fp = "chrome"
             }
         }
@@ -959,6 +966,9 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     0 -> packet_encoding = ""
                     1 -> packet_encoding = "packetaddr"
                     2 -> packet_encoding = "xudp"
+                }
+                if (bean.realityPubKey.isNotBlank() && bean.realitySupportX25519MLKEM768 != null) {
+                    reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768
                 }
                 tls = buildSingBoxOutboundTLS(bean)
                 transport = buildSingBoxOutboundStreamSettings(bean)

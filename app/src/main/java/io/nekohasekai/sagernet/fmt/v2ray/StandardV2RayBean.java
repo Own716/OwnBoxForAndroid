@@ -41,6 +41,9 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     public String realityShortId;
 
+    // Optional explicit X25519MLKEM768 toggle (null = auto adaptive in core)
+    public Boolean realitySupportX25519MLKEM768;
+
 
     // --------------------------------------- //
 
@@ -152,7 +155,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(12);
+        output.writeInt(13);
         super.serialize(output);
         output.writeString(uuid);
         output.writeString(encryption);
@@ -235,6 +238,8 @@ public abstract class StandardV2RayBean extends AbstractBean {
         output.writeBoolean(muxBrutal);
         output.writeInt(muxBrutalUpMbps);
         output.writeInt(muxBrutalDownMbps);
+        // v13
+        output.writeInt(realitySupportX25519MLKEM768 == null ? -1 : (realitySupportX25519MLKEM768 ? 1 : 0));
     }
 
     @Override
@@ -383,6 +388,13 @@ public abstract class StandardV2RayBean extends AbstractBean {
             muxBrutal = input.readBoolean();
             muxBrutalUpMbps = input.readInt();
             muxBrutalDownMbps = input.readInt();
+        }
+        // v13
+        if (version >= 13) {
+            int pqFlag = input.readInt();
+            realitySupportX25519MLKEM768 = pqFlag < 0 ? null : (pqFlag != 0);
+        } else {
+            realitySupportX25519MLKEM768 = null;
         }
 
         // Note: xhttp fields are read in the switch case above when version >= 4

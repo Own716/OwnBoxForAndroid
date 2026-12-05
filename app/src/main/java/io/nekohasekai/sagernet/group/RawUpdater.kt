@@ -694,8 +694,9 @@ object RawUpdater : GroupUpdater() {
                                     }
 
                                     "tls" -> if (bean is VMessBean) {
-                                        bean.security =
-                                            if (opt.value as? Boolean == true) "tls" else ""
+                                        if (bean.realityPubKey.isNullOrBlank()) {
+                                            bean.security = if (parseYamlBool(opt.value)) "tls" else ""
+                                        }
                                     }
 
                                     "servername", "sni" -> bean.sni = opt.value?.toString()
@@ -706,19 +707,22 @@ object RawUpdater : GroupUpdater() {
                                     "skip-cert-verify" -> bean.allowInsecure =
                                         parseYamlBool(opt.value)
 
-                                    "client-fingerprint" -> bean.utlsFingerprint =
-                                        opt.value as String
+                                    "client-fingerprint" -> opt.value?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                        bean.utlsFingerprint = it
+                                    }
 
-                                    "reality-opts" -> (opt.value as? Map<String, Any?>)?.also {
-                                        for (realityOpt in it) {
-                                            bean.security = "tls"
-
-                                            when (realityOpt.key) {
+                                    "reality-opts" -> (opt.value as? Map<*, *>)?.also {
+                                        bean.security = "reality"
+                                        for ((k, v) in it) {
+                                            when (k?.toString()) {
                                                 "public-key" -> bean.realityPubKey =
-                                                    realityOpt.value?.toString()
+                                                    v?.toString()?.trim()
 
                                                 "short-id" -> bean.realityShortId =
-                                                    realityOpt.value?.toString()
+                                                    v?.toString()?.trim()
+
+                                                "support-x25519mlkem768", "support_x25519mlkem768" ->
+                                                    bean.realitySupportX25519MLKEM768 = parseYamlBool(v)
                                             }
                                         }
                                     }

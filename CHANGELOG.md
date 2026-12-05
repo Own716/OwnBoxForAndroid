@@ -1,5 +1,16 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.20-preview
+
+### 【修复部分 VLESS Reality 节点握手阶段 EOF 断连的问题】
+
+- **VLESS Reality 握手自适应双模兼容**：
+  - 当节点使用标准后量子握手（携带 `X25519MLKEM768` 大密钥）在旧版服务端、中转链路或受限网络中遭遇 `EOF` / 握手断开时，核心将自动切换至紧凑兼容握手（剥离后量子密钥扩展，与 Clash 默认行为一致）并立即重试；
+  - 首次成功回退后自动记忆该节点的兼容模式，后续连接零额外延迟；同时完整保留对最新一代强制要求后量子密钥的 Xray 服务端的原生支持；
+- **订阅解析与浏览器指纹策略对齐**：
+  - 导入 Clash 订阅时自动识别 `reality-opts` 中的 `support-x25519mlkem768` 配置，避免不必要的首次试错；
+  - 保留节点配置中的浏览器指纹（如 `random` / `firefox` 等），不再强制覆盖为 `chrome`（仅在未填写指纹时默认使用 `chrome`）。
+
 # OwnBox for Android v26.12.1.19-preview
 
 ### 【修复「局域网共享」页面已连接设备不显示的问题】

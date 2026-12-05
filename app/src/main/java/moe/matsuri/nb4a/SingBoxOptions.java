@@ -4432,6 +4432,8 @@ public class SingBoxOptions {
 
         public String packet_encoding;
 
+        public Boolean reality_support_x25519mlkem768;
+
     }
 
     public static class Outbound_TUICOptions extends Outbound {
