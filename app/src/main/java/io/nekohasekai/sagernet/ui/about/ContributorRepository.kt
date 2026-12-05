@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.util.LruCache
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.tryProxyOutbound
 import libcore.Libcore
 import moe.matsuri.nb4a.utils.Util
 import org.json.JSONArray
