@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "contributors": [
+    {
+      "name": "Own716",
+      "github": "Own716",
+      "role": "核心维护者"
+    },
+    {
+      "name": "Luna_Gazer",
+      "telegram": "Luna_Gazer",
+      "avatar": "luna_gazer.jpg",
+      "role": "社区贡献者"
+    },
+    {
+      "name": "JayKing888",
+      "telegram": "JayKing888",
+      "avatar": "jayking888.jpg",
+      "role": "社区贡献者"
+    },
+    {
+      "name": "bttofu",
+      "telegram": "bttofu",
+      "avatar": "bttofu.jpg",
+      "role": "社区贡献者"
+    }
+  ]
+}

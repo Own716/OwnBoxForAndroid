@@ -5,6 +5,8 @@ on:
       - beta1-1.15
       - main
       - feat/*
+    paths-ignore:
+      - 'contributors/**'
   workflow_dispatch:
     inputs:
 

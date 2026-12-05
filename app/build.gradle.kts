@@ -15,6 +15,12 @@ val generateRootLicenseAsset by tasks.registering(Copy::class) {
     into(generatedLicenseAssets)
 }
 
+val generatedContributorsAssets = layout.buildDirectory.dir("generated/assets/contributors")
+val generateContributorsAssets by tasks.registering(Copy::class) {
+    from(rootProject.layout.projectDirectory.dir("contributors"))
+    into(generatedContributorsAssets.map { it.dir("contributors") })
+}
+
 android {
     defaultConfig {
         versionName = requireMetadata().getProperty("VERSION_NAME")
@@ -48,11 +54,13 @@ android {
     }
     sourceSets.named("main") {
         assets.srcDir(generatedLicenseAssets)
+        assets.srcDir(generatedContributorsAssets)
     }
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(generateRootLicenseAsset)
+    dependsOn(generateContributorsAssets)
 }
 
 dependencies {

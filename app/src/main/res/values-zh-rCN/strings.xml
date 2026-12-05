@@ -10,6 +10,9 @@
     <string name="menu_configuration">配置</string>
     <string name="menu_group">分组</string>
     <string name="menu_about">关于</string>
+    <string name="contributors_title">贡献者（随机排序）</string>
+    <string name="contributors_hint">可拖动 · 点击头像</string>
+    <string name="contributors_visit_profile">访问主页</string>
     <string name="group_default">未分组</string>
     <string name="quick_toggle">切换</string>
     <string name="quick_enable">启用</string>
