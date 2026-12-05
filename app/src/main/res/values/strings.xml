@@ -15,7 +15,6 @@
     <string name="menu_about">About</string>
     <string name="contributors_title">Contributors (Random Order)</string>
     <string name="contributors_hint">Drag · Tap avatar</string>
-    <string name="contributors_visit_profile">Visit Profile</string>
     <string name="contributors_refresh">↻ Refresh</string>
     <string name="contributors_refreshing">Refreshing…</string>
     <string name="contributors_refreshed">Contributors updated</string>

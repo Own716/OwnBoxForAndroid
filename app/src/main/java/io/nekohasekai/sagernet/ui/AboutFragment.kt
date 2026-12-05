@@ -241,11 +241,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         }
         container.addView(nameView)
 
-        val metaParts = listOfNotNull(
-            item.platform.takeIf { it.isNotBlank() },
-            item.role.takeIf { it.isNotBlank() },
-        )
-        if (metaParts.isNotEmpty()) {
+        val roleText = item.role.trim()
+        if (roleText.isNotEmpty()) {
             val metaView = TextView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -253,7 +250,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 ).apply {
                     topMargin = dp2px(6)
                 }
-                text = metaParts.joinToString(" · ")
+                text = roleText
                 textSize = 13.5f
                 setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
                 gravity = Gravity.CENTER
@@ -263,12 +260,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
         MaterialAlertDialogBuilder(ctx).apply {
             setView(container)
-            if (item.profileUrl.isNotBlank()) {
-                setPositiveButton(R.string.contributors_visit_profile) { _, _ ->
-                    ctx.launchCustomTab(item.profileUrl)
-                }
-            }
-            setNegativeButton(R.string.close, null)
+            setPositiveButton(R.string.close, null)
         }.show()
     }
 
