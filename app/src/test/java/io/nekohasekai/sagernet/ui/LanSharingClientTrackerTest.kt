@@ -295,5 +295,122 @@ class LanSharingClientTrackerTest {
         assertTrue("LanSharingActivity must prefer native getActiveConnectionsJson()", src.contains("getActiveConnectionsJson()"))
         assertTrue("Clash API fallback must pass Bearer clashApiSecret header", src.contains("DataStore.clashApiSecret") && src.contains("Bearer \$secret"))
         assertFalse("Broken direct destinationHost parsing must not remain in LanSharingActivity", src.contains("optString(\"destinationHost\")"))
+        assertTrue("Refresh must trigger forceRefresh=true", src.contains("pollClientDevices(forceRefresh = true)"))
+        assertTrue("Poll must clear when allowAccess is off", src.contains("!DataStore.serviceState.connected || !DataStore.allowAccess"))
+        assertTrue("Device card traffic must format real-time speed with R.string.speed", src.contains("R.string.speed") && src.contains("dev.uploadSpeedBps") && src.contains("dev.downloadSpeedBps"))
+    }
+
+    @Test
+    fun aggregator_forceRefreshClearsDisconnectedDevicesAndCalculatesRealTimeSpeed() {
+        val t0 = 1_700_000_000_000L
+        val aggregator = LanClientAggregator()
+
+        val activeConn1 = ParsedLanConnection(
+            id = "c-live",
+            sourceIp = "192.168.50.88",
+            inbound = "mixed-in",
+            inboundType = "mixed/mixed-in",
+            host = "example.com:443",
+            upload = 1000L,
+            download = 2000L,
+            active = true,
+            timestampMs = t0,
+        )
+        val snap1 = aggregator.update(
+            connections = listOf(activeConn1),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0,
+        )
+        assertEquals(1, snap1.size)
+        assertEquals(0L, snap1[0].uploadSpeedBps)
+        assertEquals(0L, snap1[0].downloadSpeedBps)
+
+        // 2 seconds later: +2000 up, +8000 down => 1000 B/s up, 4000 B/s down
+        val activeConn2 = activeConn1.copy(upload = 3000L, download = 10_000L, timestampMs = t0 + 2_000L)
+        val snap2 = aggregator.update(
+            connections = listOf(activeConn2),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 2_000L,
+        )
+        assertEquals(1000L, snap2[0].uploadSpeedBps)
+        assertEquals(4000L, snap2[0].downloadSpeedBps)
+
+        // Next 2 seconds with no byte delta: speed resets to 0
+        val snap3 = aggregator.update(
+            connections = listOf(activeConn2),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 4_000L,
+        )
+        assertEquals(0L, snap3[0].uploadSpeedBps)
+        assertEquals(0L, snap3[0].downloadSpeedBps)
+
+        // Connection closes; within 15s default idle window it stays briefly, then expires at +16s
+        val closedBeforeCutoff = activeConn2.copy(active = false, timestampMs = t0 + 5_000L)
+        val idleSnap = aggregator.update(
+            connections = listOf(closedBeforeCutoff),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 8_000L,
+        )
+        assertEquals(1, idleSnap.size)
+        assertEquals(0, idleSnap[0].activeConnections)
+
+        // Manual forceRefresh immediately removes disconnected device and suppresses stale closed connection
+        val forced = aggregator.update(
+            connections = listOf(closedBeforeCutoff),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 9_000L,
+            forceRefresh = true,
+        )
+        assertTrue(forced.isEmpty())
+
+        // Subsequent automatic poll still ignores stale closed connection from before manual refresh cutoff
+        val afterRefreshPoll = aggregator.update(
+            connections = listOf(closedBeforeCutoff),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 11_000L,
+        )
+        assertTrue(afterRefreshPoll.isEmpty())
+
+        // Genuinely new short connection closed AFTER manual refresh is still captured, and expires after 15s
+        val newShortClosed = ParsedLanConnection(
+            id = "c-new-short",
+            sourceIp = "192.168.50.88",
+            inbound = "mixed-in",
+            inboundType = "mixed/mixed-in",
+            host = "api.github.com:443",
+            upload = 500L,
+            download = 1500L,
+            active = false,
+            timestampMs = t0 + 12_000L,
+        )
+        val capturedNew = aggregator.update(
+            connections = listOf(closedBeforeCutoff, newShortClosed),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 13_000L,
+        )
+        assertEquals(1, capturedNew.size)
+
+        val autoExpired = aggregator.update(
+            connections = emptyList(),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 29_000L,
+        )
+        assertTrue(autoExpired.isEmpty())
     }
 }

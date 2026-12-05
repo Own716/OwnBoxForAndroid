@@ -8,6 +8,8 @@ data class LanClientSnapshot(
     val activeConnections: Int,
     val uploadBytes: Long,
     val downloadBytes: Long,
+    val uploadSpeedBps: Long = 0L,
+    val downloadSpeedBps: Long = 0L,
     val lastHost: String,
     val lastSeenTime: Long,
     val isHotspot: Boolean,
@@ -211,7 +213,7 @@ object LanSharingClientTracker {
 }
 
 class LanClientAggregator(
-    private val idleTimeoutMs: Long = 10 * 60 * 1000L,
+    private val idleTimeoutMs: Long = 15_000L,
     private val maxTrackedConnectionsPerDevice: Int = 500,
 ) {
     private class DeviceState(
@@ -220,6 +222,11 @@ class LanClientAggregator(
         val connTraffic: LinkedHashMap<String, Pair<Long, Long>> = LinkedHashMap(),
         var archivedUpload: Long = 0L,
         var archivedDownload: Long = 0L,
+        var prevSampleUpload: Long = -1L,
+        var prevSampleDownload: Long = -1L,
+        var prevSampleTimeMs: Long = 0L,
+        var uploadSpeedBps: Long = 0L,
+        var downloadSpeedBps: Long = 0L,
         var lastHost: String = "",
         var lastHostTimeMs: Long = 0L,
         var lastSeenTimeMs: Long = 0L,
@@ -230,9 +237,11 @@ class LanClientAggregator(
     }
 
     private val devices = LinkedHashMap<String, DeviceState>()
+    private var manualRefreshCutoffMs: Long = 0L
 
     fun clear() {
         devices.clear()
+        manualRefreshCutoffMs = 0L
     }
 
     fun update(
@@ -243,7 +252,11 @@ class LanClientAggregator(
         detectedWifiIp: String?,
         localIps: Set<String> = emptySet(),
         nowMs: Long = System.currentTimeMillis(),
+        forceRefresh: Boolean = false,
     ): List<LanClientSnapshot> {
+        if (forceRefresh) {
+            manualRefreshCutoffMs = nowMs
+        }
         for (state in devices.values) {
             state.activeConnections = 0
         }
@@ -252,7 +265,13 @@ class LanClientAggregator(
             if (!LanSharingClientTracker.isSharedProxyInbound(conn.inbound, conn.inboundType)) continue
             val ip = LanSharingClientTracker.normalizeIp(conn.sourceIp)
             if (LanSharingClientTracker.isLocalAddress(ip, localIps, detectedWifiIp, detectedHotspotIp)) continue
-            if (!conn.active && conn.timestampMs > 0L && (nowMs - conn.timestampMs) > idleTimeoutMs) continue
+            if (!conn.active) {
+                if (forceRefresh) continue
+                if (conn.timestampMs > 0L && (nowMs - conn.timestampMs) > idleTimeoutMs) continue
+                if (manualRefreshCutoffMs > 0L && (conn.timestampMs <= 0L || conn.timestampMs <= manualRefreshCutoffMs)) {
+                    continue
+                }
+            }
 
             val state = devices.getOrPut(ip) { DeviceState(ip = ip) }
             state.isHotspot = LanSharingClientTracker.isHotspotClientIp(ip, hotspotActive, detectedHotspotIp, detectedWifiIp)
@@ -292,7 +311,7 @@ class LanClientAggregator(
             }
         }
 
-        if (hotspotActive) {
+        if (hotspotActive && !forceRefresh) {
             for (rawIp in arpClients) {
                 val ip = LanSharingClientTracker.normalizeIp(rawIp)
                 if (LanSharingClientTracker.isLocalAddress(ip, localIps, detectedWifiIp, detectedHotspotIp)) continue
@@ -309,12 +328,27 @@ class LanClientAggregator(
 
         for (state in devices.values) {
             state.isHotspot = LanSharingClientTracker.isHotspotClientIp(state.ip, hotspotActive, detectedHotspotIp, detectedWifiIp)
+            val totalUp = state.totalUpload()
+            val totalDown = state.totalDownload()
+            if (state.prevSampleTimeMs > 0L && nowMs > state.prevSampleTimeMs) {
+                val dtMs = nowMs - state.prevSampleTimeMs
+                val deltaUp = (totalUp - state.prevSampleUpload).coerceAtLeast(0L)
+                val deltaDown = (totalDown - state.prevSampleDownload).coerceAtLeast(0L)
+                state.uploadSpeedBps = (deltaUp * 1000L) / dtMs
+                state.downloadSpeedBps = (deltaDown * 1000L) / dtMs
+            } else {
+                state.uploadSpeedBps = 0L
+                state.downloadSpeedBps = 0L
+            }
+            state.prevSampleUpload = totalUp
+            state.prevSampleDownload = totalDown
+            state.prevSampleTimeMs = nowMs
         }
 
         val iterator = devices.entries.iterator()
         while (iterator.hasNext()) {
             val state = iterator.next().value
-            if (state.activeConnections == 0 && (nowMs - state.lastSeenTimeMs > idleTimeoutMs)) {
+            if (state.activeConnections == 0 && (forceRefresh || (nowMs - state.lastSeenTimeMs > idleTimeoutMs))) {
                 iterator.remove()
             }
         }
@@ -331,6 +365,8 @@ class LanClientAggregator(
                     activeConnections = state.activeConnections,
                     uploadBytes = state.totalUpload(),
                     downloadBytes = state.totalDownload(),
+                    uploadSpeedBps = state.uploadSpeedBps,
+                    downloadSpeedBps = state.downloadSpeedBps,
                     lastHost = state.lastHost,
                     lastSeenTime = state.lastSeenTimeMs,
                     isHotspot = state.isHotspot,

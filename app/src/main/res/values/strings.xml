@@ -128,6 +128,7 @@
     <string name="lan_sharing_device_active">%1$d active connection(s)</string>
     <string name="lan_sharing_device_idle">Idle (recently active)</string>
     <string name="lan_sharing_device_recent">Recent: %1$s</string>
+    <string name="lan_sharing_device_total">Total %1$s</string>
     <string name="lan_sharing_service_restarting">Applying settings and restarting core...</string>
     <string name="lan_sharing_service_not_connected">VPN core not connected. Connect a node to share.</string>
     <string name="lan_sharing_menu_tutorial">Tutorial &amp; Guide</string>

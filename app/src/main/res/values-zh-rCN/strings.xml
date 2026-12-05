@@ -102,6 +102,7 @@
     <string name="lan_sharing_device_active">%1$d 个活跃连接</string>
     <string name="lan_sharing_device_idle">空闲 (最近活跃)</string>
     <string name="lan_sharing_device_recent">最近访问：%1$s</string>
+    <string name="lan_sharing_device_total">累计 %1$s</string>
     <string name="lan_sharing_service_restarting">正在应用设置并重启核心…</string>
     <string name="lan_sharing_service_not_connected">VPN 核心未连接，连接节点后即可共享</string>
     <string name="lan_sharing_menu_tutorial">使用教程与说明</string>

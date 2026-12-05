@@ -164,6 +164,9 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                 DataStore.allowAccess = isChecked
                 if (isChecked) {
                     ensureLocalNetworkPermissionIfNeeded()
+                } else {
+                    clientAggregator.clear()
+                    pollClientDevices()
                 }
                 updateUIState()
                 restartServiceIfNeeded(
@@ -217,7 +220,7 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
 
         // 刷新活跃设备按钮
         binding.btnRefreshDevices.setOnClickListener {
-            pollClientDevices()
+            pollClientDevices(forceRefresh = true)
             Toast.makeText(this, R.string.action_refresh, Toast.LENGTH_SHORT).show()
         }
 
@@ -583,13 +586,19 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
         }
     }
 
-    private fun pollClientDevices() {
-        if (!DataStore.serviceState.connected) {
+    private fun pollClientDevices(forceRefresh: Boolean = false) {
+        if (!DataStore.serviceState.connected || !DataStore.allowAccess) {
             clientAggregator.clear()
             binding.badgeDevicesCount.text = getString(R.string.lan_sharing_no_devices)
             binding.layoutNoDevices.visibility = View.VISIBLE
             binding.layoutDevicesList.visibility = View.GONE
-            binding.textNoDevicesHint.text = getString(R.string.lan_sharing_service_not_connected)
+            binding.textNoDevicesHint.text = getString(
+                if (!DataStore.serviceState.connected) {
+                    R.string.lan_sharing_service_not_connected
+                } else {
+                    R.string.lan_sharing_turn_off
+                }
+            )
             return
         }
 
@@ -601,7 +610,7 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             val nowMs = System.currentTimeMillis()
             val localIps = collectLocalInterfaceIps()
             val connections = fetchLanConnections(nowMs)
-            val arpClients = if (hotspotActive) fetchClientsFromArp(localIps) else emptySet()
+            val arpClients = if (hotspotActive && !forceRefresh) fetchClientsFromArp(localIps) else emptySet()
 
             withContext(Dispatchers.Main) {
                 if (isFinishing || isDestroyed) return@withContext
@@ -613,6 +622,7 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                     detectedWifiIp = wifiIp,
                     localIps = localIps,
                     nowMs = nowMs,
+                    forceRefresh = forceRefresh,
                 )
                 renderClientDevices(displayList)
             }
@@ -643,27 +653,30 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                 textIp.text = dev.ip
                 badgeType.text = if (dev.isHotspot) getString(R.string.lan_sharing_device_hotspot) else getString(R.string.lan_sharing_device_wifi)
 
-                if (dev.activeConnections > 0) {
-                    dotStatus.setBackgroundResource(R.drawable.bg_status_dot_green)
-                    val detail = if (dev.lastHost.isNotBlank()) {
-                        getString(R.string.lan_sharing_device_active, dev.activeConnections) + " · " + getString(R.string.lan_sharing_device_recent, dev.lastHost)
-                    } else {
-                        getString(R.string.lan_sharing_device_active, dev.activeConnections)
-                    }
-                    textDetail.text = detail
+                dotStatus.setBackgroundResource(
+                    if (dev.activeConnections > 0) R.drawable.bg_status_dot_green else R.drawable.bg_status_dot_gray
+                )
+                val statusSegment = if (dev.activeConnections > 0) {
+                    getString(R.string.lan_sharing_device_active, dev.activeConnections)
                 } else {
-                    dotStatus.setBackgroundResource(R.drawable.bg_status_dot_gray)
-                    val detail = if (dev.lastHost.isNotBlank()) {
-                        getString(R.string.lan_sharing_device_idle) + " · " + getString(R.string.lan_sharing_device_recent, dev.lastHost)
-                    } else {
-                        getString(R.string.lan_sharing_device_idle)
-                    }
-                    textDetail.text = detail
+                    getString(R.string.lan_sharing_device_idle)
                 }
+                val detailParts = ArrayList<String>(3)
+                detailParts.add(statusSegment)
+                val totalTrafficBytes = dev.uploadBytes + dev.downloadBytes
+                if (totalTrafficBytes > 0L) {
+                    detailParts.add(
+                        getString(R.string.lan_sharing_device_total, Formatter.formatFileSize(this, totalTrafficBytes))
+                    )
+                }
+                if (dev.lastHost.isNotBlank()) {
+                    detailParts.add(getString(R.string.lan_sharing_device_recent, dev.lastHost))
+                }
+                textDetail.text = detailParts.joinToString(" · ")
 
-                val upStr = Formatter.formatFileSize(this, dev.uploadBytes)
-                val downStr = Formatter.formatFileSize(this, dev.downloadBytes)
-                textTraffic.text = "▲ $upStr\n▼ $downStr"
+                val upSpeed = getString(R.string.speed, Formatter.formatFileSize(this, dev.uploadSpeedBps))
+                val downSpeed = getString(R.string.speed, Formatter.formatFileSize(this, dev.downloadSpeedBps))
+                textTraffic.text = "▲ $upSpeed\n▼ $downSpeed"
 
                 binding.layoutDevicesList.addView(itemView)
             }
@@ -763,7 +776,7 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
         return when (item.itemId) {
             R.id.action_refresh -> {
                 refreshNetworkInfo()
-                pollClientDevices()
+                pollClientDevices(forceRefresh = true)
                 Toast.makeText(this, R.string.action_refresh, Toast.LENGTH_SHORT).show()
                 true
             }
