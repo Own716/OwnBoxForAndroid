@@ -49,7 +49,7 @@ class ContributorRepositoryTest {
         assertEquals("GitHub", gh.platform)
         assertEquals("https://github.com/Own716", gh.profileUrl)
         assertEquals("own716.jpg", gh.avatarAssetName)
-        assertEquals("https://avatars.githubusercontent.com/Own716?s=256", gh.avatarUrl)
+        assertEquals("https://avatars.githubusercontent.com/Own716?s=128", gh.avatarUrl)
         assertTrue(gh.preferLiveAvatar)
 
         val tg = list[1]
