@@ -13,6 +13,10 @@
     <string name="contributors_title">贡献者（随机排序）</string>
     <string name="contributors_hint">可拖动 · 点击头像</string>
     <string name="contributors_visit_profile">访问主页</string>
+    <string name="contributors_refresh">↻ 刷新</string>
+    <string name="contributors_refreshing">刷新中…</string>
+    <string name="contributors_refreshed">贡献者名单已更新</string>
+    <string name="contributors_refresh_failed">刷新失败，请检查网络连接</string>
     <string name="group_default">未分组</string>
     <string name="quick_toggle">切换</string>
     <string name="quick_enable">启用</string>

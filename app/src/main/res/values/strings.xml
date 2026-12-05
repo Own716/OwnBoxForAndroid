@@ -16,6 +16,10 @@
     <string name="contributors_title">Contributors (Random Order)</string>
     <string name="contributors_hint">Drag · Tap avatar</string>
     <string name="contributors_visit_profile">Visit Profile</string>
+    <string name="contributors_refresh">↻ Refresh</string>
+    <string name="contributors_refreshing">Refreshing…</string>
+    <string name="contributors_refreshed">Contributors updated</string>
+    <string name="contributors_refresh_failed">Refresh failed, check your connection</string>
     <string name="theme">Theme</string>
     <string name="use_system_theme">Use system theme</string>
     <string name="use_system_theme_summary">Use system Monet colors (Android 12+)</string>

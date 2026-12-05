@@ -13,6 +13,10 @@
     <string name="contributors_title">貢獻者（隨機排序）</string>
     <string name="contributors_hint">可拖動 · 點擊頭像</string>
     <string name="contributors_visit_profile">造訪主頁</string>
+    <string name="contributors_refresh">↻ 重新整理</string>
+    <string name="contributors_refreshing">重新整理中…</string>
+    <string name="contributors_refreshed">貢獻者名單已更新</string>
+    <string name="contributors_refresh_failed">重新整理失敗，請檢查網路連線</string>
     <string name="quick_toggle">切換</string>
     <string name="quick_enable">啟用</string>
     <string name="quick_disable">停用</string>

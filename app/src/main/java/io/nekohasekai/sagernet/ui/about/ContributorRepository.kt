@@ -154,7 +154,8 @@ object ContributorRepository {
                 tryProxyOutbound()
             }
             val response = client.newRequest().apply {
-                setURL(REMOTE_MANIFEST_URL)
+                // Force refresh bypasses the raw.githubusercontent.com CDN cache
+                setURL(if (force) "$REMOTE_MANIFEST_URL?t=$now" else REMOTE_MANIFEST_URL)
                 setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
             }.execute()
             val body = Util.getStringBox(response.contentString)
@@ -182,20 +183,30 @@ object ContributorRepository {
         return bmp
     }
 
-    fun loadAvatarBitmap(context: Context, item: ContributorItem): Bitmap? {
+    fun loadAvatarBitmap(
+        context: Context,
+        item: ContributorItem,
+        forceRefresh: Boolean = false,
+    ): Bitmap? {
         val appCtx = context.applicationContext
         val key = cacheKeyFor(item)
-        memoryCache.get(key)?.let { return it }
+        if (!forceRefresh) {
+            memoryCache.get(key)?.let { return it }
+        }
 
         val diskFile = File(avatarCacheDir(appCtx), "${sha256Hex(key)}.img")
         val now = System.currentTimeMillis()
         var decoded: Bitmap? = null
 
-        if (!item.preferLiveAvatar) {
+        if (forceRefresh && item.avatarUrl.isNotBlank()) {
+            decoded = downloadAndDecode(item.avatarUrl, diskFile)
+        }
+
+        if (decoded == null && !item.preferLiveAvatar) {
             decoded = decodeBundledAsset(appCtx, item.avatarAssetName)
                 ?: decodeFile(diskFile)
                 ?: downloadAndDecode(item.avatarUrl, diskFile)
-        } else {
+        } else if (decoded == null) {
             val freshOnDisk = diskFile.isFile && (now - diskFile.lastModified() < AVATAR_TTL_MS)
             if (freshOnDisk) {
                 decoded = decodeFile(diskFile)

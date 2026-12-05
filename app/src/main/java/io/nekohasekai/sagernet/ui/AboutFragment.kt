@@ -91,6 +91,58 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             showContributorDetailDialog(item, bitmap)
         }
 
+        val appCtx = requireContext().applicationContext
+        binding.contributorsRefresh.setOnClickListener {
+            binding.contributorsRefresh.isEnabled = false
+            binding.contributorsRefresh.text = getString(R.string.contributors_refreshing)
+            runOnIoDispatcher {
+                val remote = ContributorRepository.refreshRemoteIfNeeded(appCtx, force = true)
+                if (remote != null) {
+                    val randomized = remote.shuffled()
+                    onMainDispatcher {
+                        if (isAdded && view != null) {
+                            binding.contributorsCard.isVisible = true
+                            binding.contributorsCloud.setContributors(randomized)
+                            Toast.makeText(
+                                requireContext(),
+                                R.string.contributors_refreshed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                    for (item in randomized) {
+                        val bmp = ContributorRepository.loadAvatarBitmap(
+                            appCtx,
+                            item,
+                            forceRefresh = true,
+                        ) ?: continue
+                        onMainDispatcher {
+                            if (isAdded && view != null) {
+                                binding.contributorsCloud.updateAvatar(item.name, bmp)
+                            }
+                        }
+                    }
+                } else {
+                    onMainDispatcher {
+                        if (isAdded && view != null) {
+                            Toast.makeText(
+                                requireContext(),
+                                R.string.contributors_refresh_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                onMainDispatcher {
+                    if (isAdded && view != null) {
+                        binding.contributorsRefresh.isEnabled = true
+                        binding.contributorsRefresh.text =
+                            getString(R.string.contributors_refresh)
+                    }
+                }
+            }
+        }
+
         if (savedInstanceState == null) {
             childFragmentManager.beginTransaction()
                 .replace(R.id.about_fragment_holder, AboutContent())
@@ -98,7 +150,6 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 .commitAllowingStateLoss()
         }
 
-        val appCtx = requireContext().applicationContext
         runOnDefaultDispatcher {
             val initial = ContributorRepository.loadInitial(appCtx)
             if (initial.isNotEmpty()) {
