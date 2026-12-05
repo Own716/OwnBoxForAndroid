@@ -17,6 +17,7 @@ object RouteRuleEditor {
     val fields = lists + booleans + scalars
     val actions = setOf("route", "route-options", "reject", "hijack-dns", "sniff", "resolve")
     val nonTerminal = setOf("route-options", "sniff", "resolve")
+    val domainMatchFields = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex")
     fun json(config: String) = if (config.isBlank()) JSONObject() else JSONObject(config)
     fun lines(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
     fun values(obj: JSONObject, key: String): List<String> = when (val value = obj.opt(key)) {
@@ -178,6 +179,55 @@ object RouteRuleEditor {
             }
         }
         rule._hack_custom_config = config
+    }
+
+    fun hasDomainMatchFields(config: String): Boolean {
+        if (config.isBlank()) return false
+        val obj = runCatching { json(config) }.getOrNull() ?: return false
+        return domainMatchFields.any { values(obj, it).isNotEmpty() }
+    }
+
+    private fun mergeListField(
+        existing: List<String>?,
+        obj: JSONObject,
+        key: String,
+        lowercase: Boolean,
+    ): MutableList<String>? {
+        val extra = values(obj, key).map {
+            val trimmed = it.trim()
+            if (lowercase) trimmed.lowercase() else trimmed
+        }.filter { it.isNotEmpty() }
+        if (extra.isEmpty()) return existing?.toMutableList()
+        val merged = LinkedHashSet<String>()
+        existing?.forEach { if (it.isNotBlank()) merged.add(it) }
+        merged.addAll(extra)
+        return merged.toMutableList()
+    }
+
+    fun mergeDomainMatchersInto(target: SingBoxOptions.Rule_DefaultOptions, config: String) {
+        if (config.isBlank()) return
+        val obj = runCatching { json(config) }.getOrNull() ?: return
+        target.domain = mergeListField(target.domain, obj, "domain", lowercase = true)
+        target.domain_suffix = mergeListField(target.domain_suffix, obj, "domain_suffix", lowercase = true)
+        target.domain_keyword = mergeListField(target.domain_keyword, obj, "domain_keyword", lowercase = true)
+        target.domain_regex = mergeListField(target.domain_regex, obj, "domain_regex", lowercase = false)
+    }
+
+    fun mergeDomainMatchersInto(target: SingBoxOptions.DNSRule_DefaultOptions, config: String) {
+        if (config.isBlank()) return
+        val obj = runCatching { json(config) }.getOrNull() ?: return
+        target.domain = mergeListField(target.domain, obj, "domain", lowercase = true)
+        target.domain_suffix = mergeListField(target.domain_suffix, obj, "domain_suffix", lowercase = true)
+        target.domain_keyword = mergeListField(target.domain_keyword, obj, "domain_keyword", lowercase = true)
+        target.domain_regex = mergeListField(target.domain_regex, obj, "domain_regex", lowercase = false)
+    }
+
+    fun stripDomainMatchFromCustomConfig(rule: SingBoxOptions.Rule_DefaultOptions) {
+        val raw = rule._hack_custom_config ?: return
+        if (raw.isBlank()) return
+        val obj = runCatching { json(raw) }.getOrNull() ?: return
+        domainMatchFields.forEach { obj.remove(it) }
+        rule._hack_custom_config = if (obj.length() == 0) null else obj.toString()
     }
     /** Legacy domain/IP alternatives remain OR; invert applies to the combined predicate once. */
     fun invertedGroup(rules: List<SingBoxOptions.Rule_DefaultOptions>): SingBoxOptions.Rule? {

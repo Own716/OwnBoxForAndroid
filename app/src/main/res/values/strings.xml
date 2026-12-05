@@ -1249,6 +1249,7 @@
 
     <string name="rr_basic">Rule</string>
     <string name="rr_common">Match</string>
+    <string name="rr_match_or_hint">Multiple match fields in one rule (rule sets, domains, suffixes, IPs, apps) work with OR logic — matching any one routes to the target.</string>
     <string name="rr_advanced">Advanced</string>
     <string name="rr_show_advanced">Show other conditions and options</string>
     <string name="rr_hide_advanced">Hide other conditions and options</string>

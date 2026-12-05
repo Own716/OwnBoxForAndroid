@@ -1786,6 +1786,15 @@ fun buildConfig(
 
                 val domainList = if (rule.domains.isNotBlank()) rule.domains.listByLineOrComma() else null
                 val ipList = if (rule.ip.isNotBlank()) rule.ip.listByLineOrComma() else null
+                val inlineDomainList = domainList?.filterNot { it.startsWith("geosite:") || it.startsWith("geosite-") }
+                val legacyGeositeList = domainList?.filter { it.startsWith("geosite:") || it.startsWith("geosite-") }
+                val inlineIpList = ipList?.filter {
+                    it == "geoip:private" || it == "geoip-private" || (!it.startsWith("geoip:") && !it.startsWith("geoip-"))
+                }
+                val legacyGeoipList = ipList?.filter {
+                    it != "geoip:private" && it != "geoip-private" && (it.startsWith("geoip:") || it.startsWith("geoip-"))
+                }
+                val hasConfigDomainCriteria = RouteRuleEditor.hasDomainMatchFields(rule.config)
 
                 // 存储ruleset标签和类型信息: Pair(tag, isIPRuleset)
                 val rulesetTags = mutableListOf<Pair<String, Boolean>>()
@@ -1798,9 +1807,14 @@ fun buildConfig(
                     }
                 }
 
-                val hasDomainCriteria = !domainList.isNullOrEmpty()
-                val hasIpCriteria = !ipList.isNullOrEmpty() || rulesetTags.any { it.second }
-                val hasDomainRuleset = rulesetTags.any { !it.second }
+                val hasInlineDomainCriteria = !inlineDomainList.isNullOrEmpty() || hasConfigDomainCriteria
+                val domainRulesetTags = (rulesetTags.filter { !it.second }.map { it.first } + legacyGeositeList.orEmpty()).distinct()
+                val hasDomainRuleset = domainRulesetTags.isNotEmpty()
+                val hasDomainCriteria = hasInlineDomainCriteria || legacyGeositeList?.isNotEmpty() == true
+                val hasInlineIpCriteria = !inlineIpList.isNullOrEmpty()
+                val ipRulesetTags = (rulesetTags.filter { it.second }.map { it.first } + legacyGeoipList.orEmpty()).distinct()
+                val hasIpRuleset = ipRulesetTags.isNotEmpty()
+                val hasIpCriteria = hasInlineIpCriteria || hasIpRuleset
                 val isAppOnlyDns =
                     (uidList.isNotEmpty() || effectivePackages.isNotEmpty()) &&
                         !hasDomainCriteria &&
@@ -1835,16 +1849,19 @@ fun buildConfig(
                     continue
                 }
                 val extendedMatch = RouteRuleEditor.json(rule.config)
-                val scopedMatch = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "inbound",
+                val scopedMatch = setOf("inbound",
                     "ip_version", "ip_is_private", "source_ip_is_private", "invert", "port", "port_range",
                     "source_ip_cidr", "source_port", "source_port_range")
                 val usesDnsOutbound = routingAction in setOf("route", "reject") && scopedMatch.none { extendedMatch.has(it) }
                 val shouldAddDnsRule = usesDnsOutbound && (hasDomainCriteria || isAppOnlyDns)
 
                 fun makeDomainDnsRuleObj(): DNSRule_DefaultOptions? {
-                    if (!hasDomainCriteria) return null
+                    if (!hasInlineDomainCriteria) return null
                     return DNSRule_DefaultOptions().apply {
-                        domainList?.let { makeSingBoxRule(it) }
+                        inlineDomainList?.takeIf { it.isNotEmpty() }?.let { makeSingBoxRule(it) }
+                        if (hasConfigDomainCriteria) {
+                            RouteRuleEditor.mergeDomainMatchersInto(this, rule.config)
+                        }
                     }
                 }
 
@@ -1870,9 +1887,7 @@ fun buildConfig(
                             if (isAppOnlyDns) {
                                 makeAppDnsRuleObj().forEach { userDNSRuleList += it.apply { server = "dns-direct" } }
                             }
-                        }
-                        for ((tag, isIP) in rulesetTags.filter { usesDnsOutbound }) {
-                            if (!isIP) {
+                            for (tag in domainRulesetTags) {
                                 userDNSRuleList += DNSRule_DefaultOptions().apply {
                                     rule_set = mutableListOf(tag)
                                     server = "dns-direct"
@@ -1887,9 +1902,7 @@ fun buildConfig(
                             if (isAppOnlyDns) {
                                 makeAppDnsRuleObj().forEach { userDNSRuleList += it.apply { action = "reject" } }
                             }
-                        }
-                        for ((tag, isIP) in rulesetTags.filter { usesDnsOutbound }) {
-                            if (!isIP) {
+                            for (tag in domainRulesetTags) {
                                 userDNSRuleList += DNSRule_DefaultOptions().apply {
                                     rule_set = mutableListOf(tag)
                                     action = "reject"
@@ -1924,9 +1937,7 @@ fun buildConfig(
                                     }
                                 }
                             }
-                        }
-                        for ((tag, isIP) in rulesetTags.filter { usesDnsOutbound }) {
-                            if (!isIP) {
+                            for (tag in domainRulesetTags) {
                                 if (useFakeDns) {
                                     userDNSRuleList += DNSRule_DefaultOptions().apply {
                                         rule_set = mutableListOf(tag)
@@ -1984,40 +1995,52 @@ fun buildConfig(
                         ruleObj.outbound = targetOutbound
                     }
                     RouteRuleEditor.applyAction(ruleObj, rule.config)
+                    if (hasConfigDomainCriteria) {
+                        RouteRuleEditor.stripDomainMatchFromCustomConfig(ruleObj)
+                    }
                 }
 
                 val generatedSubRules = mutableListOf<Rule_DefaultOptions>()
-                val hasDomain = hasDomainCriteria || hasDomainRuleset
-                val hasIp = hasIpCriteria
                 val hasApp = uidList.isNotEmpty() || rule.packages.isNotEmpty()
 
                 // Generate independent sub-rules to achieve true OR semantics in sing-box:
-                // Traffic matching Domain OR IP OR App will route to targetOutbound independently,
-                // without AND criteria deadlocks between package and domain.
-                if (hasDomain) {
+                // Inline Domain / Domain RuleSet / Inline IP / IP RuleSet / App each match independently (OR),
+                // without unintended AND deadlocks when users combine e.g. rule_set + domain/domain_suffix.
+                if (hasInlineDomainCriteria) {
                     val domainSubRule = Rule_DefaultOptions().apply {
-                        domainList?.let { makeSingBoxRule(it, false) }
-                        val domainRulesetTags = rulesetTags.filter { !it.second }.map { it.first }
-                        if (domainRulesetTags.isNotEmpty()) {
-                            rule_set = (rule_set ?: mutableListOf()).apply { addAll(domainRulesetTags) }
+                        inlineDomainList?.takeIf { it.isNotEmpty() }?.let { makeSingBoxRule(it, false) }
+                        if (hasConfigDomainCriteria) {
+                            RouteRuleEditor.mergeDomainMatchersInto(this, rule.config)
                         }
-                        if (rule_set != null) generateRuleSet(rule_set, ruleSets)
                         applyCommonFilters(this)
                     }
                     if (!domainSubRule.checkEmpty()) generatedSubRules.add(domainSubRule)
                 }
 
-                if (hasIp) {
+                if (hasDomainRuleset) {
+                    val domainRulesetSubRule = Rule_DefaultOptions().apply {
+                        rule_set = domainRulesetTags.toMutableList()
+                        generateRuleSet(rule_set, ruleSets)
+                        applyCommonFilters(this)
+                    }
+                    if (!domainRulesetSubRule.checkEmpty()) generatedSubRules.add(domainRulesetSubRule)
+                }
+
+                if (hasInlineIpCriteria) {
                     val ipSubRule = Rule_DefaultOptions().apply {
-                        ipList?.let { makeSingBoxRule(it, true) }
-                        val ipRulesetTags = rulesetTags.filter { it.second }.map { it.first }
-                        if (ipRulesetTags.isNotEmpty()) {
-                            rule_set = (rule_set ?: mutableListOf()).apply { addAll(ipRulesetTags) }
-                        }
-                        if (rule_set != null) generateRuleSet(rule_set, ruleSets)
+                        inlineIpList?.takeIf { it.isNotEmpty() }?.let { makeSingBoxRule(it, true) }
                         applyCommonFilters(this)
                     }
                     if (!ipSubRule.checkEmpty()) generatedSubRules.add(ipSubRule)
+                }
+
+                if (hasIpRuleset) {
+                    val ipRulesetSubRule = Rule_DefaultOptions().apply {
+                        rule_set = ipRulesetTags.toMutableList()
+                        generateRuleSet(rule_set, ruleSets)
+                        applyCommonFilters(this)
+                    }
+                    if (!ipRulesetSubRule.checkEmpty()) generatedSubRules.add(ipRulesetSubRule)
                 }
 
                 if (hasApp) {
@@ -2038,7 +2061,7 @@ fun buildConfig(
                     }
                 }
 
-                if (!hasDomain && !hasIp && !hasApp) {
+                if (!hasInlineDomainCriteria && !hasDomainRuleset && !hasInlineIpCriteria && !hasIpRuleset && !hasApp) {
                     val fallbackRule = Rule_DefaultOptions().apply {
                         applyCommonFilters(this)
                     }

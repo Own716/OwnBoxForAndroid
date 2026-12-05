@@ -1170,6 +1170,7 @@
 
     <string name="rr_basic">规则</string>
     <string name="rr_common">匹配</string>
+    <string name="rr_match_or_hint">同一条规则内填写多个匹配项（如规则集、域名、域名后缀、IP、应用）时，按 OR 逻辑生效，命中任意一项即可分流。</string>
     <string name="rr_advanced">高级</string>
     <string name="rr_show_advanced">显示其他条件与选项</string>
     <string name="rr_hide_advanced">隐藏其他条件与选项</string>

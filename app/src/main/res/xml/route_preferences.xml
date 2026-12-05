@@ -69,6 +69,11 @@
             app:key="rr_network_type"
             app:title="@string/route_rule_network_type"
             app:persistent="false" />
+        <Preference
+            app:key="rr_match_or_hint"
+            app:summary="@string/rr_match_or_hint"
+            app:selectable="false"
+            app:persistent="false" />
     </PreferenceCategory>
 
     <Preference

@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet
 import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.route.RouteRuleEditor as Editor
 import moe.matsuri.nb4a.SingBoxOptions
+import moe.matsuri.nb4a.makeSingBoxRule
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -99,5 +100,29 @@ class RouteRuleEditorTest {
         val builder = sourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
         assertTrue(builder.contains("RouteRuleEditor.applyAction(ruleObj, rule.config)")); assertTrue(builder.contains("RouteRuleEditor.invertedGroup(generatedSubRules)"))
         assertTrue(builder.contains("SagerDatabase.rulesDao.enabledRules()")); assertTrue(builder.contains("DataStore.globalMode"))
+    }
+
+    @Test fun routeRulesSplitInlineDomainsAndRuleSetsIntoOrWithoutOverwriting() {
+        val target = SingBoxOptions.Rule_DefaultOptions().apply {
+            makeSingBoxRule(listOf("example.com", "full:exact.example.com"), false)
+        }
+        val config = """{"domain_suffix":["extra.example.org","example.com"],"domain":["chat.example.net"],"action":"route","invert":true}"""
+        Editor.mergeDomainMatchersInto(target, config)
+        assertEquals(listOf("example.com", "extra.example.org"), target.domain_suffix)
+        assertEquals(listOf("exact.example.com", "chat.example.net"), target.domain)
+
+        target._hack_custom_config = config
+        Editor.stripDomainMatchFromCustomConfig(target)
+        val cleaned = JSONObject(target._hack_custom_config!!)
+        assertFalse(cleaned.has("domain_suffix"))
+        assertFalse(cleaned.has("domain"))
+        assertTrue(cleaned.getBoolean("invert"))
+        assertEquals("route", cleaned.getString("action"))
+
+        val builder = sourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertTrue(builder.contains("val domainRulesetSubRule = Rule_DefaultOptions().apply"))
+        assertTrue(builder.contains("val ipRulesetSubRule = Rule_DefaultOptions().apply"))
+        assertTrue(builder.contains("RouteRuleEditor.mergeDomainMatchersInto(this, rule.config)"))
+        assertTrue(builder.contains("RouteRuleEditor.stripDomainMatchFromCustomConfig(ruleObj)"))
     }
 }
