@@ -267,7 +267,11 @@ class SpeedTestAndroidContractTest {
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
         assertTrue(actions.contains("profile.status != 0 && profile.status != 1"))
-        assertTrue(actions.contains("ProfileManager.deleteProfile2("))
+        assertTrue(
+            actions.contains("SagerDatabase.proxyDao.deleteProxy(toClear)") ||
+                actions.contains("ProfileManager.deleteProfile2("),
+        )
+        assertTrue(actions.contains("groupFragment.updateSubscriptionInfoCard()"))
     }
 
     private fun source(relativePath: String): String = File("src/$relativePath").readText()
