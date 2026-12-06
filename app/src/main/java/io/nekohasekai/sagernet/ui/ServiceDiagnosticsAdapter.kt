@@ -212,18 +212,20 @@ class ServiceDiagnosticsAdapter(
 
             val isNight = Theme.usingNightMode(context)
             val isWhite = Theme.isWhiteTheme(context)
+            val isLightGray = Theme.isLightGrayTheme(context)
 
             val cardBg = when {
                 isNight -> Color.parseColor("#1B1B1E")
-                isWhite -> Color.parseColor("#F7F8FA")
+                isWhite -> Color.parseColor("#FCFCFD")
+                isLightGray -> Color.WHITE
                 else -> null
             }
             if (cardBg != null) {
                 rootCard.setCardBackgroundColor(cardBg)
             }
             val strokeColor = when {
-                isNight -> Color.parseColor("#2C2C30")
-                isWhite -> Color.parseColor("#E8E9EC")
+                isNight -> Color.parseColor("#29292E")
+                isWhite || isLightGray -> Color.parseColor("#EBECF0")
                 else -> null
             }
             if (strokeColor != null) {
@@ -239,14 +241,14 @@ class ServiceDiagnosticsAdapter(
 
             fun createBadge(color: Int): GradientDrawable {
                 val alphaColor = Color.argb(
-                    30, // ~12% alpha
+                    21,
                     Color.red(color),
                     Color.green(color),
                     Color.blue(color)
                 )
                 return GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 8f * density
+                    cornerRadius = 12f * density
                     setColor(alphaColor)
                 }
             }

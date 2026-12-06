@@ -1,5 +1,11 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.29-preview
+
+- 优化首页分组标签、连接按钮和侧栏状态显示。
+- 细化设置、分组、策略组、工具、网络诊断和关于页的排版。
+- 统一小菜单、弹窗和外观选项的圆角与选中样式。
+
 # OwnBox for Android v26.12.1.28-preview
 
 - 修复故障转移的主备顺序被历史延迟重排的问题。

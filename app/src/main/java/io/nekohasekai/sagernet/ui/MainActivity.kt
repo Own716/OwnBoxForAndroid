@@ -938,13 +938,10 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun createActiveModeToggleBackground(accentColor: Int, isDark: Boolean): RippleDrawable {
-        val density = resources.displayMetrics.density
-        val strokePx = (1.5f * density).toInt().coerceAtLeast(1)
         val fill = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(12).toFloat()
-            setColor(ColorUtils.setAlphaComponent(accentColor, if (isDark) 36 else 22))
-            setStroke(strokePx, accentColor)
+            setColor(ColorUtils.setAlphaComponent(accentColor, if (isDark) 50 else 32))
         }
         val ripple = ColorUtils.setAlphaComponent(accentColor, 32)
         return RippleDrawable(ColorStateList.valueOf(ripple), fill, null)
@@ -954,8 +951,7 @@ class MainActivity : ThemedActivity(),
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(999).toFloat()
-            setColor(ColorUtils.setAlphaComponent(accentColor, if (isDark) 46 else 36))
-            setStroke(dp(1), ColorUtils.setAlphaComponent(accentColor, if (isDark) 130 else 115))
+            setColor(ColorUtils.setAlphaComponent(accentColor, if (isDark) 42 else 22))
         }
     }
 
@@ -1073,13 +1069,10 @@ class MainActivity : ThemedActivity(),
                     }
                 }
                 else -> {
-                    val density = resources.displayMetrics.density
-                    val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
                     btnCustomRoute?.background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = dp(14).toFloat()
                         setColor(ColorUtils.setAlphaComponent(themeColor, if (isDark) 32 else 20))
-                        setStroke(strokePx, ColorUtils.setAlphaComponent(themeColor, if (isDark) 130 else 105))
                     }
                     iconCustomRoute?.drawable?.mutate()?.setTint(accentTextColor)
                     chipCustomRoute.background = createThemeStatusChipBackground(themeColor, isDark)
@@ -1195,9 +1188,9 @@ class MainActivity : ThemedActivity(),
                 binding.fab.customSize = FloatingActionButton.NO_CUSTOM_SIZE
             }
             binding.fab.syncProgressSize(dp(56), ringWidthPx)
-            val targetContainerElev = dp(7).toFloat()
+            val targetContainerElev = dp(3).toFloat()
             if (binding.fabContainer.elevation != targetContainerElev) binding.fabContainer.elevation = targetContainerElev
-            val targetFabElev = dp(6).toFloat()
+            val targetFabElev = dp(2).toFloat()
             if (binding.fab.compatElevation != targetFabElev) binding.fab.compatElevation = targetFabElev
             val targetProgElev = dp(1).toFloat()
             if (binding.fabProgress.elevation != targetProgElev) binding.fabProgress.elevation = targetProgElev
@@ -1231,9 +1224,9 @@ class MainActivity : ThemedActivity(),
                 binding.fab.customSize = targetSize
             }
             binding.fab.syncProgressSize(targetSize, ringWidthPx)
-            val targetContainerElev = dp(11).toFloat()
+            val targetContainerElev = dp(3).toFloat()
             if (binding.fabContainer.elevation != targetContainerElev) binding.fabContainer.elevation = targetContainerElev
-            val targetFabElev = dp(10).toFloat()
+            val targetFabElev = dp(2).toFloat()
             if (binding.fab.compatElevation != targetFabElev) binding.fab.compatElevation = targetFabElev
             val targetProgElev = dp(1).toFloat()
             if (binding.fabProgress.elevation != targetProgElev) binding.fabProgress.elevation = targetProgElev

@@ -71,6 +71,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_about)
+        binding.aboutHeroVersion.text = SagerNet.appVersionNameForDisplay
 
         binding.license.maxLines = LICENSE_COLLAPSED_MAX_LINES
         var isLicenseExpanded = false
@@ -378,7 +379,9 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             MaterialAboutActionItem.Builder()
                                 .icon(R.drawable.ic_baseline_layers_24)
                                 .text(getString(R.string.version_x, "sing-box"))
-                                .subText(Libcore.versionBox())
+                                .subText(Libcore.versionBox().lineSequence().mapIndexed { index, line ->
+                                    if (index < 2) line else line.replace(",", ", ")
+                                }.joinToString("\n"))
                                 .setOnClickAction { }
                                 .build())
                         .apply {

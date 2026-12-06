@@ -106,7 +106,7 @@ object SmoothMenuPopup {
         val surfaceColor = context.getColorAttr(R.attr.popupMenuSurfaceColor)
         val isDark = ColorUtils.calculateLuminance(surfaceColor) < 0.5
         val selectedPillBg = ColorUtils.compositeColors(
-            ColorUtils.setAlphaComponent(primaryColor, if (isDark) 52 else 32),
+            ColorUtils.setAlphaComponent(primaryColor, if (isDark) 43 else 22),
             surfaceColor,
         )
 
@@ -188,6 +188,8 @@ object SmoothMenuPopup {
 
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength((8f * density).toInt())
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(container)
         }
@@ -490,6 +492,8 @@ object SmoothMenuPopup {
 
             val scroll = ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
+                isVerticalFadingEdgeEnabled = true
+                setFadingEdgeLength((8f * density).toInt())
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(container)
             }

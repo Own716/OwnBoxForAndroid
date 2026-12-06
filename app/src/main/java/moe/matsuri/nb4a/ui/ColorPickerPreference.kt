@@ -157,6 +157,8 @@ class ColorPickerPreference @JvmOverloads constructor(
         }
 
         val scroll = NestedScrollView(context).apply {
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp2px(10))
             addView(rootLayout)
         }
 
@@ -220,9 +222,10 @@ class ColorPickerPreference @JvmOverloads constructor(
                 }
                 radius = dp2px(12).toFloat()
                 cardElevation = 0f
-                strokeWidth = if (isSelected) dp2px(2) else dp2px(1)
-                strokeColor = if (isSelected) context.getColorAttr(R.attr.colorPrimary) else Color.parseColor("#25888888")
-                setCardBackgroundColor(if (isSelected) Color.parseColor("#0F2196F3") else Color.TRANSPARENT)
+                strokeWidth = if (isSelected) 0 else dp2px(1)
+                strokeColor = Color.parseColor("#16888888")
+                val accent = context.getColorAttr(R.attr.colorPrimary)
+                setCardBackgroundColor(if (isSelected) ColorUtils.setAlphaComponent(accent, 22) else Color.TRANSPARENT)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -320,8 +323,8 @@ class ColorPickerPreference @JvmOverloads constructor(
                 }
                 radius = dp2px(10).toFloat()
                 cardElevation = 0f
-                strokeWidth = if (isSelected) dp2px(2) else dp2px(1)
-                strokeColor = if (isSelected) preset.color else Color.parseColor("#22888888")
+                strokeWidth = if (isSelected) 0 else dp2px(1)
+                strokeColor = Color.parseColor("#16888888")
                 setCardBackgroundColor(
                     if (isSelected) ColorUtils.setAlphaComponent(preset.color, 24)
                     else Color.TRANSPARENT

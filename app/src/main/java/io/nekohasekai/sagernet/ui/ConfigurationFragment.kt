@@ -206,10 +206,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         val recentlyUpdatedGroupIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
-            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            Typeface.create("sans-serif", Typeface.NORMAL)
         }
         private val TAB_TYPEFACE_SELECTED: Typeface by lazy {
-            Typeface.create("sans-serif-medium", Typeface.BOLD)
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
         internal val SUB_UPLOAD_REGEX = Regex("upload=([0-9]+)", RegexOption.IGNORE_CASE)
@@ -1044,7 +1044,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val cardMargin = dp2px(8)
         val padH = dp2px(6)
         val endMargin = cardMargin + padH
-        val iconScale = 0.88f * iconFactor
+        val iconScale = 0.94f * iconFactor
 
         menuView.clipChildren = false
         menuView.clipToPadding = false
@@ -1339,6 +1339,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                         }
                         if (child.ellipsize != android.text.TextUtils.TruncateAt.END) {
                             child.ellipsize = android.text.TextUtils.TruncateAt.END
+                        }
+                        val maxLabelWidth = dp2px(136)
+                        if (child.maxWidth != maxLabelWidth) {
+                            child.maxWidth = maxLabelWidth
                         }
                         if (child.typeface !== targetTypeface) {
                             child.typeface = targetTypeface
@@ -1832,7 +1836,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             isLightGray -> {
                 containerBgColor = Color.WHITE
-                containerStrokeColor = Color.parseColor("#E2E8F0")
+                containerStrokeColor = Color.parseColor("#E6E8ED")
                 shadowBaseColor = Color.BLACK
             }
             isNight -> {
@@ -1863,7 +1867,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 updateStyle(
                     fillColor = containerBgColor,
                     strokeColor = containerStrokeColor,
-                    strokeWidthPx = 0.9f * density,
+                    strokeWidthPx = 0.65f * density,
                     cornerRadiusPx = containerRadius,
                     insetLeft = padH,
                     insetTop = padV,
@@ -1875,7 +1879,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             } ?: SingleFloatingCapsuleDrawable(
                 fillColor = containerBgColor,
                 strokeColor = containerStrokeColor,
-                strokeWidthPx = 0.9f * density,
+                strokeWidthPx = 0.65f * density,
                 cornerRadiusPx = containerRadius,
                 insetLeft = padH,
                 insetTop = padV,
@@ -1905,9 +1909,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupTabEdgeOverlay?.updateStyle(
             fillColor = containerBgColor,
             strokeColor = containerStrokeColor,
-            strokeWidthPx = 0.9f * density,
+            strokeWidthPx = 0.65f * density,
             innerGapPx = innerGap,
-            fadingEdgePx = metrics.fadingEdgePx,
+            fadingEdgePx = minOf(metrics.fadingEdgePx, dp2px(12)),
         )
         updateTabEdgeOverlayScrollState()
         setupTopBarFloatingCapsules(
@@ -1925,7 +1929,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         when {
             isBlack -> {
-                capsuleBg = Color.parseColor("#2E2E35")
+                capsuleBg = Color.parseColor("#303039")
                 selectedText = Color.WHITE
                 unselectedText = Color.parseColor("#A1A1AA")
             }
@@ -1935,7 +1939,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 unselectedText = Color.parseColor("#475569")
             }
             isLightGray -> {
-                capsuleBg = Color.parseColor("#E2E8F0")
+                capsuleBg = Color.parseColor("#E9EDF4")
                 selectedText = Color.parseColor("#0F172A")
                 unselectedText = Color.parseColor("#475569")
             }

@@ -6,13 +6,13 @@
     style="@style/Widget.SagerNet.CardView.Elevated"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="8dp"
-    android:layout_marginEnd="8dp"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
     android:layout_marginTop="5dp"
     android:layout_marginBottom="5dp"
     app:cardCornerRadius="@dimen/profile_card_corner_radius"
     app:cardElevation="0dp"
-    app:strokeWidth="@dimen/card_stroke_width"
+    app:strokeWidth="0.65dp"
     app:strokeColor="@color/card_stroke"
     app:cardBackgroundColor="?attr/colorSurface">
 
@@ -56,7 +56,8 @@
                     android:textAppearance="?android:attr/textAppearanceMedium"
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="15sp"
-                    android:textStyle="bold"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="normal"
                     tools:text="Kitty Network" />
 
                 <TextView

@@ -28,6 +28,7 @@
                 android:layout_marginLeft="8dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginRight="8dp"
+                app:cardCornerRadius="@dimen/card_corner_radius"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -35,18 +36,51 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="18dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="14dp"
+                            android:importantForAccessibility="no"
+                            android:src="@mipmap/ic_launcher" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/app_name_long"
+                                android:textColor="?android:attr/textColorPrimary"
+                                android:textSize="20sp" />
+
+                            <TextView
+                                android:id="@+id/about_hero_version"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:textColor="?android:attr/textColorSecondary" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/app_name_long"
-                        android:textAppearance="?attr/textAppearanceSubtitle2" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="10dp"
                         android:text="@string/app_desc"
                         android:textAppearance="?attr/textAppearanceBody2"
                         android:textColor="?android:textColorSecondary" />
@@ -120,6 +154,8 @@
                     <io.nekohasekai.sagernet.ui.about.ContributorCloudView
                         android:id="@+id/contributors_cloud"
                         android:layout_width="match_parent"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="8dp"
                         android:layout_height="wrap_content" />
 
                 </LinearLayout>

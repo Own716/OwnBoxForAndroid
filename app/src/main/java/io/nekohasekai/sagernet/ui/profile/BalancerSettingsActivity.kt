@@ -49,6 +49,7 @@ import io.nekohasekai.sagernet.widget.OutboundPreference
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
+import moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration
 import java.util.Locale
 
 class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.layout_balancer_settings) {
@@ -1228,6 +1229,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     }
 
     override fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
+        listView.addItemDecoration(TelegramGroupedPreferenceDecoration(requireContext()))
         runOnDefaultDispatcher {
             reloadExplicitNodes()
         }

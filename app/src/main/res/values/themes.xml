@@ -216,6 +216,8 @@
 
     <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Dialog</item>
+        <item name="android:windowElevation">6dp</item>
+        <item name="android:backgroundDimAmount">0.30</item>
         <item name="buttonBarPositiveButtonStyle">
             @style/Widget.MaterialComponents.Button.TextButton.Dialog.Primary
         </item>
@@ -498,8 +500,8 @@
         <item name="listPreferredItemHeightSmall">38dp</item>
         <item name="android:listPreferredItemHeightSmall">38dp</item>
         <item name="textAppearanceLargePopupMenu">@style/TextAppearance.SagerNet.PopupMenu</item>
-        <item name="popupMenuSurfaceColor">#F5F6FA</item>
-        <item name="popupMenuStrokeColor">#D6DBE4</item>
+        <item name="popupMenuSurfaceColor">#FDFDFE</item>
+        <item name="popupMenuStrokeColor">#E6E8EE</item>
     </style>
 
     <style name="ThemeOverlay.SagerNet.Toolbar.Popup.Dark" parent="ThemeOverlay.MaterialComponents.Dark">
@@ -970,8 +972,8 @@
         <item name="android:windowBackground">@color/color_white_theme_bg</item>
         <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Toolbar</item>
         <item name="actionBarPopupTheme">@style/ThemeOverlay.SagerNet.Toolbar.Popup.Light</item>
-        <item name="popupMenuSurfaceColor">#F5F6FA</item>
-        <item name="popupMenuStrokeColor">#D6DBE4</item>
+        <item name="popupMenuSurfaceColor">#FDFDFE</item>
+        <item name="popupMenuStrokeColor">#E6E8EE</item>
         <item name="tabTextColor">@color/color_white_theme_tab_unselected</item>
         <item name="tabSelectedTextColor">@color/color_white_theme_tab_selected</item>
         <item name="tabIndicatorColor">@color/color_white_theme_tab_selected</item>
@@ -1004,8 +1006,8 @@
         <item name="android:windowBackground">@color/color_light_gray_bg</item>
         <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Toolbar</item>
         <item name="actionBarPopupTheme">@style/ThemeOverlay.SagerNet.Toolbar.Popup.Light</item>
-        <item name="popupMenuSurfaceColor">#F7F8FB</item>
-        <item name="popupMenuStrokeColor">#D3D8E2</item>
+        <item name="popupMenuSurfaceColor">#FDFDFE</item>
+        <item name="popupMenuStrokeColor">#E6E8EE</item>
         <item name="tabTextColor">@color/color_light_gray_tab_unselected</item>
         <item name="tabSelectedTextColor">@color/color_light_gray_tab_selected</item>
         <item name="tabIndicatorColor">@color/color_light_gray_tab_selected</item>
@@ -1053,8 +1055,8 @@
     </style>
 
     <style name="Theme.SagerNet.Dialog.White" parent="Theme.SagerNet.Dialog">
-        <item name="popupMenuSurfaceColor">#F5F6FA</item>
-        <item name="popupMenuStrokeColor">#D6DBE4</item>
+        <item name="popupMenuSurfaceColor">#FDFDFE</item>
+        <item name="popupMenuStrokeColor">#E6E8EE</item>
         <item name="colorPrimary">@color/color_white_theme_accent</item>
         <item name="colorPrimaryDark">@color/color_white_theme_primary_dark</item>
         <item name="colorAccent">@color/color_white_theme_accent</item>
@@ -1072,8 +1074,8 @@
     </style>
 
     <style name="Theme.SagerNet.Dialog.LightGray" parent="Theme.SagerNet.Dialog">
-        <item name="popupMenuSurfaceColor">#F7F8FB</item>
-        <item name="popupMenuStrokeColor">#D3D8E2</item>
+        <item name="popupMenuSurfaceColor">#FDFDFE</item>
+        <item name="popupMenuStrokeColor">#E6E8EE</item>
         <item name="colorPrimary">@color/color_light_gray_primary</item>
         <item name="colorPrimaryDark">@color/color_light_gray_primary_dark</item>
         <item name="colorAccent">@color/color_light_gray_accent</item>

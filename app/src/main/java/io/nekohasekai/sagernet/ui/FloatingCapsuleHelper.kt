@@ -102,6 +102,7 @@ object FloatingCapsuleRenderer {
         fillPaint: Paint,
         strokePaint: Paint,
         scratchRect: RectF,
+        shadowStrength: Float = 1f,
     ) {
         if (right <= left || bottom <= top) return
 
@@ -115,7 +116,7 @@ object FloatingCapsuleRenderer {
             val expandPx = step.expandDp * density
             val r = cornerRadius + expandPx
 
-            val spotA = if (isDark) step.spotAlphaDark else step.spotAlphaLight
+            val spotA = ((if (isDark) step.spotAlphaDark else step.spotAlphaLight) * shadowStrength).roundToInt()
             if (spotA > 0) {
                 val dySpotPx = step.dySpotFactor * density
                 shadowPaint.color = Color.argb(spotA, srColor, sgColor, sbColor)
@@ -128,7 +129,7 @@ object FloatingCapsuleRenderer {
                 canvas.drawRoundRect(scratchRect, r, r, shadowPaint)
             }
 
-            val ambA = if (isDark) step.ambAlphaDark else step.ambAlphaLight
+            val ambA = ((if (isDark) step.ambAlphaDark else step.ambAlphaLight) * shadowStrength).roundToInt()
             if (ambA > 0) {
                 shadowPaint.color = Color.argb(ambA, srColor, sgColor, sbColor)
                 scratchRect.set(
@@ -292,6 +293,7 @@ class SingleFloatingCapsuleDrawable(
                 fillPaint = fillPaint,
                 strokePaint = strokePaint,
                 scratchRect = scratchRect,
+                shadowStrength = 0.28f,
             )
         }
     }

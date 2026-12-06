@@ -348,8 +348,8 @@ class ContributorCloudView @JvmOverloads constructor(
                 canvas.restore()
             }
 
-            ringPaint.alpha = (alphaInt * 0.9f).toInt().coerceIn(0, 255)
-            ringPaint.strokeWidth = max(density, sr * 0.055f)
+            ringPaint.alpha = (alphaInt * 0.48f).toInt()
+            ringPaint.strokeWidth = max(density * 0.7f, sr * 0.025f)
             canvas.drawCircle(sx, sy, sr, ringPaint)
         }
     }
