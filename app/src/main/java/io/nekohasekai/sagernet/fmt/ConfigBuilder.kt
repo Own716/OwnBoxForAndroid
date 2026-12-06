@@ -527,11 +527,7 @@ internal class ChainGraphContext(
                 entitiesByIdsProvider = getEntities,
                 isGroupDisabled = ::isGroupDisabledCached,
             )
-            val memberEntities = if (!balancerBean.isPriorityMode()) {
-                BalancerMemberResolver.sortForColdStart(resolvedResult.members)
-            } else {
-                resolvedResult.members
-            }
+            val memberEntities = resolvedResult.members
             if (memberEntities.isEmpty() && !forExport) {
                 if (isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
                     throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")

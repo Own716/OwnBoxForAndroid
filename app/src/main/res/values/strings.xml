@@ -1120,6 +1120,7 @@
     <string name="strategy_pin_applied">Locked to %s (will hold strictly until restored)</string>
     <string name="strategy_pin_failed">Unable to lock selected node</string>
     <string name="strategy_pin_restored">Restored automatic strategy selection</string>
+    <string name="strategy_action_unconfirmed">Could not confirm the action. Please try again.</string>
     <string name="strategy_badge_active">Active</string>
     <string name="strategy_badge_pinned">Locked</string>
     <string name="strategy_latency_ms">%d ms</string>

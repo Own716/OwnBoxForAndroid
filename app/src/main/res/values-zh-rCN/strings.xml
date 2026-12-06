@@ -1027,6 +1027,7 @@
     <string name="strategy_pin_applied">已锁定节点：%s（将死守该节点直到恢复自动）</string>
     <string name="strategy_pin_failed">无法锁定该节点</string>
     <string name="strategy_pin_restored">已恢复自动策略选择</string>
+    <string name="strategy_action_unconfirmed">暂未确认操作成功，请重试。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已锁定</string>
     <string name="strategy_latency_ms">%d 毫秒</string>

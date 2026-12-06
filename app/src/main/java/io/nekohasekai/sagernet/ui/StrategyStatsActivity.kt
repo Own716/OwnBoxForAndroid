@@ -330,7 +330,8 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 }
                 Toast.makeText(
                     this@StrategyStatsActivity,
-                    R.string.strategy_pin_restored,
+                    if (snap != null && !snap.isPinned) R.string.strategy_pin_restored
+                    else R.string.strategy_action_unconfirmed,
                     Toast.LENGTH_SHORT,
                 ).show()
             } finally {
@@ -359,7 +360,8 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 }
                 Toast.makeText(
                     this@StrategyStatsActivity,
-                    R.string.strategy_learned_cleared,
+                    if (snap != null) R.string.strategy_learned_cleared
+                    else R.string.strategy_action_unconfirmed,
                     Toast.LENGTH_SHORT,
                 ).show()
             } finally {

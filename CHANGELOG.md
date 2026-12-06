@@ -1,5 +1,10 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.28-preview
+
+- 修复故障转移的主备顺序被历史延迟重排的问题。
+- 恢复自动选择和清除网站记忆时，仅在操作确认后提示成功。
+
 # OwnBox for Android v26.12.1.27-preview
 
 ### 【升级内置 sing-box 内核至 v1.15.0-alpha.17】

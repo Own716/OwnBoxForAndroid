@@ -151,12 +151,17 @@ object StrategySnapshotHelper {
         val ctx = resolveActiveStrategy(proxy) ?: return ""
         when {
             memberProfileId == ACTION_CLEAR_LEARNED -> {
-                runCatching { proxy.box.pinGroupOutbound(ctx.strategyTag, StrategySnapshot.CLEAR_LEARNED_TAG) }
+                val cleared = runCatching {
+                    proxy.box.pinGroupOutbound(ctx.strategyTag, StrategySnapshot.CLEAR_LEARNED_TAG)
+                }.getOrDefault(false)
+                if (!cleared) return ""
                 return getOrCheckSnapshotJson(proxy, forceCheck = false)
             }
 
             memberProfileId <= 0L -> {
-                runCatching { proxy.box.pinGroupOutbound(ctx.strategyTag, "") }
+                val unpinned = runCatching { proxy.box.pinGroupOutbound(ctx.strategyTag, "") }
+                    .getOrDefault(false)
+                if (!unpinned) return ""
                 DataStore.setStrategyPinnedProfileId(ctx.strategyKey, 0L)
             }
 
