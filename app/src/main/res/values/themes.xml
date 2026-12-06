@@ -472,12 +472,12 @@
     <style name="Widget.SagerNet.PopupMenu" parent="Widget.MaterialComponents.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
         <item name="popupMenuBackground">@drawable/bg_popup_menu</item>
-        <item name="android:popupElevation">0dp</item>
+        <item name="android:popupElevation">8dp</item>
     </style>
     <style name="Widget.SagerNet.PopupMenu.Overflow" parent="Widget.MaterialComponents.PopupMenu.Overflow">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
         <item name="popupMenuBackground">@drawable/bg_popup_menu</item>
-        <item name="android:popupElevation">0dp</item>
+        <item name="android:popupElevation">8dp</item>
         <item name="android:dropDownHorizontalOffset">-6dp</item>
         <item name="android:dropDownVerticalOffset">4dp</item>
     </style>

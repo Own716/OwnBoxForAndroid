@@ -6,6 +6,7 @@
     <PreferenceCategory app:title="@string/settings_cat_basic">
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.AppearanceSettingsFragment"
             app:icon="@drawable/ic_baseline_color_lens_24"
             app:key="screenUI"
@@ -14,6 +15,7 @@
             app:widgetLayout="@layout/preference_widget_chevron" />
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.VpnSettingsFragment"
             app:icon="@drawable/ic_baseline_security_24"
             app:key="screenVPN"
@@ -22,6 +24,7 @@
             app:widgetLayout="@layout/preference_widget_chevron" />
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.ModeSettingsFragment"
             app:icon="@drawable/ic_device_developer_mode"
             app:key="screenMode"
@@ -35,6 +38,7 @@
     <PreferenceCategory app:title="@string/settings_cat_core_network">
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.CoreSettingsFragment"
             app:icon="@drawable/ic_baseline_manage_search_24"
             app:key="screenCore"
@@ -43,6 +47,7 @@
             app:widgetLayout="@layout/preference_widget_chevron" />
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.DnsSettingsFragment"
             app:icon="@drawable/ic_action_dns"
             app:key="screenDNS"
@@ -51,6 +56,7 @@
             app:widgetLayout="@layout/preference_widget_chevron" />
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.FragmentSettingsFragment"
             app:icon="@drawable/baseline_wrap_text_24"
             app:key="screenFragment"
@@ -64,6 +70,7 @@
     <PreferenceCategory app:title="@string/settings_cat_advanced">
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.ObservatorySettingsFragment"
             app:icon="@drawable/ic_baseline_cast_connected_24"
             app:key="screenObservatory"
@@ -72,6 +79,7 @@
             app:widgetLayout="@layout/preference_widget_chevron" />
 
         <Preference
+            android:layout="@layout/layout_settings_entry"
             app:fragment="io.nekohasekai.sagernet.ui.settings.AdvancedSettingsFragment"
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="screenAdvanced"

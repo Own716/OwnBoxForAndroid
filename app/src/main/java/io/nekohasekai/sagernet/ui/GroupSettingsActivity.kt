@@ -37,6 +37,7 @@ import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.OutboundPreference
 import kotlinx.parcelize.Parcelize
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
+import moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration
 
 @Suppress("UNCHECKED_CAST")
 class GroupSettingsActivity(
@@ -482,6 +483,9 @@ class GroupSettingsActivity(
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
             setDivider(null)
             setDividerHeight(0)
+            listView.addItemDecoration(
+                TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
+            )
         }
 
         override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {

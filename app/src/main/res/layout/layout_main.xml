@@ -327,7 +327,7 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:elevation="3dp"
+            android:elevation="10dp"
             app:layout_anchor="@id/stats"
             app:layout_anchorGravity="top|center_horizontal">
 
@@ -353,7 +353,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:elevation="2dp"
+                android:elevation="6dp"
                 android:nextFocusDown="@+id/stats"
                 app:backgroundTint="?attr/fabColorBackground"
                 app:maxImageSize="24dp"

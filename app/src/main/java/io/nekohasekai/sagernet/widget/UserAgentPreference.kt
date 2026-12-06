@@ -1,12 +1,15 @@
 package io.nekohasekai.sagernet.widget
 
 import android.content.Context
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.TextView
 import androidx.appcompat.widget.AppCompatSpinner
 import androidx.core.content.res.TypedArrayUtils
 import androidx.preference.Preference
@@ -68,7 +71,18 @@ class UserAgentPreference
         }
         switchLock.isChecked = DataStore.subscriptionLockUserAgent
 
-        val adapter = ArrayAdapter(dialogContext, android.R.layout.simple_spinner_dropdown_item, PRESETS)
+        val adapter = object : ArrayAdapter<String>(
+            dialogContext, android.R.layout.simple_spinner_dropdown_item, PRESETS,
+        ) {
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    isSingleLine = false
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    textSize = 14f
+                }
+            }
+        }
         spinner.adapter = adapter
 
         val presetIndex = PRESETS.indexOf(currentUa)

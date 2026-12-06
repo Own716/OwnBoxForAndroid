@@ -102,10 +102,44 @@ object FloatingCapsuleRenderer {
         fillPaint: Paint,
         strokePaint: Paint,
         scratchRect: RectF,
-        shadowStrength: Float = 1f,
+        drawShadow: Boolean = true,
     ) {
         if (right <= left || bottom <= top) return
 
+        if (drawShadow) {
+            drawCapsuleShadow(
+                canvas, left, top, right, bottom, cornerRadius,
+                shadowBaseColor, isDark, density, shadowPaint, scratchRect,
+            )
+        }
+
+        fillPaint.color = fillColor
+        scratchRect.set(left, top, right, bottom)
+        canvas.drawRoundRect(scratchRect, cornerRadius, cornerRadius, fillPaint)
+
+        if (strokeWidthPx > 0f && Color.alpha(strokeColor) > 0) {
+            strokePaint.color = strokeColor
+            strokePaint.strokeWidth = strokeWidthPx
+            val half = strokeWidthPx * 0.5f
+            scratchRect.set(left + half, top + half, right - half, bottom - half)
+            val sr = max(0f, cornerRadius - half)
+            canvas.drawRoundRect(scratchRect, sr, sr, strokePaint)
+        }
+    }
+
+    private fun drawCapsuleShadow(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        cornerRadius: Float,
+        shadowBaseColor: Int,
+        isDark: Boolean,
+        density: Float,
+        shadowPaint: Paint,
+        scratchRect: RectF,
+    ) {
         val srColor = Color.red(shadowBaseColor)
         val sgColor = Color.green(shadowBaseColor)
         val sbColor = Color.blue(shadowBaseColor)
@@ -116,7 +150,7 @@ object FloatingCapsuleRenderer {
             val expandPx = step.expandDp * density
             val r = cornerRadius + expandPx
 
-            val spotA = ((if (isDark) step.spotAlphaDark else step.spotAlphaLight) * shadowStrength).roundToInt()
+            val spotA = if (isDark) step.spotAlphaDark else step.spotAlphaLight
             if (spotA > 0) {
                 val dySpotPx = step.dySpotFactor * density
                 shadowPaint.color = Color.argb(spotA, srColor, sgColor, sbColor)
@@ -129,7 +163,7 @@ object FloatingCapsuleRenderer {
                 canvas.drawRoundRect(scratchRect, r, r, shadowPaint)
             }
 
-            val ambA = ((if (isDark) step.ambAlphaDark else step.ambAlphaLight) * shadowStrength).roundToInt()
+            val ambA = if (isDark) step.ambAlphaDark else step.ambAlphaLight
             if (ambA > 0) {
                 shadowPaint.color = Color.argb(ambA, srColor, sgColor, sbColor)
                 scratchRect.set(
@@ -142,20 +176,6 @@ object FloatingCapsuleRenderer {
             }
         }
 
-        // 2. Draw solid capsule surface fill (masks interior of shadow layers)
-        fillPaint.color = fillColor
-        scratchRect.set(left, top, right, bottom)
-        canvas.drawRoundRect(scratchRect, cornerRadius, cornerRadius, fillPaint)
-
-        // 3. Draw crisp anti-aliased hairline border
-        if (strokeWidthPx > 0f && Color.alpha(strokeColor) > 0) {
-            strokePaint.color = strokeColor
-            strokePaint.strokeWidth = strokeWidthPx
-            val half = strokeWidthPx * 0.5f
-            scratchRect.set(left + half, top + half, right - half, bottom - half)
-            val sr = max(0f, cornerRadius - half)
-            canvas.drawRoundRect(scratchRect, sr, sr, strokePaint)
-        }
     }
 }
 
@@ -293,7 +313,7 @@ class SingleFloatingCapsuleDrawable(
                 fillPaint = fillPaint,
                 strokePaint = strokePaint,
                 scratchRect = scratchRect,
-                shadowStrength = 0.28f,
+                drawShadow = false,
             )
         }
     }

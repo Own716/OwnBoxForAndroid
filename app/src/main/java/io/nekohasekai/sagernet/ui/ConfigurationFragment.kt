@@ -206,10 +206,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         val recentlyUpdatedGroupIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
-            Typeface.create("sans-serif", Typeface.NORMAL)
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         private val TAB_TYPEFACE_SELECTED: Typeface by lazy {
-            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
 
         internal val SUB_UPLOAD_REGEX = Regex("upload=([0-9]+)", RegexOption.IGNORE_CASE)
@@ -1836,7 +1836,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             isLightGray -> {
                 containerBgColor = Color.WHITE
-                containerStrokeColor = Color.parseColor("#E6E8ED")
+                containerStrokeColor = Color.parseColor("#E2E8F0")
                 shadowBaseColor = Color.BLACK
             }
             isNight -> {
@@ -1867,7 +1867,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 updateStyle(
                     fillColor = containerBgColor,
                     strokeColor = containerStrokeColor,
-                    strokeWidthPx = 0.65f * density,
+                    strokeWidthPx = 0.9f * density,
                     cornerRadiusPx = containerRadius,
                     insetLeft = padH,
                     insetTop = padV,
@@ -1879,7 +1879,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             } ?: SingleFloatingCapsuleDrawable(
                 fillColor = containerBgColor,
                 strokeColor = containerStrokeColor,
-                strokeWidthPx = 0.65f * density,
+                strokeWidthPx = 0.9f * density,
                 cornerRadiusPx = containerRadius,
                 insetLeft = padH,
                 insetTop = padV,
@@ -1909,9 +1909,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupTabEdgeOverlay?.updateStyle(
             fillColor = containerBgColor,
             strokeColor = containerStrokeColor,
-            strokeWidthPx = 0.65f * density,
+            strokeWidthPx = 0.9f * density,
             innerGapPx = innerGap,
-            fadingEdgePx = minOf(metrics.fadingEdgePx, dp2px(12)),
+            fadingEdgePx = metrics.fadingEdgePx,
         )
         updateTabEdgeOverlayScrollState()
         setupTopBarFloatingCapsules(
@@ -1929,7 +1929,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         when {
             isBlack -> {
-                capsuleBg = Color.parseColor("#303039")
+                capsuleBg = Color.parseColor("#2E2E35")
                 selectedText = Color.WHITE
                 unselectedText = Color.parseColor("#A1A1AA")
             }
@@ -1939,7 +1939,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 unselectedText = Color.parseColor("#475569")
             }
             isLightGray -> {
-                capsuleBg = Color.parseColor("#E9EDF4")
+                capsuleBg = Color.parseColor("#E2E8F0")
                 selectedText = Color.parseColor("#0F172A")
                 unselectedText = Color.parseColor("#475569")
             }

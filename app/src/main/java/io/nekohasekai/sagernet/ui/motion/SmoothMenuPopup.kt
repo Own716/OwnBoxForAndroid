@@ -17,6 +17,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -34,7 +35,7 @@ import io.nekohasekai.sagernet.ui.motion.SmoothMotion.attachSmoothPress
 
 /**
  * Anchored smooth floating popup menu preserving OwnBox Method A appearance:
- * - Zero full-screen dark scrim, zero outer drop shadow
+ * - Local rounded shadow
  * - Soft cloud surface + 1dp fine border (@drawable/bg_popup_menu)
  * - True button-origin expand & shrink-back collapse on every dismiss path
  * - In-place submenu morphing & unified single-choice preference picker
@@ -604,7 +605,7 @@ object SmoothMenuPopup {
     private fun buildPopupCard(context: Context, cornerRadiusPx: Float): FrameLayout {
         return FrameLayout(context).apply {
             setBackgroundResource(R.drawable.bg_popup_menu)
-            elevation = 0f
+            elevation = 8f * resources.displayMetrics.density
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
@@ -621,10 +622,20 @@ object SmoothMenuPopup {
         popupWidthPx: Int,
         state: PopupDismissController,
     ): PopupWindow {
+        val shadowInset = popupShadowInset(card)
+        val shadowHost = FrameLayout(card.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            setPadding(shadowInset, shadowInset, shadowInset, shadowInset)
+            addView(card, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ))
+        }
         var allowSuperDismiss = false
         val popup = object : PopupWindow(
-            card,
-            popupWidthPx,
+            shadowHost,
+            popupWidthPx + 2 * shadowInset,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             true,
         ) {
@@ -667,9 +678,22 @@ object SmoothMenuPopup {
         popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         popup.isOutsideTouchable = true
         popup.elevation = 0f
+        popup.setTouchInterceptor { _, event ->
+            val outsideCard = event.x < card.left || event.x >= card.right ||
+                event.y < card.top || event.y >= card.bottom
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && outsideCard) {
+                popup.dismiss()
+                true
+            } else {
+                false
+            }
+        }
         popup.animationStyle = 0
         return popup
     }
+
+    private fun popupShadowInset(card: View): Int =
+        (16f * card.resources.displayMetrics.density).toInt()
 
     private fun showPositionedWithBloom(
         popup: PopupWindow,
@@ -693,7 +717,8 @@ object SmoothMenuPopup {
 
         val anchorLoc = IntArray(2)
         anchor.getLocationOnScreen(anchorLoc)
-        val marginH = (10f * density).toInt()
+        val shadowInset = popupShadowInset(card)
+        val marginH = shadowInset
         val statusPad = (34f * density).toInt()
         val bottomPad = (20f * density).toInt()
 
@@ -756,7 +781,7 @@ object SmoothMenuPopup {
             anchor.removeOnAttachStateChangeListener(anchorDetachGuard)
             onDismiss?.invoke()
         }
-        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, clampedX, clampedY)
+        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, clampedX - shadowInset, clampedY - shadowInset)
     }
 
     private fun collectVisibleEntries(menu: Menu): List<MenuEntry> {

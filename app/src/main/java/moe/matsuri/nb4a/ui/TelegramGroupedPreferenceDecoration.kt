@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
 import androidx.preference.PreferenceCategory
@@ -21,7 +22,10 @@ import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.Theme
 
 /** Draws rounded cards and inset dividers around contiguous preference rows. */
-class TelegramGroupedPreferenceDecoration(private val context: Context) : RecyclerView.ItemDecoration() {
+class TelegramGroupedPreferenceDecoration(
+    private val context: Context,
+    private val styleFormText: Boolean = false,
+) : RecyclerView.ItemDecoration() {
 
     private val cardRadius = dp2px(18).toFloat()
     private val strokeWidth = (0.7f * context.resources.displayMetrics.density).coerceAtLeast(1f)
@@ -98,6 +102,11 @@ class TelegramGroupedPreferenceDecoration(private val context: Context) : Recycl
             }
 
             val titleView = view.findViewById<TextView>(android.R.id.title)
+            if (styleFormText) {
+                titleView?.typeface = sectionTypeface
+                view.findViewById<TextView>(android.R.id.summary)
+                    ?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            }
             val textContainer = titleView?.parent as? View
             if (textContainer != null && textContainer !== view) {
                 val targetTextPadV = dp2px(4)

@@ -23,6 +23,8 @@
         android:layout_marginBottom="16dp"
         android:paddingStart="14dp"
         android:paddingEnd="40dp"
+        android:dropDownWidth="match_parent"
+        android:popupBackground="@drawable/bg_popup_menu"
         android:background="@drawable/bg_spinner_box" />
 
     <com.google.android.material.textfield.TextInputLayout

@@ -3,9 +3,7 @@ package moe.matsuri.nb4a.ui
 import android.app.Activity
 import android.view.Gravity
 import android.view.View
-import android.widget.PopupWindow
 import androidx.appcompat.widget.ActionMenuView
-import androidx.appcompat.widget.ListPopupWindow
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
@@ -67,40 +65,6 @@ object MenuScrimHelper {
             popup.setOnDismissListener { onDismiss.invoke() }
         }
         popup.show()
-        clearPopupElevation(popup)
-    }
-
-    private fun clearPopupElevation(popup: PopupMenu) {
-        try {
-            val helper = findFieldValue(popup, "mPopup") ?: return
-            val getPopupMethod = helper.javaClass.getMethod("getPopup")
-            val menuPopup = getPopupMethod.invoke(helper) ?: return
-            val listPopup = findFieldValue(menuPopup, "mPopup")
-            val popupWindow = when (listPopup) {
-                is PopupWindow -> listPopup
-                is ListPopupWindow -> findFieldValue(listPopup, "mPopup") as? PopupWindow
-                else -> listPopup?.let { findFieldValue(it, "mPopup") as? PopupWindow }
-            }
-            popupWindow?.elevation = 0f
-        } catch (_: Throwable) {}
-    }
-
-    private fun findFieldValue(target: Any, name: String): Any? {
-        val f = findFieldInHierarchy(target.javaClass, name) ?: return null
-        f.isAccessible = true
-        return f.get(target)
-    }
-
-    private fun findFieldInHierarchy(clazz: Class<*>, name: String): java.lang.reflect.Field? {
-        var c: Class<*>? = clazz
-        while (c != null) {
-            try {
-                return c.getDeclaredField(name)
-            } catch (_: NoSuchFieldException) {
-                c = c.superclass
-            }
-        }
-        return null
     }
 
     @Suppress("UNUSED_PARAMETER")
