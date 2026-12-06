@@ -3594,17 +3594,21 @@ class ConfigurationFragment @JvmOverloads constructor(
                             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                                 .setMessage(R.string.delete_confirm_prompt)
                                 .setPositiveButton(R.string.yes) { _, _ ->
-                                    for (profile in toClear) {
-                                        adapter.groupFragments.values.forEach { groupFragment ->
-                                            groupFragment.adapter?.apply {
-                                                val index = configurationIdList.indexOf(profile.id)
-                                                if (index >= 0) {
-                                                    configurationIdList.removeAt(index)
-                                                    configurationList.remove(profile.id)
-                                                    notifyItemRemoved(index)
-                                                }
-                                            }
+                                    val removedIds = HashSet<Long>(toClear.size)
+                                    for (profile in toClear) removedIds.add(profile.id)
+                                    adapter.groupFragments.values.forEach { groupFragment ->
+                                        val groupAdapter = groupFragment.adapter ?: return@forEach
+                                        val before = groupAdapter.configurationIdList.size
+                                        groupAdapter.configurationIdList.removeAll(removedIds)
+                                        groupAdapter.allConfigurationIdList.removeAll(removedIds)
+                                        groupAdapter.configurationList.keys.removeAll(removedIds)
+                                        if (groupAdapter.configurationIdList.size != before) {
+                                            groupAdapter.notifyDataSetChanged()
+                                            groupFragment.updateEmptySearchState()
                                         }
+                                        // 顶部卡片的“N 个节点”取的是 configurationIdList.size，
+                                        // 这里必须主动刷新，否则要切到别的 tab 触发 onResume 才会更新
+                                        groupFragment.updateSubscriptionInfoCard()
                                     }
                                     runOnDefaultDispatcher {
                                         for (profile in toClear) {
