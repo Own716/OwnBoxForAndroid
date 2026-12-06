@@ -3591,30 +3591,32 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     if (toClear.isNotEmpty()) {
                         onMainDispatcher {
-                            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
+                            val ctx = context ?: return@onMainDispatcher
+                            MaterialAlertDialogBuilder(ctx).setTitle(R.string.confirm)
                                 .setMessage(R.string.delete_confirm_prompt)
                                 .setPositiveButton(R.string.yes) { _, _ ->
                                     val removedIds = HashSet<Long>(toClear.size)
                                     for (profile in toClear) removedIds.add(profile.id)
-                                    adapter.groupFragments.values.forEach { groupFragment ->
-                                        val groupAdapter = groupFragment.adapter ?: return@forEach
-                                        val before = groupAdapter.configurationIdList.size
-                                        groupAdapter.configurationIdList.removeAll(removedIds)
-                                        groupAdapter.allConfigurationIdList.removeAll(removedIds)
-                                        groupAdapter.configurationList.keys.removeAll(removedIds)
-                                        if (groupAdapter.configurationIdList.size != before) {
-                                            groupAdapter.notifyDataSetChanged()
-                                            groupFragment.updateEmptySearchState()
-                                        }
-                                        // 顶部卡片的“N 个节点”取的是 configurationIdList.size，
-                                        // 这里必须主动刷新，否则要切到别的 tab 触发 onResume 才会更新
-                                        groupFragment.updateSubscriptionInfoCard()
-                                    }
                                     runOnDefaultDispatcher {
-                                        for (profile in toClear) {
-                                            ProfileManager.deleteProfile2(
-                                                profile.groupId, profile.id
-                                            )
+                                        SagerDatabase.proxyDao.deleteProxy(toClear)
+                                        if (removedIds.contains(DataStore.selectedProxy)) {
+                                            DataStore.selectedProxy = 0L
+                                        }
+                                        onMainDispatcher {
+                                            if (!isAdded) return@onMainDispatcher
+                                            adapter.groupFragments.values.forEach { groupFragment ->
+                                                val groupAdapter = groupFragment.adapter ?: return@forEach
+                                                val visibleRemoved = groupAdapter.configurationIdList.removeAll(removedIds)
+                                                val allRemoved = groupAdapter.allConfigurationIdList.removeAll(removedIds)
+                                                groupAdapter.configurationList.keys.removeAll(removedIds)
+                                                if (visibleRemoved) {
+                                                    groupAdapter.notifyDataSetChanged()
+                                                    groupFragment.updateEmptySearchState()
+                                                    groupFragment.updateSubscriptionInfoCard()
+                                                } else if (allRemoved) {
+                                                    groupFragment.updateSubscriptionInfoCard()
+                                                }
+                                            }
                                         }
                                     }
                                 }
