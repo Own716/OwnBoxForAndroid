@@ -79,8 +79,14 @@ class BaseService {
                 Action.SWITCH_PREVIOUS -> service.switchRelative(-1)
                 Action.SWITCH_PROFILE -> service.switchProfile(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
                 Action.REFRESH_NOTIFICATION -> {
+                    val egressIp = intent.getStringExtra(LandingIpManager.EXTRA_EGRESS_IP)
+                    val egressCountry = intent.getStringExtra(LandingIpManager.EXTRA_EGRESS_COUNTRY)
                     runOnDefaultDispatcher {
-                        notification?.refreshLiveUpdate()
+                        if (!egressIp.isNullOrBlank() || !egressCountry.isNullOrBlank()) {
+                            notification?.applyExternalEgressUpdate(egressIp, egressCountry)
+                        } else {
+                            notification?.refreshLiveUpdate()
+                        }
                     }
                 }
                 Action.REFRESH_SMART_AUTO_STOP -> {

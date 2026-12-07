@@ -377,9 +377,12 @@ class StatsBar @JvmOverloads constructor(
                     if (cached != null) {
                         LandingIpBottomSheet.show(activity, cached) {
                             if (DataStore.showLandingIp) {
-                                refreshLandingIp(forceRefresh = true)
+                                if (LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) != null) {
+                                    updateStatusViews()
+                                } else {
+                                    refreshLandingIp(forceRefresh = true)
+                                }
                             }
-                            retestLatencyInPlace()
                         }
                     } else {
                         refreshLandingIp(forceRefresh = true)

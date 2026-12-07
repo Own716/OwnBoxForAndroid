@@ -445,6 +445,24 @@ class ServiceNotification(
         postNotificationSpeedUpdate(lastStats)
     }
 
+    suspend fun applyExternalEgressUpdate(ip: String?, country: String?) {
+        if (!DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
+        var changed = false
+        val cleanIp = ip?.trim().orEmpty()
+        if (cleanIp.isNotEmpty() && cleanIp != currentEgressIp) {
+            currentEgressIp = cleanIp
+            changed = true
+        }
+        val cleanCountry = country?.let { LiveUpdateFormatter.cleanCountryName(it) }.orEmpty()
+        if (cleanCountry.isNotEmpty() && cleanCountry != currentEgressCountry) {
+            currentEgressCountry = cleanCountry
+            changed = true
+        }
+        if (changed) {
+            postNotificationSpeedUpdate(lastStats)
+        }
+    }
+
     suspend fun postConnected() {
         updateActions()
         useBuilder { it.priority = NotificationCompat.PRIORITY_LOW }
