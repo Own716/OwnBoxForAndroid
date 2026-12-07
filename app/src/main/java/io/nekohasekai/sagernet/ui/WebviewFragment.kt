@@ -137,7 +137,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
         loadDashboard(DataStore.yacdURL)
 
         if (!DataStore.serviceState.connected && LocalYacdDashboard.isLocalDocument(DataStore.yacdURL)) {
-            Snackbar.make(view, R.string.dashboard_connect_service, Snackbar.LENGTH_LONG).show()
+            showSnackbar(getString(R.string.dashboard_connect_service), Snackbar.LENGTH_LONG)
         }
     }
 
@@ -426,7 +426,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
             R.id.action_refresh -> {
                 if (::mWebView.isInitialized) {
                     mWebView.reload()
-                    view?.let { Snackbar.make(it, R.string.action_refresh, Snackbar.LENGTH_SHORT).show() }
+                    showSnackbar(getString(R.string.action_refresh), Snackbar.LENGTH_SHORT)
                 }
             }
             R.id.action_set_url -> {
@@ -534,9 +534,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
                     DataStore.yacdURL = item.url
                     loadDashboard(item.url)
                     dialog?.dismiss()
-                    this@WebviewFragment.view?.let { v ->
-                        Snackbar.make(v, R.string.dashboard_switched_toast, Snackbar.LENGTH_SHORT).show()
-                    }
+                    showSnackbar(getString(R.string.dashboard_switched_toast), Snackbar.LENGTH_SHORT)
                 }
 
                 container.addView(itemView)
@@ -558,7 +556,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
                 DashboardManager.setDefault(DashboardManager.PRESET_ZASHBOARD_ID)
                 DataStore.yacdURL = DashboardManager.PRESET_ZASHBOARD_URL
                 loadDashboard(DashboardManager.PRESET_ZASHBOARD_URL)
-                this.view?.let { Snackbar.make(it, R.string.dashboard_switched_toast, Snackbar.LENGTH_SHORT).show() }
+                showSnackbar(getString(R.string.dashboard_switched_toast), Snackbar.LENGTH_SHORT)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -633,16 +631,24 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
                     loadDashboard(normalized)
                     parentDialog?.dismiss()
                     onSaved()
-                    this@WebviewFragment.view?.let { v ->
-                        Snackbar.make(v, R.string.dashboard_switched_toast, Snackbar.LENGTH_SHORT).show()
-                    }
+                    showSnackbar(getString(R.string.dashboard_switched_toast), Snackbar.LENGTH_SHORT)
                 } catch (e: Exception) {
-                    this@WebviewFragment.view?.let { v ->
-                        Snackbar.make(v, e.message ?: getString(R.string.dashboard_test_url_invalid), Snackbar.LENGTH_LONG).show()
-                    }
+                    showSnackbar(
+                        e.message ?: getString(R.string.dashboard_test_url_invalid),
+                        Snackbar.LENGTH_LONG,
+                    )
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun showSnackbar(message: CharSequence, duration: Int) {
+        val hostActivity = activity as? MainActivity
+        if (hostActivity != null) {
+            hostActivity.snackbar(message).setDuration(duration).show()
+        } else {
+            view?.let { Snackbar.make(it, message, duration).show() }
+        }
     }
 }

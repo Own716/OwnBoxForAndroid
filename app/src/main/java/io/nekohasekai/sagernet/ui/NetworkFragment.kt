@@ -60,7 +60,13 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
                 val success = BackupHelper.autoBackupLocal()
                 onMainDispatcher {
                     if (!isAdded || getView() == null) return@onMainDispatcher
-                    Snackbar.make(binding.root, if (success) "本地备份成功 (已保存至应用备份目录)" else "备份失败", Snackbar.LENGTH_SHORT).show()
+                    val message = if (success) "本地备份成功 (已保存至应用备份目录)" else "备份失败"
+                    val hostActivity = activity as? MainActivity
+                    if (hostActivity != null) {
+                        hostActivity.snackbar(message).setDuration(Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
