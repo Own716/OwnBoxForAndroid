@@ -286,11 +286,10 @@ class IpRiskParserTest {
         fun locate(rel: String): File = listOf(File(rel), File("app/$rel")).first { it.exists() }
         val cbSrc = locate("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
         assertTrue(cbSrc.contains("LANDING_IP_PROBE_DOMAINS"))
-        assertTrue(cbSrc.contains("inbound = listOf(TAG_MIXED)"))
-        assertTrue(cbSrc.contains("domain = LANDING_IP_PROBE_DOMAINS + \"cloudflare.com\""))
+        assertTrue(cbSrc.contains("domain = LANDING_IP_PROBE_DOMAINS"))
 
         val managerSrc = locate("src/main/java/io/nekohasekai/sagernet/utils/LandingIpManager.kt").readText()
-        assertTrue(managerSrc.contains("if (DataStore.mixedInboundDisabled) return null"))
         assertTrue(managerSrc.contains("Proxy(Proxy.Type.HTTP, InetSocketAddress(\"127.0.0.1\", mixedPort))"))
+        assertTrue(managerSrc.contains("else if (DataStore.serviceMode != Key.MODE_VPN)"))
     }
 }

@@ -2478,14 +2478,27 @@ fun buildConfig(
                 })
             }
 
-            // 6.5 内置落地 IP 与风险检测域名的本地 HTTP 探测流量强制走主代理出站，
+            // 6.5 内置落地 IP 与风险检测域名强制走主代理出站（同时覆盖纯 TUN 与混合入站模式），
             // 避免在绕过大陆或智能分流模式下误命中直连而瞬间测出国内真实出口 IP
+            topRouteRules.add(Rule_DefaultOptions().apply {
+                domain = LANDING_IP_PROBE_DOMAINS
+                outbound = mainProxyTag
+            })
             if (!DataStore.mixedInboundDisabled) {
                 topRouteRules.add(Rule_DefaultOptions().apply {
                     inbound = listOf(TAG_MIXED)
-                    domain = LANDING_IP_PROBE_DOMAINS + "cloudflare.com"
+                    domain = listOf("cloudflare.com")
                     outbound = mainProxyTag
                 })
+            } else if (isVPN && SagerNet.isInitialized()) {
+                val selfPkg = SagerNet.application.packageName
+                if (selfPkg.isNotBlank()) {
+                    topRouteRules.add(Rule_DefaultOptions().apply {
+                        package_name = listOf(selfPkg)
+                        domain = listOf("cloudflare.com")
+                        outbound = mainProxyTag
+                    })
+                }
             }
 
             // 7. 用户自定义屏蔽 (reject) 规则优先于保底规则

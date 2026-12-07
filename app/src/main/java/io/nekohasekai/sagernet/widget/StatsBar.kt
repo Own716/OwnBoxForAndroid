@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.graphics.ColorUtils
@@ -385,6 +386,7 @@ class StatsBar @JvmOverloads constructor(
                             }
                         }
                     } else {
+                        Toast.makeText(activity, activity.getString(R.string.landing_ip_querying), Toast.LENGTH_SHORT).show()
                         refreshLandingIp(forceRefresh = true)
                         retestLatencyInPlace()
                     }

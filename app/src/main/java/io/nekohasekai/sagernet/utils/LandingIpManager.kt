@@ -427,30 +427,32 @@ object LandingIpManager {
 
     private fun buildStrictProxyOkHttpClient(timeoutMs: Long = 2800L): OkHttpClient? {
         if (!DataStore.serviceState.connected) return null
-        // Never fall back to direct network when mixed inbound is disabled, otherwise local ISP IP leaks as "CN".
-        if (DataStore.mixedInboundDisabled) return null
-        val mixedPort = DataStore.mixedPort
-        if (mixedPort <= 0) return null
-
         val builder = getOrCreateStrictBaseClient().newBuilder()
         if (timeoutMs != 2800L) {
             builder.connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
         }
-        // Always route probe traffic over HTTP CONNECT so hostnames resolve inside the core, never via local DNS.
-        builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", mixedPort)))
-        if (DataStore.mixedInboundNeedsAuth) {
-            val credential = Credentials.basic(DataStore.mixedUsername, DataStore.mixedPassword)
-            builder.proxyAuthenticator { _, response ->
-                if (response.request.header("Proxy-Authorization") != null) {
-                    null
-                } else {
-                    response.request.newBuilder()
-                        .header("Proxy-Authorization", credential)
-                        .build()
+        if (!DataStore.mixedInboundDisabled) {
+            val mixedPort = DataStore.mixedPort
+            if (mixedPort <= 0) return null
+            // Route probe traffic over HTTP CONNECT so hostnames resolve inside the core, never via local DNS.
+            builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", mixedPort)))
+            if (DataStore.mixedInboundNeedsAuth) {
+                val credential = Credentials.basic(DataStore.mixedUsername, DataStore.mixedPassword)
+                builder.proxyAuthenticator { _, response ->
+                    if (response.request.header("Proxy-Authorization") != null) {
+                        null
+                    } else {
+                        response.request.newBuilder()
+                            .header("Proxy-Authorization", credential)
+                            .build()
+                    }
                 }
             }
+        } else if (DataStore.serviceMode != Key.MODE_VPN) {
+            // In Proxy-only mode without mixed inbound, refuse direct fallback.
+            return null
         }
         return builder.build()
     }
