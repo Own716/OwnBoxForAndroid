@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -58,6 +59,14 @@ object LandingIpBottomSheet {
         val view = LayoutInflater.from(activity).inflate(R.layout.layout_landing_ip_details, null)
         dialog.setContentView(view)
 
+        val maxSheetHeight = (activity.resources.displayMetrics.heightPixels * 0.86f).toInt()
+        runCatching {
+            dialog.behavior.isFitToContents = true
+            dialog.behavior.skipCollapsed = true
+            dialog.behavior.maxHeight = maxSheetHeight
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+
         val density = activity.resources.displayMetrics.density
         val isNight = Theme.usingNightMode(activity)
         val isBlack = Theme.isBlackTheme(activity)
@@ -81,6 +90,9 @@ object LandingIpBottomSheet {
         val secondaryTextColor = if (isNight) Color.parseColor("#9CA3AF") else Color.parseColor("#6B7280")
         val iconCircleBgColor = if (isNight) Color.parseColor("#262B33") else Color.parseColor("#EDF2F7")
 
+        var anchoredSheet: View? = null
+        var anchorListener: View.OnLayoutChangeListener? = null
+
         dialog.setOnShowListener {
             val bottomSheet = dialog.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let { sheet ->
@@ -90,11 +102,22 @@ object LandingIpBottomSheet {
                     cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
                     setColor(sheetBgColor)
                 }
-                runCatching {
-                    val behavior = BottomSheetBehavior.from(sheet)
-                    behavior.maxHeight = (activity.resources.displayMetrics.heightPixels * 0.86f).toInt()
-                    behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                    behavior.skipCollapsed = true
+                val behavior = runCatching { BottomSheetBehavior.from(sheet) }.getOrNull()
+                val listener = View.OnLayoutChangeListener { v, _, _, _, bottom, _, _, _, _ ->
+                    val parentH = (v.parent as? View)?.height ?: return@OnLayoutChangeListener
+                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && bottom != parentH) {
+                        ViewCompat.offsetTopAndBottom(v, parentH - bottom)
+                    }
+                }
+                anchorListener?.let { prev -> anchoredSheet?.removeOnLayoutChangeListener(prev) }
+                anchoredSheet = sheet
+                anchorListener = listener
+                sheet.addOnLayoutChangeListener(listener)
+                sheet.post {
+                    val parentH = (sheet.parent as? View)?.height ?: return@post
+                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && sheet.bottom != parentH) {
+                        ViewCompat.offsetTopAndBottom(sheet, parentH - sheet.bottom)
+                    }
                 }
             }
         }
@@ -211,7 +234,21 @@ object LandingIpBottomSheet {
 
         val fallbackScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         val sheetScope = (activity as? LifecycleOwner)?.lifecycleScope ?: fallbackScope
-        dialog.setOnDismissListener { fallbackScope.cancel() }
+        dialog.setOnDismissListener {
+            anchorListener?.let { l -> anchoredSheet?.removeOnLayoutChangeListener(l) }
+            anchorListener = null
+            anchoredSheet = null
+            fallbackScope.cancel()
+        }
+
+        fun String?.cleanDisplayPart(): String {
+            val v = this?.trim().orEmpty()
+            return if (v.isEmpty() || v.equals("null", ignoreCase = true) || v.equals("n/a", ignoreCase = true)) {
+                ""
+            } else {
+                v
+            }
+        }
 
         var activeIp = initialInfo.ip
         var currentBasicInfo: LandingIpInfo? = initialInfo
@@ -417,14 +454,16 @@ object LandingIpBottomSheet {
                 }
 
                 val flag = report.countryFlag.ifBlank { basic?.countryFlag.orEmpty() }
-                val country = report.country.ifBlank { basic?.country.orEmpty() }.ifBlank { unknownText }
+                val country = report.country.cleanDisplayPart()
+                    .ifBlank { basic?.country.cleanDisplayPart() }
+                    .ifBlank { unknownText }
                 tvRiskCountry.text = listOf(flag, country).filter { it.isNotBlank() }.joinToString(" ")
-                val cityDisplay = listOf(report.region, report.city)
+                val cityDisplay = listOf(report.region.cleanDisplayPart(), report.city.cleanDisplayPart())
                     .filter { it.isNotBlank() }
                     .distinct()
                     .joinToString(" · ")
                     .ifBlank {
-                        listOfNotNull(basic?.region, basic?.city)
+                        listOf(basic?.region.cleanDisplayPart(), basic?.city.cleanDisplayPart())
                             .filter { it.isNotBlank() }
                             .distinct()
                             .joinToString(" · ")
@@ -432,13 +471,15 @@ object LandingIpBottomSheet {
                     .ifBlank { unknownText }
                 tvRiskCity.text = cityDisplay
 
-                val orgText = report.org.ifBlank { basic?.org.orEmpty() }
-                val asnText = report.asn.ifBlank { basic?.asn.orEmpty() }
+                val orgText = report.org.cleanDisplayPart().ifBlank { basic?.org.cleanDisplayPart() }
+                val asnText = report.asn.cleanDisplayPart().ifBlank { basic?.asn.cleanDisplayPart() }
                 tvRiskOrgAsn.text = listOf(orgText, asnText)
                     .filter { it.isNotBlank() && it != unknownText }
                     .joinToString(" · ")
                     .ifBlank { unknownText }
-                tvRiskIsp.text = report.isp.ifBlank { basic?.isp.orEmpty() }.ifBlank { unknownText }
+                tvRiskIsp.text = report.isp.cleanDisplayPart()
+                    .ifBlank { basic?.isp.cleanDisplayPart() }
+                    .ifBlank { unknownText }
                 tvRiskSource.text = activity.getString(R.string.landing_ip_source_prefix, report.source)
             } else {
                 val fallbackScore = basic?.riskScore ?: 0

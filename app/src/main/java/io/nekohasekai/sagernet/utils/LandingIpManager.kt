@@ -164,6 +164,12 @@ object LandingIpManager {
         }.getOrDefault("" to "")
     }
 
+    private fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+        if (!has(key) || isNull(key)) return fallback
+        val v = optString(key, fallback).trim()
+        return if (v.isEmpty() || v.equals("null", ignoreCase = true)) fallback else v
+    }
+
     private fun normalizeIpInput(rawIp: String): String {
         var clean = rawIp.trim()
         if (clean.startsWith("[") && clean.contains("]")) {
@@ -621,14 +627,14 @@ object LandingIpManager {
             val isTor = privacy?.optBoolean("is_tor", false) ?: false
             val isAbuser = privacy?.optBoolean("is_abuser", false) ?: false
 
-            val companyName = company?.optString("name").orEmpty()
-            val asnName = asnObj?.optString("name").orEmpty()
+            val companyName = company?.optCleanString("name").orEmpty()
+            val asnName = asnObj?.optCleanString("name").orEmpty()
             val org = companyName.ifBlank { asnName }.ifBlank { "未知" }
 
             val asnNum = asnObj?.optInt("asn", 0) ?: 0
-            val asn = if (asnNum > 0) "AS$asnNum" else asnObj?.optString("asn").orEmpty()
+            val asn = if (asnNum > 0) "AS$asnNum" else asnObj?.optCleanString("asn").orEmpty()
 
-            val declaredType = company?.optString("type").orEmpty().ifBlank { asnObj?.optString("type").orEmpty() }
+            val declaredType = company?.optCleanString("type").orEmpty().ifBlank { asnObj?.optCleanString("type").orEmpty() }
             val typeLabel = when {
                 isHosting || declaredType.equals("hosting", ignoreCase = true) -> "机房"
                 declaredType.equals("business", ignoreCase = true) -> "商业"
@@ -649,14 +655,14 @@ object LandingIpManager {
             if (isProxy) hitTags.add("代理")
             val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
 
-            val dbCc = IpRiskParser.normalizeCountryCode(json.optString("country_code"))
+            val dbCc = IpRiskParser.normalizeCountryCode(json.optCleanString("country_code"))
             val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
             val isCountryMatched = dbCc.isNotEmpty() && dbCc.equals(countryCode, ignoreCase = true)
-            val rawCountry = if (isCountryMatched) json.optString("country").ifBlank { countryCode } else countryCode
+            val rawCountry = if (isCountryMatched) json.optCleanString("country").ifBlank { countryCode } else countryCode
             val country = localizeCountry(countryCode, rawCountry)
             val flag = countryCodeToFlagEmoji(countryCode)
-            val city = if (isCountryMatched) json.optString("city").orEmpty() else ""
-            val state = if (isCountryMatched) json.optString("subdivision").orEmpty() else ""
+            val city = if (isCountryMatched) json.optCleanString("city") else ""
+            val state = if (isCountryMatched) json.optCleanString("subdivision") else ""
 
             val cost = System.currentTimeMillis() - startTime
 
@@ -725,23 +731,23 @@ object LandingIpManager {
                 if (isProxy) hitTags.add("代理")
                 val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
 
-                val org = json.optString("org").ifBlank { json.optString("isp") }.ifBlank { "未知" }
-                val isp = json.optString("isp").ifBlank { org }
-                val asRaw = json.optString("as").trim()
+                val org = json.optCleanString("org").ifBlank { json.optCleanString("isp") }.ifBlank { "未知" }
+                val isp = json.optCleanString("isp").ifBlank { org }
+                val asRaw = json.optCleanString("as")
                 val asn = if (asRaw.startsWith("AS", ignoreCase = true)) {
                     asRaw.split(" ").firstOrNull() ?: asRaw
                 } else {
                     asRaw
                 }
 
-                val dbCc = IpRiskParser.normalizeCountryCode(json.optString("countryCode"))
+                val dbCc = IpRiskParser.normalizeCountryCode(json.optCleanString("countryCode"))
                 val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
                 val isCountryMatched = dbCc.isNotEmpty() && dbCc.equals(countryCode, ignoreCase = true)
-                val rawCountry = if (isCountryMatched) json.optString("country").ifBlank { countryCode } else countryCode
+                val rawCountry = if (isCountryMatched) json.optCleanString("country").ifBlank { countryCode } else countryCode
                 val country = localizeCountry(countryCode, rawCountry)
                 val flag = countryCodeToFlagEmoji(countryCode)
-                val city = if (isCountryMatched) json.optString("city").orEmpty() else ""
-                val state = if (isCountryMatched) json.optString("regionName").orEmpty() else ""
+                val city = if (isCountryMatched) json.optCleanString("city") else ""
+                val state = if (isCountryMatched) json.optCleanString("regionName") else ""
 
                 val cost = System.currentTimeMillis() - startTime
 
@@ -789,16 +795,16 @@ object LandingIpManager {
             val resolvedIp = json.optString("ip", rawIp).trim()
             if (resolvedIp.isBlank()) return null
 
-            val dbCc = IpRiskParser.normalizeCountryCode(json.optString("country_code"))
+            val dbCc = IpRiskParser.normalizeCountryCode(json.optCleanString("country_code"))
             val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
             val isCountryMatched = dbCc.isNotEmpty() && dbCc.equals(countryCode, ignoreCase = true)
-            val rawCountry = if (isCountryMatched) json.optString("country").ifBlank { countryCode } else countryCode
+            val rawCountry = if (isCountryMatched) json.optCleanString("country").ifBlank { countryCode } else countryCode
             val country = localizeCountry(countryCode, rawCountry)
             val flag = countryCodeToFlagEmoji(countryCode)
-            val city = if (isCountryMatched) json.optString("city").orEmpty() else ""
-            val state = if (isCountryMatched) json.optString("region").orEmpty() else ""
-            val org = json.optString("organization_name")
-                .ifBlank { json.optString("organization") }
+            val city = if (isCountryMatched) json.optCleanString("city") else ""
+            val state = if (isCountryMatched) json.optCleanString("region") else ""
+            val org = json.optCleanString("organization_name")
+                .ifBlank { json.optCleanString("organization") }
                 .ifBlank { "未知" }
             val asnNum = json.optInt("asn", 0)
             val asn = if (asnNum > 0) "AS$asnNum" else ""
@@ -840,18 +846,18 @@ object LandingIpManager {
             if (ip.isBlank()) return null
 
             val ispObj = json.optJSONObject("isp")
-            val asn = ispObj?.optString("asn").orEmpty()
-            val org = ispObj?.optString("org", ispObj.optString("isp")).orEmpty().ifBlank { "未知" }
+            val asn = ispObj?.optCleanString("asn").orEmpty()
+            val org = ispObj?.optCleanString("org", ispObj.optCleanString("isp")).orEmpty().ifBlank { "未知" }
 
             val locObj = json.optJSONObject("location")
-            val dbCc = IpRiskParser.normalizeCountryCode(locObj?.optString("country_code"))
+            val dbCc = IpRiskParser.normalizeCountryCode(locObj?.optCleanString("country_code"))
             val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
             val isCountryMatched = dbCc.isNotEmpty() && dbCc.equals(countryCode, ignoreCase = true)
-            val rawCountry = if (isCountryMatched) locObj?.optString("country").orEmpty() else countryCode
+            val rawCountry = if (isCountryMatched) locObj?.optCleanString("country").orEmpty() else countryCode
             val country = localizeCountry(countryCode, rawCountry)
             val flag = countryCodeToFlagEmoji(countryCode)
-            val city = if (isCountryMatched) locObj?.optString("city").orEmpty() else ""
-            val state = if (isCountryMatched) locObj?.optString("state").orEmpty() else ""
+            val city = if (isCountryMatched) locObj?.optCleanString("city").orEmpty() else ""
+            val state = if (isCountryMatched) locObj?.optCleanString("state").orEmpty() else ""
 
             val riskObj = json.optJSONObject("risk")
             val isDatacenter = riskObj?.optBoolean("is_datacenter", false) ?: false
@@ -942,12 +948,12 @@ object LandingIpManager {
                 fraudScore = fraudScore,
                 isResidential = isResidential,
                 isBroadcast = isBroadcast,
-                countryCode = IpRiskParser.normalizeCountryCode(json.optString("countryCode")),
-                country = json.optString("country").trim(),
-                region = json.optString("region").trim(),
-                city = json.optString("city").trim(),
+                countryCode = IpRiskParser.normalizeCountryCode(json.optCleanString("countryCode")),
+                country = json.optCleanString("country"),
+                region = json.optCleanString("region"),
+                city = json.optCleanString("city"),
                 asn = asn,
-                org = json.optString("asOrganization").trim(),
+                org = json.optCleanString("asOrganization"),
             )
             if (ipPureSignalCache.size > 64) {
                 ipPureSignalCache.clear()
@@ -1033,10 +1039,10 @@ object LandingIpManager {
             } else {
                 null
             }
-            val isProxy = ipObj.optString("proxy").equals("yes", ignoreCase = true)
-            val type = ipObj.optString("type").trim()
-            val provider = ipObj.optString("provider").trim()
-            val org = ipObj.optString("organisation").ifBlank { provider }.trim()
+            val isProxy = ipObj.optCleanString("proxy").equals("yes", ignoreCase = true)
+            val type = ipObj.optCleanString("type")
+            val provider = ipObj.optCleanString("provider")
+            val org = ipObj.optCleanString("organisation").ifBlank { provider }
             return ProxyCheckSignal(
                 ip = cleanIp,
                 risk = risk,
