@@ -205,7 +205,7 @@ object ChainDetailBottomSheet {
             ).apply {
                 text = activity.getString(R.string.chain_detail_edit_chain)
                 setTextColor(accentColor)
-                strokeColor = android.content.res.ColorStateList.valueOf(
+                this.strokeColor = android.content.res.ColorStateList.valueOf(
                     ColorUtils.setAlphaComponent(accentColor, (255 * 0.45).toInt())
                 )
                 cornerRadius = dp(12)
@@ -455,7 +455,7 @@ object ChainDetailBottomSheet {
                         else -> errorRed
                     }
                     val pingText = TextView(activity).apply {
-                        text = activity.getString(R.string.delay, hop.ping)
+                        text = activity.getString(R.string.available, hop.ping)
                         setTextColor(pingColor)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTypeface(null, Typeface.BOLD)
