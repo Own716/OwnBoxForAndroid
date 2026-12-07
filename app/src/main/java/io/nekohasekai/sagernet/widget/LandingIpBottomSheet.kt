@@ -92,6 +92,7 @@ object LandingIpBottomSheet {
                 }
                 runCatching {
                     val behavior = BottomSheetBehavior.from(sheet)
+                    behavior.maxHeight = (activity.resources.displayMetrics.heightPixels * 0.86f).toInt()
                     behavior.state = BottomSheetBehavior.STATE_EXPANDED
                     behavior.skipCollapsed = true
                 }
@@ -219,50 +220,29 @@ object LandingIpBottomSheet {
         var activeRiskJob: Job? = null
         var activeBasicJob: Job? = null
 
-        fun createCheckPill(item: IpRiskCheckItem): View {
+        fun createStyledPill(
+            badgeSymbol: String,
+            labelText: String,
+            bgHex: String,
+            borderHex: String,
+            textHex: String,
+            indicatorBgColor: Int,
+            indicatorTextColor: Int,
+            indicatorStrokeColor: Int?,
+            boldLabel: Boolean,
+        ): View {
             val pill = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 val hPad = (10f * density).toInt()
                 val vPad = (5f * density).toInt()
                 setPadding(hPad, vPad, hPad, vPad)
-            }
-
-            val isWarnStyle = item.group == IpRiskGroup.DATACENTER && item.hit == true
-            val isDangerStyle = item.group != IpRiskGroup.DATACENTER && item.hit == true
-            val isUnknown = item.hit == null
-
-            val bgHex: String
-            val borderHex: String
-            val textHex: String
-            val badgeSymbol: String
-
-            when {
-                isWarnStyle -> {
-                    bgHex = if (isNight) "#382A14" else "#FEF3C7"
-                    borderHex = if (isNight) "#78531D" else "#FDE68A"
-                    textHex = if (isNight) "#FCD34D" else "#92400E"
-                    badgeSymbol = "!"
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 100f * density
+                    setColor(Color.parseColor(bgHex))
+                    setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(borderHex))
                 }
-                isDangerStyle -> {
-                    bgHex = if (isNight) "#3E181B" else "#FEE2E2"
-                    borderHex = if (isNight) "#7F272E" else "#FECACA"
-                    textHex = if (isNight) "#FCA5A5" else "#B91C1C"
-                    badgeSymbol = "!"
-                }
-                else -> {
-                    bgHex = if (isNight) "#252930" else "#F3F4F6"
-                    borderHex = if (isNight) "#363B44" else "#E5E7EB"
-                    textHex = if (isNight) "#D1D5DB" else "#374151"
-                    badgeSymbol = if (isUnknown) "?" else ""
-                }
-            }
-
-            pill.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 100f * density
-                setColor(Color.parseColor(bgHex))
-                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(borderHex))
             }
 
             val indicatorSize = (14f * density).toInt()
@@ -275,40 +255,93 @@ object LandingIpBottomSheet {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
                 setTypeface(null, Typeface.BOLD)
                 text = badgeSymbol
+                setTextColor(indicatorTextColor)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    when {
-                        isWarnStyle -> {
-                            setColor(Color.parseColor("#D97706"))
-                            setTextColor(Color.WHITE)
-                        }
-                        isDangerStyle -> {
-                            setColor(Color.parseColor("#DC2626"))
-                            setTextColor(Color.WHITE)
-                        }
-                        isUnknown -> {
-                            setColor(if (isNight) Color.parseColor("#4B5563") else Color.parseColor("#D1D5DB"))
-                            setTextColor(if (isNight) Color.WHITE else Color.parseColor("#4B5563"))
-                        }
-                        else -> {
-                            setColor(Color.TRANSPARENT)
-                            setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.parseColor(textHex))
-                        }
+                    setColor(indicatorBgColor)
+                    if (indicatorStrokeColor != null) {
+                        setStroke((1.5f * density).toInt().coerceAtLeast(1), indicatorStrokeColor)
                     }
                 }
             }
 
             val label = TextView(activity).apply {
-                text = item.label
+                text = labelText
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Color.parseColor(textHex))
-                if (item.hit == true) setTypeface(null, Typeface.BOLD)
+                if (boldLabel) setTypeface(null, Typeface.BOLD)
             }
 
             pill.addView(indicator)
             pill.addView(label)
             return pill
         }
+
+        fun createCheckPill(item: IpRiskCheckItem): View {
+            val isWarnStyle = item.group == IpRiskGroup.DATACENTER && item.hit == true
+            val isDangerStyle = item.group != IpRiskGroup.DATACENTER && item.hit == true
+            val isUnknown = item.hit == null
+            val neutralTextHex = if (isNight) "#D1D5DB" else "#374151"
+
+            return when {
+                isWarnStyle -> createStyledPill(
+                    badgeSymbol = "!",
+                    labelText = item.label,
+                    bgHex = if (isNight) "#382A14" else "#FEF3C7",
+                    borderHex = if (isNight) "#78531D" else "#FDE68A",
+                    textHex = if (isNight) "#FCD34D" else "#92400E",
+                    indicatorBgColor = Color.parseColor("#D97706"),
+                    indicatorTextColor = Color.WHITE,
+                    indicatorStrokeColor = null,
+                    boldLabel = true,
+                )
+                isDangerStyle -> createStyledPill(
+                    badgeSymbol = "!",
+                    labelText = item.label,
+                    bgHex = if (isNight) "#3E181B" else "#FEE2E2",
+                    borderHex = if (isNight) "#7F272E" else "#FECACA",
+                    textHex = if (isNight) "#FCA5A5" else "#B91C1C",
+                    indicatorBgColor = Color.parseColor("#DC2626"),
+                    indicatorTextColor = Color.WHITE,
+                    indicatorStrokeColor = null,
+                    boldLabel = true,
+                )
+                isUnknown -> createStyledPill(
+                    badgeSymbol = "?",
+                    labelText = item.label,
+                    bgHex = if (isNight) "#252930" else "#F3F4F6",
+                    borderHex = if (isNight) "#363B44" else "#E5E7EB",
+                    textHex = neutralTextHex,
+                    indicatorBgColor = Color.parseColor(if (isNight) "#4B5563" else "#D1D5DB"),
+                    indicatorTextColor = if (isNight) Color.WHITE else Color.parseColor("#4B5563"),
+                    indicatorStrokeColor = null,
+                    boldLabel = false,
+                )
+                else -> createStyledPill(
+                    badgeSymbol = "",
+                    labelText = item.label,
+                    bgHex = if (isNight) "#252930" else "#F3F4F6",
+                    borderHex = if (isNight) "#363B44" else "#E5E7EB",
+                    textHex = neutralTextHex,
+                    indicatorBgColor = Color.TRANSPARENT,
+                    indicatorTextColor = Color.parseColor(neutralTextHex),
+                    indicatorStrokeColor = Color.parseColor(neutralTextHex),
+                    boldLabel = false,
+                )
+            }
+        }
+
+        fun createCleanNativePill(): View = createStyledPill(
+            badgeSymbol = "✓",
+            labelText = activity.getString(R.string.landing_ip_clean_native),
+            bgHex = if (isNight) "#163324" else "#E8F7EE",
+            borderHex = if (isNight) "#1F4D34" else "#BBF7D0",
+            textHex = if (isNight) "#4ADE80" else "#15803D",
+            indicatorBgColor = Color.parseColor("#16A34A"),
+            indicatorTextColor = Color.WHITE,
+            indicatorStrokeColor = null,
+            boldLabel = true,
+        )
 
         fun renderHeader() {
             val shouldMask = !isCustomIp && !DataStore.landingIpDetailRiskMode && DataStore.hideLandingIpAddress
@@ -335,6 +368,7 @@ object LandingIpBottomSheet {
                 val accent = Color.parseColor(report.severity.colorHex)
                 val badgeBg = Color.parseColor(if (isNight) report.severity.badgeBgDarkHex else report.severity.badgeBgLightHex)
                 tvFraudScoreValue.text = report.score.toString()
+                tvFraudScoreValue.setTextColor(accent)
                 tvRiskBadge.visibility = View.VISIBLE
                 tvRiskBadge.text = report.severity.zhLabel
                 tvRiskBadge.setTextColor(accent)
@@ -348,31 +382,38 @@ object LandingIpBottomSheet {
                 groupDcProxy.removeAllViews()
                 groupBlacklists.removeAllViews()
                 groupProxyTypes.removeAllViews()
+                val isCleanNative = report.score < 30 &&
+                    report.isBroadcastIp != true &&
+                    report.checks.none { it.hit == true }
+                if (isCleanNative) {
+                    groupDcProxy.addView(createCleanNativePill())
+                }
                 for (item in report.checks) {
-                    val pill = createCheckPill(item)
                     when (item.group) {
-                        IpRiskGroup.DATACENTER -> groupDcProxy.addView(pill)
-                        IpRiskGroup.BLACKLIST -> groupBlacklists.addView(pill)
-                        IpRiskGroup.PROXY -> groupProxyTypes.addView(pill)
+                        IpRiskGroup.DATACENTER -> if (!isCleanNative) groupDcProxy.addView(createCheckPill(item))
+                        IpRiskGroup.BLACKLIST -> groupBlacklists.addView(createCheckPill(item))
+                        IpRiskGroup.PROXY -> groupProxyTypes.addView(createCheckPill(item))
                     }
                 }
-                report.isBroadcastIp?.let { isBroadcast ->
-                    val nativeOrBroadcastItem = if (isBroadcast) {
-                        IpRiskCheckItem(
-                            group = IpRiskGroup.DATACENTER,
-                            key = "Broadcast IP",
-                            label = activity.getString(R.string.landing_ip_broadcast_ip),
-                            hit = true,
-                        )
-                    } else {
-                        IpRiskCheckItem(
-                            group = IpRiskGroup.DATACENTER,
-                            key = "Native IP",
-                            label = activity.getString(R.string.landing_ip_native_ip),
-                            hit = false,
-                        )
+                if (!isCleanNative) {
+                    report.isBroadcastIp?.let { isBroadcast ->
+                        val nativeOrBroadcastItem = if (isBroadcast) {
+                            IpRiskCheckItem(
+                                group = IpRiskGroup.DATACENTER,
+                                key = "Broadcast IP",
+                                label = activity.getString(R.string.landing_ip_broadcast_ip),
+                                hit = true,
+                            )
+                        } else {
+                            IpRiskCheckItem(
+                                group = IpRiskGroup.DATACENTER,
+                                key = "Native IP",
+                                label = activity.getString(R.string.landing_ip_native_ip),
+                                hit = false,
+                            )
+                        }
+                        groupDcProxy.addView(createCheckPill(nativeOrBroadcastItem))
                     }
-                    groupDcProxy.addView(createCheckPill(nativeOrBroadcastItem))
                 }
 
                 val flag = report.countryFlag.ifBlank { basic?.countryFlag.orEmpty() }
@@ -409,6 +450,7 @@ object LandingIpBottomSheet {
                 }
                 val accent = Color.parseColor(sev.colorHex)
                 tvFraudScoreValue.text = if (basic != null) basic.riskScore.toString() else "--"
+                tvFraudScoreValue.setTextColor(if (basic != null) accent else primaryTextColor)
                 tvRiskBadge.visibility = if (basic != null) View.VISIBLE else View.GONE
                 tvRiskBadge.text = sev.zhLabel
                 tvRiskBadge.setTextColor(accent)
@@ -683,5 +725,26 @@ object LandingIpBottomSheet {
 
         applyViewMode()
         dialog.showSmooth()
+
+        if (!isCustomIp && DataStore.serviceState.connected) {
+            sheetScope.launch {
+                val liveResult = LandingIpManager.reverifyLiveEgress(DataStore.selectedProxy)
+                if (!dialog.isShowing || isCustomIp) return@launch
+                liveResult.onSuccess { freshInfo ->
+                    currentBasicInfo = freshInfo
+                    bindBasicView()
+                    if (freshInfo.ip != activeIp) {
+                        activeIp = freshInfo.ip
+                        currentRiskReport = LandingIpManager.getCachedRiskReport(freshInfo.ip)
+                        renderHeader()
+                        if (DataStore.landingIpDetailRiskMode) {
+                            bindRiskView()
+                            loadRiskForActiveIp(forceRefresh = false)
+                        }
+                        onRefresh()
+                    }
+                }
+            }
+        }
     }
 }

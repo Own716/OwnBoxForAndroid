@@ -1302,6 +1302,7 @@
     <string name="landing_ip_fraud_note_default">评分范围为 0–100，数值越低代表该 IP 越干净、触发风控的概率越低；数值越高代表越容易被网站识别为代理或高风险来源。</string>
     <string name="landing_ip_native_ip">原生 IP</string>
     <string name="landing_ip_broadcast_ip">广播 IP</string>
+    <string name="landing_ip_clean_native">优质原生 IP</string>
     <string name="menu_diagnostics">网络诊断</string>
     <string name="diagnostics_title">网络诊断</string>
     <string name="diagnostics_retest_all">全部重测</string>

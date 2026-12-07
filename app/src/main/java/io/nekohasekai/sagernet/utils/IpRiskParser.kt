@@ -193,6 +193,13 @@ object IpRiskParser {
                         !value.equals("n/a", ignoreCase = true)
                     ) {
                         residentialProxyProvider = value
+                    } else if (name.equals("Datacenter", ignoreCase = true) &&
+                        parsedChecks[IpRiskGroup.DATACENTER to "Datacenter"] == null
+                    ) {
+                        when (value.lowercase(Locale.US)) {
+                            "yes" -> parsedChecks[IpRiskGroup.DATACENTER to "Datacenter"] = true
+                            "no" -> parsedChecks[IpRiskGroup.DATACENTER to "Datacenter"] = false
+                        }
                     }
                     continue
                 }
@@ -269,22 +276,27 @@ object IpRiskParser {
         scamalytics?.checks?.forEach { checkMap[it.group to it.key] = it.hit }
 
         val pcDcOrVpn = pcTypeLower == "vpn" || pcTypeLower == "hosting" || pcTypeLower == "compromised server"
+        val explicitNotDc = (checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == false) ||
+            (pcTypeLower == "residential" && !pcIsProxy)
+        val trustedBasicHosting = basicInfo?.isHosting == true &&
+            !basicInfo.source.equals("geojs.io", ignoreCase = true) &&
+            !explicitNotDc
         val isDcOrServer = (checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == true) ||
             (checkMap[IpRiskGroup.PROXY to "Server"] == true) ||
-            (basicInfo?.isHosting == true) ||
-            (ipPure?.isResidential == false) ||
+            trustedBasicHosting ||
+            (ipPure?.isResidential == false && !explicitNotDc) ||
             pcDcOrVpn
 
         if (isDcOrServer && checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == null) {
             checkMap[IpRiskGroup.DATACENTER to "Datacenter"] = true
-        } else if (ipPure?.isResidential == true &&
+        } else if ((ipPure?.isResidential == true || pcTypeLower == "residential") &&
             checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == null &&
-            pcTypeLower != "vpn" && pcTypeLower != "hosting"
+            !pcDcOrVpn
         ) {
             checkMap[IpRiskGroup.DATACENTER to "Datacenter"] = false
         }
 
-        if (checkMap[IpRiskGroup.PROXY to "Server"] == null && (pcDcOrVpn || basicInfo?.isHosting == true)) {
+        if (checkMap[IpRiskGroup.PROXY to "Server"] == null && (pcDcOrVpn || trustedBasicHosting)) {
             checkMap[IpRiskGroup.PROXY to "Server"] = true
         }
         if (checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] == null && basicInfo?.isVpn == true) {
@@ -307,11 +319,22 @@ object IpRiskParser {
             (checkMap[IpRiskGroup.PROXY to "Web Proxy"] == true)
         val isBroadcast = ipPure?.isBroadcast == true
 
+        val isCleanHomeWithResHistory = isResProxy &&
+            !isDcOrServer &&
+            !pcIsProxy &&
+            blacklistHits == 0 &&
+            (scamScore ?: 0) <= 5 &&
+            (resProxyScore == null || resProxyScore < 75)
+
         val candidates = ArrayList<Int>(4)
         scamScore?.let { candidates.add(it) }
         ipPureScore?.let { candidates.add(it) }
         if (resProxyScore != null && resProxyScore > 0) {
-            candidates.add((resProxyScore * 0.85).toInt().coerceIn(30, 85))
+            if (isCleanHomeWithResHistory) {
+                candidates.add((resProxyScore * 0.42).toInt().coerceIn(15, 25))
+            } else {
+                candidates.add((resProxyScore * 0.68).toInt().coerceIn(30, 75))
+            }
         }
         if (pcScore != null) {
             when {
@@ -328,7 +351,9 @@ object IpRiskParser {
         }
 
         var fused = candidates.maxOrNull() ?: 0
-        if (isResProxy) fused = maxOf(fused, 38)
+        if (isResProxy) {
+            fused = maxOf(fused, if (isCleanHomeWithResHistory) 15 else 35)
+        }
         if (isDcOrServer) fused = maxOf(fused, 35)
         if (isBroadcast) {
             fused = maxOf(fused, if (fused < 15) 22 else minOf(95, fused + 8))

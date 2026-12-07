@@ -161,19 +161,69 @@ class IpRiskParserTest {
         assertEquals(0, report.scamalyticsScore)
         assertEquals(51, report.residentialProxyScore)
         assertEquals("ProxySeller residential", report.residentialProxyProvider)
+        assertEquals(false, report.checks.first { it.key == "Datacenter" }.hit)
 
         val fused = IpRiskParser.fuseRiskReport(
             ip = "202.156.27.240",
             scamalytics = report,
             ipPure = IpPureRiskSignal(ip = "202.156.27.240", fraudScore = 4, isResidential = true, isBroadcast = false),
             proxyCheck = ProxyCheckSignal(ip = "202.156.27.240", risk = 0, isProxy = false, type = "Residential"),
+            basicInfo = LandingIpInfo(
+                ip = "202.156.27.240",
+                country = "Singapore",
+                countryCode = "SG",
+                countryFlag = "🇸🇬",
+                city = "Singapore",
+                region = "",
+                isp = "StarHub",
+                org = "StarHub",
+                asn = "AS4657",
+                durationMs = 100,
+                source = "geojs.io",
+                isHosting = true,
+            ),
         )!!
-        assertTrue("Expected fused score to reflect residential proxy sub-score >= 38, was ${fused.score}", fused.score in 38..55)
-        assertEquals(IpRiskSeverity.MEDIUM, fused.severity)
+        assertEquals(false, fused.checks.first { it.key == "Datacenter" }.hit)
+        assertEquals(true, fused.checks.first { it.key == "Residential Proxy" }.hit)
+        assertTrue("Clean home ISP with historic residential proxy log should stay low risk 15..25, was ${fused.score}", fused.score in 15..25)
+        assertEquals(IpRiskSeverity.LOW, fused.severity)
         assertEquals(false, fused.isBroadcastIp)
         assertTrue(fused.scoreBreakdownNote.contains("IPPure"))
         assertTrue(fused.scoreBreakdownNote.contains("ProxyCheck"))
         assertTrue(fused.scoreBreakdownNote.contains("51"))
+    }
+
+    @Test
+    fun `clean StarHub native residential 202_156_27_111 evaluates as zero low risk with no hits`() {
+        val report = IpRiskParser.fuseRiskReport(
+            ip = "202.156.27.111",
+            scamalytics = IpRiskReport(
+                ip = "202.156.27.111",
+                score = 0,
+                severity = IpRiskSeverity.LOW,
+                country = "Singapore",
+                countryCode = "SG",
+                countryFlag = "🇸🇬",
+                region = "",
+                city = "Singapore (Queenstown Estate)",
+                asn = "AS4657",
+                isp = "StarHub Cable Vision Ltd",
+                org = "SGCABLEVISION",
+                hostname = "",
+                checks = listOf(
+                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Datacenter", "数据中心", null),
+                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Residential Proxy", "住宅代理", false),
+                ),
+                analysisNote = "",
+                scamalyticsScore = 0,
+            ),
+            ipPure = IpPureRiskSignal(ip = "202.156.27.111", fraudScore = 0, isResidential = true, isBroadcast = false),
+            proxyCheck = ProxyCheckSignal(ip = "202.156.27.111", risk = 0, isProxy = false, type = "Residential"),
+        )!!
+        assertEquals(0, report.score)
+        assertEquals(IpRiskSeverity.LOW, report.severity)
+        assertEquals(false, report.checks.first { it.key == "Datacenter" }.hit)
+        assertTrue(report.checks.none { it.hit == true })
     }
 
     @Test
@@ -231,7 +281,7 @@ class IpRiskParserTest {
             ipPure = null,
             proxyCheck = ProxyCheckSignal(ip = "47.242.1.1", risk = 66, isProxy = true, type = "VPN"),
         )!!
-        assertTrue("Cloud VPS should calibrate around 35..60 instead of 0, was ${cloudVps.score}", cloudVps.score in 35..60)
+        assertTrue("Cloud VPS should calibrate around 35..55 instead of 0, was ${cloudVps.score}", cloudVps.score in 35..55)
         assertEquals(IpRiskSeverity.MEDIUM, cloudVps.severity)
         assertEquals("ProxyCheck · Scamalytics", cloudVps.source)
 

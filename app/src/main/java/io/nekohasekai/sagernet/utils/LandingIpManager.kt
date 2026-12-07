@@ -816,14 +816,14 @@ object LandingIpManager {
                 asn = asn,
                 durationMs = cost,
                 levelLabel = "普通",
-                typeLabel = "机房",
+                typeLabel = "",
                 hitTag = "无",
                 source = "geojs.io",
                 riskLevel = IpRiskLevel.LOW,
-                riskScore = 30,
-                networkType = "机房",
-                threatTags = listOf("机房"),
-                isHosting = true,
+                riskScore = 10,
+                networkType = "",
+                threatTags = emptyList(),
+                isHosting = false,
             )
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -1289,8 +1289,8 @@ object LandingIpManager {
                 raceFirstNonNull(
                     listOf(
                         0L to { fetchFromIpPure(ua, startTime, myGen) },
-                        220L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
-                        420L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
+                        200L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
+                        420L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
                     )
                 )
             }
@@ -1437,5 +1437,66 @@ object LandingIpManager {
                 activeQueryProfileId = -1L
             }
         }
+    }
+
+    /**
+     * Silently checks the live egress IP on fresh connections without blanking existing UI cache.
+     * Used when opening the detail sheet so dynamic residential/relay IP rotations are caught promptly.
+     */
+    suspend fun reverifyLiveEgress(profileId: Long): Result<LandingIpInfo> = withContext(Dispatchers.IO) {
+        if (!DataStore.serviceState.connected) {
+            return@withContext Result.failure(IllegalStateException("VPN not connected"))
+        }
+        val myGen = queryGeneration.get()
+        val startTime = System.currentTimeMillis()
+        val ua = USER_AGENT.takeIf { it.isNotBlank() }
+            ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+        evictConnectionPool()
+        var candidate = withTimeoutOrNull(3000L) {
+            raceFirstNonNull(
+                listOf(
+                    0L to { fetchFromIpPure(ua, startTime, myGen) },
+                    200L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
+                    420L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
+                )
+            )
+        } ?: return@withContext Result.failure(IOException("Live egress check timed out"))
+
+        if (!isActive || queryGeneration.get() != myGen) {
+            return@withContext Result.failure(IllegalStateException("Live egress check superseded"))
+        }
+
+        val (profileName, groupName) = resolveProfileAndGroupNames(profileId)
+        if (IpRiskParser.shouldGuardUnexpectedCn(candidate.countryCode, profileName, groupName)) {
+            evictConnectionPool()
+            delay(250L)
+            val recheck = withTimeoutOrNull(2800L) {
+                raceFirstNonNull(
+                    listOf(
+                        0L to { fetchFromIpPure(ua, startTime, myGen) },
+                        200L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
+                        420L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
+                    )
+                )
+            }
+            candidate = when {
+                recheck == null -> return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
+                !recheck.countryCode.equals("CN", ignoreCase = true) -> recheck
+                recheck.ip == candidate.ip -> recheck
+                else -> return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
+            }
+        }
+
+        if (ipDetailCache.size > 64) {
+            ipDetailCache.clear()
+        }
+        ipDetailCache[candidate.ip] = candidate
+        lastFailureTimeMs = 0L
+        currentCache = candidate
+        cachedProfileId = profileId
+        recordProfileCountry(profileId, candidate.countryCode)
+        notifyLiveUpdateEgress(candidate, profileId)
+        Result.success(candidate)
     }
 }

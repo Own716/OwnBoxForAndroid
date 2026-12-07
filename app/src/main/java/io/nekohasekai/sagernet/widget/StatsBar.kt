@@ -926,7 +926,7 @@ class StatsBar @JvmOverloads constructor(
                 }
                 btnIpDetail?.visibility = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
                 updateStatusViews()
-                if (DataStore.showLandingIp && LandingIpManager.getCachedInfo() == null) {
+                if (DataStore.showLandingIp && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
                     refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 if (lastMeasuredLatency <= 0) {
@@ -985,8 +985,8 @@ class StatsBar @JvmOverloads constructor(
                 return@runOnUi
             }
             val currentProfile = DataStore.selectedProxy
-            val cached = LandingIpManager.getCachedInfo()
-            if (!forceRefresh && cached != null && LandingIpManager.cachedProfileId == currentProfile) {
+            val cached = LandingIpManager.getCachedInfo(expectedProfileId = currentProfile)
+            if (!forceRefresh && cached != null) {
                 btnIpDetail?.visibility = View.VISIBLE
                 updateStatusViews()
                 return@runOnUi

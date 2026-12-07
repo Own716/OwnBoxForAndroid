@@ -1381,6 +1381,7 @@
     <string name="landing_ip_fraud_note_default">Scores range from 0–100. Lower scores indicate cleaner IPs with lower fraud risk; higher scores indicate higher likelihood of proxy or abuse flags.</string>
     <string name="landing_ip_native_ip">Native IP</string>
     <string name="landing_ip_broadcast_ip">Broadcast IP</string>
+    <string name="landing_ip_clean_native">Clean Native IP</string>
     <string name="menu_diagnostics">Network Diagnostics</string>
     <string name="diagnostics_title">Network Diagnostics</string>
     <string name="diagnostics_retest_all">Retest All</string>
