@@ -1113,12 +1113,12 @@ object LandingIpManager {
                 return@withContext Result.success(reusedInfo)
             }
 
-            // 未经专业库核验前只先展示 IP 本身，绝不提前把边缘猜测地区写入永久缓存
-            val partialDisplay = LandingIpInfo(
+            // 未经专业库核验前只先展示 IP 本身，绝不提前展示或写入未核验的边缘节点国家猜测
+            val preliminaryInfo = LandingIpInfo(
                 ip = rawIp,
-                country = if (traceCc.isNotBlank()) localizeCountry(traceCc, traceCc) else "",
-                countryCode = traceCc,
-                countryFlag = countryCodeToFlagEmoji(traceCc),
+                country = "",
+                countryCode = "",
+                countryFlag = "",
                 city = "",
                 region = "",
                 isp = "未知",
@@ -1134,7 +1134,7 @@ object LandingIpManager {
                 networkType = "机房",
                 threatTags = listOf("机房"),
             )
-            onUpdate?.invoke(partialDisplay)
+            onUpdate?.invoke(preliminaryInfo)
 
             var verifiedInfo = withTimeoutOrNull(2800L) {
                 raceFirstNonNull(
@@ -1156,7 +1156,10 @@ object LandingIpManager {
                 }
                 ipDetailCache[rawIp] = verifiedInfo
             } else {
-                verifiedInfo = partialDisplay.copy(
+                verifiedInfo = preliminaryInfo.copy(
+                    country = if (traceCc.isNotBlank()) localizeCountry(traceCc, traceCc) else "",
+                    countryCode = traceCc,
+                    countryFlag = countryCodeToFlagEmoji(traceCc),
                     durationMs = System.currentTimeMillis() - startTime,
                 )
             }
