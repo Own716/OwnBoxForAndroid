@@ -8,6 +8,9 @@
             android:id="@+id/action_urltest"
             android:title="@string/test_node_latency" />
         <item
+            android:id="@+id/action_view_chain"
+            android:title="@string/action_view_chain" />
+        <item
             android:id="@+id/action_edit"
             android:title="@string/edit" />
     </group>

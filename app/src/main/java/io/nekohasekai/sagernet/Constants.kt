@@ -103,6 +103,7 @@ object Key {
     const val PROFILE_CARD_STYLE = "profileCardStyle"
     const val PROFILE_VIEW_MODE = "profileViewMode"
     const val SHOW_BALANCER_SUMMARY = "showBalancerSummary"
+    const val SHOW_CHAIN_SUMMARY = "showChainSummary"
     const val SHOW_SUBSCRIPTION_INFO_CARD = "show_subscription_info_card"
     const val HAPTIC_FEEDBACK = "hapticFeedback"
     const val SHOW_ALL_GROUPS_TAB = "showAllGroupsTab"

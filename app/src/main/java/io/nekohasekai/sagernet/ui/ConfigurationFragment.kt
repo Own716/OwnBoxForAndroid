@@ -102,6 +102,7 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
+import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
@@ -145,6 +146,8 @@ import io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity
+import io.nekohasekai.sagernet.utils.ChainDisplayHelper
+import io.nekohasekai.sagernet.widget.ChainDetailBottomSheet
 import io.nekohasekai.sagernet.widget.QRCodeDialog
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import kotlinx.coroutines.CancellationException
@@ -2543,6 +2546,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                 adapter.groupFragments.values.forEach { it.adapter?.reloadProfiles() }
             } else if (key == "activeLeafProfileName" || key == "activeBalancerId") {
                 refreshProfileState()
+                val activeIds = setOf(
+                    currentProfileSnapshot,
+                    selectedProxySnapshot,
+                    DataStore.activeBalancerId,
+                ).filter { it > 0L }.toSet()
+                if (activeIds.isNotEmpty() && ::adapter.isInitialized) {
+                    adapter.groupFragments.values.forEach { it.adapter?.refreshProfileState(activeIds) }
+                }
+            } else if (key == Key.SHOW_CHAIN_SUMMARY || key == Key.SHOW_BALANCER_SUMMARY) {
+                if (::adapter.isInitialized) {
+                    adapter.groupFragments.values.forEach { it.adapter?.notifyDataSetChanged() }
+                }
             }
         }
     }
@@ -5831,6 +5846,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             var configurationIdList: MutableList<Long> = mutableListOf()
             val allConfigurationIdList: MutableList<Long> = mutableListOf()
             val configurationList = HashMap<Long, ProxyEntity>()
+            private val chainSnapshotCache = ConcurrentHashMap<Long, ChainDisplayHelper.ChainSnapshot>()
+            private val chainDepsByChainId = ConcurrentHashMap<Long, Set<Long>>()
+            private val chainReverseDeps = ConcurrentHashMap<Long, MutableSet<Long>>()
+            private val chainDepsLock = Any()
             private val pendingTrafficUpdates = HashSet<Long>()
             private val profileStatePayload = Any()
 
@@ -5877,6 +5896,165 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             private fun getItemAt(index: Int) = getItem(configurationIdList[index])
 
+            private fun rebuildChainReverseDeps() {
+                synchronized(chainDepsLock) {
+                    chainReverseDeps.clear()
+                    for ((chainId, deps) in chainDepsByChainId) {
+                        for (depId in deps) {
+                            chainReverseDeps.getOrPut(depId) { HashSet() }.add(chainId)
+                        }
+                    }
+                }
+            }
+
+            private fun buildChainSnapshotsOffMain(
+                chains: List<ProxyEntity>,
+                groupNames: Map<Long, String>,
+            ): Pair<Map<Long, ChainDisplayHelper.ChainSnapshot>, Map<Long, Set<Long>>> {
+                if (chains.isEmpty()) return emptyMap<Long, ChainDisplayHelper.ChainSnapshot>() to emptyMap()
+
+                val chainPairs = chains.map { chain ->
+                    val proxies = chain.chainBean?.proxies
+                        ?: (chain.requireBean() as? ChainBean)?.proxies
+                        ?: emptyList()
+                    chain.id to proxies
+                }
+
+                val nodeMap = ChainDisplayHelper.collectReferencedIds(
+                    chains = chainPairs,
+                ) { batchIds ->
+                    val fetched = ArrayList<ProxyEntity>()
+                    batchIds.distinct().chunked(500).forEach { chunk ->
+                        runCatching { fetched.addAll(SagerDatabase.proxyDao.getEntities(chunk)) }
+                    }
+                    fetched.associate { entity ->
+                        val nested = if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                            entity.chainBean?.proxies ?: (entity.requireBean() as? ChainBean)?.proxies
+                        } else {
+                            null
+                        }
+                        entity.id to ChainDisplayHelper.ChainNodeMeta(
+                            id = entity.id,
+                            name = entity.displayName(),
+                            type = entity.type,
+                            protocolLabel = entity.displayType(),
+                            groupId = entity.groupId,
+                            groupName = groupNames[entity.groupId].orEmpty(),
+                            ping = entity.ping,
+                            status = entity.status,
+                            nestedChainProxies = nested,
+                        )
+                    }
+                }
+
+                val missingLabel = app.getString(R.string.chain_hop_missing)
+                val cycleLabel = app.getString(R.string.chain_hop_cycle)
+                val snapshots = HashMap<Long, ChainDisplayHelper.ChainSnapshot>(chainPairs.size)
+                val depsByChain = HashMap<Long, Set<Long>>(chainPairs.size)
+
+                for ((chainId, rawIds) in chainPairs) {
+                    val snapshot = ChainDisplayHelper.resolveHops(
+                        chainId = chainId,
+                        rawProxyIds = rawIds,
+                        nodeLookup = { nodeMap[it] },
+                        balancerTypeInt = ProxyEntity.TYPE_BALANCER,
+                        chainTypeInt = ProxyEntity.TYPE_CHAIN,
+                        missingLabel = missingLabel,
+                        cycleLabel = cycleLabel,
+                    )
+                    snapshots[chainId] = snapshot
+                    depsByChain[chainId] = ChainDisplayHelper.collectDependencyIds(
+                        chainId = chainId,
+                        rawProxyIds = rawIds,
+                        nodeLookup = { nodeMap[it] },
+                        chainTypeInt = ProxyEntity.TYPE_CHAIN,
+                    )
+                }
+
+                return snapshots to depsByChain
+            }
+
+            private fun refreshChainSnapshotsAsync(targetChainIds: Set<Long>) {
+                if (targetChainIds.isEmpty()) return
+                val pf = parentFragment as? ConfigurationFragment
+                val groupNamesSnapshot = HashMap(pf?.groupNameMap.orEmpty())
+                runOnDefaultDispatcher {
+                    val fetchedChains = ArrayList<ProxyEntity>()
+                    targetChainIds.filter { it > 0L }.distinct().chunked(500).forEach { chunk ->
+                        runCatching { fetchedChains.addAll(SagerDatabase.proxyDao.getEntities(chunk)) }
+                    }
+                    val existingChains = fetchedChains.filter { it.type == ProxyEntity.TYPE_CHAIN }
+
+                    val effectiveGroupNames = if (groupNamesSnapshot.isNotEmpty()) {
+                        groupNamesSnapshot
+                    } else {
+                        runCatching {
+                            SagerDatabase.groupDao.allGroups().associate { it.id to it.displayName() }
+                        }.getOrDefault(emptyMap())
+                    }
+                    val (updatedSnapshots, updatedDepsByChain) = buildChainSnapshotsOffMain(
+                        existingChains,
+                        effectiveGroupNames,
+                    )
+
+                    val removedIds = targetChainIds - updatedSnapshots.keys
+                    for (removedId in removedIds) {
+                        chainSnapshotCache.remove(removedId)
+                        chainDepsByChainId.remove(removedId)
+                    }
+                    chainSnapshotCache.putAll(updatedSnapshots)
+                    chainDepsByChainId.putAll(updatedDepsByChain)
+                    rebuildChainReverseDeps()
+
+                    if (updatedSnapshots.isEmpty()) return@runOnDefaultDispatcher
+
+                    onMainDispatcher {
+                        if (!isAdded || view == null || !::configurationListView.isInitialized) {
+                            return@onMainDispatcher
+                        }
+                        for (chainId in updatedSnapshots.keys) {
+                            val index = configurationIdList.indexOf(chainId)
+                            if (index >= 0) {
+                                notifyItemChanged(index)
+                                refreshSameRowNeighbours(index)
+                            }
+                        }
+                    }
+                }
+            }
+
+            fun resolveChainDisplay(p: ProxyEntity): String {
+                if (!DataStore.showChainSummary) return ""
+                val baseSnapshot = chainSnapshotCache[p.id] ?: return ""
+
+                val pf = parentFragment as? ConfigurationFragment
+                val isSelected = pf?.isSelectedProfile(p.id) == true
+                val isConnected = DataStore.serviceState.started && (
+                    p.id == DataStore.activeBalancerId ||
+                    p.id == DataStore.currentProfile ||
+                    p.id == DataStore.selectedProxy ||
+                    (isSelected && pf?.isCurrentProfile(p.id) == true)
+                )
+
+                val effectiveSnapshot = if (isConnected && baseSnapshot.hops.any { it.isBalancer }) {
+                    val activeBalancerId = DataStore.activeBalancerId
+                    val liveLeaf = DataStore.activeLeafProfileName.takeIf { it.isNotBlank() }
+                        ?: ActiveOutboundTracker.activeLeafProfileName.takeIf { it.isNotBlank() }
+                    ChainDisplayHelper.withActiveBalancerLeaf(baseSnapshot) { balancerId ->
+                        if (activeBalancerId == 0L || activeBalancerId == balancerId) liveLeaf else null
+                    }
+                } else {
+                    baseSnapshot
+                }
+
+                val isNarrow = layoutManager is FixedGridLayoutManager
+                return ChainDisplayHelper.formatSummary(
+                    snapshot = effectiveSnapshot,
+                    isNarrow = isNarrow,
+                    hopsCountFormatter = { count -> getString(R.string.chain_hop_count_suffix, count) },
+                )
+            }
+
             fun resolveBalancerDisplay(p: ProxyEntity, bean: BalancerBean?): String {
                 if (!DataStore.showBalancerSummary) return ""
                 val b = bean ?: (p.requireBean() as? BalancerBean) ?: return ""
@@ -5910,6 +6088,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                     pf?.groupNameMap?.get(p.groupId)?.takeIf { it.isNotBlank() }
                 } else {
                     null
+                }
+                if (p.type == ProxyEntity.TYPE_CHAIN) {
+                    val chainText = resolveChainDisplay(p)
+                    return when {
+                        groupLabel != null && chainText.isNotBlank() -> "$groupLabel · $chainText"
+                        groupLabel != null -> groupLabel
+                        else -> chainText
+                    }
                 }
                 val serverAddr = if (alwaysShowAddress && bean.name.isNotBlank()) {
                     bean.displayAddress()
@@ -6277,7 +6463,14 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onAdd(profile: ProxyEntity) {
+                chainReverseDeps[profile.id]?.takeIf { it.isNotEmpty() }?.let { deps ->
+                    refreshChainSnapshotsAsync(deps.toSet())
+                }
                 if (profile.groupId != proxyGroup.id && !configurationIdList.contains(profile.id)) return
+
+                if (profile.type == ProxyEntity.TYPE_CHAIN) {
+                    refreshChainSnapshotsAsync(setOf(profile.id))
+                }
 
                 configurationListView.post {
                     if (::undoManager.isInitialized) {
@@ -6299,9 +6492,15 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
+                chainReverseDeps[profile.id]?.takeIf { it.isNotEmpty() }?.let { deps ->
+                    refreshChainSnapshotsAsync(deps.toSet())
+                }
                 if (profile.groupId != proxyGroup.id && !configurationIdList.contains(profile.id)) return
                 if (noTraffic) {
                     (parentFragment as? ConfigurationFragment)?.refreshProfileState()
+                }
+                if (profile.type == ProxyEntity.TYPE_CHAIN) {
+                    refreshChainSnapshotsAsync(setOf(profile.id))
                 }
                 val index = configurationIdList.indexOf(profile.id)
                 if (index < 0) return
@@ -6363,6 +6562,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onRemoved(groupId: Long, profileId: Long) {
+                chainReverseDeps[profileId]?.takeIf { it.isNotEmpty() }?.let { deps ->
+                    refreshChainSnapshotsAsync(deps.toSet())
+                }
                 if (groupId != proxyGroup.id && !isAllGroupsTab) return
                 val index = configurationIdList.indexOf(profileId)
                 if (index < 0) return
@@ -6370,6 +6572,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 configurationListView.post {
                     configurationIdList.removeAt(index)
                     configurationList.remove(profileId)
+                    chainSnapshotCache.remove(profileId)
+                    if (chainDepsByChainId.remove(profileId) != null) {
+                        rebuildChainReverseDeps()
+                    }
                     notifyItemRemoved(index)
                     refreshFromPosition(index - 1)
                     updateSubscriptionInfoCard()
@@ -6402,7 +6608,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     return
                 }
-                if (groupId != proxyGroup.id) return
+                if (groupId != proxyGroup.id) {
+                    if (!GroupUpdater.updating.contains(groupId) && chainSnapshotCache.isNotEmpty()) {
+                        refreshChainSnapshotsAsync(chainSnapshotCache.keys.toSet())
+                    }
+                    return
+                }
                 if (GroupUpdater.updating.contains(groupId) && hasLoadedOnce) {
                     onMainDispatcher {
                         if (isAdded && view != null) {
@@ -6488,6 +6699,22 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val newProfileMap = newProfiles.associateBy { it.id }
                     val newProfileIds = newProfiles.map { it.id }.distinct()
 
+                    val chainProfiles = newProfiles.filter { it.type == ProxyEntity.TYPE_CHAIN }
+                    val groupNamesForChains = if (chainProfiles.isEmpty()) {
+                        emptyMap()
+                    } else {
+                        pf?.groupNameMap?.takeIf { it.isNotEmpty() }?.let(::HashMap)
+                            ?: runCatching {
+                                SagerDatabase.groupDao.allGroups().associate { it.id to it.displayName() }
+                            }.getOrDefault(emptyMap())
+                    }
+                    val (newChainSnapshots, newChainDepsByChain) = buildChainSnapshotsOffMain(
+                        chainProfiles,
+                        groupNamesForChains,
+                    )
+
+                    if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
+
                     var selectedProfileIndex = -1
                     if (shouldScrollToSelected) {
                         if (isMultiSelect) {
@@ -6511,6 +6738,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                             hasLoadedOnce = true
                             configurationList.clear()
                             configurationList.putAll(newProfileMap)
+                            chainSnapshotCache.clear()
+                            chainSnapshotCache.putAll(newChainSnapshots)
+                            chainDepsByChainId.clear()
+                            chainDepsByChainId.putAll(newChainDepsByChain)
+                            rebuildChainReverseDeps()
                             allConfigurationIdList.clear()
                             allConfigurationIdList.addAll(newProfileIds)
 
@@ -6599,6 +6831,10 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val hasStd = proxyEntity.haveStandardLink()
                 val hasLink = proxyEntity.haveLink()
+
+                if (proxyEntity.type != ProxyEntity.TYPE_CHAIN) {
+                    popup.menu.removeItem(R.id.action_view_chain)
+                }
 
                 if (!hasStd) {
                     popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_standard_qr)
@@ -7257,8 +7493,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 removeButton.isEnabled = !started
                 applySelected(selected)
 
-                if (proxyEntity.type == ProxyEntity.TYPE_BALANCER) {
-                    val newAddress = adapter?.resolveBalancerDisplay(proxyEntity, entity.requireBean() as? BalancerBean) ?: ""
+                if (proxyEntity.type == ProxyEntity.TYPE_BALANCER || proxyEntity.type == ProxyEntity.TYPE_CHAIN) {
+                    val newAddress = adapter?.resolveProfileMiddleText(proxyEntity) ?: ""
                     if (profileAddress.text?.toString() != newAddress) {
                         profileAddress.text = newAddress
                     }
@@ -7271,8 +7507,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                     return
                 }
 
-                if (proxyEntity.type == ProxyEntity.TYPE_BALANCER) {
-                    val newAddress = adapter?.resolveBalancerDisplay(proxyEntity, entity.requireBean() as? BalancerBean) ?: ""
+                if (proxyEntity.type == ProxyEntity.TYPE_BALANCER || proxyEntity.type == ProxyEntity.TYPE_CHAIN) {
+                    val newAddress = adapter?.resolveProfileMiddleText(proxyEntity) ?: ""
                     if (profileAddress.text?.toString() != newAddress) {
                         profileAddress.text = newAddress
                     }
@@ -7314,6 +7550,28 @@ class ConfigurationFragment @JvmOverloads constructor(
                 safeSnackbar(if (success) R.string.action_export_msg else R.string.action_export_err)
             }
 
+            fun openChainDetailSheet(proxyEntity: ProxyEntity, isConnected: Boolean) {
+                val hostActivity = activity ?: return
+                val canEdit = !isConnected && !select
+                ChainDetailBottomSheet.show(
+                    activity = hostActivity,
+                    chainEntity = proxyEntity,
+                    isConnected = isConnected,
+                    onEditClick = if (canEdit) {
+                        {
+                            view.context.startActivity(
+                                proxyEntity.settingIntent(
+                                    view.context,
+                                    proxyGroup.type == GroupType.SUBSCRIPTION,
+                                )
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+
             override fun onMenuItemClick(item: MenuItem): Boolean {
                 try {
                     currentName = entity.displayName() ?: ""
@@ -7324,12 +7582,32 @@ class ConfigurationFragment @JvmOverloads constructor(
                         R.id.action_urltest -> {
                             (parentFragment as? ConfigurationFragment)?.urlTestSingle(entity)
                         }
+                        R.id.action_view_chain -> {
+                            val pf = parentFragment as? ConfigurationFragment
+                            val isSelected = pf?.isSelectedProfile(entity.id) == true
+                            val isConnected = DataStore.serviceState.started && (
+                                entity.id == DataStore.currentProfile ||
+                                (isSelected && pf?.isCurrentProfile(entity.id) == true)
+                            )
+                            openChainDetailSheet(entity, isConnected)
+                        }
                         R.id.action_edit -> {
                             val pf = parentFragment as? ConfigurationFragment
                             val isSelected = pf?.isSelectedProfile(entity.id) == true
                             val isConnected = DataStore.serviceState.started && (entity.id == DataStore.currentProfile || (isSelected && pf?.isCurrentProfile(entity.id) == true))
                             if (isConnected) {
-                                alert(getString(R.string.cannot_edit_active_profile)).tryToShow()
+                                if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                                    val builder = MaterialAlertDialogBuilder(requireContext())
+                                        .setTitle(R.string.error_title)
+                                        .setMessage(R.string.cannot_edit_active_profile)
+                                        .setPositiveButton(android.R.string.ok, null)
+                                        .setNeutralButton(R.string.action_view_chain) { _, _ ->
+                                            openChainDetailSheet(entity, isConnected = true)
+                                        }
+                                    io.nekohasekai.sagernet.ui.motion.SmoothMotion.run { builder.showSmooth() }
+                                } else {
+                                    alert(getString(R.string.cannot_edit_active_profile)).tryToShow()
+                                }
                             } else {
                                 view.context.startActivity(
                                     entity.settingIntent(

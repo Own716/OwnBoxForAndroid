@@ -359,7 +359,7 @@ object DocsCatalog {
                 "4. 其他安全显示项：提供「显示策略组摘要」「始终显示节点地址（截图前建议保持关闭）」「确认删除配置」及「触感反馈」。",
             notes = "如果感觉点击底部卡片测出的延迟或出口信息想马上刷新核实，直接轻点底部落地 IP 卡片即可 1-RTT 秒级重测；切换节点后卡片会自动清空旧国名并同步刷新。",
             recommendation = "推荐开启「显示主页落地 IP」「显示策略组摘要」和「确认删除配置」，底部控制栏按个人单手握持习惯选择右侧或居中开关样式。",
-            keywords = "落地 IP 极速 延迟 1-RTT 底部控制栏 悬浮一体 居中 右侧 经典凹槽 全部组 快捷切换 策略组摘要 节点地址 确认删除 showLandingIp showBalancerSummary showAllGroupsTab",
+            keywords = "落地 IP 极速 延迟 1-RTT 底部控制栏 悬浮一体 居中 右侧 经典凹槽 全部组 快捷切换 策略组摘要 链式代理摘要 节点地址 确认删除 showLandingIp showBalancerSummary showChainSummary showAllGroupsTab",
         ),
         DocEntry(
             id = "ui_theme_icon_scale_widget",

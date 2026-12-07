@@ -111,6 +111,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var profileCardStyle by configurationStore.stringToInt(Key.PROFILE_CARD_STYLE) { 0 }
     var profileViewMode by configurationStore.stringToInt(Key.PROFILE_VIEW_MODE) { 0 }
     var showBalancerSummary by configurationStore.boolean(Key.SHOW_BALANCER_SUMMARY) { true }
+    var showChainSummary by configurationStore.boolean(Key.SHOW_CHAIN_SUMMARY) { true }
     var activeLeafProfileId by configurationStore.long("activeLeafProfileId") { 0L }
     var activeLeafProfileName by configurationStore.string("activeLeafProfileName") { "" }
     var activeBalancerId by configurationStore.long("activeBalancerId") { 0L }
