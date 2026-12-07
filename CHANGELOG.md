@@ -1,5 +1,9 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.33-preview
+
+- 优化首页右上角菜单、添加节点菜单及节点长按菜单的外层阴影：取消底部会被拉长加重的系统顶光投影，改为四周均匀柔和的弥散软影，浅色与深色主题下都更轻盈自然，保留原有的丝滑展开与收起动画。
+
 # OwnBox for Android v26.12.1.32-preview
 
 - **新增内置 ShadowsocksR (SSR) 协议独立出站支持**：彻底解决选择或导入 SSR 节点测速/连接时提示不支持该协议类型的报错，支持 TCP 连接、UDP 转发、节点测速、分流规则、策略组与链式代理。
