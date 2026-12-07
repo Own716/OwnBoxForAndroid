@@ -46,6 +46,7 @@ import (
 	"libcore/protocol/juicity"
 	"libcore/protocol/loadbalance"
 	"libcore/protocol/mieru"
+	"libcore/protocol/shadowsocksr"
 	customUrltest "libcore/protocol/urltest"
 	customVless "libcore/protocol/vless"
 
@@ -92,6 +93,7 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 	socks.RegisterOutbound(registry)
 	http.RegisterOutbound(registry)
 	shadowsocks.RegisterOutbound(registry)
+	shadowsocksr.RegisterOutbound(registry)
 	snell.RegisterOutbound(registry)
 	vmess.RegisterOutbound(registry)
 	trojan.RegisterOutbound(registry)

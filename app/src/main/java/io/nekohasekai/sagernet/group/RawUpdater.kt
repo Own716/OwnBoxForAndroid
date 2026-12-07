@@ -625,12 +625,12 @@ object RawUpdater : GroupUpdater() {
                                         "name" -> name = opt.value.toString()
                                         "server" -> serverAddress = opt.value.toString()
                                         "port" -> serverPort = opt.value.toString().toIntOrNull() ?: 8388
-                                        "cipher" -> method = clashCipher(opt.value.toString())
+                                        "cipher", "method" -> method = clashCipher(opt.value.toString())
                                         "password" -> password = opt.value.toString()
                                         "obfs" -> obfs = opt.value.toString()
                                         "protocol" -> protocol = opt.value.toString()
-                                        "obfs-param" -> obfsParam = opt.value.toString()
-                                        "protocol-param" -> protocolParam = opt.value.toString()
+                                        "obfs-param", "obfs_param", "obfsparam" -> obfsParam = opt.value.toString()
+                                        "protocol-param", "protocol_param", "protocolparam" -> protocolParam = opt.value.toString()
                                     }
                                 }
                             })

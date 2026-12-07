@@ -1,5 +1,11 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.32-preview
+
+- **新增内置 ShadowsocksR (SSR) 协议独立出站支持**：彻底解决选择或导入 SSR 节点测速/连接时提示不支持该协议类型的报错，支持 TCP 连接、UDP 转发、节点测速、分流规则、策略组与链式代理。
+- **全面覆盖 SSR 常见协议、混淆与加密组合**：完整支持 `origin`、`auth_sha1_v4`、`auth_aes128_md5`、`auth_aes128_sha1`、`auth_chain_a`、`auth_chain_b` 六种协议，以及 `plain`、`http_simple`、`http_post`、`random_head`、`tls1.2_ticket_auth`、`tls1.2_ticket_fastauth` 六种混淆，并自动兼容 `_compatible` 后缀；支持 `none` 无加密及常见流加密算法。
+- **加固 SSR 链接与订阅导入**：修复 IPv6 地址及无附加参数裸链在导入时解析失败的问题，兼容订阅下发的不同字段写法并完善空值兜底。
+
 # OwnBox for Android v26.12.1.31-preview
 
 - 修复首页及各功能页底部提示条与底栏、小飞机连接按钮重叠或被遮挡的问题，在三种底栏样式、连接/断开及列表滑动状态下均自动避让并显示在最上层。

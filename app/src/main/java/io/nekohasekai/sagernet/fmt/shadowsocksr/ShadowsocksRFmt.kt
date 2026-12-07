@@ -9,29 +9,46 @@ import org.json.JSONObject
 import java.util.Locale
 
 fun parseShadowsocksR(url: String): ShadowsocksRBean {
-    val params = url.substringAfter("ssr://").decodeBase64UrlSafe().split(":")
+    val decoded = url.trim().substringAfter("ssr://").decodeBase64UrlSafe()
+    val slashIndex = decoded.indexOf('/')
+    val mainPart = if (slashIndex >= 0) decoded.substring(0, slashIndex) else decoded
+    val queryPart = if (slashIndex >= 0) decoded.substring(slashIndex) else ""
+
+    val parts = mainPart.split(":")
+    if (parts.size < 6) {
+        error("Invalid ssr url")
+    }
+    val tailStart = parts.size - 5
+    val rawServer = parts.subList(0, tailStart).joinToString(":")
+    val normalizedServer = rawServer.removePrefix("[").removeSuffix("]")
 
     val bean = ShadowsocksRBean().apply {
-        serverAddress = params[0]
-        serverPort = params[1].toInt()
-        protocol = params[2]
-        method = params[3]
-        obfs = params[4]
-        password = params[5].substringBefore("/").decodeBase64UrlSafe()
+        serverAddress = normalizedServer
+        serverPort = parts[tailStart].toInt()
+        protocol = parts[tailStart + 1]
+        method = parts[tailStart + 2]
+        obfs = parts[tailStart + 3]
+        password = parts[tailStart + 4].decodeBase64UrlSafe()
     }
 
-    val httpUrl = ("https://localhost" + params[5].substringAfter("/")).toHttpUrl()
+    if (queryPart.contains("?")) {
+        val httpUrl = ("https://localhost$queryPart").toHttpUrl()
 
-    runCatching {
-        bean.obfsParam = httpUrl.queryParameter("obfsparam")!!.decodeBase64UrlSafe()
-    }
-    runCatching {
-        bean.protocolParam = httpUrl.queryParameter("protoparam")!!.decodeBase64UrlSafe()
-    }
+        runCatching {
+            httpUrl.queryParameter("obfsparam")?.let {
+                bean.obfsParam = it.decodeBase64UrlSafe()
+            }
+        }
+        runCatching {
+            httpUrl.queryParameter("protoparam")?.let {
+                bean.protocolParam = it.decodeBase64UrlSafe()
+            }
+        }
 
-    val remarks = httpUrl.queryParameter("remarks")
-    if (!remarks.isNullOrBlank()) {
-        bean.name = remarks.decodeBase64UrlSafe()
+        val remarks = httpUrl.queryParameter("remarks")
+        if (!remarks.isNullOrBlank()) {
+            bean.name = remarks.decodeBase64UrlSafe()
+        }
     }
 
     return bean
@@ -77,11 +94,11 @@ fun buildSingBoxOutboundShadowsocksRBean(bean: ShadowsocksRBean): SingBoxOptions
         type = "shadowsocksr"
         server = bean.serverAddress
         server_port = bean.serverPort
-        method = bean.method
+        method = bean.method?.trim()?.ifEmpty { "none" } ?: "none"
         password = bean.password
-        protocol = bean.protocol
+        protocol = bean.protocol?.trim()?.ifEmpty { "origin" } ?: "origin"
         protocol_param = bean.protocolParam
-        obfs = bean.obfs
+        obfs = bean.obfs?.trim()?.ifEmpty { "plain" } ?: "plain"
         obfs_param = bean.obfsParam
         // do NOT set network field here
     }
