@@ -284,10 +284,10 @@ object IpRiskParser {
             checkMap[IpRiskGroup.DATACENTER to "Datacenter"] = false
         }
 
-        if (checkMap[IpRiskGroup.PROXY to "Server"] == null && (pcTypeLower == "hosting" || basicInfo?.isHosting == true)) {
+        if (checkMap[IpRiskGroup.PROXY to "Server"] == null && (pcDcOrVpn || basicInfo?.isHosting == true)) {
             checkMap[IpRiskGroup.PROXY to "Server"] = true
         }
-        if (checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] == null && (basicInfo?.isVpn == true || (pcIsProxy && pcTypeLower == "vpn"))) {
+        if (checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] == null && basicInfo?.isVpn == true) {
             checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] = true
         }
         if (checkMap[IpRiskGroup.PROXY to "Tor Exit Node"] == null && basicInfo?.isTor == true) {
