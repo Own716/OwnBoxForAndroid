@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.utils
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -131,5 +132,165 @@ class IpRiskParserTest {
     fun `parseScamalyticsHtml returns null for empty or scoreless html`() {
         assertNull(IpRiskParser.parseScamalyticsHtml("1.1.1.1", ""))
         assertNull(IpRiskParser.parseScamalyticsHtml("1.1.1.1", "<html><body>Cloudflare challenge</body></html>"))
+    }
+
+    @Test
+    fun `parseScamalyticsHtml captures residential proxy sub-score and provider`() {
+        val html = """
+            <html><body>
+            <div class="score">Fraud Score: 0</div>
+            <div class="panel_title">Low Risk</div>
+            <table>
+                <tr><th class="title">Operator</th></tr>
+                <tr><th>ASN</th><td>4657</td></tr>
+                <tr><th class="title">Location</th></tr>
+                <tr><th>Country Code</th><td>SG</td></tr>
+                <tr><th>Country Name</th><td>Singapore</td></tr>
+                <tr><th class="title">Datacenter</th></tr>
+                <tr><th>Datacenter</th><td>Unknown</td></tr>
+                <tr><th class="title">Residential Proxy</th></tr>
+                <tr><th>Residential Proxy</th><td>Yes</td></tr>
+                <tr><th>Datacenter</th><td>No</td></tr>
+                <tr><th>Last Proxy Provider</th><td>ProxySeller residential</td></tr>
+                <tr><th>Score</th><td>51</td></tr>
+            </table>
+            </body></html>
+        """.trimIndent()
+
+        val report = IpRiskParser.parseScamalyticsHtml("202.156.27.240", html)!!
+        assertEquals(0, report.scamalyticsScore)
+        assertEquals(51, report.residentialProxyScore)
+        assertEquals("ProxySeller residential", report.residentialProxyProvider)
+
+        val fused = IpRiskParser.fuseRiskReport(
+            ip = "202.156.27.240",
+            scamalytics = report,
+            ipPure = IpPureRiskSignal(ip = "202.156.27.240", fraudScore = 4, isResidential = true, isBroadcast = false),
+            proxyCheck = ProxyCheckSignal(ip = "202.156.27.240", risk = 0, isProxy = false, type = "Residential"),
+        )!!
+        assertTrue("Expected fused score to reflect residential proxy sub-score >= 38, was ${fused.score}", fused.score in 38..55)
+        assertEquals(IpRiskSeverity.MEDIUM, fused.severity)
+        assertEquals(false, fused.isBroadcastIp)
+        assertTrue(fused.scoreBreakdownNote.contains("IPPure"))
+        assertTrue(fused.scoreBreakdownNote.contains("ProxyCheck"))
+        assertTrue(fused.scoreBreakdownNote.contains("51"))
+    }
+
+    @Test
+    fun `fuseRiskReport separates clean residential from cloud VPS even when Scamalytics main score is zero`() {
+        val cleanRes = IpRiskParser.fuseRiskReport(
+            ip = "218.102.23.228",
+            scamalytics = IpRiskReport(
+                ip = "218.102.23.228",
+                score = 1,
+                severity = IpRiskSeverity.LOW,
+                country = "Hong Kong",
+                countryCode = "HK",
+                countryFlag = "🇭🇰",
+                region = "",
+                city = "",
+                asn = "AS4760",
+                isp = "HKT",
+                org = "HKT",
+                hostname = "",
+                checks = listOf(
+                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Datacenter", "数据中心", null),
+                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Residential Proxy", "住宅代理", false),
+                ),
+                analysisNote = "",
+                scamalyticsScore = 1,
+            ),
+            ipPure = IpPureRiskSignal(ip = "218.102.23.228", fraudScore = 3, isResidential = true, isBroadcast = false),
+            proxyCheck = ProxyCheckSignal(ip = "218.102.23.228", risk = 0, isProxy = false, type = "Business"),
+        )!!
+        assertTrue("Clean ISP should stay low risk <= 10, was ${cleanRes.score}", cleanRes.score <= 10)
+        assertEquals(IpRiskSeverity.LOW, cleanRes.severity)
+
+        val cloudVps = IpRiskParser.fuseRiskReport(
+            ip = "47.242.1.1",
+            scamalytics = IpRiskReport(
+                ip = "47.242.1.1",
+                score = 0,
+                severity = IpRiskSeverity.LOW,
+                country = "Hong Kong",
+                countryCode = "HK",
+                countryFlag = "🇭🇰",
+                region = "",
+                city = "",
+                asn = "AS45102",
+                isp = "Alibaba Cloud",
+                org = "Alibaba Cloud",
+                hostname = "",
+                checks = listOf(
+                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Datacenter", "数据中心", null),
+                    IpRiskCheckItem(IpRiskGroup.PROXY, "Server", "服务器", true),
+                ),
+                analysisNote = "",
+                scamalyticsScore = 0,
+            ),
+            ipPure = null,
+            proxyCheck = ProxyCheckSignal(ip = "47.242.1.1", risk = 66, isProxy = true, type = "VPN"),
+        )!!
+        assertTrue("Cloud VPS should calibrate around 35..60 instead of 0, was ${cloudVps.score}", cloudVps.score in 35..60)
+        assertEquals(IpRiskSeverity.MEDIUM, cloudVps.severity)
+        assertEquals("ProxyCheck · Scamalytics", cloudVps.source)
+
+        val blacklistedTor = IpRiskParser.fuseRiskReport(
+            ip = "185.220.101.1",
+            scamalytics = IpRiskReport(
+                ip = "185.220.101.1",
+                score = 92,
+                severity = IpRiskSeverity.VERY_HIGH,
+                country = "Germany",
+                countryCode = "DE",
+                countryFlag = "🇩🇪",
+                region = "",
+                city = "",
+                asn = "AS205100",
+                isp = "Tor",
+                org = "Tor",
+                hostname = "",
+                checks = listOf(
+                    IpRiskCheckItem(IpRiskGroup.BLACKLIST, "Firehol", "Firehol", true),
+                    IpRiskCheckItem(IpRiskGroup.PROXY, "Tor Exit Node", "Tor 出口节点", true),
+                ),
+                analysisNote = "",
+                scamalyticsScore = 92,
+            ),
+            ipPure = null,
+            proxyCheck = ProxyCheckSignal(ip = "185.220.101.1", risk = 100, isProxy = true, type = "TOR"),
+        )!!
+        assertTrue(blacklistedTor.score >= 90)
+        assertEquals(IpRiskSeverity.VERY_HIGH, blacklistedTor.severity)
+    }
+
+    @Test
+    fun `shouldGuardUnexpectedCn protects overseas nodes while allowing China Mainland and unnamed nodes`() {
+        assertTrue(IpRiskParser.shouldGuardUnexpectedCn("CN", "🇯🇵 日本 01 [高速]"))
+        assertTrue(IpRiskParser.shouldGuardUnexpectedCn("cn", "节点 A", "新加坡专线组"))
+        assertTrue(IpRiskParser.shouldGuardUnexpectedCn("CN", "Tokyo-BGP-JP"))
+
+        // Explicit China Mainland / return-home nodes must NEVER be guarded
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("CN", "🇨🇳 中国上海 01"))
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("CN", "回国专线 CN2"))
+        // Unnamed/generic nodes must NEVER be guarded
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("CN", "自建节点 01"))
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("CN", "Server-Alpha"))
+        // Normal overseas results must NEVER be guarded
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("JP", "🇯🇵 日本 01"))
+        assertFalse(IpRiskParser.shouldGuardUnexpectedCn("SG", "新加坡家宽"))
+    }
+
+    @Test
+    fun `landing ip probe isolation contracts are preserved in ConfigBuilder and LandingIpManager`() {
+        fun locate(rel: String): File = listOf(File(rel), File("app/$rel")).first { it.exists() }
+        val cbSrc = locate("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertTrue(cbSrc.contains("LANDING_IP_PROBE_DOMAINS"))
+        assertTrue(cbSrc.contains("inbound = listOf(TAG_MIXED)"))
+        assertTrue(cbSrc.contains("domain = LANDING_IP_PROBE_DOMAINS + \"cloudflare.com\""))
+
+        val managerSrc = locate("src/main/java/io/nekohasekai/sagernet/utils/LandingIpManager.kt").readText()
+        assertTrue(managerSrc.contains("if (DataStore.mixedInboundDisabled) return null"))
+        assertTrue(managerSrc.contains("Proxy(Proxy.Type.HTTP, InetSocketAddress(\"127.0.0.1\", mixedPort))"))
     }
 }

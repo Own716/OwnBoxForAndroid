@@ -92,6 +92,18 @@ internal val GOOGLE_PLAY_DOMAIN_SUFFIXES: List<String> = listOf(
     "ggpht.com",
 )
 
+internal val LANDING_IP_PROBE_DOMAINS: List<String> = listOf(
+    "my.ippure.com",
+    "get.geojs.io",
+    "iplocate.io",
+    "api.ipquery.io",
+    "proxycheck.io",
+    "scamalytics.com",
+    "ip-api.com",
+    "api.ip.sb",
+    "ident.me",
+)
+
 internal fun syncRuleSetDownloadDetours(
     ruleSets: List<RuleSet>?,
     availableOutboundTags: Set<String>,
@@ -2330,13 +2342,19 @@ fun buildConfig(
                 domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
                 server = "dns-remote"
             }
+            val landingProbeDnsRule = DNSRule_DefaultOptions().apply {
+                domain = LANDING_IP_PROBE_DOMAINS
+                server = "dns-remote"
+            }
             val firstDirectDnsIdx = dns.rules.indexOfFirst {
                 it is DNSRule_DefaultOptions && it.server == "dns-direct"
             }
             if (firstDirectDnsIdx >= 0) {
                 dns.rules.add(firstDirectDnsIdx, googlePlayDnsRule)
+                dns.rules.add(firstDirectDnsIdx + 1, landingProbeDnsRule)
             } else {
                 dns.rules.add(googlePlayDnsRule)
+                dns.rules.add(landingProbeDnsRule)
             }
 
             // 所属国家/地区核心应用与常用域名后缀静态直连保底名单（仅在智能分流模式下附加，避免覆盖自定义路由）
@@ -2456,6 +2474,16 @@ fun buildConfig(
             if (remoteIps.isNotEmpty()) {
                 topRouteRules.add(Rule_DefaultOptions().apply {
                     ip_cidr = remoteIps.toList()
+                    outbound = mainProxyTag
+                })
+            }
+
+            // 6.5 内置落地 IP 与风险检测域名的本地 HTTP 探测流量强制走主代理出站，
+            // 避免在绕过大陆或智能分流模式下误命中直连而瞬间测出国内真实出口 IP
+            if (!DataStore.mixedInboundDisabled) {
+                topRouteRules.add(Rule_DefaultOptions().apply {
+                    inbound = listOf(TAG_MIXED)
+                    domain = LANDING_IP_PROBE_DOMAINS + "cloudflare.com"
                     outbound = mainProxyTag
                 })
             }

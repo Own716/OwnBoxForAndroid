@@ -356,6 +356,24 @@ object LandingIpBottomSheet {
                         IpRiskGroup.PROXY -> groupProxyTypes.addView(pill)
                     }
                 }
+                report.isBroadcastIp?.let { isBroadcast ->
+                    val nativeOrBroadcastItem = if (isBroadcast) {
+                        IpRiskCheckItem(
+                            group = IpRiskGroup.DATACENTER,
+                            key = "Broadcast IP",
+                            label = activity.getString(R.string.landing_ip_broadcast_ip),
+                            hit = true,
+                        )
+                    } else {
+                        IpRiskCheckItem(
+                            group = IpRiskGroup.DATACENTER,
+                            key = "Native IP",
+                            label = activity.getString(R.string.landing_ip_native_ip),
+                            hit = false,
+                        )
+                    }
+                    groupDcProxy.addView(createCheckPill(nativeOrBroadcastItem))
+                }
 
                 val flag = report.countryFlag.ifBlank { basic?.countryFlag.orEmpty() }
                 val country = report.country.ifBlank { basic?.country.orEmpty() }.ifBlank { unknownText }
@@ -491,7 +509,11 @@ object LandingIpBottomSheet {
             layoutRiskLoading.visibility = View.VISIBLE
             cardRiskError.visibility = View.GONE
             activeRiskJob = sheetScope.launch {
-                val res = LandingIpManager.queryIpRiskReport(targetIp, forceRefresh = forceRefresh)
+                val res = LandingIpManager.queryIpRiskReport(
+                    rawIp = targetIp,
+                    isCurrentEgress = !isCustomIp,
+                    forceRefresh = forceRefresh,
+                )
                 if (!dialog.isShowing || activeIp != targetIp) return@launch
                 layoutRiskLoading.visibility = View.GONE
                 res.onSuccess { report ->
@@ -637,7 +659,8 @@ object LandingIpBottomSheet {
 
         btnFraudInfo.attachSmoothPress(isCompactButton = true)
         btnFraudInfo.setOnClickListener {
-            val note = currentRiskReport?.analysisNote?.takeIf { it.isNotBlank() }
+            val note = currentRiskReport?.scoreBreakdownNote?.takeIf { it.isNotBlank() }
+                ?: currentRiskReport?.analysisNote?.takeIf { it.isNotBlank() }
                 ?: activity.getString(R.string.landing_ip_fraud_note_default)
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.landing_ip_fraud_note_title)

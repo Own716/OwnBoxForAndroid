@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.ktx.isIpAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -111,6 +112,7 @@ object LandingIpManager {
     const val CACHE_TTL_MS = 60_000L
     const val EXTRA_EGRESS_IP = "egress_ip"
     const val EXTRA_EGRESS_COUNTRY = "egress_country"
+    const val EXTRA_PROFILE_ID = "profile_id"
     private const val IP_DETAIL_CACHE_TTL_MS = 300_000L
     private const val AUTO_FAILURE_BACKOFF_MS = 8_000L
 
@@ -135,6 +137,7 @@ object LandingIpManager {
     private val ipGeoCache = ConcurrentHashMap<String, ConnectionIpGeo>()
     private val ipDetailCache = ConcurrentHashMap<String, LandingIpInfo>()
     private val ipRiskCache = ConcurrentHashMap<String, IpRiskReport>()
+    private val ipPureSignalCache = ConcurrentHashMap<String, Pair<Long, IpPureRiskSignal>>()
     private val profileCountryCache = ConcurrentHashMap<Long, String>()
 
     fun getCachedRiskReport(rawIp: String): IpRiskReport? {
@@ -145,6 +148,20 @@ object LandingIpManager {
             return null
         }
         return cached
+    }
+
+    private fun resolveProfileAndGroupNames(profileId: Long): Pair<String, String> {
+        if (profileId <= 0L || !SagerNet.isInitialized()) return "" to ""
+        return runCatching {
+            val profile = io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId)
+                ?: return@runCatching "" to ""
+            val groupName = if (profile.groupId > 0L) {
+                io.nekohasekai.sagernet.database.SagerDatabase.groupDao.getById(profile.groupId)?.displayName().orEmpty()
+            } else {
+                ""
+            }
+            profile.displayName() to groupName
+        }.getOrDefault("" to "")
     }
 
     private fun normalizeIpInput(rawIp: String): String {
@@ -160,7 +177,7 @@ object LandingIpManager {
         return clean.substringBefore('%').trim()
     }
 
-    private fun notifyLiveUpdateEgress(info: LandingIpInfo) {
+    private fun notifyLiveUpdateEgress(info: LandingIpInfo, profileId: Long = cachedProfileId) {
         if (!SagerNet.isInitialized() || !DataStore.liveUpdateEnabled) return
         if (SagerNet.application.isBgProcess) return
         val country = info.country.ifBlank { localizeCountry(info.countryCode, info.countryCode) }
@@ -170,6 +187,7 @@ object LandingIpManager {
                 .setPackage(app.packageName)
                 .putExtra(EXTRA_EGRESS_IP, info.ip)
                 .putExtra(EXTRA_EGRESS_COUNTRY, country)
+                .putExtra(EXTRA_PROFILE_ID, profileId)
             app.sendBroadcast(intent)
         }
     }
@@ -409,32 +427,30 @@ object LandingIpManager {
 
     private fun buildStrictProxyOkHttpClient(timeoutMs: Long = 2800L): OkHttpClient? {
         if (!DataStore.serviceState.connected) return null
+        // Never fall back to direct network when mixed inbound is disabled, otherwise local ISP IP leaks as "CN".
+        if (DataStore.mixedInboundDisabled) return null
+        val mixedPort = DataStore.mixedPort
+        if (mixedPort <= 0) return null
+
         val builder = getOrCreateStrictBaseClient().newBuilder()
         if (timeoutMs != 2800L) {
             builder.connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
         }
-        if (!DataStore.mixedInboundDisabled) {
-            val mixedPort = DataStore.mixedPort
-            if (mixedPort <= 0) return null
-            if (DataStore.mixedInboundNeedsAuth) {
-                val credential = Credentials.basic(DataStore.mixedUsername, DataStore.mixedPassword)
-                builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", mixedPort)))
-                builder.proxyAuthenticator { _, response ->
-                    if (response.request.header("Proxy-Authorization") != null) {
-                        null
-                    } else {
-                        response.request.newBuilder()
-                            .header("Proxy-Authorization", credential)
-                            .build()
-                    }
+        // Always route probe traffic over HTTP CONNECT so hostnames resolve inside the core, never via local DNS.
+        builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", mixedPort)))
+        if (DataStore.mixedInboundNeedsAuth) {
+            val credential = Credentials.basic(DataStore.mixedUsername, DataStore.mixedPassword)
+            builder.proxyAuthenticator { _, response ->
+                if (response.request.header("Proxy-Authorization") != null) {
+                    null
+                } else {
+                    response.request.newBuilder()
+                        .header("Proxy-Authorization", credential)
+                        .build()
                 }
-            } else {
-                builder.proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", mixedPort)))
             }
-        } else if (DataStore.serviceMode != Key.MODE_VPN) {
-            return null
         }
         return builder.build()
     }
@@ -580,10 +596,15 @@ object LandingIpManager {
         )
     }
 
-    // 向 iplocate.io 查询 IP 质量与详细信息
+    // 向 iplocate.io 查询 IP 质量与详细信息（支持单跳自检与指定 IP）
     private suspend fun fetchFromIpLocate(rawIp: String, fallbackCc: String, ua: String, startTime: Long, myGen: Long? = null): LandingIpInfo? {
         try {
-            val body = executeStrictGet("https://iplocate.io/api/lookup/$rawIp", ua, myGen) ?: return null
+            val lookupUrl = if (rawIp.isBlank()) {
+                "https://iplocate.io/api/lookup/"
+            } else {
+                "https://iplocate.io/api/lookup/${URLEncoder.encode(rawIp, "UTF-8")}"
+            }
+            val body = executeStrictGet(lookupUrl, ua, myGen) ?: return null
             val json = JSONObject(body)
             val ip = json.optString("ip", rawIp).trim()
             if (ip.isBlank()) return null
@@ -887,6 +908,147 @@ object LandingIpManager {
         return null
     }
 
+    private suspend fun fetchIpPureSignal(
+        ua: String,
+        myGen: Long? = null,
+        timeoutMs: Long = 2800L,
+    ): IpPureRiskSignal? {
+        try {
+            val body = executeStrictGet("https://my.ippure.com/v1/info", ua, myGen, timeoutMs) ?: return null
+            val json = JSONObject(body)
+            val ip = json.optString("ip").trim()
+            if (ip.isBlank() || !ip.isIpAddress()) return null
+            val asnNum = json.optLong("asn", 0L)
+            val asn = if (asnNum > 0L) "AS$asnNum" else json.optString("asn").trim()
+            val fraudScore = if (json.has("fraudScore") && !json.isNull("fraudScore")) {
+                json.optInt("fraudScore").coerceIn(0, 100)
+            } else {
+                null
+            }
+            val isResidential = if (json.has("isResidential") && !json.isNull("isResidential")) {
+                json.optBoolean("isResidential")
+            } else {
+                null
+            }
+            val isBroadcast = if (json.has("isBroadcast") && !json.isNull("isBroadcast")) {
+                json.optBoolean("isBroadcast")
+            } else {
+                null
+            }
+            val signal = IpPureRiskSignal(
+                ip = ip,
+                fraudScore = fraudScore,
+                isResidential = isResidential,
+                isBroadcast = isBroadcast,
+                countryCode = IpRiskParser.normalizeCountryCode(json.optString("countryCode")),
+                country = json.optString("country").trim(),
+                region = json.optString("region").trim(),
+                city = json.optString("city").trim(),
+                asn = asn,
+                org = json.optString("asOrganization").trim(),
+            )
+            if (ipPureSignalCache.size > 64) {
+                ipPureSignalCache.clear()
+            }
+            ipPureSignalCache[ip] = System.currentTimeMillis() to signal
+            return signal
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+        }
+        return null
+    }
+
+    private suspend fun fetchFromIpPure(
+        ua: String,
+        startTime: Long,
+        myGen: Long? = null,
+    ): LandingIpInfo? {
+        val sig = fetchIpPureSignal(ua, myGen) ?: return null
+        val countryCode = sig.countryCode
+        val rawCountry = sig.country.ifBlank { countryCode }
+        val country = localizeCountry(countryCode, rawCountry)
+        val flag = countryCodeToFlagEmoji(countryCode)
+        val isRes = sig.isResidential == true
+        val typeLabel = if (isRes) "住宅" else "机房"
+        val fScore = sig.fraudScore ?: if (isRes) 10 else 40
+        val levelLabel = when {
+            fScore >= 60 -> "风险"
+            isRes && sig.isBroadcast != true && fScore < 20 -> "优"
+            else -> "普通"
+        }
+        val org = sig.org.ifBlank { "未知" }
+        val hitTags = buildList {
+            if (sig.isBroadcast == true) add("广播 IP")
+            else if (sig.isBroadcast == false) add("原生 IP")
+        }
+        val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
+        return LandingIpInfo(
+            ip = sig.ip,
+            country = country,
+            countryCode = countryCode,
+            countryFlag = flag,
+            city = sig.city,
+            region = sig.region,
+            isp = org,
+            org = org,
+            asn = sig.asn,
+            durationMs = System.currentTimeMillis() - startTime,
+            levelLabel = levelLabel,
+            typeLabel = typeLabel,
+            hitTag = hitTagLabel,
+            source = "ippure.com",
+            riskLevel = when {
+                levelLabel == "风险" -> IpRiskLevel.HIGH
+                levelLabel == "优" -> IpRiskLevel.CLEAN
+                else -> IpRiskLevel.LOW
+            },
+            riskScore = fScore,
+            networkType = typeLabel,
+            threatTags = if (hitTags.isEmpty()) listOf(typeLabel) else hitTags,
+            isHosting = !isRes,
+        )
+    }
+
+    private suspend fun fetchProxyCheckSignal(
+        cleanIp: String,
+        ua: String,
+        timeoutMs: Long = 4500L,
+    ): ProxyCheckSignal? {
+        try {
+            val encoded = URLEncoder.encode(cleanIp, "UTF-8")
+            val body = executeStrictGet(
+                "https://proxycheck.io/v2/$encoded?vpn=1&risk=1",
+                ua,
+                myGen = null,
+                timeoutMs = timeoutMs,
+            ) ?: return null
+            val json = JSONObject(body)
+            val status = json.optString("status").lowercase(Locale.US)
+            if (status != "ok" && status != "warning") return null
+            val ipObj = json.optJSONObject(cleanIp) ?: return null
+            val risk = if (ipObj.has("risk") && !ipObj.isNull("risk")) {
+                ipObj.optInt("risk").coerceIn(0, 100)
+            } else {
+                null
+            }
+            val isProxy = ipObj.optString("proxy").equals("yes", ignoreCase = true)
+            val type = ipObj.optString("type").trim()
+            val provider = ipObj.optString("provider").trim()
+            val org = ipObj.optString("organisation").ifBlank { provider }.trim()
+            return ProxyCheckSignal(
+                ip = cleanIp,
+                risk = risk,
+                isProxy = isProxy,
+                type = type,
+                provider = provider,
+                org = org,
+            )
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+        }
+        return null
+    }
+
     suspend fun queryIpBasicDetail(
         rawIp: String,
         forceRefresh: Boolean = false,
@@ -929,6 +1091,7 @@ object LandingIpManager {
 
     suspend fun queryIpRiskReport(
         rawIp: String,
+        isCurrentEgress: Boolean = false,
         forceRefresh: Boolean = false,
     ): Result<IpRiskReport> = withContext(Dispatchers.IO) {
         if (!DataStore.serviceState.connected) {
@@ -947,24 +1110,57 @@ object LandingIpManager {
         val ua = USER_AGENT.takeIf { it.isNotBlank() }
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         val encoded = URLEncoder.encode(cleanIp, "UTF-8")
-        val html = executeStrictGet(
-            "https://scamalytics.com/ip/$encoded",
-            ua,
-            myGen = null,
-            timeoutMs = 6500L,
-        ) ?: return@withContext Result.failure(IOException("Scamalytics request failed"))
 
-        val parsed = IpRiskParser.parseScamalyticsHtml(cleanIp, html)
-            ?: return@withContext Result.failure(IOException("Scamalytics parse failed"))
-
-        val localizedCountry = if (parsed.countryCode.isNotBlank()) {
-            localizeCountry(parsed.countryCode, parsed.country.ifBlank { parsed.countryCode })
-        } else {
-            parsed.country
+        val cachedBasic = ipDetailCache[cleanIp] ?: currentCache?.takeIf { it.ip == cleanIp }
+        val (scamReport, proxyCheckSignal, ipPureSignal) = coroutineScope {
+            val scamDeferred = async {
+                val html = executeStrictGet(
+                    "https://scamalytics.com/ip/$encoded",
+                    ua,
+                    myGen = null,
+                    timeoutMs = 6500L,
+                )
+                if (html != null) IpRiskParser.parseScamalyticsHtml(cleanIp, html) else null
+            }
+            val proxyCheckDeferred = async {
+                fetchProxyCheckSignal(cleanIp, ua, timeoutMs = 4500L)
+            }
+            val ipPureDeferred = if (isCurrentEgress) {
+                async {
+                    if (!forceRefresh) {
+                        val hit = ipPureSignalCache[cleanIp]
+                        if (hit != null && System.currentTimeMillis() - hit.first < IP_DETAIL_CACHE_TTL_MS) {
+                            return@async hit.second
+                        }
+                    }
+                    fetchIpPureSignal(ua, myGen = null, timeoutMs = 4000L)?.takeIf { it.ip == cleanIp }
+                }
+            } else {
+                null
+            }
+            Triple(
+                scamDeferred.await(),
+                proxyCheckDeferred.await(),
+                ipPureDeferred?.await(),
+            )
         }
-        val report = parsed.copy(
+
+        val fused = IpRiskParser.fuseRiskReport(
+            ip = cleanIp,
+            scamalytics = scamReport,
+            ipPure = ipPureSignal,
+            proxyCheck = proxyCheckSignal,
+            basicInfo = cachedBasic,
+        ) ?: return@withContext Result.failure(IOException("IP risk query failed"))
+
+        val localizedCountry = if (fused.countryCode.isNotBlank()) {
+            localizeCountry(fused.countryCode, fused.country.ifBlank { fused.countryCode })
+        } else {
+            fused.country
+        }
+        val report = fused.copy(
             country = localizedCountry,
-            countryFlag = if (parsed.countryCode.isNotBlank()) countryCodeToFlagEmoji(parsed.countryCode) else parsed.countryFlag,
+            countryFlag = if (fused.countryCode.isNotBlank()) countryCodeToFlagEmoji(fused.countryCode) else fused.countryFlag,
             queryTimestamp = System.currentTimeMillis(),
         )
         if (ipRiskCache.size > 64) {
@@ -974,6 +1170,9 @@ object LandingIpManager {
 
         val current = currentCache
         if (current != null && current.ip == cleanIp && report.countryCode.isNotBlank()) {
+            val activePid = cachedProfileId
+            val (pName, gName) = resolveProfileAndGroupNames(activePid)
+            val guardCn = IpRiskParser.shouldGuardUnexpectedCn(report.countryCode, pName, gName)
             val isResProxy = report.checks.any { it.key == "Residential Proxy" && it.hit == true }
             val isDc = report.checks.any { it.key == "Datacenter" && it.hit == true }
             val updatedType = when {
@@ -987,11 +1186,11 @@ object LandingIpManager {
                 IpRiskSeverity.MEDIUM -> "普通"
             }
             val updated = current.copy(
-                country = report.country,
-                countryCode = report.countryCode,
-                countryFlag = report.countryFlag,
-                city = report.city.ifBlank { current.city },
-                region = report.region.ifBlank { current.region },
+                country = if (guardCn) current.country else report.country,
+                countryCode = if (guardCn) current.countryCode else report.countryCode,
+                countryFlag = if (guardCn) current.countryFlag else report.countryFlag,
+                city = if (guardCn) current.city else report.city.ifBlank { current.city },
+                region = if (guardCn) current.region else report.region.ifBlank { current.region },
                 isp = report.isp.ifBlank { current.isp },
                 org = report.org.ifBlank { current.org },
                 asn = report.asn.ifBlank { current.asn },
@@ -1001,10 +1200,12 @@ object LandingIpManager {
                 queryTimestamp = System.currentTimeMillis(),
             )
             currentCache = updated
-            if (cachedProfileId > 0L) {
-                recordProfileCountry(cachedProfileId, report.countryCode)
+            if (!guardCn && activePid > 0L) {
+                recordProfileCountry(activePid, report.countryCode)
             }
-            notifyLiveUpdateEgress(updated)
+            if (!guardCn) {
+                notifyLiveUpdateEgress(updated, activePid)
+            }
         }
 
         Result.success(report)
@@ -1055,13 +1256,39 @@ object LandingIpManager {
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
         try {
-            // 第一步：优先从专业地理归属库单跳并发测出真实出口 IP + 准确国家/城市/运营商；
+            val (profileName, groupName) = resolveProfileAndGroupNames(profileId)
+            suspend fun verifyIfUnexpectedCn(candidate: LandingIpInfo): LandingIpInfo? {
+                if (!IpRiskParser.shouldGuardUnexpectedCn(candidate.countryCode, profileName, groupName)) {
+                    return candidate
+                }
+                evictConnectionPool()
+                delay(250L)
+                if (!isActive || queryGeneration.get() != myGen) return null
+                val recheck = withTimeoutOrNull(2800L) {
+                    raceFirstNonNull(
+                        listOf(
+                            0L to { fetchFromIpPure(ua, startTime, myGen) },
+                            200L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
+                            400L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
+                        )
+                    )
+                }
+                return when {
+                    recheck == null -> null
+                    !recheck.countryCode.equals("CN", ignoreCase = true) -> recheck
+                    recheck.ip == candidate.ip -> recheck
+                    else -> null
+                }
+            }
+
+            // 第一步：优先从纯 HTTPS 专业地理与纯净度库单跳并发测出真实出口 IP + 准确国家/城市/运营商；
             // 仅在主库全部超时时才用边缘节点接口拿 IP 并补查地理库，绝不用边缘节点猜测覆盖专业库。
             val directInfo = withTimeoutOrNull(2600L) {
                 raceFirstNonNull(
                     listOf(
-                        0L to { fetchFromIpApiCom("", "", ua, startTime, myGen) },
+                        0L to { fetchFromIpPure(ua, startTime, myGen) },
                         220L to { fetchFromGeoJs("", "", ua, startTime, myGen) },
+                        420L to { fetchFromIpLocate("", "", ua, startTime, myGen) },
                     )
                 )
             }
@@ -1070,17 +1297,25 @@ object LandingIpManager {
             }
 
             if (directInfo != null) {
+                val safeDirect = verifyIfUnexpectedCn(directInfo)
+                if (!isActive || queryGeneration.get() != myGen) {
+                    return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+                }
+                if (safeDirect == null) {
+                    lastFailureTimeMs = System.currentTimeMillis()
+                    return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
+                }
                 if (ipDetailCache.size > 64) {
                     ipDetailCache.clear()
                 }
-                ipDetailCache[directInfo.ip] = directInfo
+                ipDetailCache[safeDirect.ip] = safeDirect
                 lastFailureTimeMs = 0L
-                currentCache = directInfo
+                currentCache = safeDirect
                 cachedProfileId = profileId
-                recordProfileCountry(profileId, directInfo.countryCode)
-                onUpdate?.invoke(directInfo)
-                notifyLiveUpdateEgress(directInfo)
-                return@withContext Result.success(directInfo)
+                recordProfileCountry(profileId, safeDirect.countryCode)
+                onUpdate?.invoke(safeDirect)
+                notifyLiveUpdateEgress(safeDirect, profileId)
+                return@withContext Result.success(safeDirect)
             }
 
             // 备用链路：先并发解析纯出口 IP，再查专业地理库核验国家与详细信息
@@ -1100,17 +1335,25 @@ object LandingIpManager {
             if (cachedDetail != null &&
                 System.currentTimeMillis() - cachedDetail.queryTimestamp < IP_DETAIL_CACHE_TTL_MS
             ) {
-                val reusedInfo = cachedDetail.copy(
+                val reusedCandidate = cachedDetail.copy(
                     durationMs = System.currentTimeMillis() - startTime,
                     queryTimestamp = System.currentTimeMillis(),
                 )
+                val safeReused = verifyIfUnexpectedCn(reusedCandidate)
+                if (!isActive || queryGeneration.get() != myGen) {
+                    return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+                }
+                if (safeReused == null) {
+                    lastFailureTimeMs = System.currentTimeMillis()
+                    return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
+                }
                 lastFailureTimeMs = 0L
-                currentCache = reusedInfo
+                currentCache = safeReused
                 cachedProfileId = profileId
-                recordProfileCountry(profileId, reusedInfo.countryCode)
-                onUpdate?.invoke(reusedInfo)
-                notifyLiveUpdateEgress(reusedInfo)
-                return@withContext Result.success(reusedInfo)
+                recordProfileCountry(profileId, safeReused.countryCode)
+                onUpdate?.invoke(safeReused)
+                notifyLiveUpdateEgress(safeReused, profileId)
+                return@withContext Result.success(safeReused)
             }
 
             // 未经专业库核验前只先展示 IP 本身，绝不提前展示或写入未核验的边缘节点国家猜测
@@ -1139,10 +1382,10 @@ object LandingIpManager {
             var verifiedInfo = withTimeoutOrNull(2800L) {
                 raceFirstNonNull(
                     listOf(
-                        0L to { fetchFromIpApiCom(rawIp, traceCc, ua, startTime, myGen) },
-                        250L to { fetchFromIpLocate(rawIp, traceCc, ua, startTime, myGen) },
-                        450L to { fetchFromGeoJs(rawIp, traceCc, ua, startTime, myGen) },
-                        650L to { fetchFromIpQueryIo(rawIp, traceCc, ua, startTime, myGen) },
+                        0L to { fetchFromIpLocate(rawIp, traceCc, ua, startTime, myGen) },
+                        220L to { fetchFromGeoJs(rawIp, traceCc, ua, startTime, myGen) },
+                        420L to { fetchFromIpQueryIo(rawIp, traceCc, ua, startTime, myGen) },
+                        620L to { fetchFromIpApiCom(rawIp, traceCc, ua, startTime, myGen) },
                     )
                 )
             }
@@ -1164,16 +1407,21 @@ object LandingIpManager {
                 )
             }
 
+            val safeFinal = verifyIfUnexpectedCn(verifiedInfo)
             if (!isActive || queryGeneration.get() != myGen) {
                 return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
             }
+            if (safeFinal == null) {
+                lastFailureTimeMs = System.currentTimeMillis()
+                return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
+            }
             lastFailureTimeMs = 0L
-            currentCache = verifiedInfo
+            currentCache = safeFinal
             cachedProfileId = profileId
-            recordProfileCountry(profileId, verifiedInfo.countryCode)
-            onUpdate?.invoke(verifiedInfo)
-            notifyLiveUpdateEgress(verifiedInfo)
-            Result.success(verifiedInfo)
+            recordProfileCountry(profileId, safeFinal.countryCode)
+            onUpdate?.invoke(safeFinal)
+            notifyLiveUpdateEgress(safeFinal, profileId)
+            Result.success(safeFinal)
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             if (queryGeneration.get() == myGen) {

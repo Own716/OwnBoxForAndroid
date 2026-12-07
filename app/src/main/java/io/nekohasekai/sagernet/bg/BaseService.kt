@@ -81,9 +81,10 @@ class BaseService {
                 Action.REFRESH_NOTIFICATION -> {
                     val egressIp = intent.getStringExtra(LandingIpManager.EXTRA_EGRESS_IP)
                     val egressCountry = intent.getStringExtra(LandingIpManager.EXTRA_EGRESS_COUNTRY)
+                    val egressProfileId = intent.getLongExtra(LandingIpManager.EXTRA_PROFILE_ID, -1L)
                     runOnDefaultDispatcher {
                         if (!egressIp.isNullOrBlank() || !egressCountry.isNullOrBlank()) {
-                            notification?.applyExternalEgressUpdate(egressIp, egressCountry)
+                            notification?.applyExternalEgressUpdate(egressIp, egressCountry, egressProfileId)
                         } else {
                             notification?.refreshLiveUpdate()
                         }

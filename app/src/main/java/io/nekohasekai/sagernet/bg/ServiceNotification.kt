@@ -445,8 +445,17 @@ class ServiceNotification(
         postNotificationSpeedUpdate(lastStats)
     }
 
-    suspend fun applyExternalEgressUpdate(ip: String?, country: String?) {
+    suspend fun applyExternalEgressUpdate(ip: String?, country: String?, profileId: Long = -1L) {
         if (!DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
+        if (profileId > 0L) {
+            val activeProfile = service.data.proxy?.profile
+                ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
+            val effectiveId = LiveUpdateFormatter.resolveEffectiveProfileId(activeProfile, DataStore.selectedProxy)
+            val activeRawId = activeProfile?.id ?: -1L
+            if (profileId != activeRawId && profileId != effectiveId && profileId != DataStore.selectedProxy) {
+                return
+            }
+        }
         var changed = false
         val cleanIp = ip?.trim().orEmpty()
         if (cleanIp.isNotEmpty() && cleanIp != currentEgressIp) {
