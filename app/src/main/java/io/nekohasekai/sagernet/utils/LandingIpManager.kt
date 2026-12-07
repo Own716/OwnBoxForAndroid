@@ -112,6 +112,7 @@ object LandingIpManager {
     const val CACHE_TTL_MS = 60_000L
     const val EXTRA_EGRESS_IP = "egress_ip"
     const val EXTRA_EGRESS_COUNTRY = "egress_country"
+    const val EXTRA_EGRESS_COUNTRY_CODE = "egress_country_code"
     const val EXTRA_PROFILE_ID = "profile_id"
     private const val IP_DETAIL_CACHE_TTL_MS = 300_000L
     private const val AUTO_FAILURE_BACKOFF_MS = 8_000L
@@ -193,6 +194,7 @@ object LandingIpManager {
                 .setPackage(app.packageName)
                 .putExtra(EXTRA_EGRESS_IP, info.ip)
                 .putExtra(EXTRA_EGRESS_COUNTRY, country)
+                .putExtra(EXTRA_EGRESS_COUNTRY_CODE, info.countryCode)
                 .putExtra(EXTRA_PROFILE_ID, profileId)
             app.sendBroadcast(intent)
         }

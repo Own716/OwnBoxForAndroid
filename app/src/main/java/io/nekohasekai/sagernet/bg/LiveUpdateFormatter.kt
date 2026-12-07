@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.utils.IpRiskParser
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.RegionExtractor
 import java.util.Locale
@@ -70,6 +71,9 @@ object LiveUpdateFormatter {
         val ip: String,
         val server: String,
         val country: String,
+        val countryCode: String = "",
+        val countryEn: String = "",
+        val countryFlag: String = "",
     )
 
     fun cleanCountryName(name: String): String {
@@ -86,6 +90,97 @@ object LiveUpdateFormatter {
             .removeSuffix("共和國")
             .trim()
         return cleaned.ifEmpty { name.trim() }
+    }
+
+    fun cleanEnglishCountryName(name: String): String {
+        if (name.isEmpty()) return ""
+        var cleaned = name.trim()
+        val suffixes = listOf(
+            " Special Administrative Region",
+            " SAR China",
+            " SAR",
+        )
+        for (suffix in suffixes) {
+            if (cleaned.endsWith(suffix, ignoreCase = true) && cleaned.length > suffix.length) {
+                cleaned = cleaned.substring(0, cleaned.length - suffix.length).trim()
+            }
+        }
+        return cleaned.ifEmpty { name.trim() }
+    }
+
+    private val COUNTRY_CODE_RULES: List<Pair<String, List<String>>> = listOf(
+        "JP" to listOf("🇯🇵", "日本", "东京", "東京", "大阪", "japan", "tokyo", "osaka", "jp"),
+        "HK" to listOf("🇭🇰", "香港", "hong kong", "hongkong", "hk"),
+        "SG" to listOf("🇸🇬", "新加坡", "狮城", "獅城", "singapore", "sg"),
+        "TW" to listOf("🇹🇼", "台湾", "台灣", "台北", "taiwan", "taipei", "tw"),
+        "US" to listOf("🇺🇸", "美国", "美國", "洛杉矶", "硅谷", "united states", "america", "los angeles", "silicon", "usa", "us"),
+        "KR" to listOf("🇰🇷", "韩国", "韓國", "首尔", "首爾", "korea", "south korea", "seoul", "kr"),
+        "GB" to listOf("🇬🇧", "英国", "英國", "伦敦", "倫敦", "united kingdom", "great britain", "london", "uk", "gb"),
+        "DE" to listOf("🇩🇪", "德国", "德國", "法兰克福", "germany", "frankfurt", "de"),
+        "FR" to listOf("🇫🇷", "法国", "法國", "巴黎", "france", "paris", "fr"),
+        "CA" to listOf("🇨🇦", "加拿大", "多伦多", "温哥华", "canada", "toronto", "vancouver", "ca"),
+        "AU" to listOf("🇦🇺", "澳大利亚", "澳洲", "悉尼", "australia", "sydney", "au"),
+        "NL" to listOf("🇳🇱", "荷兰", "荷蘭", "阿姆斯特丹", "netherlands", "amsterdam", "nl"),
+        "RU" to listOf("🇷🇺", "俄罗斯", "俄羅斯", "莫斯科", "russia", "moscow", "ru"),
+        "TR" to listOf("🇹🇷", "土耳其", "伊斯坦布尔", "turkey", "türkiye", "istanbul", "tr"),
+        "AR" to listOf("🇦🇷", "阿根廷", "argentina", "ar"),
+        "IN" to listOf("🇮🇳", "印度", "孟买", "india", "mumbai"),
+        "MY" to listOf("🇲🇾", "马来西亚", "馬來西亞", "大马", "malaysia", "my"),
+        "TH" to listOf("🇹🇭", "泰国", "泰國", "曼谷", "thailand", "bangkok", "th"),
+        "VN" to listOf("🇻🇳", "越南", "胡志明", "vietnam", "viet nam", "vn"),
+        "PH" to listOf("🇵🇭", "菲律宾", "菲律賓", "philippines", "ph"),
+        "BR" to listOf("🇧🇷", "巴西", "brazil", "br"),
+        "CH" to listOf("🇨🇭", "瑞士", "苏黎世", "switzerland", "zurich", "ch"),
+        "SE" to listOf("🇸🇪", "瑞典", "斯德哥尔摩", "sweden", "stockholm", "se"),
+        "IT" to listOf("🇮🇹", "意大利", "米兰", "罗马", "italy", "milan"),
+        "ES" to listOf("🇪🇸", "西班牙", "马德里", "spain", "madrid", "es"),
+        "ID" to listOf("🇮🇩", "印尼", "印度尼西亚", "雅加达", "indonesia", "jakarta"),
+        "MX" to listOf("🇲🇽", "墨西哥", "mexico", "mx"),
+        "ZA" to listOf("🇿🇦", "南非", "south africa", "za"),
+        "AE" to listOf("🇦🇪", "阿联酋", "迪拜", "dubai", "uae", "united arab emirates", "ae"),
+        "MO" to listOf("🇲🇴", "澳门", "澳門", "macao", "macau", "mo"),
+        "CN" to listOf("🇨🇳", "中国", "中國", "回国", "回國", "国内", "國內", "大陆", "大陸", "china", "cn"),
+    )
+
+    fun resolveCountryCodeFromName(name: String): String {
+        if (name.isBlank()) return ""
+        val trimmed = name.trim()
+        val lower = trimmed.lowercase(Locale.ROOT)
+        for ((code, patterns) in COUNTRY_CODE_RULES) {
+            for (pattern in patterns) {
+                if (pattern.all { it.isLetter() && it.code < 128 }) {
+                    if (Regex("(?i)(^|[^a-z0-9])${Regex.escape(pattern)}([^a-z0-9]|\$)").containsMatchIn(trimmed)) {
+                        return code
+                    }
+                } else if (lower.contains(pattern)) {
+                    return code
+                }
+            }
+        }
+        return ""
+    }
+
+    fun countryCodeToEnglishName(code: String): String {
+        val normalized = IpRiskParser.normalizeCountryCode(code)
+        if (normalized.isEmpty()) return ""
+        return when (normalized) {
+            "HK" -> "Hong Kong"
+            "MO" -> "Macao"
+            "TW" -> "Taiwan"
+            "KR" -> "South Korea"
+            "GB" -> "United Kingdom"
+            "US" -> "United States"
+            "RU" -> "Russia"
+            "VN" -> "Vietnam"
+            "AE" -> "UAE"
+            "CN" -> "China"
+            else -> {
+                val display = runCatching {
+                    Locale("", normalized).getDisplayCountry(Locale.ENGLISH)
+                }.getOrNull().orEmpty()
+                cleanEnglishCountryName(display).ifEmpty { normalized }
+            }
+        }
     }
 
     fun inferCountryFromName(name: String): String {
@@ -125,7 +220,13 @@ object LiveUpdateFormatter {
         "location",
         "ip_location",
         "country_name",
+        "country_en",
+        "location_en",
         "country_code",
+        "cc",
+        "iso",
+        "flag",
+        "country_flag",
         "region",
         "city",
         "ip",
@@ -212,12 +313,13 @@ object LiveUpdateFormatter {
         startTimeMs: Long,
         currentEgressIp: String? = null,
         currentEgressCountry: String? = null,
+        currentEgressCountryCode: String? = null,
     ): LiveUpdateInfo {
         var profileName = ""
         var groupName = ""
         var ip = currentEgressIp.orEmpty()
         var country = currentEgressCountry.orEmpty()
-        var rawCountryCode = ""
+        var rawCountryCode = IpRiskParser.normalizeCountryCode(currentEgressCountryCode)
         var server = ""
         var protocol = ""
         var latency = ""
@@ -233,7 +335,7 @@ object LiveUpdateFormatter {
         val isStrategy = profile?.type == ProxyEntity.TYPE_BALANCER
         val effectiveProfileId = resolveEffectiveProfileId(profile, isStrategy = isStrategy)
 
-        if (country.isEmpty() || ip.isEmpty()) {
+        if (country.isEmpty() || ip.isEmpty() || rawCountryCode.isEmpty()) {
             val cachedLanding = if (effectiveProfileId > 0L) {
                 LandingIpManager.getCachedInfo(expectedProfileId = effectiveProfileId)
             } else {
@@ -241,11 +343,14 @@ object LiveUpdateFormatter {
             }
             if (cachedLanding != null) {
                 if (ip.isEmpty() && cachedLanding.ip.isNotEmpty()) ip = cachedLanding.ip
+                if (rawCountryCode.isEmpty() && cachedLanding.countryCode.isNotEmpty()) {
+                    rawCountryCode = IpRiskParser.normalizeCountryCode(cachedLanding.countryCode)
+                }
                 if (country.isEmpty()) {
                     if (cachedLanding.country.isNotEmpty()) {
                         country = cleanCountryName(cachedLanding.country)
                     } else if (cachedLanding.countryCode.isNotEmpty()) {
-                        rawCountryCode = cachedLanding.countryCode
+                        rawCountryCode = IpRiskParser.normalizeCountryCode(cachedLanding.countryCode)
                     }
                 }
             }
@@ -308,6 +413,14 @@ object LiveUpdateFormatter {
             country = profileName.ifEmpty { groupName }
         }
 
+        val countryCode = IpRiskParser.normalizeCountryCode(rawCountryCode).ifEmpty {
+            resolveCountryCodeFromName(country)
+                .ifEmpty { resolveCountryCodeFromName(profileName) }
+                .ifEmpty { resolveCountryCodeFromName(groupName) }
+        }
+        val countryEn = if (countryCode.isNotEmpty()) countryCodeToEnglishName(countryCode) else ""
+        val countryFlag = if (countryCode.isNotEmpty()) IpRiskParser.countryCodeToFlagEmoji(countryCode) else ""
+
         val downSpeed = Formatter.formatFileSize(context, stats.rxRateProxy) + "/s"
         val upSpeed = Formatter.formatFileSize(context, stats.txRateProxy) + "/s"
         val totalDownTraffic = Formatter.formatFileSize(context, stats.rxTotal)
@@ -343,6 +456,9 @@ object LiveUpdateFormatter {
             ip = ip,
             server = server,
             country = country,
+            countryCode = countryCode,
+            countryEn = countryEn,
+            countryFlag = countryFlag,
         )
     }
 
@@ -366,6 +482,9 @@ object LiveUpdateFormatter {
             ip = "104.28.19.24",
             server = "hk01.example.com",
             country = if (isZh) "香港" else "Hong Kong",
+            countryCode = "HK",
+            countryEn = "Hong Kong",
+            countryFlag = "🇭🇰",
         )
     }
 
@@ -389,6 +508,9 @@ object LiveUpdateFormatter {
                 "profile", "node", "name" -> info.profileName
                 "group", "subscription", "sub" -> info.groupName
                 "country", "location", "ip_location", "country_name", "region", "city" -> info.country
+                "country_en", "location_en" -> info.countryEn.ifEmpty { info.country }
+                "country_code", "cc", "iso" -> info.countryCode.ifEmpty { info.country }
+                "flag", "country_flag" -> info.countryFlag
                 "ip", "egress_ip", "outbound_ip" -> info.ip
                 "server", "host", "address" -> info.server
                 "down", "download", "rx", "speed_down", "down_speed" -> info.downSpeed

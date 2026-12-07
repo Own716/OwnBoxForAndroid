@@ -33,6 +33,7 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.utils.IpRiskParser
 import io.nekohasekai.sagernet.ui.SwitchActivity
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
@@ -98,6 +99,8 @@ class ServiceNotification(
     private var currentEgressIp: String? = null
     @Volatile
     private var currentEgressCountry: String? = null
+    @Volatile
+    private var currentEgressCountryCode: String? = null
     @Volatile
     private var lastCollapsedText: String? = null
     @Volatile
@@ -291,7 +294,8 @@ class ServiceNotification(
             stats,
             connectStartTime,
             currentEgressIp,
-            currentEgressCountry
+            currentEgressCountry,
+            currentEgressCountryCode,
         )
     }
 
@@ -411,6 +415,7 @@ class ServiceNotification(
         currentTitle = newTitle
         currentEgressIp = null
         currentEgressCountry = null
+        currentEgressCountryCode = null
         lastCollapsedText = null
         lastShowCapsule = null
         egressProbeGeneration.incrementAndGet()
@@ -445,7 +450,12 @@ class ServiceNotification(
         postNotificationSpeedUpdate(lastStats)
     }
 
-    suspend fun applyExternalEgressUpdate(ip: String?, country: String?, profileId: Long = -1L) {
+    suspend fun applyExternalEgressUpdate(
+        ip: String?,
+        country: String?,
+        profileId: Long = -1L,
+        countryCode: String? = null,
+    ) {
         if (!DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
         if (profileId > 0L) {
             val activeProfile = service.data.proxy?.profile
@@ -465,6 +475,11 @@ class ServiceNotification(
         val cleanCountry = country?.let { LiveUpdateFormatter.cleanCountryName(it) }.orEmpty()
         if (cleanCountry.isNotEmpty() && cleanCountry != currentEgressCountry) {
             currentEgressCountry = cleanCountry
+            changed = true
+        }
+        val cleanCode = IpRiskParser.normalizeCountryCode(countryCode)
+        if (cleanCode.isNotEmpty() && cleanCode != currentEgressCountryCode) {
+            currentEgressCountryCode = cleanCode
             changed = true
         }
         if (changed) {
@@ -517,6 +532,10 @@ class ServiceNotification(
                 if (cached.country.isNotEmpty()) {
                     currentEgressCountry = LiveUpdateFormatter.cleanCountryName(cached.country)
                 }
+                val cachedCode = IpRiskParser.normalizeCountryCode(cached.countryCode)
+                if (cachedCode.isNotEmpty()) {
+                    currentEgressCountryCode = cachedCode
+                }
                 postNotificationSpeedUpdate(lastStats)
             } else if (service.data.state == BaseService.State.Connected) {
                 LandingIpManager.queryLandingIp(
@@ -538,6 +557,11 @@ class ServiceNotification(
                     val c = LiveUpdateFormatter.cleanCountryName(info.country)
                     if (c.isNotEmpty() && c != currentEgressCountry) {
                         currentEgressCountry = c
+                        changed = true
+                    }
+                    val cc = IpRiskParser.normalizeCountryCode(info.countryCode)
+                    if (cc.isNotEmpty() && cc != currentEgressCountryCode) {
+                        currentEgressCountryCode = cc
                         changed = true
                     }
                     if (changed) {

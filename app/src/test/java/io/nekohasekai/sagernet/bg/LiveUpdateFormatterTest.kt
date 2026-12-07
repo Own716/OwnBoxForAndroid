@@ -164,4 +164,37 @@ class LiveUpdateFormatterTest {
         assertEquals(101L, LiveUpdateFormatter.resolveEffectiveProfileId(singleNode))
         assertEquals(305L, LiveUpdateFormatter.resolveEffectiveProfileId(balancer))
     }
+
+    @Test
+    fun testEnglishCountryCodeAndFlagVariables() {
+        val jpInfo = sampleInfo.copy(
+            country = "日本",
+            countryCode = "JP",
+            countryEn = "Japan",
+            countryFlag = "🇯🇵",
+        )
+        assertEquals("Japan", LiveUpdateFormatter.format("{country_en}", jpInfo))
+        assertEquals("Japan", LiveUpdateFormatter.format("{location_en}", jpInfo))
+        assertEquals("JP", LiveUpdateFormatter.format("{country_code}", jpInfo))
+        assertEquals("JP", LiveUpdateFormatter.format("{cc}", jpInfo))
+        assertEquals("JP", LiveUpdateFormatter.format("{iso}", jpInfo))
+        assertEquals("🇯🇵", LiveUpdateFormatter.format("{flag}", jpInfo))
+        assertEquals("🇯🇵 JP", LiveUpdateFormatter.format("{flag} {country_code}", jpInfo))
+        assertEquals("Japan", LiveUpdateFormatter.format("｛country_en｝", jpInfo))
+        assertEquals("JP", LiveUpdateFormatter.format("｛ CC ｝", jpInfo))
+
+        assertEquals("Hong Kong", LiveUpdateFormatter.cleanEnglishCountryName("Hong Kong SAR China"))
+        assertEquals("Japan", LiveUpdateFormatter.countryCodeToEnglishName("JP"))
+        assertEquals("Hong Kong", LiveUpdateFormatter.countryCodeToEnglishName("HK"))
+        assertEquals("Singapore", LiveUpdateFormatter.countryCodeToEnglishName("SG"))
+        assertEquals("JP", LiveUpdateFormatter.resolveCountryCodeFromName("日本"))
+        assertEquals("SG", LiveUpdateFormatter.resolveCountryCodeFromName("新加坡"))
+        assertEquals("CN", LiveUpdateFormatter.resolveCountryCodeFromName("中国"))
+
+        val base = LiveUpdateFormatter.Templates(collapsed = "{profile}", title = "{group}", content = "↓ {down}", subText = "")
+        assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{country_en}")))
+        assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{cc}")))
+        assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{country_code}")))
+        assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{flag}")))
+    }
 }

@@ -1,5 +1,9 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.39-preview
+
+- **实况通知岛新增英文国家名、两位国家缩写与国旗变量**：现在可在收起胶囊或展开卡片模板中使用 `{country_en}`（如 `Japan`、`Singapore`、`Hong Kong`）、`{country_code}` / `{cc}`（如 `JP`、`SG`、`HK`）和 `{flag}`（如 `🇯🇵`、`🇸🇬`、`🇭🇰`），并支持自由组合及大小写/全角大括号容错；实时落地国家代码同步至通知栏，变量说明与效果预览弹窗同步更新。
+
 # OwnBox for Android v26.12.1.38-preview
 
 - **修复「更多 IP 信息」弹窗初次弹出时底部悬空留白（需要上下滑动一下才贴底恢复）的问题**：预先应用展开高度限制并在布局变化时自动维持底部贴合对齐，弹窗展开瞬间即完整贴底显示。
