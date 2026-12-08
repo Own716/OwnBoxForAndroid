@@ -117,7 +117,9 @@ class GroupFrontProxyPersistenceTest {
         )
 
         val baos = ByteArrayOutputStream()
-        original.serializeToBuffer(baos.byteBuffer())
+        val out = baos.byteBuffer()
+        original.serializeToBuffer(out)
+        out.flush()
 
         val restored = ProxyGroup()
         restored.deserializeFromBuffer(ByteArrayInputStream(baos.toByteArray()).byteBuffer())
