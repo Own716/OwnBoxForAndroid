@@ -102,11 +102,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")
 
-    implementation("com.simplecityapps:recyclerview-fastscroll:2.0.1") {
-        exclude(group = "androidx.recyclerview")
-        exclude(group = "androidx.appcompat")
-    }
-
     implementation("androidx.room:room-runtime:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

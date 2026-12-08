@@ -203,7 +203,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+        <io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView
             android:id="@+id/configuration_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"

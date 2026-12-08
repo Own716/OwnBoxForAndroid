@@ -27,7 +27,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+import io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutRuleSetItemBinding
@@ -447,7 +447,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             .show()
     }
 
-    private inner class RowAdapter : RecyclerView.Adapter<RowHolder>(), FastScrollRecyclerView.SectionedAdapter {
+    private inner class RowAdapter : RecyclerView.Adapter<RowHolder>(), SmoothFastScrollRecyclerView.SectionedAdapter {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RowHolder(LayoutRuleSetItemBinding.inflate(layoutInflater, parent, false))
 

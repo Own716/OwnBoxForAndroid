@@ -14,4 +14,16 @@
     <attr name="cardElevatedSurfaceColor" format="color" />
     <attr name="popupMenuSurfaceColor" format="color" />
     <attr name="popupMenuStrokeColor" format="color" />
+
+    <declare-styleable name="SmoothFastScrollRecyclerView">
+        <attr name="fastScrollAutoHide" format="boolean" />
+        <attr name="fastScrollAutoHideDelay" format="integer" />
+        <attr name="fastScrollTrackColor" format="color" />
+        <attr name="fastScrollThumbColor" format="color" />
+        <attr name="fastScrollThumbInactiveColor" format="color" />
+        <attr name="fastScrollPopupBgColor" format="color" />
+        <attr name="fastScrollPopupTextColor" format="color" />
+        <attr name="fastScrollPopupEnabled" format="boolean" />
+        <attr name="fastScrollThumbEnabled" format="boolean" />
+    </declare-styleable>
 </resources>

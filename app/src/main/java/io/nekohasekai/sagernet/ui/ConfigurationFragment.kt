@@ -34,6 +34,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.SparseIntArray
 import android.util.TypedValue
 import androidx.appcompat.widget.ActionMenuView
 import androidx.appcompat.widget.PopupMenu
@@ -149,6 +150,8 @@ import io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity
 import io.nekohasekai.sagernet.utils.ChainDisplayHelper
 import io.nekohasekai.sagernet.widget.ChainDetailBottomSheet
 import io.nekohasekai.sagernet.widget.QRCodeDialog
+import io.nekohasekai.sagernet.widget.SmoothFastScrollMath
+import io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -756,7 +759,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     fun refreshAllGroupFragmentsCardStyle() {
         adapter.groupFragments.values.forEach { fragment ->
             if (fragment.isAdded && fragment.view != null) {
-                fragment.adapter?.notifyDataSetChanged()
+                fragment.refreshCardStyle()
             }
         }
     }
@@ -5136,7 +5139,95 @@ class ConfigurationFragment @JvmOverloads constructor(
             })
             itemTouchHelper.attachToRecyclerView(configurationListView)
         }
-        lateinit var configurationListView: RecyclerView
+        lateinit var configurationListView: SmoothFastScrollRecyclerView
+
+        private data class ProfileRenderSnapshot(
+            val compactProfileRows: Boolean,
+            val profileViewMode: Int,
+            val groupLayoutMode: Int,
+            val profileCardStyle: Int,
+            val profileCardFactor: Float,
+            val showBalancerSummary: Boolean,
+            val showChainSummary: Boolean,
+            val surfaceColor: Int,
+            val primaryColor: Int,
+            val secondaryTextColor: Int,
+            val greenColor: Int,
+            val redColor: Int,
+            val amberColor: Int,
+            val softStrokeColor: Int,
+            val selectedStrokeWidthPx: Int,
+            val unselectedStrokeWidthPx: Int,
+            val classicElevationPx: Float,
+            val density: Float,
+            val dp1: Int,
+            val dp2: Int,
+            val dp4: Int,
+            val dp6: Int,
+            val dp8: Int,
+            val dp10: Int,
+            val dp12: Int,
+            val checkPadPx: Int,
+            val checkStrokePx: Int,
+        )
+
+        private var renderSnapshot: ProfileRenderSnapshot? = null
+        private val protocolColorCache = SparseIntArray()
+
+        private fun refreshRenderSnapshot(ctx: Context? = context): ProfileRenderSnapshot? {
+            val safeCtx = ctx ?: return renderSnapshot
+            val density = safeCtx.resources.displayMetrics.density
+            fun d(dp: Int) = (dp * density).toInt()
+            val snapshot = ProfileRenderSnapshot(
+                compactProfileRows = DataStore.compactProfileRows,
+                profileViewMode = DataStore.profileViewMode,
+                groupLayoutMode = DataStore.groupLayoutMode,
+                profileCardStyle = DataStore.profileCardStyle,
+                profileCardFactor = UiScaleManager.profileCardFactor(),
+                showBalancerSummary = DataStore.showBalancerSummary,
+                showChainSummary = DataStore.showChainSummary,
+                surfaceColor = safeCtx.getColorAttr(R.attr.colorSurface),
+                primaryColor = safeCtx.getColorAttr(R.attr.colorPrimary),
+                secondaryTextColor = safeCtx.getColorAttr(android.R.attr.textColorSecondary),
+                greenColor = safeCtx.getColour(R.color.material_green_500),
+                redColor = safeCtx.getColour(R.color.material_red_500),
+                amberColor = Color.parseColor("#FFA000"),
+                softStrokeColor = when {
+                    Theme.isBlackTheme(safeCtx) || Theme.usingNightMode(safeCtx) -> Color.parseColor("#18FFFFFF")
+                    Theme.isWhiteTheme(safeCtx) -> Color.parseColor("#14000000")
+                    else -> Color.parseColor("#0F000000")
+                },
+                selectedStrokeWidthPx = safeCtx.resources.getDimensionPixelSize(R.dimen.card_stroke_width_selected),
+                unselectedStrokeWidthPx = (0.7f * density).toInt().coerceAtLeast(1),
+                classicElevationPx = safeCtx.resources.getDimension(R.dimen.profile_card_elevation_classic),
+                density = density,
+                dp1 = d(1),
+                dp2 = d(2),
+                dp4 = d(4),
+                dp6 = d(6),
+                dp8 = d(8),
+                dp10 = d(10),
+                dp12 = d(12),
+                checkPadPx = (3f * density + 0.5f).toInt(),
+                checkStrokePx = (1.5f * density + 0.5f).toInt().coerceAtLeast(1),
+            )
+            renderSnapshot = snapshot
+            protocolColorCache.clear()
+            return snapshot
+        }
+
+        private fun getCachedProtocolColor(ctx: Context, type: Int): Int {
+            val idx = protocolColorCache.indexOfKey(type)
+            if (idx >= 0) return protocolColorCache.valueAt(idx)
+            val resolved = ctx.getProtocolColor(type)
+            protocolColorCache.put(type, resolved)
+            return resolved
+        }
+
+        fun refreshCardStyle() {
+            refreshRenderSnapshot()
+            adapter?.notifyDataSetChanged()
+        }
 
         val select by lazy {
             try {
@@ -5161,10 +5252,14 @@ class ConfigurationFragment @JvmOverloads constructor(
             super.onResume()
 
             if (::configurationListView.isInitialized) {
-                if (lastCompactProfileRows != null && lastCompactProfileRows != DataStore.compactProfileRows) {
+                val prevCompact = renderSnapshot?.compactProfileRows
+                val snap = refreshRenderSnapshot()
+                if (lastCompactProfileRows != null && lastCompactProfileRows != (snap?.compactProfileRows ?: DataStore.compactProfileRows)) {
                     configurationListView.adapter = adapter
+                } else if (prevCompact != null) {
+                    adapter?.notifyDataSetChanged()
                 }
-                lastCompactProfileRows = DataStore.compactProfileRows
+                lastCompactProfileRows = snap?.compactProfileRows ?: DataStore.compactProfileRows
                 if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
                     adapter?.reloadProfiles()
                 }
@@ -5340,7 +5435,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         private fun setupLayoutManager() {
-            layoutManager = if (DataStore.groupLayoutMode == 1) {
+            val mode = renderSnapshot?.groupLayoutMode ?: DataStore.groupLayoutMode
+            layoutManager = if (mode == 1) {
                 FixedGridLayoutManager(configurationListView, 2)
             } else {
                 FixedLinearLayoutManager(configurationListView)
@@ -5348,6 +5444,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         
         fun switchLayoutMode() {
+            refreshRenderSnapshot()
             setupLayoutManager()
             configurationListView.layoutManager = layoutManager
             
@@ -5374,7 +5471,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (!::proxyGroup.isInitialized) return
 
             configurationListView = view.findViewById(R.id.configuration_list)
+            refreshRenderSnapshot(view.context)
             configurationListView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            configurationListView.setHasFixedSize(true)
             setupLayoutManager()
             configurationListView.layoutManager = layoutManager
             adapter = ConfigurationAdapter()
@@ -5796,7 +5895,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             val mainActivity = activity as? MainActivity ?: return
             configurationListView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (dy != 0) mainActivity.driveBottomBar(dy)
+                    if (dy != 0 && !(recyclerView as? SmoothFastScrollRecyclerView)?.isFastScrolling.let { it == true }) {
+                        mainActivity.driveBottomBar(dy)
+                    }
                 }
             })
 
@@ -5852,7 +5953,23 @@ class ConfigurationFragment @JvmOverloads constructor(
         inner class ConfigurationAdapter : RecyclerView.Adapter<ConfigurationHolder>(),
             ProfileManager.Listener,
             GroupManager.Listener,
-            UndoSnackbarManager.Interface<ProxyEntity> {
+            UndoSnackbarManager.Interface<ProxyEntity>,
+            SmoothFastScrollRecyclerView.PopupTextProvider {
+
+            @Volatile
+            private var cachedGroupOrder: Int = GroupOrder.ORIGIN
+
+            override fun getPopupText(position: Int, itemCount: Int): String {
+                val id = configurationIdList.getOrNull(position) ?: return ""
+                val entity = configurationList[id]
+                val order = if (isAllGroupsTab) cachedGroupOrder else proxyGroup.order
+                return SmoothFastScrollMath.formatProfilePopupText(
+                    position = position,
+                    itemCount = itemCount,
+                    sortByName = (order == GroupOrder.BY_NAME),
+                    displayName = entity?.displayName(),
+                )
+            }
 
             init {
                 setHasStableIds(true)
@@ -6039,7 +6156,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun resolveChainDisplay(p: ProxyEntity): String {
-                if (!DataStore.showChainSummary) return ""
+                if (!(renderSnapshot?.showChainSummary ?: DataStore.showChainSummary)) return ""
                 val baseSnapshot = chainSnapshotCache[p.id] ?: return ""
 
                 val pf = parentFragment as? ConfigurationFragment
@@ -6071,7 +6188,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun resolveBalancerDisplay(p: ProxyEntity, bean: BalancerBean?): String {
-                if (!DataStore.showBalancerSummary) return ""
+                if (!(renderSnapshot?.showBalancerSummary ?: DataStore.showBalancerSummary)) return ""
                 val b = bean ?: (p.requireBean() as? BalancerBean) ?: return ""
 
                 val pf = parentFragment as? ConfigurationFragment
@@ -6125,7 +6242,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private fun hasMiddleRow(p: ProxyEntity): Boolean {
-                val showTraffic = (DataStore.profileViewMode == 0) && (p.rx + p.tx != 0L)
+                val showTraffic = ((renderSnapshot?.profileViewMode ?: DataStore.profileViewMode) == 0) && (p.rx + p.tx != 0L)
                 val address = resolveProfileMiddleText(p)
                 return !((!showTraffic || p.status <= 0) && address.isBlank())
             }
@@ -6152,7 +6269,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override fun getItemViewType(position: Int): Int {
-                return if (DataStore.compactProfileRows) 1 else 0
+                return if (renderSnapshot?.compactProfileRows ?: DataStore.compactProfileRows) 1 else 0
             }
 
             override fun onCreateViewHolder(
@@ -6676,6 +6793,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         }
                     }
                     val currentOrder = if (isAll) DataStore.allGroupsOrder else groupSnapshot.order
+                    cachedGroupOrder = currentOrder
                     when (currentOrder) {
                         GroupOrder.ORIGIN -> {
                             newProfiles = if (isAll) {
@@ -6908,8 +7026,25 @@ class ConfigurationFragment @JvmOverloads constructor(
             private val baseStatusTextSizePx = profileStatus.textSize
             private val baseTrafficTextSizePx = trafficText.textSize
 
+            private val typeChipBg = GradientDrawable()
+            private var lastTypeChipColor = Int.MIN_VALUE
+            private var lastTypeChipRadius = -1f
+            private var lastMiddleVertical: Boolean? = null
+            private var lastBottomHPad = -1
+            private var lastTypeHPad = -1
+            private var lastTypeVPad = -1
+            private var lastStatusMarginStart = -1
+            private var lastAppliedSelected: Boolean? = null
+            private var lastAppliedStyle: Int = -1
+            private var lastAppliedShowCheck: Boolean? = null
+            private var lastAppliedSnapshot: ProfileRenderSnapshot? = null
+
+            private fun currentRenderSnapshot(): ProfileRenderSnapshot {
+                return renderSnapshot ?: refreshRenderSnapshot(view.context)!!
+            }
+
             private fun applyCardScale() {
-                val factor = UiScaleManager.profileCardFactor()
+                val factor = currentRenderSnapshot().profileCardFactor
                 profileName.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseNameTextSizePx * factor)
                 profileType.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseTypeTextSizePx * factor)
                 profileAddress.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseAddressTextSizePx * factor)
@@ -6925,8 +7060,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 shareButton.scaleY = factor
                 removeButton.scaleX = factor
                 removeButton.scaleY = factor
-                val hPad = (dp2px(8) * factor).toInt().coerceAtLeast(dp2px(4))
-                val vPad = (dp2px(2) * factor).toInt().coerceAtLeast(dp2px(1))
+                val snap = currentRenderSnapshot()
+                val hPad = (snap.dp8 * factor).toInt().coerceAtLeast(snap.dp4)
+                val vPad = (snap.dp2 * factor).toInt().coerceAtLeast(snap.dp1)
+                lastTypeHPad = hPad
+                lastTypeVPad = vPad
                 profileType.setPadding(hPad, vPad, hPad, vPad)
             }
 
@@ -7135,64 +7273,65 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private fun applySelected(selected: Boolean) {
-                val ctx = card.context
-                val surface = ctx.getColorAttr(R.attr.colorSurface)
-                card.setCardBackgroundColor(surface)
-                val primary = ctx.getColorAttr(R.attr.colorPrimary)
-                if (DataStore.profileCardStyle == 1) {
-                    selectedIndicator.isVisible = false
-                    card.cardElevation = 0f
-                    if (selected) {
-                        card.strokeWidth = ctx.resources.getDimensionPixelSize(
-                            R.dimen.card_stroke_width_selected
-                        )
-                        card.strokeColor = primary
-                    } else {
-                        card.strokeWidth = (0.7f * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-                        val softStroke = when {
-                            Theme.isBlackTheme(ctx) || Theme.usingNightMode(ctx) -> Color.parseColor("#18FFFFFF")
-                            Theme.isWhiteTheme(ctx) -> Color.parseColor("#14000000")
-                            else -> Color.parseColor("#0F000000")
-                        }
-                        card.strokeColor = softStroke
-                    }
-                } else {
-                    selectedIndicator.isVisible = selected
-                    card.strokeWidth = 0
-                    card.cardElevation =
-                        ctx.resources.getDimension(R.dimen.profile_card_elevation_classic)
-                }
-
+                val snap = currentRenderSnapshot()
+                val snapshotChanged = lastAppliedSnapshot !== snap
                 val pf = parentFragment as? ConfigurationFragment
                 val showCheck = pf != null && (pf.multiSelect || pf.isBatchMode)
-                selectCheckIcon?.let { icon ->
-                    icon.isVisible = showCheck
-                    if (showCheck) {
-                        val density = ctx.resources.displayMetrics.density
+
+                if (snapshotChanged) {
+                    card.setCardBackgroundColor(snap.surfaceColor)
+                }
+
+                if (snapshotChanged || lastAppliedSelected != selected || lastAppliedStyle != snap.profileCardStyle) {
+                    if (snap.profileCardStyle == 1) {
+                        selectedIndicator.isVisible = false
+                        card.cardElevation = 0f
                         if (selected) {
-                            icon.background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(primary)
-                            }
-                            icon.setImageResource(R.drawable.ic_baseline_check_24)
-                            icon.setColorFilter(Color.WHITE)
-                            val pad = (3f * density + 0.5f).toInt()
-                            icon.setPadding(pad, pad, pad, pad)
+                            card.strokeWidth = snap.selectedStrokeWidthPx
+                            card.strokeColor = snap.primaryColor
                         } else {
-                            val secondary = ctx.getColorAttr(android.R.attr.textColorSecondary)
-                            icon.background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(Color.TRANSPARENT)
-                                setStroke(
-                                    (1.5f * density + 0.5f).toInt().coerceAtLeast(1),
-                                    ColorUtils.setAlphaComponent(secondary, 115),
-                                )
+                            card.strokeWidth = snap.unselectedStrokeWidthPx
+                            card.strokeColor = snap.softStrokeColor
+                        }
+                    } else {
+                        selectedIndicator.isVisible = selected
+                        card.strokeWidth = 0
+                        card.cardElevation = snap.classicElevationPx
+                    }
+                }
+
+                selectCheckIcon?.let { icon ->
+                    if (snapshotChanged || lastAppliedShowCheck != showCheck || (showCheck && lastAppliedSelected != selected)) {
+                        icon.isVisible = showCheck
+                        if (showCheck) {
+                            if (selected) {
+                                icon.background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(snap.primaryColor)
+                                }
+                                icon.setImageResource(R.drawable.ic_baseline_check_24)
+                                icon.setColorFilter(Color.WHITE)
+                                icon.setPadding(snap.checkPadPx, snap.checkPadPx, snap.checkPadPx, snap.checkPadPx)
+                            } else {
+                                icon.background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(Color.TRANSPARENT)
+                                    setStroke(
+                                        snap.checkStrokePx,
+                                        ColorUtils.setAlphaComponent(snap.secondaryTextColor, 115),
+                                    )
+                                }
+                                icon.setImageDrawable(null)
+                                icon.setPadding(0, 0, 0, 0)
                             }
-                            icon.setImageDrawable(null)
-                            icon.setPadding(0, 0, 0, 0)
                         }
                     }
                 }
+
+                lastAppliedSnapshot = snap
+                lastAppliedSelected = selected
+                lastAppliedStyle = snap.profileCardStyle
+                lastAppliedShowCheck = showCheck
             }
 
             private fun speedTestResultText(proxyEntity: ProxyEntity, isCompactRate: Boolean = false): String? {
@@ -7222,9 +7361,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 proxyEntity: ProxyEntity,
                 showTraffic: Boolean,
                 speedTestText: String?,
+                snap: ProfileRenderSnapshot = currentRenderSnapshot(),
             ) {
-                val isCompact = DataStore.compactProfileRows || DataStore.profileViewMode == 1
-                val secondary = requireContext().getColorAttr(android.R.attr.textColorSecondary)
+                val isCompact = snap.compactProfileRows || snap.profileViewMode == 1
+                val secondary = snap.secondaryTextColor
 
                 if (isCompact) {
                     val pingTs = DataStore.getProfileTestTimestampMs(proxyEntity.id)
@@ -7248,14 +7388,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 val ping = proxyEntity.ping
                                 val color = when {
                                     ping <= 0 -> secondary
-                                    ping < 300 -> requireContext().getColour(R.color.material_green_500)
-                                    ping < 800 -> Color.parseColor("#FFA000")
-                                    else -> requireContext().getColour(R.color.material_red_500)
+                                    ping < 300 -> snap.greenColor
+                                    ping < 800 -> snap.amberColor
+                                    else -> snap.redColor
                                 }
                                 appendPart("$ping ms", color)
                             }
                             2, 3 -> {
-                                appendPart(getString(R.string.unavailable), requireContext().getColour(R.color.material_red_500))
+                                appendPart(getString(R.string.unavailable), snap.redColor)
                             }
                             else -> {}
                         }
@@ -7278,12 +7418,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                 when (proxyEntity.status) {
                     1 -> appendPart(
                         getString(R.string.available, proxyEntity.ping),
-                        requireContext().getColour(R.color.material_green_500),
+                        snap.greenColor,
                     )
 
                     2 -> appendPart(
                         proxyEntity.error,
-                        requireContext().getColour(R.color.material_red_500),
+                        snap.redColor,
                     )
 
                     3 -> {
@@ -7291,7 +7431,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         val friendly = Protocols.genFriendlyMsg(error)
                         appendPart(
                             if (friendly.isNotBlank()) friendly else getString(R.string.unavailable),
-                            requireContext().getColour(R.color.material_red_500),
+                            snap.redColor,
                         )
                     }
 
@@ -7309,13 +7449,14 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun bind(proxyEntity: ProxyEntity) {
                 val pf = parentFragment as? ConfigurationFragment ?: return
+                val snap = currentRenderSnapshot()
 
                 entity = proxyEntity
                 val bean = proxyEntity.requireBean()
 
                 profileName.text = bean.displayName()
 
-                val isCompactRow = DataStore.compactProfileRows
+                val isCompactRow = snap.compactProfileRows
                 if (isCompactRow) {
                     val groupLabel = if (isAllGroupsTab) {
                         pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }
@@ -7325,7 +7466,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (groupLabel != null) {
                         val raw = bean.displayName()
                         val suffix = "  · $groupLabel"
-                        val secondary = requireContext().getColorAttr(android.R.attr.textColorSecondary)
+                        val secondary = snap.secondaryTextColor
                         profileName.text = SpannableStringBuilder(raw).apply {
                             val start = length
                             append(suffix)
@@ -7361,7 +7502,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     } else null
                     val speedTestText = liveText ?: speedTestResultText(proxyEntity, true)
 
-                    bindTestResult(proxyEntity, false, speedTestText)
+                    bindTestResult(proxyEntity, false, speedTestText, snap)
 
                     val selected = pf.isSelectedProfile(proxyEntity.id)
                     val started = selected && DataStore.serviceState.started && pf.isCurrentProfile(proxyEntity.id)
@@ -7374,27 +7515,45 @@ class ConfigurationFragment @JvmOverloads constructor(
                     return
                 }
                 profileType.text = proxyEntity.displayType()
-                val protocolColor = requireContext().getProtocolColor(proxyEntity.type)
-                val chipBg = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp2px(6).toFloat()
-                    setColor(ColorUtils.setAlphaComponent(protocolColor, (255 * 0.12).toInt()))
+                val protocolColor = getCachedProtocolColor(view.context, proxyEntity.type)
+                val chipRadius = snap.dp6.toFloat()
+                if (lastTypeChipRadius != chipRadius) {
+                    typeChipBg.cornerRadius = chipRadius
+                    lastTypeChipRadius = chipRadius
                 }
-                profileType.background = chipBg
+                val chipColor = ColorUtils.setAlphaComponent(protocolColor, 31)
+                if (lastTypeChipColor != chipColor) {
+                    typeChipBg.setColor(chipColor)
+                    lastTypeChipColor = chipColor
+                }
+                if (profileType.background !== typeChipBg) {
+                    profileType.background = typeChipBg
+                }
                 profileType.setTextColor(protocolColor)
 
-                val isCompact = DataStore.profileViewMode == 1
-                val isDoubleColumn = DataStore.groupLayoutMode == 1
-                val cardFactor = UiScaleManager.profileCardFactor()
-                val bottomHPad = dp2px(if (isDoubleColumn) 10 else 12)
-                profileBottomRow?.setPadding(bottomHPad, 0, bottomHPad, dp2px(6))
-                val typeHPad = (dp2px(if (isDoubleColumn) 6 else 8) * cardFactor).toInt().coerceAtLeast(dp2px(4))
-                val typeVPad = (dp2px(2) * cardFactor).toInt().coerceAtLeast(dp2px(1))
-                profileType.setPadding(typeHPad, typeVPad, typeHPad, typeVPad)
-                val statusMarginStart = dp2px(if (isDoubleColumn) 4 else 8)
-                (profileStatus.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                    if (lp.marginStart != statusMarginStart) {
-                        lp.marginStart = statusMarginStart
-                        profileStatus.layoutParams = lp
+                val isCompact = snap.profileViewMode == 1
+                val isDoubleColumn = snap.groupLayoutMode == 1
+                val cardFactor = snap.profileCardFactor
+                val bottomHPad = if (isDoubleColumn) snap.dp10 else snap.dp12
+                if (lastBottomHPad != bottomHPad) {
+                    lastBottomHPad = bottomHPad
+                    profileBottomRow?.setPadding(bottomHPad, 0, bottomHPad, snap.dp6)
+                }
+                val typeHPad = ((if (isDoubleColumn) snap.dp6 else snap.dp8) * cardFactor).toInt().coerceAtLeast(snap.dp4)
+                val typeVPad = (snap.dp2 * cardFactor).toInt().coerceAtLeast(snap.dp1)
+                if (lastTypeHPad != typeHPad || lastTypeVPad != typeVPad) {
+                    lastTypeHPad = typeHPad
+                    lastTypeVPad = typeVPad
+                    profileType.setPadding(typeHPad, typeVPad, typeHPad, typeVPad)
+                }
+                val statusMarginStart = if (isDoubleColumn) snap.dp4 else snap.dp8
+                if (lastStatusMarginStart != statusMarginStart) {
+                    lastStatusMarginStart = statusMarginStart
+                    (profileStatus.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                        if (lp.marginStart != statusMarginStart) {
+                            lp.marginStart = statusMarginStart
+                            profileStatus.layoutParams = lp
+                        }
                     }
                 }
 
@@ -7430,38 +7589,42 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val address = adapter?.resolveProfileMiddleText(proxyEntity, bean) ?: ""
                 profileAddress.text = address
-                profileAddress.setTextColor(requireContext().getColorAttr(android.R.attr.textColorSecondary))
+                profileAddress.setTextColor(snap.secondaryTextColor)
                 profileAddress.isSelected = true
 
                 val middleRow = trafficText.parent as? LinearLayout
                 if (middleRow != null) {
-                    if (isDoubleColumn && showTraffic && address.isNotBlank()) {
-                        middleRow.orientation = LinearLayout.VERTICAL
-                        val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
-                        if (addrLp != null) {
-                            addrLp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                            addrLp.weight = 0f
-                            profileAddress.layoutParams = addrLp
-                        }
-                        val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
-                        if (trafLp != null) {
-                            trafLp.topMargin = dp2px(2)
-                            trafLp.gravity = Gravity.END
-                            trafficText.layoutParams = trafLp
-                        }
-                    } else {
-                        middleRow.orientation = LinearLayout.HORIZONTAL
-                        val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
-                        if (addrLp != null) {
-                            addrLp.width = 0
-                            addrLp.weight = 1f
-                            profileAddress.layoutParams = addrLp
-                        }
-                        val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
-                        if (trafLp != null) {
-                            trafLp.topMargin = 0
-                            trafLp.gravity = Gravity.NO_GRAVITY
-                            trafficText.layoutParams = trafLp
+                    val wantVertical = isDoubleColumn && showTraffic && address.isNotBlank()
+                    if (lastMiddleVertical != wantVertical) {
+                        lastMiddleVertical = wantVertical
+                        if (wantVertical) {
+                            middleRow.orientation = LinearLayout.VERTICAL
+                            val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
+                            if (addrLp != null) {
+                                addrLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                                addrLp.weight = 0f
+                                profileAddress.layoutParams = addrLp
+                            }
+                            val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
+                            if (trafLp != null) {
+                                trafLp.topMargin = snap.dp2
+                                trafLp.gravity = Gravity.END
+                                trafficText.layoutParams = trafLp
+                            }
+                        } else {
+                            middleRow.orientation = LinearLayout.HORIZONTAL
+                            val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
+                            if (addrLp != null) {
+                                addrLp.width = 0
+                                addrLp.weight = 1f
+                                profileAddress.layoutParams = addrLp
+                            }
+                            val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
+                            if (trafLp != null) {
+                                trafLp.topMargin = 0
+                                trafLp.gravity = Gravity.NO_GRAVITY
+                                trafficText.layoutParams = trafLp
+                            }
                         }
                     }
                 }
@@ -7475,7 +7638,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 lastSelfHasMiddleRow = !trafficRowEmpty
 
-                bindTestResult(proxyEntity, showTraffic, speedTestText)
+                bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
 
                 editButton.isGone = true
                 shareLayout.isGone = true
@@ -7529,7 +7692,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
 
-                if (DataStore.profileViewMode == 1) {
+                val snap = currentRenderSnapshot()
+                if (snap.profileViewMode == 1) {
                     trafficText.isVisible = false
                     lastBoundTx = proxyEntity.tx
                     lastBoundRx = proxyEntity.rx
@@ -7544,9 +7708,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (proxyEntity.status <= 0 && speedTestResultText(proxyEntity) == null) {
                     if (profileStatus.text?.toString() != traffic) {
                         profileStatus.text = traffic
-                        profileStatus.setTextColor(
-                            requireContext().getColorAttr(android.R.attr.textColorSecondary)
-                        )
+                        profileStatus.setTextColor(snap.secondaryTextColor)
                     }
                 } else if (trafficText.text?.toString() != traffic) {
                     trafficText.text = traffic

@@ -30,6 +30,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import moe.matsuri.nb4a.TempDatabase
+import java.util.concurrent.ConcurrentHashMap
 
 object DataStore : OnPreferenceDataStoreChangeListener {
 
@@ -549,23 +550,34 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerNameExclude by profileCacheStore.string("balancerNameExclude") { "" }
     var balancerNameInclude by profileCacheStore.string("balancerNameInclude") { "" }
 
+    private val profileTestTsCache = ConcurrentHashMap<Long, Long>()
+    private val profileSpeedTestTsCache = ConcurrentHashMap<Long, Long>()
+
     fun getProfileTestTimestampMs(profileId: Long): Long {
         if (profileId <= 0L) return 0L
-        return runCatching { configurationStore.getLong("profile_test_ts_$profileId", 0L) }.getOrDefault(0L)
+        profileTestTsCache[profileId]?.let { return it }
+        val loaded = runCatching { configurationStore.getLong("profile_test_ts_$profileId", 0L) }.getOrDefault(0L)
+        profileTestTsCache[profileId] = loaded
+        return loaded
     }
 
     fun recordProfileTestTimestamp(profileId: Long, nowMs: Long = System.currentTimeMillis()) {
         if (profileId <= 0L) return
+        profileTestTsCache[profileId] = nowMs
         runCatching { configurationStore.putLong("profile_test_ts_$profileId", nowMs) }
     }
 
     fun getProfileSpeedTestTimestampMs(profileId: Long): Long {
         if (profileId <= 0L) return 0L
-        return runCatching { configurationStore.getLong("profile_speed_test_ts_$profileId", 0L) }.getOrDefault(0L)
+        profileSpeedTestTsCache[profileId]?.let { return it }
+        val loaded = runCatching { configurationStore.getLong("profile_speed_test_ts_$profileId", 0L) }.getOrDefault(0L)
+        profileSpeedTestTsCache[profileId] = loaded
+        return loaded
     }
 
     fun recordProfileSpeedTestTimestamp(profileId: Long, nowMs: Long = System.currentTimeMillis()) {
         if (profileId <= 0L) return
+        profileSpeedTestTsCache[profileId] = nowMs
         runCatching { configurationStore.putLong("profile_speed_test_ts_$profileId", nowMs) }
     }
 

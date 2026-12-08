@@ -19,7 +19,7 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+            <io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView
                 android:id="@+id/group_list"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -31,7 +31,7 @@
                 app:fastScrollThumbColor="?colorPrimary"
                 app:fastScrollThumbInactiveColor="?colorPrimary">
 
-            </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
+            </io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView>
 
             <TextView
                 android:id="@+id/empty_group_search_text"
