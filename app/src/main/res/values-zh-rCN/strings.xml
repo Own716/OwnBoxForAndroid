@@ -100,7 +100,12 @@
     <string name="lan_sharing_device_hotspot">热点客户端</string>
     <string name="lan_sharing_device_wifi">局域网客户端</string>
     <string name="lan_sharing_device_active">%1$d 个活跃连接</string>
+    <string name="lan_sharing_device_idle_connected">空闲中 · %1$d 连接</string>
+    <string name="lan_sharing_device_standby">已连热点 · 暂无代理流量</string>
     <string name="lan_sharing_device_idle">空闲 (最近活跃)</string>
+    <string name="lan_sharing_device_disconnect">断开</string>
+    <string name="lan_sharing_device_disconnected_toast">已断开 %1$s（%2$d 条连接）</string>
+    <string name="lan_sharing_device_disconnected_empty_toast">已移除 %1$s</string>
     <string name="lan_sharing_device_recent">最近访问：%1$s</string>
     <string name="lan_sharing_device_total">累计 %1$s</string>
     <string name="lan_sharing_service_restarting">正在应用设置并重启核心…</string>

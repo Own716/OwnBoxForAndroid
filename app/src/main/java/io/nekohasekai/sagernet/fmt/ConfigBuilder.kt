@@ -1589,6 +1589,10 @@ fun buildConfig(
                 tag = TAG_MIXED
                 listen = bind
                 listen_port = DataStore.mixedPort
+                if (DataStore.allowAccess) {
+                    // Recycle idle shared UDP sessions faster so disconnected peer states clear promptly.
+                    udp_timeout = 60L
+                }
                 if (DataStore.mixedInboundNeedsAuth) {
                     users = listOf(User().also { u ->
                         u.username = DataStore.mixedUsername

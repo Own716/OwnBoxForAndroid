@@ -105,10 +105,28 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
+                android:gravity="end"
                 android:textAppearance="?attr/textAppearanceCaption"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textSize="11sp"
-                tools:text="▲ 124 KB  ▼ 1.5 MB" />
+                tools:text="▲ 124 KB\n▼ 1.5 MB" />
+
+            <TextView
+                android:id="@+id/btn_disconnect_device"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_chip_rounded"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="@string/lan_sharing_device_disconnect"
+                android:textAppearance="?attr/textAppearanceCaption"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:visibility="visible" />
 
         </LinearLayout>
 

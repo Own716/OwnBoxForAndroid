@@ -413,4 +413,214 @@ class LanSharingClientTrackerTest {
         )
         assertTrue(autoExpired.isEmpty())
     }
+
+    @Test
+    fun parseValidArpAndIpNeighFiltersStaleEntries() {
+        val arp = """
+            IP address       HW type     Flags       HW address            Mask     Device
+            192.168.43.88    0x1         0x2         aa:bb:cc:dd:ee:01     *        ap0
+            192.168.43.99    0x1         0x0         aa:bb:cc:dd:ee:02     *        ap0
+            192.168.43.100   0x1         0x2         00:00:00:00:00:00     *        ap0
+            192.168.43.1     0x1         0x2         aa:bb:cc:dd:ee:03     *        ap0
+        """.trimIndent()
+        val validArp = LanSharingClientTracker.parseValidArpClients(
+            arpContent = arp,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+        )
+        assertEquals(setOf("192.168.43.88"), validArp)
+
+        val neigh = """
+            192.168.43.88 dev ap0 lladdr aa:bb:cc:dd:ee:01 REACHABLE
+            192.168.43.89 dev ap0 lladdr aa:bb:cc:dd:ee:04 STALE
+            192.168.43.90 dev ap0 lladdr aa:bb:cc:dd:ee:05 DELAY
+            192.168.43.91 dev ap0 FAILED
+            192.168.43.92 dev ap0 INCOMPLETE
+        """.trimIndent()
+        val (reachable, unreachable) = LanSharingClientTracker.parseIpNeighbors(
+            ipNeighOutput = neigh,
+            detectedHotspotIp = "192.168.43.1",
+        )
+        assertEquals(setOf("192.168.43.88", "192.168.43.90"), reachable)
+        assertEquals(setOf("192.168.43.91", "192.168.43.92"), unreachable)
+    }
+
+    @Test
+    fun aggregator_tracksTrueTrafficActivityIdleTransitionAndManualDisconnect() {
+        val t0 = 1_700_000_000_000L
+        val aggregator = LanClientAggregator(idleTimeoutMs = 5_000L, trafficIdleThresholdMs = 8_000L)
+
+        val activePc = ParsedLanConnection(
+            id = "c-pc-idle",
+            sourceIp = "192.168.50.88",
+            inbound = "mixed-in",
+            inboundType = "mixed/mixed-in",
+            host = "example.com:443",
+            upload = 1000L,
+            download = 2000L,
+            active = true,
+            timestampMs = t0,
+        )
+        val snap0 = aggregator.update(
+            connections = listOf(activePc),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0,
+        )
+        assertEquals(1, snap0.size)
+        assertTrue(snap0[0].isTrafficActive)
+        assertEquals(listOf("c-pc-idle"), snap0[0].activeConnectionIds)
+
+        // 10s later with same byte counters -> still 1 open TCP handle, but marked idle (isTrafficActive = false)
+        val snapSilent = aggregator.update(
+            connections = listOf(activePc),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 10_000L,
+        )
+        assertEquals(1, snapSilent.size)
+        assertEquals(1, snapSilent[0].activeConnections)
+        assertFalse(snapSilent[0].isTrafficActive)
+
+        // Byte growth restores isTrafficActive = true immediately
+        val snapResumed = aggregator.update(
+            connections = listOf(activePc.copy(download = 4096L)),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 12_000L,
+        )
+        assertTrue(snapResumed[0].isTrafficActive)
+
+        // Manual disconnect hides device immediately and blocks closed connection replay
+        aggregator.markDeviceDisconnected("192.168.50.88", t0 + 13_000L)
+        val afterDisconnect = aggregator.update(
+            connections = listOf(activePc.copy(active = false, timestampMs = t0 + 12_500L)),
+            hotspotActive = false,
+            detectedHotspotIp = null,
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 14_000L,
+        )
+        assertTrue(afterDisconnect.isEmpty())
+    }
+
+    @Test
+    fun zombieFinderTargetsOnlyUnreachableOrOffHotspotClients() {
+        val nowMs = 1_700_000_020_000L
+        val snapshots = listOf(
+            LanClientSnapshot(
+                ip = "192.168.43.88",
+                activeConnections = 2,
+                uploadBytes = 100L,
+                downloadBytes = 200L,
+                lastHost = "a.com:443",
+                lastSeenTime = nowMs,
+                isHotspot = true,
+                activeConnectionIds = listOf("h-1", "h-2"),
+                isTrafficActive = false,
+                lastTrafficTimeMs = nowMs - 9_000L,
+            ),
+            LanClientSnapshot(
+                ip = "192.168.43.89",
+                activeConnections = 1,
+                uploadBytes = 100L,
+                downloadBytes = 200L,
+                lastHost = "b.com:443",
+                lastSeenTime = nowMs,
+                isHotspot = true,
+                activeConnectionIds = listOf("h-3"),
+                isTrafficActive = true,
+                lastTrafficTimeMs = nowMs - 1_000L,
+            ),
+            LanClientSnapshot(
+                ip = "192.168.50.88",
+                activeConnections = 1,
+                uploadBytes = 100L,
+                downloadBytes = 200L,
+                lastHost = "pc.com:443",
+                lastSeenTime = nowMs,
+                isHotspot = false,
+                activeConnectionIds = listOf("w-1"),
+                isTrafficActive = false,
+                lastTrafficTimeMs = nowMs - 20_000L,
+            ),
+        )
+
+        val zombiesOn = LanSharingClientTracker.findStaleHotspotZombieConnectionIds(
+            snapshots = snapshots,
+            hotspotActive = true,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+            unreachableHotspotIps = setOf("192.168.43.88", "192.168.50.88"),
+            nowMs = nowMs,
+        )
+        assertEquals(mapOf("192.168.43.88" to listOf("h-1", "h-2")), zombiesOn)
+
+        // When hotspot turns off, hotspot-subnet lingering connections are reaped while Wi-Fi LAN client stays untouched
+        val zombiesOff = LanSharingClientTracker.findStaleHotspotZombieConnectionIds(
+            snapshots = snapshots.map { it.copy(isHotspot = false) },
+            hotspotActive = false,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+            unreachableHotspotIps = emptySet(),
+            nowMs = nowMs,
+        )
+        assertEquals(
+            mapOf(
+                "192.168.43.88" to listOf("h-1", "h-2"),
+                "192.168.43.89" to listOf("h-3"),
+            ),
+            zombiesOff,
+        )
+    }
+
+    @Test
+    fun arpPresenceNeverResurrectsRecentlyClosedProxyDevice() {
+        val t0 = 1_700_000_000_000L
+        val aggregator = LanClientAggregator(idleTimeoutMs = 5_000L)
+
+        val activeHotspot = ParsedLanConnection(
+            id = "h-conn-1",
+            sourceIp = "192.168.43.88",
+            inbound = "mixed-in",
+            inboundType = "mixed/mixed-in",
+            host = "example.com:443",
+            upload = 100L,
+            download = 500L,
+            active = true,
+            timestampMs = t0,
+        )
+        aggregator.update(
+            connections = listOf(activeHotspot),
+            arpClients = setOf("192.168.43.88"),
+            hotspotActive = true,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0,
+        )
+
+        // Closed at t0+1s, even if ARP stays cached through t0+7s, device must be pruned (> 5s since closed at t0+1s).
+        val closedHotspot = activeHotspot.copy(active = false, timestampMs = t0 + 1_000L)
+        val afterClose1 = aggregator.update(
+            connections = listOf(closedHotspot),
+            arpClients = setOf("192.168.43.88"),
+            hotspotActive = true,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 2_000L,
+        )
+        assertEquals(1, afterClose1.size)
+
+        val afterCloseExpired = aggregator.update(
+            connections = listOf(closedHotspot),
+            arpClients = setOf("192.168.43.88"),
+            hotspotActive = true,
+            detectedHotspotIp = "192.168.43.1",
+            detectedWifiIp = "192.168.50.10",
+            nowMs = t0 + 7_500L,
+        )
+        assertTrue(afterCloseExpired.isEmpty())
+    }
 }

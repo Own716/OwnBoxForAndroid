@@ -19,7 +19,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -35,7 +38,9 @@ import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.ActivityLanSharingBinding
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.utils.Theme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -44,9 +49,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
 
@@ -92,6 +100,9 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private val clientAggregator = LanClientAggregator()
+    private val pollGeneration = AtomicLong(0L)
+    private var pollJob: Job? = null
+    private val lastHotspotProbeAt = ConcurrentHashMap<String, Long>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -535,31 +546,33 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun fetchClientsFromArp(localIps: Set<String>): Set<String> {
-        val ips = mutableSetOf<String>()
-        runCatching {
+        val arpContent = runCatching {
             val file = File("/proc/net/arp")
-            if (file.exists() && file.canRead()) {
-                file.forEachLine { line ->
-                    val tokens = line.trim().split("\\s+".toRegex())
-                    if (tokens.size >= 4 && tokens[0] != "IP") {
-                        val ip = LanSharingClientTracker.normalizeIp(tokens[0])
-                        val mac = tokens[3]
-                        if (ip.isNotEmpty() &&
-                            mac != "00:00:00:00:00:00" &&
-                            !LanSharingClientTracker.isLocalAddress(
-                                rawIp = ip,
-                                localIps = localIps,
-                                detectedWifiIp = detectedWifiIp,
-                                detectedHotspotIp = detectedHotspotIp,
-                            )
-                        ) {
-                            ips.add(ip)
-                        }
-                    }
-                }
-            }
-        }
-        return ips
+            if (file.exists() && file.canRead()) file.readText() else ""
+        }.getOrDefault("")
+        return LanSharingClientTracker.parseValidArpClients(
+            arpContent = arpContent,
+            localIps = localIps,
+            detectedWifiIp = detectedWifiIp,
+            detectedHotspotIp = detectedHotspotIp,
+        )
+    }
+
+    private fun fetchNeighborStatus(localIps: Set<String>): Pair<Set<String>, Set<String>> {
+        val arpClients = fetchClientsFromArp(localIps)
+        val ipNeighOutput = runCatching {
+            val proc = ProcessBuilder("ip", "neigh", "show")
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+        val (neighReachable, neighUnreachable) = LanSharingClientTracker.parseIpNeighbors(
+            ipNeighOutput = ipNeighOutput,
+            localIps = localIps,
+            detectedWifiIp = detectedWifiIp,
+            detectedHotspotIp = detectedHotspotIp,
+        )
+        return (arpClients + neighReachable) to neighUnreachable
     }
 
     private fun fetchLanConnections(nowMs: Long): List<ParsedLanConnection> {
@@ -588,6 +601,10 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun pollClientDevices(forceRefresh: Boolean = false) {
         if (!DataStore.serviceState.connected || !DataStore.allowAccess) {
+            pollGeneration.incrementAndGet()
+            pollJob?.cancel()
+            pollJob = null
+            lastHotspotProbeAt.clear()
             clientAggregator.clear()
             binding.badgeDevicesCount.text = getString(R.string.lan_sharing_no_devices)
             binding.layoutNoDevices.visibility = View.VISIBLE
@@ -602,29 +619,143 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
 
-        val hotspotActive = isHotspotCurrentlyActive
-        val wifiIp = detectedWifiIp
-        val hotspotIp = detectedHotspotIp
-
-        lifecycleScope.launch(Dispatchers.IO) {
+        val generation = pollGeneration.incrementAndGet()
+        pollJob?.cancel()
+        pollJob = lifecycleScope.launch(Dispatchers.IO) {
             val nowMs = System.currentTimeMillis()
+            val liveHotspotActive = isHotspotActive()
+            val prevHotspotActive = isHotspotCurrentlyActive
             val localIps = collectLocalInterfaceIps()
             val connections = fetchLanConnections(nowMs)
-            val arpClients = if (hotspotActive && !forceRefresh) fetchClientsFromArp(localIps) else emptySet()
+            val (arpClients, neighUnreachable) = fetchNeighborStatus(localIps)
 
-            withContext(Dispatchers.Main) {
-                if (isFinishing || isDestroyed) return@withContext
-                val displayList = clientAggregator.update(
+            val wifiIp = detectedWifiIp
+            val hotspotIp = detectedHotspotIp
+
+            val displayList = withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed || generation != pollGeneration.get()) return@withContext emptyList()
+                if (liveHotspotActive != prevHotspotActive) {
+                    refreshNetworkInfo()
+                }
+                val list = clientAggregator.update(
                     connections = connections,
-                    arpClients = arpClients,
-                    hotspotActive = hotspotActive,
+                    arpClients = if (liveHotspotActive && !forceRefresh) arpClients else emptySet(),
+                    hotspotActive = liveHotspotActive,
                     detectedHotspotIp = hotspotIp,
                     detectedWifiIp = wifiIp,
                     localIps = localIps,
                     nowMs = nowMs,
                     forceRefresh = forceRefresh,
+                    unreachableIps = neighUnreachable,
                 )
-                renderClientDevices(displayList)
+                renderClientDevices(list)
+                list
+            }
+
+            if (isFinishing || isDestroyed || generation != pollGeneration.get() || displayList.isEmpty()) {
+                return@launch
+            }
+
+            // Probe silent hotspot peers (>= 8s without byte growth) to reap half-open zombie sockets quickly.
+            val confirmedUnreachable = HashSet(neighUnreachable)
+            if (liveHotspotActive) {
+                for (snap in displayList) {
+                    if (!snap.isHotspot || snap.activeConnectionIds.isEmpty()) continue
+                    if (snap.isTrafficActive || (nowMs - snap.lastTrafficTimeMs) < 8_000L) continue
+                    if (snap.ip in confirmedUnreachable) continue
+                    val prevProbe = lastHotspotProbeAt[snap.ip] ?: 0L
+                    if (!forceRefresh && (nowMs - prevProbe) < 4_000L) continue
+                    lastHotspotProbeAt[snap.ip] = nowMs
+
+                    val reachable = runCatching { InetAddress.getByName(snap.ip).isReachable(450) }.getOrDefault(false)
+                    if (!reachable) {
+                        val (refreshedArp, refreshedUnreachable) = fetchNeighborStatus(localIps)
+                        if (snap.ip in refreshedUnreachable || snap.ip !in refreshedArp) {
+                            confirmedUnreachable.add(snap.ip)
+                        }
+                    }
+                }
+            }
+
+            val zombieMap = LanSharingClientTracker.findStaleHotspotZombieConnectionIds(
+                snapshots = displayList,
+                hotspotActive = liveHotspotActive,
+                detectedHotspotIp = hotspotIp,
+                detectedWifiIp = wifiIp,
+                unreachableHotspotIps = confirmedUnreachable,
+                nowMs = nowMs,
+            )
+            if (zombieMap.isEmpty()) return@launch
+
+            val svc = connection.service
+            var closedAny = false
+            for ((ip, ids) in zombieMap) {
+                for (id in ids) {
+                    if (runCatching { svc?.closeActiveConnection(id) == true }.getOrDefault(false)) {
+                        closedAny = true
+                    }
+                }
+                lastHotspotProbeAt.remove(ip)
+            }
+            if (!closedAny) return@launch
+
+            val freshAfterClose = fetchLanConnections(System.currentTimeMillis())
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed || generation != pollGeneration.get()) return@withContext
+                val nowAfter = System.currentTimeMillis()
+                for (ip in zombieMap.keys) {
+                    clientAggregator.markDeviceDisconnected(ip, nowAfter)
+                }
+                val updatedList = clientAggregator.update(
+                    connections = freshAfterClose,
+                    arpClients = emptySet(),
+                    hotspotActive = liveHotspotActive,
+                    detectedHotspotIp = hotspotIp,
+                    detectedWifiIp = wifiIp,
+                    localIps = localIps,
+                    nowMs = nowAfter,
+                    forceRefresh = true,
+                    unreachableIps = confirmedUnreachable,
+                )
+                renderClientDevices(updatedList)
+            }
+        }
+    }
+
+    private fun disconnectClientDevice(dev: LanClientSnapshot) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            val freshConns = fetchLanConnections(nowMs)
+            val idsToClose = LinkedHashSet<String>(dev.activeConnectionIds)
+            for (c in freshConns) {
+                if (c.active &&
+                    LanSharingClientTracker.normalizeIp(c.sourceIp) == dev.ip &&
+                    LanSharingClientTracker.isSharedProxyInbound(c.inbound, c.inboundType) &&
+                    c.id.isNotBlank()
+                ) {
+                    idsToClose.add(c.id)
+                }
+            }
+            val svc = connection.service
+            var closedCount = 0
+            for (id in idsToClose) {
+                if (runCatching { svc?.closeActiveConnection(id) == true }.getOrDefault(false)) {
+                    closedCount++
+                }
+            }
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed) return@withContext
+                clientAggregator.markDeviceDisconnected(dev.ip, System.currentTimeMillis())
+                Toast.makeText(
+                    this@LanSharingActivity,
+                    if (closedCount > 0) {
+                        getString(R.string.lan_sharing_device_disconnected_toast, dev.ip, closedCount)
+                    } else {
+                        getString(R.string.lan_sharing_device_disconnected_empty_toast, dev.ip)
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+                pollClientDevices(forceRefresh = true)
             }
         }
     }
@@ -637,6 +768,10 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             binding.layoutDevicesList.visibility = View.GONE
             binding.textNoDevicesHint.text = getString(R.string.lan_sharing_no_devices_hint)
         } else {
+            val isNight = Theme.usingNightMode(this)
+            val disconnectRed = if (isNight) Color.parseColor("#F87171") else Color.parseColor("#DC2626")
+            val density = resources.displayMetrics.density
+
             binding.badgeDevicesCount.text = getString(R.string.lan_sharing_devices_count, displayList.size)
             binding.layoutNoDevices.visibility = View.GONE
             binding.layoutDevicesList.visibility = View.VISIBLE
@@ -649,17 +784,19 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                 val textDetail = itemView.findViewById<TextView>(R.id.text_device_status_detail)
                 val textTraffic = itemView.findViewById<TextView>(R.id.text_device_traffic)
                 val dotStatus = itemView.findViewById<View>(R.id.dot_device_status)
+                val btnDisconnect = itemView.findViewById<TextView>(R.id.btn_disconnect_device)
 
                 textIp.text = dev.ip
                 badgeType.text = if (dev.isHotspot) getString(R.string.lan_sharing_device_hotspot) else getString(R.string.lan_sharing_device_wifi)
 
                 dotStatus.setBackgroundResource(
-                    if (dev.activeConnections > 0) R.drawable.bg_status_dot_green else R.drawable.bg_status_dot_gray
+                    if (dev.isTrafficActive) R.drawable.bg_status_dot_green else R.drawable.bg_status_dot_gray
                 )
-                val statusSegment = if (dev.activeConnections > 0) {
-                    getString(R.string.lan_sharing_device_active, dev.activeConnections)
-                } else {
-                    getString(R.string.lan_sharing_device_idle)
+                val statusSegment = when {
+                    dev.isTrafficActive -> getString(R.string.lan_sharing_device_active, dev.activeConnections)
+                    dev.activeConnections > 0 -> getString(R.string.lan_sharing_device_idle_connected, dev.activeConnections)
+                    dev.isStandbyOnly -> getString(R.string.lan_sharing_device_standby)
+                    else -> getString(R.string.lan_sharing_device_idle)
                 }
                 val detailParts = ArrayList<String>(3)
                 detailParts.add(statusSegment)
@@ -677,6 +814,21 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                 val upSpeed = getString(R.string.speed, Formatter.formatFileSize(this, dev.uploadSpeedBps))
                 val downSpeed = getString(R.string.speed, Formatter.formatFileSize(this, dev.downloadSpeedBps))
                 textTraffic.text = "▲ $upSpeed\n▼ $downSpeed"
+
+                if (dev.activeConnections > 0) {
+                    btnDisconnect.visibility = View.VISIBLE
+                    btnDisconnect.setTextColor(disconnectRed)
+                    btnDisconnect.background = GradientDrawable().apply {
+                        cornerRadius = 8f * density
+                        setColor(ColorUtils.setAlphaComponent(disconnectRed, (255 * 0.12).toInt()))
+                    }
+                    btnDisconnect.setOnClickListener {
+                        it.isEnabled = false
+                        disconnectClientDevice(dev)
+                    }
+                } else {
+                    btnDisconnect.visibility = View.GONE
+                }
 
                 binding.layoutDevicesList.addView(itemView)
             }

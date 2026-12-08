@@ -145,7 +145,12 @@
     <string name="lan_sharing_device_hotspot">Hotspot Client</string>
     <string name="lan_sharing_device_wifi">LAN Client</string>
     <string name="lan_sharing_device_active">%1$d active connection(s)</string>
+    <string name="lan_sharing_device_idle_connected">Idle · %1$d conn</string>
+    <string name="lan_sharing_device_standby">Hotspot connected · No proxy traffic</string>
     <string name="lan_sharing_device_idle">Idle (recently active)</string>
+    <string name="lan_sharing_device_disconnect">Disconnect</string>
+    <string name="lan_sharing_device_disconnected_toast">Disconnected %1$s (%2$d connection(s))</string>
+    <string name="lan_sharing_device_disconnected_empty_toast">Cleared %1$s</string>
     <string name="lan_sharing_device_recent">Recent: %1$s</string>
     <string name="lan_sharing_device_total">Total %1$s</string>
     <string name="lan_sharing_service_restarting">Applying settings and restarting core...</string>
