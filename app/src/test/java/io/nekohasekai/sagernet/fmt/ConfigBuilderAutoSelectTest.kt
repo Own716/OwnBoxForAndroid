@@ -374,4 +374,45 @@ class ConfigBuilderAutoSelectTest {
         // Unmatched mFallback stays in outbounds as implicit fallback tier
         assertTrue(outbounds.any { it.contains("US Backup 01") })
     }
+
+    @Test
+    fun buildAutoSelectOutboundExcludesFailedNodesWithStalePingAndClampsUint16() {
+        val dead2 = socksEntity(1L, "Dead2", status = 2, ping = 35)
+        val dead3 = socksEntity(2L, "Dead3", status = 3, ping = 20)
+        val deadNeg = socksEntity(3L, "DeadNeg", status = -1, ping = 10)
+        val untested = socksEntity(4L, "Untested", status = 0, ping = 0)
+        val healthyFast = socksEntity(5L, "HealthyFast", status = 1, ping = 80)
+        val healthyHuge = socksEntity(6L, "HealthyHuge", status = 1, ping = 999999)
+
+        val balancer = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_LATENCY
+            balanceEnabled = false
+            interval = 300
+        }
+
+        val option = buildAutoSelectOutbound(
+            balancer = balancer,
+            memberEntities = listOf(dead2, dead3, deadNeg, untested, healthyFast, healthyHuge),
+            memberTags = listOf("tag-dead2", "tag-dead3", "tag-deadneg", "tag-untested", "tag-fast", "tag-huge"),
+            customTag = "SG-Latency-Filter",
+        )
+
+        val map = option.asMap()
+        @Suppress("UNCHECKED_CAST")
+        val initialDelays = map["initial_delays"] as Map<String, Number>
+        assertEquals(2, initialDelays.size)
+        assertEquals(80, initialDelays["tag-fast"]?.toInt())
+        assertEquals(65535, initialDelays["tag-huge"]?.toInt())
+        assertFalse(initialDelays.containsKey("tag-dead2"))
+        assertFalse(initialDelays.containsKey("tag-dead3"))
+        assertFalse(initialDelays.containsKey("tag-deadneg"))
+        assertFalse(initialDelays.containsKey("tag-untested"))
+
+        @Suppress("UNCHECKED_CAST")
+        val outbounds = map["outbounds"] as List<String>
+        assertEquals(
+            listOf("tag-fast", "tag-huge", "tag-untested", "tag-dead2", "tag-dead3", "tag-deadneg"),
+            outbounds,
+        )
+    }
 }

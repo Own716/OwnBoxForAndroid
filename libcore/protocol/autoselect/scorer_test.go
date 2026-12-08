@@ -342,3 +342,80 @@ func TestScorerFlapProtectionRequiresTwoCleanProbesAndCooldownWhileBackupHealthy
 		t.Fatalf("expected immediate failover to n1 when backup n2 fails even if n1 is flap-gated, got %q", active)
 	}
 }
+
+func TestScorerUnmeasuredZeroDelayNeverBeatsMeasuredOrBreaksTolerance(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	tol := uint16(30)
+
+	// 1. Latency mode: unmeasured available node (delay == 0, e.g. from promoteRecoveredNode)
+	// must NOT rank ahead of measured 40ms node or trigger tolerance switchover.
+	optsLat := AutoSelectOptions{
+		Outbounds:     []string{"node-a", "node-b"},
+		SelectionMode: SelectionModeLatency,
+		Tolerance:     &tol,
+	}.normalized()
+	sLat := newScorer([]string{"node-a", "node-b"}, optsLat)
+	sLat.recordSample("node-a", 40, nil, now)
+	sLat.recordSample("node-b", 0, errTestFail, now)
+	if active, _ := sLat.evaluate(now, nil); active != "node-a" {
+		t.Fatalf("expected node-a initially, got %q", active)
+	}
+
+	// Simulate node-b marking available=true with lastDelay=0 (promoteRecoveredNode)
+	sLat.mu.Lock()
+	sLat.members["node-b"].consecutiveFails = 0
+	sLat.members["node-b"].lastError = ""
+	sLat.members["node-b"].available = true
+	sLat.mu.Unlock()
+
+	if active, _ := sLat.evaluate(now.Add(5*time.Second), nil); active != "node-a" {
+		t.Fatalf("expected measured 40ms node-a to hold against unmeasured 0ms node-b, got %q", active)
+	}
+
+	// Once node-b is actually measured at 5ms (diff 35ms > 30ms tolerance), switching is allowed.
+	sLat.recordSample("node-b", 5, nil, now.Add(10*time.Second))
+	if active, reason := sLat.evaluate(now.Add(10*time.Second), nil); active != "node-b" || reason != "best available" {
+		t.Fatalf("expected switch to measured 5ms node-b exceeding tolerance, got %q (%q)", active, reason)
+	}
+
+	// Also when active node itself is unmeasured (delay == 0) and backup is measured (60ms),
+	// measured node should win cleanly.
+	sCold := newScorer([]string{"unmeasured-a", "measured-b"}, optsLat)
+	sCold.mu.Lock()
+	sCold.members["unmeasured-a"].available = true
+	sCold.members["unmeasured-a"].lastDelay = 0
+	sCold.mu.Unlock()
+	sCold.recordSample("measured-b", 60, nil, now)
+	if active, _ := sCold.evaluate(now, nil); active != "measured-b" {
+		t.Fatalf("expected measured 60ms node to beat unmeasured 0ms node, got %q", active)
+	}
+
+	// 2. Tiered Priority mode: same-tier unmeasured 0ms node must NOT displace measured 40ms node.
+	optsTier := AutoSelectOptions{
+		Outbounds:     []string{"t1-a", "t1-b"},
+		SelectionMode: SelectionModePriority,
+		Tolerance:     &tol,
+		Tiers:         [][]string{{"t1-a", "t1-b"}},
+	}.normalized()
+	sTier := newScorer([]string{"t1-a", "t1-b"}, optsTier)
+	sTier.recordSample("t1-a", 40, nil, now)
+	sTier.recordSample("t1-b", 0, errTestFail, now)
+	if active, _ := sTier.evaluate(now, nil); active != "t1-a" {
+		t.Fatalf("expected t1-a initially, got %q", active)
+	}
+
+	sTier.mu.Lock()
+	sTier.members["t1-b"].consecutiveFails = 0
+	sTier.members["t1-b"].lastError = ""
+	sTier.members["t1-b"].available = true
+	sTier.mu.Unlock()
+
+	if active, _ := sTier.evaluate(now.Add(5*time.Second), nil); active != "t1-a" {
+		t.Fatalf("expected measured t1-a to hold against unmeasured 0ms t1-b in same tier, got %q", active)
+	}
+
+	sTier.recordSample("t1-b", 5, nil, now.Add(10*time.Second))
+	if active, _ := sTier.evaluate(now.Add(10*time.Second), nil); active != "t1-b" {
+		t.Fatalf("expected switch to measured 5ms t1-b exceeding tolerance in same tier, got %q", active)
+	}
+}

@@ -555,6 +555,16 @@ func (s *scorer) evaluatePriorityLocked(now time.Time, items []scoredEntryRef, c
 	return s.activeTag, s.switchReason, false, false
 }
 
+func betterMeasuredDelay(a, b scoredEntryRef) bool {
+	if (a.delay > 0) != (b.delay > 0) {
+		return a.delay > 0
+	}
+	if a.delay != b.delay {
+		return a.delay < b.delay
+	}
+	return a.st.index < b.st.index
+}
+
 func betterTieredFallback(a, b *scoredEntryRef) bool {
 	if a.st.tier != b.st.tier {
 		return a.st.tier < b.st.tier
@@ -582,7 +592,7 @@ func (s *scorer) evaluatePriorityTieredLocked(now time.Time, items []scoredEntry
 		}
 		t := it.st.tier
 		if bestTier == -1 || t < bestTier ||
-			(t == bestTier && (it.delay < bestInTier.delay || (it.delay == bestInTier.delay && it.st.index < bestInTier.st.index))) {
+			(t == bestTier && betterMeasuredDelay(*it, *bestInTier)) {
 			bestTier = t
 			bestInTier = it
 		}
@@ -631,6 +641,9 @@ func (s *scorer) evaluatePriorityTieredLocked(now time.Time, items []scoredEntry
 	}
 
 	if bestTier == current.st.tier {
+		if bestInTier.delay == 0 {
+			return s.activeTag, s.switchReason, false, false
+		}
 		if current.delay > 0 && int(current.delay)-int(bestInTier.delay) <= int(s.cfg.tolerance) {
 			return s.activeTag, s.switchReason, false, false
 		}
@@ -653,10 +666,7 @@ func (s *scorer) evaluateLatencyLocked(now time.Time, items []scoredEntryRef, cu
 	var best scoredEntryRef
 	if len(healthy) > 0 {
 		sort.SliceStable(healthy, func(i, j int) bool {
-			if healthy[i].delay != healthy[j].delay {
-				return healthy[i].delay < healthy[j].delay
-			}
-			return healthy[i].st.index < healthy[j].st.index
+			return betterMeasuredDelay(healthy[i], healthy[j])
 		})
 		best = healthy[0]
 	} else {
@@ -683,8 +693,12 @@ func (s *scorer) evaluateLatencyLocked(now time.Time, items []scoredEntryRef, cu
 	}
 
 	// Strictly enforce user tolerance when current node is healthy.
-	if current.available && current.delay > 0 && best.available {
-		if int(current.delay)-int(best.delay) <= int(s.cfg.tolerance) {
+	// Never switch off a healthy node onto an unmeasured 0ms candidate.
+	if current.available && best.available {
+		if best.delay == 0 {
+			return s.activeTag, s.switchReason, false, false
+		}
+		if current.delay > 0 && int(current.delay)-int(best.delay) <= int(s.cfg.tolerance) {
 			return s.activeTag, s.switchReason, false, false
 		}
 	}

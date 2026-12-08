@@ -291,10 +291,13 @@ internal fun buildAutoSelectOutbound(
     cache_key = cacheKey.takeIf { it.isNotBlank() }
 
     val initialDelays = HashMap<String, Int>()
+    val statusByTag = HashMap<String, Int>()
     memberEntities.forEachIndexed { idx, member ->
         val mTag = memberTags.getOrNull(idx) ?: return@forEachIndexed
-        if (member.ping > 0) {
-            initialDelays[mTag] = member.ping
+        statusByTag.putIfAbsent(mTag, member.status)
+        val isHealthyStatus = member.status != 2 && member.status != 3 && member.status >= 0
+        if (isHealthyStatus && member.ping > 0) {
+            initialDelays[mTag] = member.ping.coerceAtMost(65535)
         }
     }
     if (initialDelays.isNotEmpty()) {
@@ -305,8 +308,15 @@ internal fun buildAutoSelectOutbound(
         memberTags.distinct()
     } else {
         memberTags.distinct().sortedWith(compareBy<String> { tag ->
+            val status = statusByTag[tag] ?: 0
+            val isFailed = status == 2 || status == 3 || status < 0
             val p = initialDelays[tag] ?: 0
-            if (p > 0) 0 else 1
+            when {
+                !isFailed && status == 1 && p > 0 -> 0
+                !isFailed && p > 0 -> 1
+                !isFailed -> 2
+                else -> 3
+            }
         }.thenBy { tag ->
             initialDelays[tag] ?: Int.MAX_VALUE
         })
