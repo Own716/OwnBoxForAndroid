@@ -501,16 +501,10 @@ internal class ChainGraphContext(
         useGroupLanding: Boolean = true,
     ): MutableList<ProxyEntity> {
         val thisGroup = getGroup(entity.groupId)
-        val frontProxy = if (useGroupFront) thisGroup?.frontProxy?.let { getById(it) } else null
-        val landingProxy = if (useGroupLanding) thisGroup?.landingProxy?.let { getById(it) } else null
+        val frontProxy = if (useGroupFront) thisGroup?.frontProxy?.takeIf { it > 0L }?.let { getById(it) } else null
+        val landingProxy = if (useGroupLanding) thisGroup?.landingProxy?.takeIf { it > 0L }?.let { getById(it) } else null
         val list = resolveChainInternal(entity)
-        if (frontProxy != null) {
-            list.add(frontProxy)
-        }
-        if (landingProxy != null) {
-            list.add(0, landingProxy)
-        }
-        return list
+        return appendGroupFrontAndLandingHops(list, frontProxy, landingProxy)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -993,6 +987,21 @@ internal class ChainGraphContext(
 
 private fun endpointTag(value: Any?): String? {
     return (value as? Map<*, *>)?.get("tag")?.toString()?.takeIf { it.isNotBlank() }
+}
+
+internal fun appendGroupFrontAndLandingHops(
+    hops: MutableList<ProxyEntity>,
+    frontProxy: ProxyEntity?,
+    landingProxy: ProxyEntity?,
+): MutableList<ProxyEntity> {
+    val existingIds = hops.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id > 0L } }
+    if (frontProxy != null && (frontProxy.id <= 0L || existingIds.add(frontProxy.id))) {
+        hops.add(frontProxy)
+    }
+    if (landingProxy != null && (landingProxy.id <= 0L || existingIds.add(landingProxy.id))) {
+        hops.add(0, landingProxy)
+    }
+    return hops
 }
 
 private fun mergeEndpointList(

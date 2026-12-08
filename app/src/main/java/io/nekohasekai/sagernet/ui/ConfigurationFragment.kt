@@ -2828,7 +2828,12 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (currentFrag.proxyGroup.order != GroupOrder.ORIGIN) {
             currentFrag.proxyGroup.order = GroupOrder.ORIGIN
             runOnDefaultDispatcher {
-                GroupManager.updateGroup(currentFrag.proxyGroup)
+                val latest = SagerDatabase.groupDao.getById(currentFrag.proxyGroup.id) ?: currentFrag.proxyGroup
+                latest.order = GroupOrder.ORIGIN
+                GroupManager.updateGroup(latest)
+                onMainDispatcher {
+                    currentFrag.proxyGroup = latest
+                }
             }
         }
 
@@ -2941,9 +2946,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                         proxyEntity.userOrder = (index + 1).toLong()
                         SagerDatabase.proxyDao.updateProxy(proxyEntity)
                     }
-                    currentFrag.proxyGroup.order = GroupOrder.ORIGIN
-                    GroupManager.updateGroup(currentFrag.proxyGroup)
+                    val latest = SagerDatabase.groupDao.getById(currentFrag.proxyGroup.id) ?: currentFrag.proxyGroup
+                    latest.order = GroupOrder.ORIGIN
+                    GroupManager.updateGroup(latest)
                     onMainDispatcher {
+                        currentFrag.proxyGroup = latest
                         ad.reloadProfiles()
                         if (isReorderMode) {
                             exitReorderMode(save = true)
@@ -5209,10 +5216,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val needUpdateDb = proxyGroup.order != order
                     proxyGroup.order = order
                     runOnDefaultDispatcher {
-                        if (needUpdateDb) {
-                            GroupManager.updateGroup(proxyGroup)
+                        val latest = if (needUpdateDb) {
+                            (SagerDatabase.groupDao.getById(proxyGroup.id) ?: proxyGroup).also {
+                                it.order = order
+                                GroupManager.updateGroup(it)
+                            }
+                        } else {
+                            null
                         }
                         onMainDispatcher {
+                            if (latest != null) {
+                                proxyGroup = latest
+                            }
                             adapter?.reloadProfiles()
                         }
                     }

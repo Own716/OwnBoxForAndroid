@@ -48,6 +48,59 @@ class GroupSettingsActivity(
     private lateinit var frontProxyPreference: OutboundPreference
     private lateinit var landingProxyPreference: OutboundPreference
     var isUngrouped: Boolean = false
+    private var editingGroupId: Long = 0L
+    private var isRecreated: Boolean = false
+    private var initialDirty: Boolean = false
+    private var restoredDirty: Boolean = false
+
+    private data class GroupEditableSnapshot(
+        val name: String?,
+        val type: Int,
+        val order: Int,
+        val isSelector: Boolean,
+        val frontProxy: Long,
+        val landingProxy: Long,
+        val ungrouped: Boolean,
+        val groupUrlTestUrl: String,
+        val subLink: String,
+        val subForceResolve: Boolean,
+        val subDeduplication: Boolean,
+        val subUpdateWhenConnectedOnly: Boolean,
+        val subCustomUserAgent: String,
+        val subLockUserAgent: Boolean,
+        val subRetainValidNodes: Boolean,
+        val subAutoUpdate: Boolean,
+        val subAutoUpdateDelay: Int,
+        val subFilterMode: Int,
+        val subFilterRegex: String,
+        val subUserinfo: String,
+    )
+
+    private fun snapshotEditableState(group: ProxyGroup, urlTestUrl: String): GroupEditableSnapshot {
+        val sub = if (group.type == GroupType.SUBSCRIPTION) group.subscription else null
+        return GroupEditableSnapshot(
+            name = group.name?.takeIf { it.isNotBlank() },
+            type = group.type,
+            order = group.order,
+            isSelector = group.isSelector,
+            frontProxy = group.frontProxy,
+            landingProxy = group.landingProxy,
+            ungrouped = group.ungrouped,
+            groupUrlTestUrl = urlTestUrl.trim(),
+            subLink = sub?.link.orEmpty(),
+            subForceResolve = sub?.forceResolve ?: false,
+            subDeduplication = sub?.deduplication ?: false,
+            subUpdateWhenConnectedOnly = sub?.updateWhenConnectedOnly ?: false,
+            subCustomUserAgent = sub?.customUserAgent.orEmpty(),
+            subLockUserAgent = sub?.lockUserAgent ?: false,
+            subRetainValidNodes = sub?.retainValidNodes ?: false,
+            subAutoUpdate = sub?.autoUpdate ?: false,
+            subAutoUpdateDelay = (sub?.autoUpdateDelay ?: 1440).coerceAtLeast(15),
+            subFilterMode = sub?.filterMode ?: 0,
+            subFilterRegex = sub?.filterRegex.orEmpty(),
+            subUserinfo = sub?.subscriptionUserinfo.orEmpty(),
+        )
+    }
 
     fun ProxyGroup.init() {
         DataStore.groupName = name.takeIf { !it.isNullOrBlank() } ?: if (ungrouped) getString(R.string.group_default) else ""
@@ -59,9 +112,9 @@ class GroupSettingsActivity(
         DataStore.frontProxy = frontProxy
         DataStore.landingProxy = landingProxy
         DataStore.frontProxyTmp =
-            if (frontProxy >= 0) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
+            if (frontProxy > 0L) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
         DataStore.landingProxyTmp =
-            if (landingProxy >= 0) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
+            if (landingProxy > 0L) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
 
         val subscription = subscription ?: SubscriptionBean().applyDefaultValues()
         DataStore.subscriptionLink = subscription.link
@@ -98,16 +151,16 @@ class GroupSettingsActivity(
         DataStore.setGroupUrlTestUrl(id, DataStore.groupUrlTestUrl)
 
         frontProxy =
-            if (DataStore.frontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
+            if (DataStore.frontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt() && DataStore.frontProxy > 0L) {
                 DataStore.frontProxy
             } else {
-                -1
+                -1L
             }
         landingProxy =
-            if (DataStore.landingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
+            if (DataStore.landingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt() && DataStore.landingProxy > 0L) {
                 DataStore.landingProxy
             } else {
-                -1
+                -1L
             }
 
         val isSubscription = type == GroupType.SUBSCRIPTION
@@ -322,11 +375,78 @@ class GroupSettingsActivity(
         const val EXTRA_GROUP_ID = "id"
         const val EXTRA_FROM_CLIPBOARD = "fromClipboard"
         const val EXTRA_GROUP_SUBSCRIPTION_LINK = "subscription_link"
+
+        private const val STATE_EDITING_ID = "group_settings_editing_id"
+        private const val STATE_IS_UNGROUPED = "group_settings_is_ungrouped"
+        private const val STATE_IS_FROM_CLIPBOARD = "group_settings_is_from_clipboard"
+        private const val STATE_DIRTY = "group_settings_dirty"
+        private const val STATE_FRONT_PROXY = "group_settings_front_proxy"
+        private const val STATE_FRONT_PROXY_TMP = "group_settings_front_proxy_tmp"
+        private const val STATE_LANDING_PROXY = "group_settings_landing_proxy"
+        private const val STATE_LANDING_PROXY_TMP = "group_settings_landing_proxy_tmp"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_EDITING_ID, editingGroupId)
+        outState.putBoolean(STATE_IS_UNGROUPED, isUngrouped)
+        outState.putBoolean(STATE_IS_FROM_CLIPBOARD, isFromClipboard)
+        outState.putBoolean(STATE_DIRTY, DataStore.dirty || restoredDirty)
+        outState.putLong(STATE_FRONT_PROXY, DataStore.frontProxy)
+        outState.putInt(STATE_FRONT_PROXY_TMP, DataStore.frontProxyTmp)
+        outState.putLong(STATE_LANDING_PROXY, DataStore.landingProxy)
+        outState.putInt(STATE_LANDING_PROXY_TMP, DataStore.landingProxyTmp)
     }
 
     @SuppressLint("CommitTransaction")
     override fun onCreate(savedInstanceState: Bundle?) {
+        editingGroupId = savedInstanceState?.getLong(
+            STATE_EDITING_ID,
+            intent.getLongExtra(EXTRA_GROUP_ID, 0L)
+        ) ?: intent.getLongExtra(EXTRA_GROUP_ID, 0L)
+
+        var missingRecreatedEntity = false
+        if (savedInstanceState != null) {
+            isRecreated = true
+            isUngrouped = savedInstanceState.getBoolean(STATE_IS_UNGROUPED, false)
+            isFromClipboard = savedInstanceState.getBoolean(STATE_IS_FROM_CLIPBOARD, false)
+            restoredDirty = savedInstanceState.getBoolean(STATE_DIRTY, false)
+
+            // TempDatabase is in-memory; rehydrate base fields before super.onCreate creates the PreferenceFragment.
+            if (DataStore.editingId != editingGroupId) {
+                if (editingGroupId == 0L) {
+                    ProxyGroup().init()
+                } else {
+                    val entity = SagerDatabase.groupDao.getById(editingGroupId)
+                    if (entity == null) {
+                        missingRecreatedEntity = true
+                    } else {
+                        isUngrouped = entity.ungrouped
+                        entity.init()
+                    }
+                }
+            }
+            DataStore.editingId = editingGroupId
+            if (savedInstanceState.containsKey(STATE_FRONT_PROXY)) {
+                DataStore.frontProxy = savedInstanceState.getLong(STATE_FRONT_PROXY, -1L)
+            }
+            if (savedInstanceState.containsKey(STATE_FRONT_PROXY_TMP)) {
+                DataStore.frontProxyTmp = savedInstanceState.getInt(STATE_FRONT_PROXY_TMP, 0)
+            }
+            if (savedInstanceState.containsKey(STATE_LANDING_PROXY)) {
+                DataStore.landingProxy = savedInstanceState.getLong(STATE_LANDING_PROXY, -1L)
+            }
+            if (savedInstanceState.containsKey(STATE_LANDING_PROXY_TMP)) {
+                DataStore.landingProxyTmp = savedInstanceState.getInt(STATE_LANDING_PROXY_TMP, 0)
+            }
+            DataStore.dirty = restoredDirty
+        }
+
         super.onCreate(savedInstanceState)
+        if (missingRecreatedEntity) {
+            finish()
+            return
+        }
         setSupportActionBar(findViewById(R.id.toolbar))
         supportActionBar?.apply {
             setTitle(R.string.group_settings)
@@ -343,7 +463,7 @@ class GroupSettingsActivity(
         }
 
         if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
+            val editingId = editingGroupId
             isFromClipboard = intent.getBooleanExtra(EXTRA_FROM_CLIPBOARD, false)
             val subscriptionLink = intent.getStringExtra(EXTRA_GROUP_SUBSCRIPTION_LINK)
             DataStore.editingId = editingId
@@ -360,6 +480,7 @@ class GroupSettingsActivity(
                         if (!candidate.isNullOrBlank()) {
                             DataStore.groupName = candidate
                         }
+                        initialDirty = true
                         DataStore.dirty = true
                     }
                 } else {
@@ -379,9 +500,6 @@ class GroupSettingsActivity(
                     supportFragmentManager.beginTransaction()
                         .replace(R.id.settings, MyPreferenceFragmentCompat())
                         .commit()
-
-                    DataStore.dirty = false
-                    DataStore.profileCacheStore.registerChangeListener(this@GroupSettingsActivity)
                 }
             }
 
@@ -391,18 +509,19 @@ class GroupSettingsActivity(
 
     suspend fun saveAndExit() {
 
-        val editingId = DataStore.editingId
+        val editingId = editingGroupId.takeIf { it > 0L } ?: DataStore.editingId
         if (editingId == 0L) {
             val newGroup = GroupManager.createGroup(ProxyGroup().apply { serialize() })
             if (isFromClipboard && newGroup.type == GroupType.SUBSCRIPTION && !newGroup.subscription?.link.isNullOrEmpty()) {
                 GroupUpdater.startUpdate(newGroup, true)
             }
-        } else if (needSave()) {
-            val entity = SagerDatabase.groupDao.getById(DataStore.editingId)
+        } else {
+            val entity = SagerDatabase.groupDao.getById(editingId)
             if (entity == null) {
-                finish()
+                onMainDispatcher { finish() }
                 return
             }
+            val before = snapshotEditableState(entity, DataStore.rawGroupUrlTestUrl(entity.id))
             val wasUngrouped = entity.ungrouped
             val keepUserInfo = (entity.type == GroupType.SUBSCRIPTION &&
                     DataStore.groupType == GroupType.SUBSCRIPTION &&
@@ -417,13 +536,16 @@ class GroupSettingsActivity(
                 val customName = DataStore.groupName.trim()
                 entity.name = if (customName.isBlank() || customName == getString(R.string.group_default)) null else customName
             }
-            GroupManager.updateGroup(entity)
-            if (DataStore.serviceState.canStop) {
-                SagerNet.reloadService()
+            val after = snapshotEditableState(entity, DataStore.rawGroupUrlTestUrl(entity.id))
+            if (before != after) {
+                GroupManager.updateGroup(entity)
+                if (DataStore.serviceState.canStop) {
+                    SagerNet.reloadService()
+                }
             }
         }
 
-        finish()
+        onMainDispatcher { finish() }
 
     }
 
@@ -438,9 +560,16 @@ class GroupSettingsActivity(
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onOptionsItemSelected(item: MenuItem) = child.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        val fragment = supportFragmentManager.findFragmentById(R.id.settings) as? MyPreferenceFragmentCompat
+        return fragment?.onOptionsItemSelected(item) == true || super.onOptionsItemSelected(item)
+    }
 
     override fun onSupportNavigateUp(): Boolean {
+        if (needSave()) {
+            UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
+            return true
+        }
         if (!super.onSupportNavigateUp()) finish()
         return true
     }
@@ -453,6 +582,7 @@ class GroupSettingsActivity(
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         if (key != Key.PROFILE_DIRTY) {
             DataStore.dirty = true
+            restoredDirty = true
         }
     }
 
@@ -486,15 +616,26 @@ class GroupSettingsActivity(
             listView.addItemDecoration(
                 TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
             )
+            val host = activity ?: (requireActivity() as? GroupSettingsActivity)
+            activity = host
+            if (host != null) {
+                if (!host.isRecreated) {
+                    DataStore.dirty = host.initialDirty
+                } else {
+                    DataStore.dirty = host.restoredDirty || DataStore.dirty
+                }
+                DataStore.profileCacheStore.registerChangeListener(host)
+            }
         }
 
         override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {
             R.id.action_delete -> {
-                if (DataStore.editingId == 0L) {
+                val editingId = activity?.editingGroupId?.takeIf { it > 0L } ?: DataStore.editingId
+                if (editingId == 0L) {
                     requireActivity().finish()
                 } else {
                     DeleteConfirmationDialogFragment().apply {
-                        arg(GroupIdArg(DataStore.editingId))
+                        arg(GroupIdArg(editingId))
                         key()
                     }.show(parentFragmentManager, null)
                 }
@@ -502,8 +643,9 @@ class GroupSettingsActivity(
             }
 
             R.id.action_apply -> {
+                val host = activity ?: (requireActivity() as? GroupSettingsActivity)
                 runOnDefaultDispatcher {
-                    activity?.saveAndExit()
+                    host?.saveAndExit()
                 }
                 true
             }
@@ -530,12 +672,16 @@ class GroupSettingsActivity(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
-            val profile = ProfileManager.getProfile(
-                it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
-            ) ?: return@runOnDefaultDispatcher
+            val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
+            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
             DataStore.frontProxy = profile.id
+            DataStore.frontProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
+            DataStore.dirty = true
+            restoredDirty = true
             onMainDispatcher {
-                frontProxyPreference.value = OutboundPreference.VALUE_SELECT_PROFILE
+                if (::frontProxyPreference.isInitialized) {
+                    frontProxyPreference.value = OutboundPreference.VALUE_SELECT_PROFILE
+                }
             }
         }
     }
@@ -544,12 +690,16 @@ class GroupSettingsActivity(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
-            val profile = ProfileManager.getProfile(
-                it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
-            ) ?: return@runOnDefaultDispatcher
+            val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
+            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
             DataStore.landingProxy = profile.id
+            DataStore.landingProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
+            DataStore.dirty = true
+            restoredDirty = true
             onMainDispatcher {
-                landingProxyPreference.value = OutboundPreference.VALUE_SELECT_PROFILE
+                if (::landingProxyPreference.isInitialized) {
+                    landingProxyPreference.value = OutboundPreference.VALUE_SELECT_PROFILE
+                }
             }
         }
     }
