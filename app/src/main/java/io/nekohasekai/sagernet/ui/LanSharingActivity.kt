@@ -495,7 +495,6 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun enableLanSharing() {
-        binding.switchLanSharing.isChecked = true
         applyLanSharingEnabled(true)
     }
 

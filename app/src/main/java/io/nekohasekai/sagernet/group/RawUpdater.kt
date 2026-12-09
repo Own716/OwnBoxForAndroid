@@ -543,15 +543,15 @@ object RawUpdater : GroupUpdater() {
 
             try {
                 val loaderOptions = LoaderOptions().apply {
-                    codePointLimit = 10 * 1024 * 1024
-                    maxAliasesForCollections = 50
-                    nestingDepthLimit = 50
-                    isAllowRecursiveKeys = false
-                    isAllowDuplicateKeys = true
+                    setCodePointLimit(10 * 1024 * 1024)
+                    setMaxAliasesForCollections(50)
+                    setNestingDepthLimit(50)
+                    setAllowRecursiveKeys(false)
+                    setAllowDuplicateKeys(true)
                 }
                 val safeConstructor = object : SafeConstructor(loaderOptions) {
                     init {
-                        yamlConstructors[Tag("str")] = yamlConstructors[Tag.STR]
+                        yamlConstructors[Tag.STR]?.let { yamlConstructors[Tag("str")] = it }
                     }
                 }
                 val yaml = (Yaml(safeConstructor).load<Any?>(text) as? Map<String, Any?>)
