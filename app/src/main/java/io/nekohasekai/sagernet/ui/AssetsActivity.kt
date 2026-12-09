@@ -574,9 +574,6 @@ class AssetsActivity : ThemedActivity() {
             }
             return true
         } finally {
-            if (cacheFile.exists()) {
-                cacheFile.delete()
-            }
             client.close()
         }
     }
