@@ -259,12 +259,16 @@ func resolveBoxOutboundDisplay(direct bool, box *BoxInstance) string {
 	if direct || box == nil || box.Box == nil {
 		return "DIRECT"
 	}
+	outboundMgr := box.Outbound()
 	if box.selector != nil {
-		if now := strings.TrimSpace(box.selector.Now()); now != "" {
-			return now
+		if resolved := strings.TrimSpace(resolveRealTag(outboundMgr, box.selector, N.NetworkTCP)); resolved != "" {
+			return resolved
 		}
 	}
-	if ob := box.Outbound().Default(); ob != nil {
+	if ob := outboundMgr.Default(); ob != nil {
+		if resolved := strings.TrimSpace(resolveRealTag(outboundMgr, ob, N.NetworkTCP)); resolved != "" {
+			return resolved
+		}
 		return ob.Tag()
 	}
 	return "PROXY"
