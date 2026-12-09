@@ -14,7 +14,10 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -81,6 +84,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var useSystemDns = false
     private var selectedServer: SpeedTestServerModel? = null
     private var probedServerText: String? = null
+    private var probeSeq = 0
+    private var probingMetadata = false
     private var lastState: SpeedTestStateModel? = null
     private var copyMenuItem: MenuItem? = null
 
@@ -122,8 +127,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             if (!running) showSettingsSheet()
         }
         binding.speedServerRow.setOnClickListener {
-            if (!running) {
-                if (provider == "speedtest") showServerPickerDialog() else showSourceDialog()
+            if (!running && provider == "speedtest") {
+                showServerPickerDialog()
             }
         }
         binding.speedSourceBadge.setOnClickListener {
@@ -284,8 +289,13 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 listOf(flag, info).filter { it.isNotBlank() }.joinToString(" ").ifBlank { srv.host }
             }
             !probedServerText.isNullOrBlank() -> probedServerText!!
+            probingMetadata -> getString(R.string.toolbox_speed_probing)
             else -> getString(R.string.toolbox_speed_server_auto)
         }
+        val canPickServer = (provider == "speedtest")
+        binding.speedServerChevron.isVisible = canPickServer
+        binding.speedServerRow.isClickable = canPickServer
+        binding.speedServerRow.isFocusable = canPickServer
 
         binding.speedSourceBadge.text = providerDisplayName(provider)
         val streamText = if (streams <= 1) getString(R.string.toolbox_speed_single_thread) else "${streams}x"
@@ -296,6 +306,10 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private fun probeTargetMetadata() {
         val svc = connection.service
         val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+        val mySeq = ++probeSeq
+        probingMetadata = true
+        refreshInfoCard()
+
         val paramsJson = JSONObject().apply {
             put("provider", provider)
             put("direct", !useProxy)
@@ -322,14 +336,15 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 if (useProxy) svc!!.probeActiveToolboxSpeedTestJson(paramsJson)
                 else Libcore.probeToolboxSpeedTest(paramsJson)
             }.getOrDefault("")
-            val parsed = ToolboxModels.parseSpeedTestState(raw) ?: return@runOnDefaultDispatcher
+            val parsed = ToolboxModels.parseSpeedTestState(raw)
             val formatted = formatServerDisplay(parsed)
             onMainDispatcher {
-                if (isFinishing || isDestroyed) return@onMainDispatcher
+                if (isFinishing || isDestroyed || mySeq != probeSeq) return@onMainDispatcher
+                probingMetadata = false
                 if (formatted.isNotBlank()) {
                     probedServerText = formatted
                 }
-                if (!running && !parsed.direct && parsed.outbound.isNotBlank() && parsed.outbound != "DIRECT") {
+                if (parsed != null && !running && !parsed.direct && parsed.outbound.isNotBlank() && parsed.outbound != "DIRECT") {
                     binding.speedNodeText.text = parsed.outbound
                 }
                 refreshInfoCard()
@@ -578,16 +593,43 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             },
         )
 
-        val searchInput = EditText(this).apply {
-            setHint(R.string.toolbox_speed_search_server)
-            textSize = 14f
-            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPri, 12), dp2px(12).toFloat())
-            setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
+        val searchBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPri, 12), dp2px(14).toFloat())
+            setPadding(dp2px(12), dp2px(4), dp2px(6), dp2px(4))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp2px(12)
             }
         }
-        container.addView(searchInput)
+        searchBar.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_baseline_search_24)
+                imageTintList = ColorStateList.valueOf(textSec)
+                layoutParams = LinearLayout.LayoutParams(dp2px(18), dp2px(18)).apply { marginEnd = dp2px(8) }
+            },
+        )
+        val searchInput = EditText(this).apply {
+            setHint(R.string.toolbox_speed_search_server)
+            textSize = 14f
+            background = null
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            isSingleLine = true
+            maxLines = 1
+            setPadding(0, dp2px(8), dp2px(8), dp2px(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val searchSubmitBtn = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_baseline_arrow_forward_24)
+            imageTintList = ColorStateList.valueOf(primary)
+            background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 24))
+            contentDescription = getString(R.string.toolbox_speed_search_server)
+            setPadding(dp2px(7), dp2px(7), dp2px(7), dp2px(7))
+            layoutParams = LinearLayout.LayoutParams(dp2px(34), dp2px(34))
+        }
+        searchBar.addView(searchInput)
+        searchBar.addView(searchSubmitBtn)
+        container.addView(searchBar)
 
         val progress = ProgressBar(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp2px(28), dp2px(28)).apply {
@@ -602,32 +644,51 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             setPadding(0, dp2px(8), 0, dp2px(8))
         }
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp2px(320))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp2px(340))
             addView(listLayout)
         }
         container.addView(scroll)
 
         var allServers: List<SpeedTestServerModel> = emptyList()
+        var isFetching = true
+        var fetchSeq = 0
+        lateinit var fetchServers: (String) -> Unit
+
         fun renderList(filter: String) {
             listLayout.removeAllViews()
+            val autoSelected = (selectedServer == null)
             val autoRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                val bgColor = if (selectedServer == null) ColorUtils.setAlphaComponent(primary, 24) else Color.TRANSPARENT
+                val bgColor = if (autoSelected) ColorUtils.setAlphaComponent(primary, 24) else Color.TRANSPARENT
                 background = ToolboxUiHelper.makePillDrawable(bgColor, dp2px(12).toFloat())
                 setPadding(dp2px(12), dp2px(11), dp2px(12), dp2px(11))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp2px(4)
+                }
                 addView(
                     TextView(this@ToolboxSpeedTestActivity).apply {
                         setText(R.string.toolbox_speed_server_auto)
                         textSize = 14f
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(if (selectedServer == null) primary else textPri)
+                        setTextColor(if (autoSelected) primary else textPri)
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     },
                 )
+                if (autoSelected) {
+                    addView(
+                        ImageView(this@ToolboxSpeedTestActivity).apply {
+                            setImageResource(R.drawable.ic_baseline_check_24)
+                            imageTintList = ColorStateList.valueOf(primary)
+                            layoutParams = LinearLayout.LayoutParams(dp2px(18), dp2px(18))
+                        },
+                    )
+                }
                 setOnClickListener {
                     selectedServer = null
+                    probedServerText = null
                     refreshInfoCard()
+                    probeTargetMetadata()
                     dialog.dismiss()
                 }
             }
@@ -652,79 +713,144 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     val bgColor = if (isSelected) ColorUtils.setAlphaComponent(primary, 24) else Color.TRANSPARENT
                     background = ToolboxUiHelper.makePillDrawable(bgColor, dp2px(12).toFloat())
                     setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp2px(4)
+                    }
                 }
                 val flag = ToolboxModels.countryCodeToFlag(srv.cc)
-                val titleText = listOf(flag, srv.sponsor, srv.name, srv.cc).filter { it.isNotBlank() }.joinToString(" · ")
+                val titleText = listOf(flag, srv.name.ifBlank { srv.cc }).filter { it.isNotBlank() }.joinToString(" ")
+                val latLabel = if (srv.latency > 0) "${"%.0f".format(srv.latency)} ms" else ""
+                val subText = listOf(srv.sponsor.ifBlank { srv.host }, latLabel).filter { it.isNotBlank() }.joinToString(" · ")
                 val infoCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp2px(8)
+                    }
                     addView(
                         TextView(this@ToolboxSpeedTestActivity).apply {
                             text = titleText.ifBlank { srv.host }
                             textSize = 14f
+                            setTypeface(null, Typeface.BOLD)
                             setTextColor(if (isSelected) primary else textPri)
                         },
                     )
                     addView(
                         TextView(this@ToolboxSpeedTestActivity).apply {
-                            text = srv.host
-                            textSize = 11.5f
-                            setTextColor(textSec)
-                        },
-                    )
-                }
-                row.addView(infoCol)
-                if (srv.latency > 0) {
-                    row.addView(
-                        TextView(this).apply {
-                            text = "${"%.0f".format(srv.latency)} ms"
+                            text = subText
                             textSize = 12f
                             setTextColor(textSec)
                         },
                     )
                 }
+                row.addView(infoCol)
+                if (isSelected) {
+                    row.addView(
+                        ImageView(this@ToolboxSpeedTestActivity).apply {
+                            setImageResource(R.drawable.ic_baseline_check_24)
+                            imageTintList = ColorStateList.valueOf(primary)
+                            layoutParams = LinearLayout.LayoutParams(dp2px(18), dp2px(18))
+                        },
+                    )
+                }
                 row.setOnClickListener {
                     selectedServer = srv
+                    probedServerText = null
                     provider = "speedtest"
                     refreshInfoCard()
                     dialog.dismiss()
                 }
                 listLayout.addView(row)
             }
+
+            if (!isFetching && allServers.isEmpty()) {
+                val emptyBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp2px(12), dp2px(22), dp2px(12), dp2px(12))
+                    addView(
+                        TextView(this@ToolboxSpeedTestActivity).apply {
+                            setText(R.string.toolbox_speed_server_empty)
+                            textSize = 13f
+                            gravity = Gravity.CENTER
+                            setTextColor(textSec)
+                        },
+                    )
+                    addView(
+                        TextView(this@ToolboxSpeedTestActivity).apply {
+                            setText(R.string.retry)
+                            textSize = 13f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(primary)
+                            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 24), dp2px(16).toFloat())
+                            setPadding(dp2px(18), dp2px(8), dp2px(18), dp2px(8))
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                topMargin = dp2px(10)
+                            }
+                            setOnClickListener {
+                                fetchServers(searchInput.text?.toString().orEmpty())
+                            }
+                        },
+                    )
+                }
+                listLayout.addView(emptyBox)
+            }
+        }
+
+        fetchServers = { query ->
+            val seq = ++fetchSeq
+            isFetching = true
+            progress.isVisible = true
+            renderList(query)
+
+            val svc = connection.service
+            val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+            val paramsJson = JSONObject().apply {
+                put("provider", "speedtest")
+                put("search", query.trim())
+                put("direct", !useProxy)
+                put("use-system-dns", useSystemDns)
+            }.toString()
+
+            runOnDefaultDispatcher {
+                val raw = runCatching {
+                    if (useProxy) svc!!.listActiveToolboxSpeedTestServersJson(paramsJson)
+                    else Libcore.listToolboxSpeedTestServers(paramsJson)
+                }.getOrDefault("")
+                val parsed = ToolboxModels.parseSpeedTestServers(raw)
+                onMainDispatcher {
+                    if (!dialog.isShowing || seq != fetchSeq) return@onMainDispatcher
+                    isFetching = false
+                    progress.isVisible = false
+                    allServers = parsed
+                    renderList(searchInput.text?.toString().orEmpty())
+                }
+            }
         }
 
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                renderList(s?.toString().orEmpty())
+                if (allServers.isNotEmpty()) {
+                    renderList(s?.toString().orEmpty())
+                }
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                fetchServers(searchInput.text?.toString().orEmpty())
+                true
+            } else {
+                false
+            }
+        }
+        searchSubmitBtn.setOnClickListener {
+            fetchServers(searchInput.text?.toString().orEmpty())
+        }
 
         dialog.setContentView(container)
         dialog.show()
-
-        val svc = connection.service
-        val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
-        val paramsJson = JSONObject().apply {
-            put("provider", "speedtest")
-            put("direct", !useProxy)
-            put("use-system-dns", useSystemDns)
-        }.toString()
-
-        runOnDefaultDispatcher {
-            val raw = runCatching {
-                if (useProxy) svc!!.listActiveToolboxSpeedTestServersJson(paramsJson)
-                else Libcore.listToolboxSpeedTestServers(paramsJson)
-            }.getOrDefault("")
-            val parsed = ToolboxModels.parseSpeedTestServers(raw)
-            onMainDispatcher {
-                if (!dialog.isShowing) return@onMainDispatcher
-                progress.isVisible = false
-                allServers = parsed
-                renderList(searchInput.text?.toString().orEmpty())
-            }
-        }
+        fetchServers("")
     }
 
     private fun showHistorySheet() {

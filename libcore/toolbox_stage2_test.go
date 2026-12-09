@@ -258,7 +258,11 @@ func TestIperf3LoopbackTCPAndUDP(t *testing.T) {
 
 func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	chunk := bytes.Repeat([]byte("A"), 256*1024)
+	var seenTruncatedUA bool
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") == "Mozilla/5.0" {
+			seenTruncatedUA = true
+		}
 		switch r.URL.Path {
 		case "/latency":
 			w.WriteHeader(http.StatusOK)
@@ -299,6 +303,9 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	snap := tester.snapshot()
 	if snap.Error != "" || snap.Phase != tbSpeedPhaseDone {
 		t.Fatalf("loopback speedtest failed: %+v", snap)
+	}
+	if seenTruncatedUA {
+		t.Fatalf("unexpected truncated Mozilla/5.0 User-Agent sent by speedtest client")
 	}
 	if snap.Latency < 0 || snap.Download <= 0 || snap.Upload <= 0 || snap.Bytes <= 0 {
 		t.Fatalf("unexpected loopback speedtest metrics: %+v", snap)

@@ -2160,4 +2160,5 @@
     <string name="toolbox_ruleset_tap_copy">Copy rule name</string>
     <string name="toolbox_ruleset_resolve_dns">Resolve domain via DNS rules</string>
     <string name="toolbox_ruleset_resolve_dns_desc">When enabled, resolve domain IPs using active DNS rules to match GeoIP sets</string>
+    <string name="toolbox_speed_server_empty">No test servers available. Check network or try another keyword.</string>
 </resources>

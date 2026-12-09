@@ -162,6 +162,7 @@
                             android:textAppearance="?attr/textAppearanceBody2" />
 
                         <ImageView
+                            android:id="@+id/speedServerChevron"
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:layout_marginStart="4dp"

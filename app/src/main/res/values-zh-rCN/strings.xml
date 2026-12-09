@@ -2082,4 +2082,5 @@
     <string name="toolbox_ruleset_tap_copy">复制规则名称</string>
     <string name="toolbox_ruleset_resolve_dns">使用 DNS 规则解析域名</string>
     <string name="toolbox_ruleset_resolve_dns_desc">开启后，针对域名按当前 DNS 配置解析出 IP 并进行匹配</string>
+    <string name="toolbox_speed_server_empty">未获取到测速服务器，请检查网络或更换关键词重试</string>
 </resources>

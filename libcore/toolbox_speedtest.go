@@ -508,7 +508,6 @@ func (t *toolboxSpeedTester) probeLatencyWithClient(ctx context.Context, client 
 	if err != nil {
 		return 0, nil, 0, err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0")
 	req.Header.Set("Cache-Control", "no-store")
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -533,14 +532,13 @@ func (t *toolboxSpeedTester) probeLatencyWithClient(ctx context.Context, client 
 }
 
 func (t *toolboxSpeedTester) fetchSpeedtestNetServers(ctx context.Context, search string) ([]toolboxSpeedtestNetServer, error) {
-	listURL := "https://www.speedtest.net/api/js/servers?engine=js&limit=12&https_functional=true"
+	listURL := "https://www.speedtest.net/api/js/servers?engine=js&limit=10&https_functional=true"
 	if s := strings.TrimSpace(search); s != "" {
 		listURL += "&search=" + url.QueryEscape(s)
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, listURL, nil)
-	req.Header.Set("User-Agent", "Mozilla/5.0")
 	resp, err := t.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -699,7 +697,6 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 		reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 		req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, "https://speed.cloudflare.com/cdn-cgi/trace", nil)
-		req.Header.Set("User-Agent", "Mozilla/5.0")
 		resp, err := t.client.Do(req)
 		if err != nil {
 			return nil, err
@@ -924,7 +921,6 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 					if rErr == nil {
 						req.ContentLength = tbSpeedUploadBytes
 						req.Header.Set("Content-Type", "application/octet-stream")
-						req.Header.Set("User-Agent", "Mozilla/5.0")
 						resp, doErr := client.Do(req)
 						if doErr != nil {
 							err = doErr
@@ -941,7 +937,6 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 				} else {
 					req, rErr := http.NewRequestWithContext(phaseCtx, http.MethodGet, targetURL, nil)
 					if rErr == nil {
-						req.Header.Set("User-Agent", "Mozilla/5.0")
 						req.Header.Set("Cache-Control", "no-store")
 						resp, doErr := client.Do(req)
 						if doErr != nil {
@@ -1362,7 +1357,7 @@ func (b *BoxInstance) GetToolboxSpeedTestStateJSON() string {
 func ProbeToolboxSpeedTest(paramsJson string) string {
 	var params ToolboxSpeedTestParams
 	_ = json.Unmarshal([]byte(paramsJson), &params)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	tester := newToolboxSpeedTester(params, true, nil)
 	tester.probeOnly(ctx)
@@ -1378,7 +1373,7 @@ func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 	if params.Direct != nil {
 		direct = *params.Direct
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	tester := newToolboxSpeedTester(params, direct, b)
 	tester.probeOnly(ctx)
@@ -1387,8 +1382,9 @@ func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 }
 
 type toolboxSpeedServersParams struct {
-	Search string `json:"search"`
-	Direct *bool  `json:"direct,omitempty"`
+	Search       string `json:"search"`
+	Direct       *bool  `json:"direct,omitempty"`
+	UseSystemDns bool   `json:"use-system-dns"`
 }
 
 func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
@@ -1401,7 +1397,10 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 	if box == nil || box.Box == nil {
 		direct = true
 	}
-	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest"}, direct, box)
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
+		Provider:     "speedtest",
+		UseSystemDns: params.UseSystemDns,
+	}, direct, box)
 	defer tester.close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
