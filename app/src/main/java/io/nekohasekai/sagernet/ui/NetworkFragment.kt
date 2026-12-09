@@ -35,6 +35,9 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
             binding.iconSpeedTest,
             binding.iconIperf,
             binding.iconAgeTool,
+            binding.iconIpLookup,
+            binding.iconConnectivity,
+            binding.iconTrafficStats,
             binding.iconLanSharing,
             binding.iconDnsLeak,
             binding.iconCrashLog,
@@ -69,6 +72,18 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
 
         binding.ageToolCard.setOnClickListener {
             startActivity(Intent(requireContext(), AgeToolActivity::class.java))
+        }
+
+        binding.ipLookupCard.setOnClickListener {
+            startActivity(Intent(requireContext(), IpLookupActivity::class.java))
+        }
+
+        binding.connectivityCard.setOnClickListener {
+            startActivity(Intent(requireContext(), ConnectivityTestActivity::class.java))
+        }
+
+        binding.trafficStatsCard.setOnClickListener {
+            startActivity(Intent(requireContext(), ToolboxTrafficStatsActivity::class.java))
         }
 
         binding.lanSharingCard.setOnClickListener {

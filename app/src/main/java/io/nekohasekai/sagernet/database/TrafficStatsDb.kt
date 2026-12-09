@@ -13,7 +13,7 @@ import java.util.Locale
 object TrafficStatsDb {
 
     private const val DB_NAME = "traffic_stats.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
 
     data class TrafficSummary(
         val proxyRx: Long = 0L,
@@ -91,6 +91,74 @@ object TrafficStatsDb {
         var directTx: Long = 0L,
     )
 
+    data class HostRow(
+        val host: String,
+        val proxyRx: Long,
+        val proxyTx: Long,
+        val directRx: Long,
+        val directTx: Long,
+        val hits: Long,
+    ) {
+        val totalProxy: Long get() = proxyRx + proxyTx
+        val totalDirect: Long get() = directRx + directTx
+        val totalRx: Long get() = proxyRx + directRx
+        val totalTx: Long get() = proxyTx + directTx
+        val totalAll: Long get() = totalProxy + totalDirect
+    }
+
+    data class RuleRow(
+        val rule: String,
+        val proxyRx: Long,
+        val proxyTx: Long,
+        val directRx: Long,
+        val directTx: Long,
+        val hits: Long,
+    ) {
+        val totalProxy: Long get() = proxyRx + proxyTx
+        val totalDirect: Long get() = directRx + directTx
+        val totalRx: Long get() = proxyRx + directRx
+        val totalTx: Long get() = proxyTx + directTx
+        val totalAll: Long get() = totalProxy + totalDirect
+    }
+
+    data class HourlyRow(
+        val hour: Int,
+        val proxyRx: Long,
+        val proxyTx: Long,
+        val directRx: Long,
+        val directTx: Long,
+    ) {
+        val totalProxy: Long get() = proxyRx + proxyTx
+        val totalDirect: Long get() = directRx + directTx
+        val totalAll: Long get() = totalProxy + totalDirect
+    }
+
+    data class HostDelta(
+        val host: String,
+        var proxyRx: Long = 0L,
+        var proxyTx: Long = 0L,
+        var directRx: Long = 0L,
+        var directTx: Long = 0L,
+        var hits: Long = 0L,
+    )
+
+    data class RuleDelta(
+        val rule: String,
+        var proxyRx: Long = 0L,
+        var proxyTx: Long = 0L,
+        var directRx: Long = 0L,
+        var directTx: Long = 0L,
+        var hits: Long = 0L,
+    )
+
+    data class HourlyDelta(
+        val hour: Int,
+        var proxyRx: Long = 0L,
+        var proxyTx: Long = 0L,
+        var directRx: Long = 0L,
+        var directTx: Long = 0L,
+    )
+
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         init {
             setWriteAheadLoggingEnabled(true)
@@ -145,10 +213,59 @@ object TrafficStatsDb {
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_profile_day ON daily_profile_traffic(day)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_app_day ON daily_app_traffic(day)")
+            createToolboxTables(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Version 1 initial schema
+            if (oldVersion < 2) {
+                createToolboxTables(db)
+            }
+        }
+
+        private fun createToolboxTables(db: SQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS daily_host_traffic (
+                    day TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    proxy_rx INTEGER NOT NULL DEFAULT 0,
+                    proxy_tx INTEGER NOT NULL DEFAULT 0,
+                    direct_rx INTEGER NOT NULL DEFAULT 0,
+                    direct_tx INTEGER NOT NULL DEFAULT 0,
+                    hits INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, host)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS daily_rule_traffic (
+                    day TEXT NOT NULL,
+                    rule_name TEXT NOT NULL,
+                    proxy_rx INTEGER NOT NULL DEFAULT 0,
+                    proxy_tx INTEGER NOT NULL DEFAULT 0,
+                    direct_rx INTEGER NOT NULL DEFAULT 0,
+                    direct_tx INTEGER NOT NULL DEFAULT 0,
+                    hits INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, rule_name)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS hourly_traffic (
+                    day TEXT NOT NULL,
+                    hour INTEGER NOT NULL,
+                    proxy_rx INTEGER NOT NULL DEFAULT 0,
+                    proxy_tx INTEGER NOT NULL DEFAULT 0,
+                    direct_rx INTEGER NOT NULL DEFAULT 0,
+                    direct_tx INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, hour)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_host_day ON daily_host_traffic(day)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_rule_day ON daily_rule_traffic(day)")
         }
     }
 
@@ -235,6 +352,9 @@ object TrafficStatsDb {
                 db.delete("daily_traffic", "day < ?", arrayOf(cutoff))
                 db.delete("daily_profile_traffic", "day < ?", arrayOf(cutoff))
                 db.delete("daily_app_traffic", "day < ?", arrayOf(cutoff))
+                db.delete("daily_host_traffic", "day < ?", arrayOf(cutoff))
+                db.delete("daily_rule_traffic", "day < ?", arrayOf(cutoff))
+                db.delete("hourly_traffic", "day < ?", arrayOf(cutoff))
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -264,6 +384,9 @@ object TrafficStatsDb {
                 db.delete("daily_traffic", null, null)
                 db.delete("daily_profile_traffic", null, null)
                 db.delete("daily_app_traffic", null, null)
+                db.delete("daily_host_traffic", null, null)
+                db.delete("daily_rule_traffic", null, null)
+                db.delete("hourly_traffic", null, null)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -400,6 +523,162 @@ object TrafficStatsDb {
             }
         } catch (t: Throwable) {
             Logs.w("TrafficStatsDb queryAppRows failed", t)
+        }
+        return list
+    }
+
+    @Synchronized
+    fun addToolboxBatch(
+        day: String,
+        hosts: List<HostDelta>,
+        rules: List<RuleDelta>,
+        hourly: List<HourlyDelta>,
+    ) {
+        if (hosts.isEmpty() && rules.isEmpty() && hourly.isEmpty()) return
+        try {
+            val db = helper.writableDatabase
+            db.beginTransactionNonExclusive()
+            try {
+                for (h in hosts) {
+                    if (h.host.isBlank() || (h.proxyRx <= 0L && h.proxyTx <= 0L && h.directRx <= 0L && h.directTx <= 0L && h.hits <= 0L)) {
+                        continue
+                    }
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO daily_host_traffic (day, host, proxy_rx, proxy_tx, direct_rx, direct_tx, hits) VALUES (?, ?, 0, 0, 0, 0, 0)",
+                        arrayOf(day, h.host)
+                    )
+                    db.execSQL(
+                        "UPDATE daily_host_traffic SET proxy_rx = proxy_rx + ?, proxy_tx = proxy_tx + ?, direct_rx = direct_rx + ?, direct_tx = direct_tx + ?, hits = hits + ? WHERE day = ? AND host = ?",
+                        arrayOf(h.proxyRx, h.proxyTx, h.directRx, h.directTx, h.hits, day, h.host)
+                    )
+                }
+
+                for (r in rules) {
+                    if (r.rule.isBlank() || (r.proxyRx <= 0L && r.proxyTx <= 0L && r.directRx <= 0L && r.directTx <= 0L && r.hits <= 0L)) {
+                        continue
+                    }
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO daily_rule_traffic (day, rule_name, proxy_rx, proxy_tx, direct_rx, direct_tx, hits) VALUES (?, ?, 0, 0, 0, 0, 0)",
+                        arrayOf(day, r.rule)
+                    )
+                    db.execSQL(
+                        "UPDATE daily_rule_traffic SET proxy_rx = proxy_rx + ?, proxy_tx = proxy_tx + ?, direct_rx = direct_rx + ?, direct_tx = direct_tx + ?, hits = hits + ? WHERE day = ? AND rule_name = ?",
+                        arrayOf(r.proxyRx, r.proxyTx, r.directRx, r.directTx, r.hits, day, r.rule)
+                    )
+                }
+
+                for (hr in hourly) {
+                    if (hr.hour !in 0..23 || (hr.proxyRx <= 0L && hr.proxyTx <= 0L && hr.directRx <= 0L && hr.directTx <= 0L)) {
+                        continue
+                    }
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO hourly_traffic (day, hour, proxy_rx, proxy_tx, direct_rx, direct_tx) VALUES (?, ?, 0, 0, 0, 0)",
+                        arrayOf(day, hr.hour)
+                    )
+                    db.execSQL(
+                        "UPDATE hourly_traffic SET proxy_rx = proxy_rx + ?, proxy_tx = proxy_tx + ?, direct_rx = direct_rx + ?, direct_tx = direct_tx + ? WHERE day = ? AND hour = ?",
+                        arrayOf(hr.proxyRx, hr.proxyTx, hr.directRx, hr.directTx, day, hr.hour)
+                    )
+                }
+
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (t: Throwable) {
+            Logs.w("TrafficStatsDb addToolboxBatch failed", t)
+        }
+    }
+
+    fun queryHostRows(sinceDay: String?, limit: Int = 100): List<HostRow> {
+        val list = ArrayList<HostRow>()
+        try {
+            val db = helper.readableDatabase
+            val where = if (sinceDay != null) "WHERE day >= ? " else ""
+            val sql = """
+                SELECT host, SUM(proxy_rx), SUM(proxy_tx), SUM(direct_rx), SUM(direct_tx), SUM(hits)
+                FROM daily_host_traffic
+                $where
+                GROUP BY host
+                ORDER BY (SUM(proxy_rx) + SUM(proxy_tx) + SUM(direct_rx) + SUM(direct_tx)) DESC
+                LIMIT ?
+            """.trimIndent()
+            val args = if (sinceDay != null) arrayOf(sinceDay, limit.toString()) else arrayOf(limit.toString())
+            db.rawQuery(sql, args).use { c ->
+                while (c.moveToNext()) {
+                    val pRx = c.getLong(1)
+                    val pTx = c.getLong(2)
+                    val dRx = c.getLong(3)
+                    val dTx = c.getLong(4)
+                    val hits = c.getLong(5)
+                    if (pRx + pTx + dRx + dTx > 0L || hits > 0L) {
+                        list.add(HostRow(c.getString(0), pRx, pTx, dRx, dTx, hits))
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Logs.w("TrafficStatsDb queryHostRows failed", t)
+        }
+        return list
+    }
+
+    fun queryRuleRows(sinceDay: String?, limit: Int = 100): List<RuleRow> {
+        val list = ArrayList<RuleRow>()
+        try {
+            val db = helper.readableDatabase
+            val where = if (sinceDay != null) "WHERE day >= ? " else ""
+            val sql = """
+                SELECT rule_name, SUM(proxy_rx), SUM(proxy_tx), SUM(direct_rx), SUM(direct_tx), SUM(hits)
+                FROM daily_rule_traffic
+                $where
+                GROUP BY rule_name
+                ORDER BY (SUM(proxy_rx) + SUM(proxy_tx) + SUM(direct_rx) + SUM(direct_tx)) DESC, SUM(hits) DESC
+                LIMIT ?
+            """.trimIndent()
+            val args = if (sinceDay != null) arrayOf(sinceDay, limit.toString()) else arrayOf(limit.toString())
+            db.rawQuery(sql, args).use { c ->
+                while (c.moveToNext()) {
+                    val pRx = c.getLong(1)
+                    val pTx = c.getLong(2)
+                    val dRx = c.getLong(3)
+                    val dTx = c.getLong(4)
+                    val hits = c.getLong(5)
+                    if (pRx + pTx + dRx + dTx > 0L || hits > 0L) {
+                        list.add(RuleRow(c.getString(0), pRx, pTx, dRx, dTx, hits))
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Logs.w("TrafficStatsDb queryRuleRows failed", t)
+        }
+        return list
+    }
+
+    fun queryHourlyRows(day: String): List<HourlyRow> {
+        val list = ArrayList<HourlyRow>()
+        try {
+            val db = helper.readableDatabase
+            val sql = """
+                SELECT hour, proxy_rx, proxy_tx, direct_rx, direct_tx
+                FROM hourly_traffic
+                WHERE day = ?
+                ORDER BY hour ASC
+            """.trimIndent()
+            db.rawQuery(sql, arrayOf(day)).use { c ->
+                while (c.moveToNext()) {
+                    list.add(
+                        HourlyRow(
+                            hour = c.getInt(0),
+                            proxyRx = c.getLong(1),
+                            proxyTx = c.getLong(2),
+                            directRx = c.getLong(3),
+                            directTx = c.getLong(4),
+                        )
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            Logs.w("TrafficStatsDb queryHourlyRows failed", t)
         }
         return list
     }

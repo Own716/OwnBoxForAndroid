@@ -677,4 +677,161 @@ object ToolboxModels {
             )
         }.getOrNull()
     }
+
+    enum class IpAddressClass {
+        PUBLIC,
+        PRIVATE,
+        LOOPBACK,
+        LINK_LOCAL,
+        CGNAT,
+        BENCHMARK,
+        RESERVED,
+    }
+
+    fun normalizeIpLookupTarget(raw: String): String? {
+        var text = raw.trim()
+        if (text.isEmpty()) return null
+        val scheme = text.indexOf("://")
+        if (scheme >= 0) {
+            text = text.substring(scheme + 3)
+        }
+        val slash = text.indexOfAny(charArrayOf('/', '?', '#'))
+        if (slash >= 0) {
+            text = text.substring(0, slash)
+        }
+        if (text.startsWith("[") && text.contains("]")) {
+            text = text.substring(1, text.indexOf(']'))
+        } else if (text.count { it == ':' } == 1) {
+            text = text.substring(0, text.indexOf(':'))
+        }
+        text = text.trim().trimEnd('.').lowercase()
+        if (text.isEmpty() || text.length > 253) return null
+        if (isValidIpLiteral(text)) return text
+        val domainRegex = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+        return if (domainRegex.matches(text)) text else null
+    }
+
+    fun isValidIpLiteral(text: String): Boolean {
+        if (text.isBlank()) return false
+        val ipv4 = Regex("^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$")
+        if (ipv4.matches(text)) return true
+        return text.contains(":") && !text.contains(" ") && text.all {
+            it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.'
+        }
+    }
+
+    fun classifyIpAddress(ip: String): IpAddressClass {
+        val clean = ip.trim().lowercase().removePrefix("[").removeSuffix("]")
+        if (clean == "::1" || clean == "127.0.0.1" || clean.startsWith("127.")) return IpAddressClass.LOOPBACK
+        if (clean == "::" || clean == "0.0.0.0") return IpAddressClass.RESERVED
+        if (clean.startsWith("fe80:") || clean.startsWith("169.254.")) return IpAddressClass.LINK_LOCAL
+        if (clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("10.") || clean.startsWith("192.168.")) {
+            return IpAddressClass.PRIVATE
+        }
+        val parts = clean.split('.')
+        if (parts.size == 4) {
+            val b0 = parts[0].toIntOrNull() ?: return IpAddressClass.RESERVED
+            val b1 = parts[1].toIntOrNull() ?: return IpAddressClass.RESERVED
+            if (b0 == 172 && b1 in 16..31) return IpAddressClass.PRIVATE
+            if (b0 == 100 && b1 in 64..127) return IpAddressClass.CGNAT
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return IpAddressClass.BENCHMARK
+            if (b0 >= 224) return IpAddressClass.RESERVED
+        }
+        return IpAddressClass.PUBLIC
+    }
+
+    fun parsePendingToolboxTraffic(rawJson: String): PendingToolboxTrafficModel {
+        if (rawJson.isBlank()) return PendingToolboxTrafficModel()
+        return runCatching {
+            val root = JSONObject(rawJson)
+            val day = root.optString("day", "")
+            val hosts = mutableListOf<PendingHostTrafficModel>()
+            root.optJSONArray("hosts")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val host = o.optString("host", "").trim()
+                    if (host.isEmpty()) continue
+                    hosts.add(
+                        PendingHostTrafficModel(
+                            host = host,
+                            proxyRx = o.optLong("proxyRx", 0L),
+                            proxyTx = o.optLong("proxyTx", 0L),
+                            directRx = o.optLong("directRx", 0L),
+                            directTx = o.optLong("directTx", 0L),
+                            hits = o.optLong("hits", 0L),
+                        )
+                    )
+                }
+            }
+            val rules = mutableListOf<PendingRuleTrafficModel>()
+            root.optJSONArray("rules")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val rule = o.optString("rule", "").trim()
+                    if (rule.isEmpty()) continue
+                    rules.add(
+                        PendingRuleTrafficModel(
+                            rule = rule,
+                            proxyRx = o.optLong("proxyRx", 0L),
+                            proxyTx = o.optLong("proxyTx", 0L),
+                            directRx = o.optLong("directRx", 0L),
+                            directTx = o.optLong("directTx", 0L),
+                            hits = o.optLong("hits", 0L),
+                        )
+                    )
+                }
+            }
+            val hours = mutableListOf<PendingHourTrafficModel>()
+            root.optJSONArray("hourly")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val hr = o.optInt("hour", -1)
+                    if (hr !in 0..23) continue
+                    hours.add(
+                        PendingHourTrafficModel(
+                            hour = hr,
+                            proxyRx = o.optLong("proxyRx", 0L),
+                            proxyTx = o.optLong("proxyTx", 0L),
+                            directRx = o.optLong("directRx", 0L),
+                            directTx = o.optLong("directTx", 0L),
+                        )
+                    )
+                }
+            }
+            PendingToolboxTrafficModel(day = day, hosts = hosts, rules = rules, hours = hours)
+        }.getOrElse { PendingToolboxTrafficModel() }
+    }
 }
+
+data class PendingHostTrafficModel(
+    val host: String,
+    val proxyRx: Long,
+    val proxyTx: Long,
+    val directRx: Long,
+    val directTx: Long,
+    val hits: Long,
+)
+
+data class PendingRuleTrafficModel(
+    val rule: String,
+    val proxyRx: Long,
+    val proxyTx: Long,
+    val directRx: Long,
+    val directTx: Long,
+    val hits: Long,
+)
+
+data class PendingHourTrafficModel(
+    val hour: Int,
+    val proxyRx: Long,
+    val proxyTx: Long,
+    val directRx: Long,
+    val directTx: Long,
+)
+
+data class PendingToolboxTrafficModel(
+    val day: String = "",
+    val hosts: List<PendingHostTrafficModel> = emptyList(),
+    val rules: List<PendingRuleTrafficModel> = emptyList(),
+    val hours: List<PendingHourTrafficModel> = emptyList(),
+)

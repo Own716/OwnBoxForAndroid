@@ -1059,13 +1059,36 @@ object LandingIpManager {
         return null
     }
 
+    fun parseDirectIpDetailJson(rawJson: String): LandingIpInfo? {
+        if (rawJson.isBlank()) return null
+        val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
+        if (obj.optString("error", "").isNotBlank()) return null
+        val ip = obj.optCleanString("ip")
+        if (ip.isEmpty() || !ip.isIpAddress()) return null
+        val code = obj.optCleanString("countryCode").uppercase(Locale.US).take(2)
+        val rawCountry = obj.optCleanString("country")
+        val country = if (code.length == 2) localizeCountry(code, rawCountry.ifBlank { code }) else rawCountry
+        val flag = if (code.length == 2) countryCodeToFlagEmoji(code) else "🌐"
+        return LandingIpInfo(
+            ip = ip,
+            country = country,
+            countryCode = code,
+            countryFlag = flag,
+            city = obj.optCleanString("city"),
+            region = obj.optCleanString("region"),
+            isp = obj.optCleanString("isp"),
+            org = obj.optCleanString("org"),
+            asn = obj.optCleanString("asn"),
+            durationMs = obj.optLong("latencyMs", 0L).coerceAtLeast(0L),
+            source = obj.optCleanString("source", "direct"),
+        )
+    }
+
     suspend fun queryIpBasicDetail(
         rawIp: String,
         forceRefresh: Boolean = false,
+        allowDirectFallback: Boolean = false,
     ): Result<LandingIpInfo> = withContext(Dispatchers.IO) {
-        if (!DataStore.serviceState.connected) {
-            return@withContext Result.failure(IllegalStateException("VPN not connected"))
-        }
         val cleanIp = normalizeIpInput(rawIp)
         if (cleanIp.isEmpty() || !cleanIp.isIpAddress()) {
             return@withContext Result.failure(IllegalArgumentException("Invalid IP address"))
@@ -1078,6 +1101,21 @@ object LandingIpManager {
             if (cached != null && System.currentTimeMillis() - cached.queryTimestamp < IP_DETAIL_CACHE_TTL_MS) {
                 return@withContext Result.success(cached)
             }
+        }
+        if (!DataStore.serviceState.connected) {
+            if (!allowDirectFallback) {
+                return@withContext Result.failure(IllegalStateException("VPN not connected"))
+            }
+            val directRaw = runCatching {
+                libcore.Libcore.lookupIPDetailDirectJSON(cleanIp, 6000)
+            }.getOrDefault("")
+            val parsed = parseDirectIpDetailJson(directRaw)
+                ?: return@withContext Result.failure(IOException("Direct IP lookup failed"))
+            if (ipDetailCache.size > 64) {
+                ipDetailCache.clear()
+            }
+            ipDetailCache[cleanIp] = parsed
+            return@withContext Result.success(parsed)
         }
         val startTime = System.currentTimeMillis()
         val ua = USER_AGENT.takeIf { it.isNotBlank() }

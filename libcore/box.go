@@ -472,6 +472,12 @@ type BoxInstance struct {
 	appConnSeen  map[uuid.UUID]appConnTrafficMark
 	appPending   map[appTrafficKey]*appTrafficDeltaItem
 
+	toolboxTrafficMu     sync.Mutex
+	toolboxConnSeen      map[uuid.UUID]toolboxConnMark
+	toolboxHostPending   map[string]*toolboxTrafficCounter
+	toolboxRulePending   map[string]*toolboxTrafficCounter
+	toolboxHourlyPending map[int]*toolboxTrafficCounter
+
 	urlTestMu      sync.Mutex
 	urlTestClients map[string]*cachedUrlTestClient
 	urlTestGen     atomic.Uint64

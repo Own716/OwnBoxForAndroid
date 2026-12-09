@@ -463,6 +463,24 @@
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.IpLookupActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.ConnectivityTestActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.ToolboxTrafficStatsActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"

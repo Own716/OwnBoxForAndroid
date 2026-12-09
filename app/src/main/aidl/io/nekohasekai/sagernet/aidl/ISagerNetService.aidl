@@ -40,4 +40,5 @@ interface ISagerNetService {
   boolean startActiveToolboxSpeedTest(String paramsJson);
   String getActiveToolboxSpeedTestJson();
   oneway void cancelActiveToolboxSpeedTest();
+  String getPendingToolboxTrafficJson();
 }

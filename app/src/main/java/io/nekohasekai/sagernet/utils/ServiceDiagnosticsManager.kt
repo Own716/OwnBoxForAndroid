@@ -2,7 +2,13 @@ package io.nekohasekai.sagernet.utils
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.ktx.USER_AGENT
+import libcore.BoxInstance
+import libcore.Libcore
+import moe.matsuri.nb4a.net.LocalResolverImpl
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -935,5 +941,304 @@ object ServiceDiagnosticsManager {
             onUpdate?.invoke(item)
             item
         }
+    }
+
+    private data class BoxProbeResponse(
+        val statusCode: Int,
+        val finalUrl: String,
+        val body: String,
+        val headers: Map<String, String>,
+        val latencyMs: Long,
+        val error: String,
+    )
+
+    private fun parseBoxProbeResponse(rawJson: String): BoxProbeResponse {
+        val obj = runCatching { JSONObject(rawJson) }.getOrNull()
+            ?: return BoxProbeResponse(0, "", "", emptyMap(), 0L, "invalid response")
+        val hdrs = HashMap<String, String>()
+        obj.optJSONObject("headers")?.let { hObj ->
+            val keys = hObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                hdrs[k.lowercase()] = hObj.optString(k, "")
+            }
+        }
+        return BoxProbeResponse(
+            statusCode = obj.optInt("statusCode", 0),
+            finalUrl = obj.optString("finalUrl", ""),
+            body = obj.optString("bodySnippet", ""),
+            headers = hdrs,
+            latencyMs = obj.optLong("latencyMs", 0L),
+            error = obj.optString("error", ""),
+        )
+    }
+
+    private fun probeCloudflareTraceViaBox(
+        box: BoxInstance,
+        traceUrl: String,
+        ua: String,
+        unsupportedRegions: Set<String>? = null,
+        fallbackUrl: String? = null,
+        timeoutMs: Int = 6500,
+    ): Triple<ServiceTestState, String, String> {
+        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(box, traceUrl, ua, true, timeoutMs))
+        var loc = ""
+        var ip = ""
+        var isChallenge = false
+        val hasResponse = r.error.isBlank() && r.statusCode > 0
+        if (hasResponse) {
+            if (r.body.contains("challenges.cloudflare.com") || r.body.contains("cf-mitigated") || r.body.contains("cf-turnstile")) {
+                isChallenge = true
+            }
+            for (line in r.body.lines()) {
+                val trimmed = line.trim()
+                if (trimmed.startsWith("loc=")) loc = trimmed.substring(4).trim().uppercase()
+                else if (trimmed.startsWith("ip=")) ip = trimmed.substring(3).trim()
+            }
+        }
+        if (isChallenge) return Triple(ServiceTestState.RESTRICTED, loc, ip)
+        if (loc.isNotBlank() && ip.isNotBlank()) {
+            val blocked = unsupportedRegions != null && unsupportedRegions.contains(loc)
+            return Triple(if (blocked) ServiceTestState.RESTRICTED else ServiceTestState.AVAILABLE, loc, ip)
+        }
+        if (fallbackUrl != null) {
+            val fb = parseBoxProbeResponse(Libcore.probeHTTPWithBox(box, fallbackUrl, ua, true, timeoutMs))
+            if (fb.error.isBlank() && fb.statusCode in 200..299) {
+                return Triple(ServiceTestState.AVAILABLE, loc, ip)
+            }
+        }
+        return Triple(if (hasResponse) ServiceTestState.RESTRICTED else ServiceTestState.UNAVAILABLE, loc, ip)
+    }
+
+    /**
+     * Probes a service template through a temporary isolated BoxInstance bound to [profile].
+     * Never alters active VPN state or current selected proxy.
+     */
+    suspend fun testServiceOnProfile(
+        template: ServiceStatusItem,
+        profile: ProxyEntity,
+        timeoutMs: Long = 10_000L,
+    ): ServiceStatusItem = withContext(Dispatchers.IO) {
+        val resultItem = template.copy(
+            state = ServiceTestState.TESTING,
+            subtitle = "检测中...",
+        )
+        val ua = USER_AGENT.takeIf { it.isNotBlank() }
+            ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+        val startTime = System.currentTimeMillis()
+        var detectedRegion = ""
+        var detectedIp = ""
+        var detectedState = ServiceTestState.UNAVAILABLE
+        var errMsg = ""
+        var box: BoxInstance? = null
+
+        val completed = withTimeoutOrNull(timeoutMs) {
+            try {
+                val built = buildConfig(profile, true)
+                box = Libcore.newTestSingBoxInstance(built.config, LocalResolverImpl)
+                box?.start()
+                val activeBox = box ?: return@withTimeoutOrNull false
+                val reqTimeout = (timeoutMs - 1500L).coerceIn(3000L, 8000L).toInt()
+
+                when (template.id) {
+                    "openai" -> {
+                        val (st, loc, ip) = probeCloudflareTraceViaBox(activeBox, "https://chatgpt.com/cdn-cgi/trace", ua, openaiBlockedRegions, timeoutMs = reqTimeout)
+                        detectedState = st; detectedRegion = loc; detectedIp = ip
+                    }
+                    "claude" -> {
+                        val (st, loc, ip) = probeCloudflareTraceViaBox(activeBox, "https://api.anthropic.com/cdn-cgi/trace", ua, claudeBlockedRegions, timeoutMs = reqTimeout)
+                        detectedState = st; detectedRegion = loc; detectedIp = ip
+                    }
+                    "gemini" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://gemini.google.com/", ua, true, reqTimeout))
+                        if (r.error.isNotBlank() || r.statusCode == 0) {
+                            detectedState = ServiceTestState.UNAVAILABLE
+                            errMsg = r.error
+                        } else if (r.finalUrl.contains("sorry.google.com")) {
+                            detectedState = ServiceTestState.RESTRICTED
+                        } else {
+                            val marker = ",2,1,200,\""
+                            val idx = r.body.indexOf(marker)
+                            if (idx >= 0 && idx + marker.length + 3 <= r.body.length) {
+                                val code = r.body.substring(idx + marker.length, idx + marker.length + 3).uppercase()
+                                detectedRegion = code
+                                detectedState = if (geminiBlockedRegions.contains(code)) ServiceTestState.RESTRICTED else ServiceTestState.AVAILABLE
+                            } else if (r.body.contains("not available in your country") || r.body.contains("unavailable in your country")) {
+                                detectedState = ServiceTestState.RESTRICTED
+                            } else if (r.statusCode in 200..299) {
+                                detectedState = ServiceTestState.AVAILABLE
+                            } else {
+                                detectedState = ServiceTestState.RESTRICTED
+                            }
+                        }
+                    }
+                    "grok", "openrouter", "suno", "cloudflare", "perplexity", "poe" -> {
+                        val (st, loc, ip) = probeCloudflareTraceViaBox(activeBox, template.testUrl, ua, timeoutMs = reqTimeout)
+                        detectedState = st; detectedRegion = loc; detectedIp = ip
+                    }
+                    "youtube", "ytmusic" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, template.testUrl, ua, true, reqTimeout))
+                        if (r.error.isNotBlank() || r.statusCode == 0) {
+                            detectedState = ServiceTestState.UNAVAILABLE
+                            errMsg = r.error
+                        } else if (r.finalUrl.contains("sorry.google.com")) {
+                            detectedState = ServiceTestState.RESTRICTED
+                        } else {
+                            val m = youtubeRegionPattern.matcher(r.body)
+                            if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                            val lower = r.body.lowercase()
+                            detectedState = if (lower.contains("premium is not available in your country") || lower.contains("premium is not available in your region")) {
+                                ServiceTestState.RESTRICTED
+                            } else {
+                                ServiceTestState.AVAILABLE
+                            }
+                        }
+                    }
+                    "netflix" -> {
+                        val r1 = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.netflix.com/title/70143836", ua, false, reqTimeout))
+                        val loc1 = r1.headers["location"].orEmpty()
+                        val m1 = netflixPathPattern.matcher(loc1)
+                        if (m1.find()) detectedRegion = m1.group(1)?.uppercase().orEmpty()
+                        if (r1.error.isBlank() && r1.statusCode in listOf(200, 301, 302) && loc1.contains("/title/70143836")) {
+                            detectedState = ServiceTestState.AVAILABLE
+                        } else {
+                            val r2 = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.netflix.com/title/81280792", ua, false, reqTimeout))
+                            val loc2 = r2.headers["location"].orEmpty()
+                            val m2 = netflixPathPattern.matcher(loc2)
+                            if (m2.find()) detectedRegion = m2.group(1)?.uppercase().orEmpty()
+                            detectedState = when {
+                                r2.error.isNotBlank() || r2.statusCode == 0 -> ServiceTestState.UNAVAILABLE
+                                r2.statusCode in 200..302 && loc2.contains("/title/81280792") -> ServiceTestState.RESTRICTED
+                                else -> ServiceTestState.UNAVAILABLE
+                            }
+                        }
+                    }
+                    "disney" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.disneyplus.com/", ua, true, reqTimeout))
+                        val loc = r.headers["physical-location"] ?: r.headers["region"]
+                        if (!loc.isNullOrBlank()) detectedRegion = loc.uppercase()
+                        detectedState = if (r.error.isBlank() && r.statusCode in 200..399 && !r.finalUrl.contains("unavailable")) {
+                            ServiceTestState.AVAILABLE
+                        } else {
+                            ServiceTestState.UNAVAILABLE
+                        }
+                    }
+                    "prime" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, template.testUrl, ua, true, reqTimeout))
+                        detectedState = when {
+                            r.error.isNotBlank() || r.statusCode == 0 -> ServiceTestState.UNAVAILABLE
+                            r.body.contains("isServiceRestricted") -> ServiceTestState.RESTRICTED
+                            r.statusCode in 200..399 -> ServiceTestState.AVAILABLE
+                            else -> ServiceTestState.UNAVAILABLE
+                        }
+                    }
+                    "spotify" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.spotify.com/signup", ua, true, reqTimeout))
+                        val m = spotifyPathPattern.matcher(r.finalUrl)
+                        if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                        detectedState = when {
+                            r.error.isNotBlank() || r.statusCode == 0 -> ServiceTestState.UNAVAILABLE
+                            r.finalUrl.contains("why-not-available") -> ServiceTestState.RESTRICTED
+                            r.statusCode in 200..399 -> ServiceTestState.AVAILABLE
+                            else -> ServiceTestState.UNAVAILABLE
+                        }
+                    }
+                    "tiktok" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, template.testUrl, ua, true, reqTimeout))
+                        val lower = r.body.lowercase()
+                        detectedState = when {
+                            r.error.isNotBlank() || r.statusCode == 0 -> ServiceTestState.UNAVAILABLE
+                            lower.contains("access denied") || lower.contains("not available in your region") -> ServiceTestState.RESTRICTED
+                            r.statusCode in 200..399 -> {
+                                val m = tikTokRegionPattern.matcher(r.body)
+                                if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                                ServiceTestState.AVAILABLE
+                            }
+                            else -> ServiceTestState.UNAVAILABLE
+                        }
+                    }
+                    "bilibili" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, template.testUrl, ua, true, reqTimeout))
+                        if (r.error.isNotBlank() || r.statusCode == 0) {
+                            detectedState = ServiceTestState.UNAVAILABLE
+                        } else if (r.body.contains("\"code\":0")) {
+                            detectedState = ServiceTestState.AVAILABLE
+                            detectedRegion = "HK"
+                        } else {
+                            detectedState = ServiceTestState.RESTRICTED
+                        }
+                    }
+                    "reddit" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.reddit.com/", ua, true, reqTimeout))
+                        val m = redditPopPattern.matcher(r.headers["server-timing"].orEmpty())
+                        if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                        detectedState = when {
+                            r.error.isNotBlank() || r.statusCode == 0 -> ServiceTestState.UNAVAILABLE
+                            r.statusCode in 200..399 -> ServiceTestState.AVAILABLE
+                            r.statusCode == 403 -> ServiceTestState.RESTRICTED
+                            else -> ServiceTestState.UNAVAILABLE
+                        }
+                    }
+                    "github" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://github.com/", ua, true, reqTimeout))
+                        val edge = r.headers["x-github-edge-region"].orEmpty()
+                        if (edge.isNotBlank()) detectedRegion = edge.take(2).uppercase()
+                        detectedState = if (r.error.isBlank() && r.statusCode in 200..399) ServiceTestState.AVAILABLE else ServiceTestState.UNAVAILABLE
+                    }
+                    "wikipedia" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://www.wikipedia.org/", ua, true, reqTimeout))
+                        val m = wikiGeoPattern.matcher(r.headers["set-cookie"].orEmpty())
+                        if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                        detectedState = if (r.error.isBlank() && r.statusCode in 200..399) ServiceTestState.AVAILABLE else ServiceTestState.UNAVAILABLE
+                    }
+                    "steam" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, "https://store.steampowered.com/", ua, true, reqTimeout))
+                        val m = steamCountryPattern.matcher(r.body)
+                        if (m.find()) detectedRegion = m.group(1)?.uppercase().orEmpty()
+                        detectedState = if (r.error.isBlank() && r.statusCode in 200..399) ServiceTestState.AVAILABLE else ServiceTestState.UNAVAILABLE
+                    }
+                    "telegram", "paypal", "google" -> {
+                        val r = parseBoxProbeResponse(Libcore.probeHTTPWithBox(activeBox, template.testUrl, ua, true, reqTimeout))
+                        detectedState = if (r.error.isBlank() && r.statusCode in 200..499) ServiceTestState.AVAILABLE else ServiceTestState.UNAVAILABLE
+                    }
+                    else -> {
+                        val (st, loc, ip) = probeCloudflareTraceViaBox(
+                            activeBox,
+                            template.testUrl,
+                            ua,
+                            fallbackUrl = template.testUrl.replace("/cdn-cgi/trace", ""),
+                            timeoutMs = reqTimeout,
+                        )
+                        detectedState = st; detectedRegion = loc; detectedIp = ip
+                    }
+                }
+                true
+            } catch (t: Throwable) {
+                errMsg = t.message.orEmpty()
+                detectedState = ServiceTestState.UNAVAILABLE
+                false
+            } finally {
+                runCatching { box?.close() }
+            }
+        } ?: false
+
+        val cost = if (completed) (System.currentTimeMillis() - startTime).coerceAtLeast(1L) else 0L
+        val code = detectedRegion.take(2).uppercase()
+        val flag = if (code.isNotBlank()) LandingIpManager.countryCodeToFlagEmoji(code) else ""
+        resultItem.state = if (completed) detectedState else ServiceTestState.UNAVAILABLE
+        resultItem.latencyMs = cost
+        resultItem.outboundIp = detectedIp
+        resultItem.regionCode = code
+        resultItem.countryFlag = flag
+        resultItem.extraDetails = errMsg
+        resultItem.testTimestamp = timeFormat.format(Date())
+        resultItem.subtitle = when (resultItem.state) {
+            ServiceTestState.AVAILABLE, ServiceTestState.RESTRICTED -> {
+                if (code.isNotBlank()) "$flag $code ${cost}ms" else "${cost}ms"
+            }
+            else -> "-"
+        }
+        resultItem
     }
 }

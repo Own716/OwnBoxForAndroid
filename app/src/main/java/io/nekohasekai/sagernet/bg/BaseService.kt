@@ -429,7 +429,15 @@ class BaseService {
                 runCatching { box.drainAppTrafficDeltaJSON() }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
+                runCatching { box.consumeToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
+                    TrafficStatsRecorder.recordToolboxDeltasJson(json)
+                }
             }
+        }
+
+        override fun getPendingToolboxTrafficJson(): String {
+            drainActiveBoxAppTraffic()
+            return TrafficStatsRecorder.getPendingToolboxJson()
         }
 
         override fun flushTrafficStats() {
