@@ -346,4 +346,8 @@ func TestNatTesterAgainstLoopbackMockStunServer(t *testing.T) {
 	if !strings.HasPrefix(state.ExternalIP, "203.0.113.50") || state.Latency < 0 || state.PacketLoss != 0 {
 		t.Fatalf("unexpected external/quality stats: %+v", state)
 	}
+
+	if len(stunFallbackServers) == 0 || stunFallbackServers[0] != "stun.voipgate.com:3478" {
+		t.Fatalf("expected RFC 5780 default STUN server first, got %v", stunFallbackServers)
+	}
 }

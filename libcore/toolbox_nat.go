@@ -60,9 +60,10 @@ const (
 )
 
 var stunFallbackServers = []string{
+	"stun.voipgate.com:3478",
+	"stun.miwifi.com:3478",
 	"stun.cloudflare.com:3478",
 	"stun.l.google.com:19302",
-	"stun.miwifi.com:3478",
 }
 
 type NatTestParams struct {

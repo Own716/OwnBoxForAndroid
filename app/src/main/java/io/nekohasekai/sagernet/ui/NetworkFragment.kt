@@ -7,10 +7,13 @@ import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutNetworkBinding
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.dp2px
+import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.utils.BackupHelper
 import io.nekohasekai.sagernet.utils.DnsLeakTester
+import io.nekohasekai.sagernet.utils.ToolboxUiHelper
 import moe.matsuri.nb4a.utils.SendLog
 
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
@@ -21,35 +24,41 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         super.onViewCreated(view, savedInstanceState)
 
         val binding = LayoutNetworkBinding.bind(view)
-        val openLanSharing = View.OnClickListener {
-            startActivity(Intent(requireContext(), LanSharingActivity::class.java))
-        }
-        binding.lanSharingCard.setOnClickListener(openLanSharing)
-        binding.lanSharingBtn.setOnClickListener(openLanSharing)
+        val primary = requireContext().getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val badgeRadius = requireContext().dp2px(12).toFloat()
 
-        val openLocalPing = View.OnClickListener {
+        listOf(
+            binding.iconLocalPing,
+            binding.iconTraceroute,
+            binding.iconDnsQuery,
+            binding.iconStun,
+            binding.iconLanSharing,
+            binding.iconDnsLeak,
+            binding.iconCrashLog,
+            binding.iconLocalBackup,
+        ).forEach { badge ->
+            badge.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, badgeRadius)
+        }
+
+        binding.localPingCard.setOnClickListener {
             startActivity(Intent(requireContext(), LocalPingActivity::class.java))
         }
-        binding.localPingCard.setOnClickListener(openLocalPing)
-        binding.localPingBtn.setOnClickListener(openLocalPing)
 
-        val openTraceroute = View.OnClickListener {
+        binding.tracerouteCard.setOnClickListener {
             startActivity(Intent(requireContext(), TracerouteActivity::class.java))
         }
-        binding.tracerouteCard.setOnClickListener(openTraceroute)
-        binding.tracerouteBtn.setOnClickListener(openTraceroute)
 
-        val openDnsQuery = View.OnClickListener {
+        binding.dnsQueryCard.setOnClickListener {
             startActivity(Intent(requireContext(), DnsQueryActivity::class.java))
         }
-        binding.dnsQueryCard.setOnClickListener(openDnsQuery)
-        binding.dnsQueryBtn.setOnClickListener(openDnsQuery)
 
-        val openStun = View.OnClickListener {
+        binding.stunCard.setOnClickListener {
             startActivity(Intent(requireContext(), StunActivity::class.java))
         }
-        binding.stunCard.setOnClickListener(openStun)
-        binding.stunTest.setOnClickListener(openStun)
+
+        binding.lanSharingCard.setOnClickListener {
+            startActivity(Intent(requireContext(), LanSharingActivity::class.java))
+        }
 
         binding.dnsLeakTest.setOnClickListener {
             binding.dnsLeakResult.visibility = View.VISIBLE
@@ -71,11 +80,11 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
             }
         }
 
-        binding.exportCrashLog.setOnClickListener {
+        binding.exportCrashLogCard.setOnClickListener {
             SendLog.sendLog(requireContext(), "OWN_Diagnostics")
         }
 
-        binding.localBackupNow.setOnClickListener {
+        binding.localBackupCard.setOnClickListener {
             runOnDefaultDispatcher {
                 val success = BackupHelper.autoBackupLocal()
                 onMainDispatcher {
