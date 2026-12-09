@@ -358,7 +358,7 @@ class IpLookupActivity : ThemedActivity() {
                     put("type", type)
                     put("mode", "system")
                 }.toString()
-                val raw = runCatching { Libcore.queryDnsStandaloneJSON(reqJson) }.getOrDefault("")
+                val raw = runCatching { Libcore.queryDns(reqJson) }.getOrDefault("")
                 val obj = runCatching { JSONObject(raw) }.getOrNull()
                 obj?.optJSONArray("answers")?.let { arr ->
                     for (i in 0 until arr.length()) {
@@ -625,8 +625,14 @@ class IpLookupActivity : ThemedActivity() {
                         IpRiskSeverity.MEDIUM -> Color.parseColor("#F59E0B")
                         IpRiskSeverity.HIGH, IpRiskSeverity.VERY_HIGH -> Color.parseColor("#EF4444")
                     }
+                    val severityLabel = when (risk.severity) {
+                        IpRiskSeverity.LOW -> "低风险"
+                        IpRiskSeverity.MEDIUM -> "中风险"
+                        IpRiskSeverity.HIGH -> "高风险"
+                        IpRiskSeverity.VERY_HIGH -> "极高风险"
+                    }
                     rootCol.addView(TextView(this).apply {
-                        text = "${getString(R.string.toolbox_ip_lookup_risk_score)}: ${risk.score} (${risk.riskLevel})"
+                        text = "${getString(R.string.toolbox_ip_lookup_risk_score)}: ${risk.score} ($severityLabel)"
                         textSize = 13f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(riskColor)
