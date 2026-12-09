@@ -146,6 +146,7 @@ data class SpeedTestStateModel(
     val serverColo: String = "",
     val downloadSamples: List<Double> = emptyList(),
     val uploadSamples: List<Double> = emptyList(),
+    val serial: Long = 0L,
 )
 
 data class SpeedTestServerModel(
@@ -608,6 +609,7 @@ object ToolboxModels {
                 serverColo = srv?.optString("colo", "") ?: "",
                 downloadSamples = dlSamples,
                 uploadSamples = ulSamples,
+                serial = obj.optLong("serial", 0L),
             )
         }.getOrNull()
     }

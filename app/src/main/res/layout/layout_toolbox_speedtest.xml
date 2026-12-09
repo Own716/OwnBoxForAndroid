@@ -197,7 +197,7 @@
                             android:ellipsize="end"
                             android:gravity="end"
                             android:maxLines="1"
-                            android:text="TCP · 8x · 8s"
+                            android:text="TCP · 8x · 10s"
                             android:textAppearance="?attr/textAppearanceCaption"
                             android:textColor="?android:attr/textColorSecondary" />
                     </LinearLayout>
@@ -317,12 +317,13 @@
                         <LinearLayout
                             android:id="@+id/tileDownload"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="78dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="11dp">
+                            android:paddingHorizontal="11dp"
+                            android:paddingVertical="8dp">
 
                             <FrameLayout
                                 android:id="@+id/dlIconBg"
@@ -356,7 +357,9 @@
                                     android:id="@+id/metricDownload"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
                                     android:text="— Mbps"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -365,8 +368,10 @@
                                     android:id="@+id/metricDownloadSub"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textSize="11sp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:textColor="?android:attr/textColorSecondary"
+                                    android:textSize="11sp"
                                     android:visibility="gone" />
                             </LinearLayout>
                         </LinearLayout>
@@ -374,12 +379,13 @@
                         <LinearLayout
                             android:id="@+id/tileUpload"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="78dp"
                             android:layout_marginStart="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="11dp">
+                            android:paddingHorizontal="11dp"
+                            android:paddingVertical="8dp">
 
                             <FrameLayout
                                 android:id="@+id/ulIconBg"
@@ -413,7 +419,9 @@
                                     android:id="@+id/metricUpload"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
                                     android:text="— Mbps"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -422,8 +430,10 @@
                                     android:id="@+id/metricUploadSub"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textSize="11sp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:textColor="?android:attr/textColorSecondary"
+                                    android:textSize="11sp"
                                     android:visibility="gone" />
                             </LinearLayout>
                         </LinearLayout>
@@ -438,12 +448,13 @@
                         <LinearLayout
                             android:id="@+id/tileLatency"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="78dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="11dp">
+                            android:paddingHorizontal="11dp"
+                            android:paddingVertical="8dp">
 
                             <FrameLayout
                                 android:id="@+id/latIconBg"
@@ -477,7 +488,9 @@
                                     android:id="@+id/metricIdleLatency"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
                                     android:text="— ms"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -486,8 +499,10 @@
                                     android:id="@+id/metricLoadedLatency"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textSize="11sp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:textColor="?android:attr/textColorSecondary"
+                                    android:textSize="11sp"
                                     android:visibility="gone" />
                             </LinearLayout>
                         </LinearLayout>
@@ -495,12 +510,13 @@
                         <LinearLayout
                             android:id="@+id/tileJitter"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="78dp"
                             android:layout_marginStart="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="11dp">
+                            android:paddingHorizontal="11dp"
+                            android:paddingVertical="8dp">
 
                             <FrameLayout
                                 android:id="@+id/jitIconBg"
@@ -534,18 +550,12 @@
                                     android:id="@+id/metricJitter"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
                                     android:text="— ms"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/metricBytesSub"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="11sp"
-                                    android:textColor="?android:attr/textColorSecondary"
-                                    android:visibility="gone" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -615,6 +625,16 @@
                         android:layout_width="match_parent"
                         android:layout_height="120dp"
                         android:layout_marginTop="8dp" />
+
+                    <TextView
+                        android:id="@+id/speedBytesSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="end"
+                        android:textAppearance="?attr/textAppearanceCaption"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

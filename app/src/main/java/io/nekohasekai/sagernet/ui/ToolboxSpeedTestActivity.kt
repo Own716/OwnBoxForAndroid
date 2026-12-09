@@ -50,6 +50,7 @@ import io.nekohasekai.sagernet.utils.SpeedTestServerModel
 import io.nekohasekai.sagernet.utils.SpeedTestStateModel
 import io.nekohasekai.sagernet.utils.ToolboxModels
 import io.nekohasekai.sagernet.utils.ToolboxUiHelper
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import libcore.Libcore
 import libcore.ToolboxCallback
@@ -80,11 +81,13 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var provider = "cloudflare"
     private var protocol = "h1"
     private var streams = 8
-    private var duration = 8
+    private var duration = 10
     private var useSystemDns = false
     private var selectedServer: SpeedTestServerModel? = null
     private var probedServerText: String? = null
     private var probeSeq = 0
+    private var runSeq = 0
+    private var activeJob: Job? = null
     private var probingMetadata = false
     private var lastState: SpeedTestStateModel? = null
     private var copyMenuItem: MenuItem? = null
@@ -525,7 +528,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         addSectionTitle(R.string.toolbox_duration_label)
-        val durVals = listOf(5, 8, 15, 20)
+        val durVals = listOf(5, 10, 15, 20)
         buildSegmentedRow(
             durVals.map { "${it}s" },
             durVals.indexOf(duration).takeIf { it >= 0 } ?: 1,
@@ -989,6 +992,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val useProxyInBg = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
         val primary = primaryColor()
 
+        activeJob?.cancel()
+        val mySeq = ++runSeq
+        probeSeq++
+        probingMetadata = false
+
         lastState = null
         historyRecordedForRun = false
         updateStepperUi("connecting")
@@ -1002,7 +1010,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.metricIdleLatency.text = "— ms"
         binding.metricLoadedLatency.isVisible = false
         binding.metricJitter.text = "— ms"
-        binding.metricBytesSub.isVisible = false
+        binding.speedBytesSummary.isVisible = false
         binding.speedDualChart.setSeries(emptyList(), emptyList(), primary, UPLOAD_COLOR)
         setRunningUi(true)
 
@@ -1030,12 +1038,12 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             }
         }.toString()
 
-        runOnDefaultDispatcher {
+        activeJob = runOnDefaultDispatcher {
             if (useProxyInBg) {
                 val started = runCatching { svc!!.startActiveToolboxSpeedTest(paramsJson) }.getOrDefault(false)
                 if (!started) {
                     onMainDispatcher {
-                        if (!isFinishing && !isDestroyed) {
+                        if (!isFinishing && !isDestroyed && mySeq == runSeq) {
                             binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", primary, isSpinning = false, showNeedlePointer = false)
                             binding.speedPhaseNotice.setText(R.string.error_title)
                             binding.speedPhaseNotice.isVisible = true
@@ -1044,11 +1052,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     }
                     return@runOnDefaultDispatcher
                 }
-                while (running) {
+                while (running && mySeq == runSeq) {
                     val snapJson = runCatching { svc!!.getActiveToolboxSpeedTestJson() }.getOrDefault("{}")
                     val snap = ToolboxModels.parseSpeedTestState(snapJson)
                     onMainDispatcher {
-                        if (!isFinishing && !isDestroyed && snap != null) {
+                        if (!isFinishing && !isDestroyed && running && mySeq == runSeq && snap != null) {
                             applyState(snap)
                         }
                     }
@@ -1056,20 +1064,20 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     delay(200)
                 }
                 onMainDispatcher {
-                    if (!isFinishing && !isDestroyed) setRunningUi(false)
+                    if (!isFinishing && !isDestroyed && mySeq == runSeq) setRunningUi(false)
                 }
             } else {
                 val cb = ToolboxCallback { stateJson ->
-                    if (stateJson.isNullOrBlank()) return@ToolboxCallback
+                    if (stateJson.isNullOrBlank() || !running || mySeq != runSeq) return@ToolboxCallback
                     val parsed = ToolboxModels.parseSpeedTestState(stateJson) ?: return@ToolboxCallback
                     runOnMainDispatcher {
-                        if (!isFinishing && !isDestroyed) applyState(parsed)
+                        if (!isFinishing && !isDestroyed && running && mySeq == runSeq) applyState(parsed)
                     }
                 }
                 val finalJson = Libcore.startToolboxSpeedTest(paramsJson, cb)
                 val finalState = ToolboxModels.parseSpeedTestState(finalJson)
                 onMainDispatcher {
-                    if (isFinishing || isDestroyed) return@onMainDispatcher
+                    if (isFinishing || isDestroyed || mySeq != runSeq) return@onMainDispatcher
                     if (finalState != null) applyState(finalState)
                     setRunningUi(false)
                 }
@@ -1078,11 +1086,23 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun stopSpeedTest() {
+        runSeq++
         running = false
+        activeJob?.cancel()
+        activeJob = null
         Libcore.cancelToolboxSpeedTest()
         runOnDefaultDispatcher {
             runCatching { connection.service?.cancelActiveToolboxSpeedTest() }
         }
+        binding.speedGaugeView.setState(
+            null,
+            getString(R.string.toolbox_speed_ready),
+            "Mbps",
+            primaryColor(),
+            isSpinning = false,
+            showNeedlePointer = false,
+        )
+        binding.speedPhaseNotice.isVisible = false
         updateStepperUi("")
         updateTileHighlights("")
         setRunningUi(false)
@@ -1113,13 +1133,32 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         if (state.error.isNotBlank()) {
-            binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", STOP_RED, isSpinning = false, showNeedlePointer = false)
-            binding.speedPhaseNotice.text = when (state.error) {
-                "cancelled" -> getString(R.string.toolbox_cancelled)
-                "blocked" -> getString(R.string.toolbox_speed_error_blocked)
-                else -> getString(R.string.toolbox_error_network)
+            if (state.error == "cancelled") {
+                binding.speedGaugeView.setState(
+                    null,
+                    getString(R.string.toolbox_speed_ready),
+                    "Mbps",
+                    primary,
+                    isSpinning = false,
+                    showNeedlePointer = false,
+                )
+                binding.speedPhaseNotice.isVisible = false
+            } else {
+                binding.speedGaugeView.setState(
+                    null,
+                    getString(R.string.error_title),
+                    "Mbps",
+                    STOP_RED,
+                    isSpinning = false,
+                    showNeedlePointer = false,
+                )
+                binding.speedPhaseNotice.text = when (state.error) {
+                    "ratelimited" -> getString(R.string.toolbox_speed_error_ratelimited)
+                    "blocked" -> getString(R.string.toolbox_speed_error_blocked)
+                    else -> getString(R.string.toolbox_error_network)
+                }
+                binding.speedPhaseNotice.isVisible = true
             }
-            binding.speedPhaseNotice.isVisible = true
             updateStepperUi("")
             updateTileHighlights("")
             setRunningUi(false)
@@ -1137,12 +1176,14 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 binding.speedGaugeView.setState(state.speed, phaseLabel, "↑ Mbps", UPLOAD_COLOR, isSpinning = false, showNeedlePointer = true)
             }
             else -> {
-                binding.speedGaugeView.setState(maxOf(state.download, state.upload), phaseLabel, "Mbps", primary, isSpinning = false, showNeedlePointer = true)
+                val finalGauge = if (state.download > 0) state.download else maxOf(state.download, state.upload)
+                binding.speedGaugeView.setState(finalGauge, phaseLabel, "Mbps", primary, isSpinning = false, showNeedlePointer = true)
             }
         }
 
         if (state.fallback) {
-            binding.speedPhaseNotice.setText(R.string.toolbox_speed_fallback_note)
+            val fallbackRes = if (state.protocol == "h2") R.string.toolbox_speed_fallback_h2 else R.string.toolbox_speed_fallback_h1
+            binding.speedPhaseNotice.setText(fallbackRes)
             binding.speedPhaseNotice.isVisible = true
         } else {
             binding.speedPhaseNotice.isVisible = false
@@ -1171,9 +1212,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             binding.metricLoadedLatency.isVisible = true
         }
         binding.metricJitter.text = if (state.jitter >= 0 && state.latency >= 0) "${"%.1f".format(state.jitter)} ms" else "— ms"
-        if (state.bytes > 0) {
-            binding.metricBytesSub.text = ToolboxModels.formatBytes(state.bytes)
-            binding.metricBytesSub.isVisible = true
+        if (state.bytes >= 10_240L) {
+            binding.speedBytesSummary.text = getString(R.string.toolbox_speed_data_used, ToolboxModels.formatBytes(state.bytes))
+            binding.speedBytesSummary.isVisible = true
+        } else {
+            binding.speedBytesSummary.isVisible = false
         }
 
         if (state.phase == "done") {
@@ -1197,7 +1240,10 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     override fun onDestroy() {
+        runSeq++
         running = false
+        activeJob?.cancel()
+        activeJob = null
         Libcore.cancelToolboxSpeedTest()
         runOnDefaultDispatcher {
             runCatching { connection.service?.cancelActiveToolboxSpeedTest() }

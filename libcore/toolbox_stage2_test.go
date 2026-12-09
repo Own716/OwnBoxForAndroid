@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -333,5 +334,224 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	}
 	if st := tbStableSpeedMbps(samples); st <= 0 {
 		t.Fatalf("expected positive stable speed discarding ramp-up, got %v", st)
+	}
+}
+
+func TestToolboxSpeedProbeDoesNotPolluteGlobalState(t *testing.T) {
+	sentinel := ToolboxSpeedTestState{
+		Serial:   999,
+		Phase:    tbSpeedPhaseDownload,
+		Download: 456.7,
+		Bytes:    12345678,
+	}
+	tbSpeedState.Store(&sentinel)
+	tbSpeedActiveSerial.Store(999)
+	t.Cleanup(func() {
+		tbSpeedState.Store(nil)
+		tbSpeedActiveSerial.Store(0)
+	})
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cdn-cgi/trace":
+			w.Header().Set("cf-ray", "test-ray")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ip=1.2.3.4\ncolo=NRT\nloc=JP\n"))
+		case "/__down":
+			w.Header().Set("cf-meta-city", "Tokyo")
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ts.Close()
+
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "cloudflare"}, true, nil)
+	tester.cfDownBaseURL = ts.URL
+	tester.probeOnly(context.Background())
+
+	got := tbSpeedState.Load()
+	if got == nil || got.Phase != tbSpeedPhaseDownload || got.Download != 456.7 || got.Serial != 999 {
+		t.Fatalf("probeOnly polluted global tbSpeedState: %+v", got)
+	}
+	if tester.snapshot().Server == nil || tester.snapshot().Server.City != "Tokyo" {
+		t.Fatalf("expected probeOnly to capture server city, got %+v", tester.snapshot().Server)
+	}
+}
+
+func TestToolboxSpeedCancelPreventsStaleOverwrite(t *testing.T) {
+	_, serial1, finish1 := beginToolboxSpeedTest()
+	defer finish1()
+
+	tester1 := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "cloudflare"}, true, nil)
+	tester1.serial = serial1
+	tester1.publishGlobal = true
+	tester1.update(func(s *ToolboxSpeedTestState) {
+		s.Phase = tbSpeedPhaseDownload
+		s.Download = 321.0
+	})
+	if cur := tbSpeedState.Load(); cur == nil || cur.Serial != serial1 {
+		t.Fatalf("expected serial1 in global state, got %+v", cur)
+	}
+
+	CancelToolboxSpeedTest()
+
+	fresh := ToolboxSpeedTestState{Phase: tbSpeedPhaseConnecting, Serial: serial1 + 10}
+	tbSpeedState.Store(&fresh)
+
+	tester1.update(func(s *ToolboxSpeedTestState) {
+		s.Phase = tbSpeedPhaseDone
+		s.Error = tbSpeedErrorCancelled
+	})
+
+	after := tbSpeedState.Load()
+	if after == nil || after.Error != "" || after.Phase != tbSpeedPhaseConnecting {
+		t.Fatalf("stale tester overwrote global state after cancel: %+v", after)
+	}
+}
+
+func TestToolboxSpeedSmootherRampsAndDamps(t *testing.T) {
+	var smoother tbSpeedSmoother
+	s1 := smoother.Update(500.0, true)
+	if s1 <= 0 || s1 >= 500.0 {
+		t.Fatalf("expected initial sample to ramp smoothly below 500, got %v", s1)
+	}
+	s2 := smoother.Update(500.0, true)
+	s3 := smoother.Update(500.0, true)
+	if !(s2 > s1 && s3 > s2) {
+		t.Fatalf("expected smooth upward ramp: %v -> %v -> %v", s1, s2, s3)
+	}
+	held := smoother.Update(0.0, true)
+	if held != s3 {
+		t.Fatalf("expected speed to hold steady when bytesGrowing=true, got %v vs %v", held, s3)
+	}
+	damped := smoother.Update(50.0, true)
+	if damped < s3*0.85 {
+		t.Fatalf("expected strong downward damping on transient dip, dropped too sharply from %v to %v", s3, damped)
+	}
+}
+
+func TestToolboxSpeedCloudflare429Downgrade(t *testing.T) {
+	payload5MB := bytes.Repeat([]byte("C"), 512*1024)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cdn-cgi/trace":
+			w.Header().Set("cf-ray", "test-ray")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ip=1.2.3.4\ncolo=NRT\nloc=JP\n"))
+		case "/__down":
+			bytesParam := r.URL.Query().Get("bytes")
+			switch bytesParam {
+			case "0":
+				w.Header().Set("cf-meta-city", "Tokyo")
+				w.WriteHeader(http.StatusOK)
+			case "25000000":
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "5000000", "2000000", "1000000":
+				w.WriteHeader(http.StatusOK)
+				for range 4 {
+					if _, err := w.Write(payload5MB); err != nil {
+						return
+					}
+				}
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		case "/__up":
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ts.Close()
+
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
+		Provider: "cloudflare",
+		Streams:  2,
+		Duration: 3,
+		Protocol: "h1",
+	}, true, nil)
+	tester.cfDownBaseURL = ts.URL
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	tester.run(ctx)
+	snap := tester.snapshot()
+	if snap.Error != "" || snap.Phase != tbSpeedPhaseDone || snap.Download <= 0 || snap.Upload <= 0 {
+		t.Fatalf("expected Cloudflare 429 auto-downgrade to succeed, got %+v", snap)
+	}
+}
+
+func TestToolboxSpeedCloudflareAll429ReportsRateLimited(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cdn-cgi/trace":
+			w.Header().Set("cf-ray", "test-ray")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ip=1.2.3.4\ncolo=NRT\nloc=JP\n"))
+		case "/__down":
+			if r.URL.Query().Get("bytes") == "0" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ts.Close()
+
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
+		Provider: "cloudflare",
+		Streams:  2,
+		Duration: 3,
+		Protocol: "h1",
+	}, true, nil)
+	tester.cfDownBaseURL = ts.URL
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tester.run(ctx)
+	snap := tester.snapshot()
+	if snap.Error != tbSpeedErrorRateLimited || snap.Phase != tbSpeedPhaseDone {
+		t.Fatalf("expected ratelimited error when all CF chunks return 429, got %+v", snap)
+	}
+}
+
+func TestToolboxSpeedtestAutoPickSkipsBrokenDownloadServer(t *testing.T) {
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/latency.txt" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("test=test"))
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer broken.Close()
+
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latency.txt":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("test=test"))
+		case "/download":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(bytes.Repeat([]byte("D"), 8192))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer healthy.Close()
+
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest"}, true, nil)
+	defer tester.close()
+	servers := []toolboxSpeedtestNetServer{
+		{Host: broken.URL, Name: "BrokenNode", Cc: "JP", Sponsor: "Broken", Latency: 5.0},
+		{Host: healthy.URL, Name: "HealthyNode", Cc: "JP", Sponsor: "Healthy", Latency: 12.0},
+	}
+	picked, ok := tester.selectHealthySpeedtestServer(context.Background(), servers)
+	if !ok || picked.Host != healthy.URL {
+		t.Fatalf("expected healthy server %s, got ok=%v picked=%+v", healthy.URL, ok, picked)
 	}
 }

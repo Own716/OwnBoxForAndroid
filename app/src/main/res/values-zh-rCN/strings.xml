@@ -2083,4 +2083,8 @@
     <string name="toolbox_ruleset_resolve_dns">使用 DNS 规则解析域名</string>
     <string name="toolbox_ruleset_resolve_dns_desc">开启后，针对域名按当前 DNS 配置解析出 IP 并进行匹配</string>
     <string name="toolbox_speed_server_empty">未获取到测速服务器，请检查网络或更换关键词重试</string>
+    <string name="toolbox_speed_error_ratelimited">当前测速源被限流，请切换至 Apple 或 Speedtest 重试</string>
+    <string name="toolbox_speed_data_used">本次消耗流量：%1$s</string>
+    <string name="toolbox_speed_fallback_h2">HTTP/3 不可用，已回退到 HTTP/2</string>
+    <string name="toolbox_speed_fallback_h1">所选协议不可用，已回退到 TCP (HTTP/1.1)</string>
 </resources>

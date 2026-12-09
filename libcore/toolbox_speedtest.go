@@ -41,22 +41,27 @@ const (
 
 	tbSpeedErrorUnavailable = "unavailable"
 	tbSpeedErrorBlocked     = "blocked"
+	tbSpeedErrorRateLimited = "ratelimited"
 	tbSpeedErrorTimeout     = "timeout"
 	tbSpeedErrorCancelled   = "cancelled"
 
 	tbSpeedDownloadBytes = 25_000_000
-	tbSpeedUploadBytes   = 25_000_000
+	tbSpeedUploadBytes   = 10_000_000
 	tbSpeedLatencyCount  = 20
 	tbSpeedSampleTick    = 100 * time.Millisecond
 	tbSpeedPushTick      = 200 * time.Millisecond
 	tbSpeedLoadedTick    = 400 * time.Millisecond
+	tbSpeedLiveWindow    = 3 * time.Second
 	tbSpeedRampUp        = 0.3
 )
 
 var (
+	tbCfDownloadSizes  = []int{25_000_000, 5_000_000, 2_000_000, 1_000_000}
+	tbUploadChunkSizes = []int{10_000_000, 4_000_000, 1_000_000}
+
 	tbSpeedBufPool = sync.Pool{
 		New: func() any {
-			buf := make([]byte, 64*1024)
+			buf := make([]byte, 128*1024)
 			return &buf
 		},
 	}
@@ -64,10 +69,11 @@ var (
 	tbSpeedUploadOnce  sync.Once
 	tbSpeedUploadChunk []byte
 
-	tbSpeedLock   sync.Mutex
-	tbSpeedCancel context.CancelFunc
-	tbSpeedSerial uint64
-	tbSpeedState  atomic.Pointer[ToolboxSpeedTestState]
+	tbSpeedLock         sync.Mutex
+	tbSpeedCancel       context.CancelFunc
+	tbSpeedSerial       uint64
+	tbSpeedActiveSerial atomic.Uint64
+	tbSpeedState        atomic.Pointer[ToolboxSpeedTestState]
 )
 
 func getTbSpeedUploadChunk() []byte {
@@ -107,6 +113,7 @@ type ToolboxSpeedServer struct {
 }
 
 type ToolboxSpeedTestState struct {
+	Serial          uint64              `json:"serial,omitempty"`
 	Phase           string              `json:"phase"`
 	Progress        float64             `json:"progress"`
 	Provider        string              `json:"provider"`
@@ -134,11 +141,12 @@ type ToolboxSpeedTestState struct {
 }
 
 type tbSpeedTarget struct {
-	latencyURL  string
-	downloadURL string
-	uploadURL   string
-	server      *ToolboxSpeedServer
-	exitIP      string
+	latencyURL          string
+	downloadURL         string
+	downloadFallbackURL string
+	uploadURL           string
+	server              *ToolboxSpeedServer
+	exitIP              string
 }
 
 type tbSpeedSample struct {
@@ -159,6 +167,9 @@ func (r *tbSpeedUploadReader) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	toRead := len(p)
+	if toRead > 32*1024 {
+		toRead = 32 * 1024
+	}
 	if int64(toRead) > r.remaining {
 		toRead = int(r.remaining)
 	}
@@ -186,19 +197,22 @@ func (r *tbSpeedUploadReader) Close() error {
 }
 
 type toolboxSpeedTester struct {
-	params  ToolboxSpeedTestParams
-	direct  bool
-	box     *BoxInstance
-	client  *http.Client
-	latency *http.Client
-	probe   *http.Client
-	load    []*http.Client
-	closers []func()
-	mu      sync.Mutex
-	state   ToolboxSpeedTestState
-	bytes   atomic.Int64
-	notify  func(ToolboxSpeedTestState)
-	baseURL string // optional loopback override for unit tests
+	params        ToolboxSpeedTestParams
+	direct        bool
+	box           *BoxInstance
+	client        *http.Client
+	latency       *http.Client
+	probe         *http.Client
+	load          []*http.Client
+	closers       []func()
+	mu            sync.Mutex
+	state         ToolboxSpeedTestState
+	bytes         atomic.Int64
+	notify        func(ToolboxSpeedTestState)
+	serial        uint64
+	publishGlobal bool
+	baseURL       string // optional loopback override for unit tests
+	cfDownBaseURL string // optional Cloudflare base URL override for unit tests
 }
 
 func normalizeToolboxSpeedParams(params ToolboxSpeedTestParams) ToolboxSpeedTestParams {
@@ -304,6 +318,23 @@ func newToolboxSpeedTester(params ToolboxSpeedTestParams, direct bool, box *BoxI
 	return t
 }
 
+func sortIPv4First(addrs []netip.Addr) []netip.Addr {
+	if len(addrs) <= 1 {
+		return addrs
+	}
+	v4 := make([]netip.Addr, 0, len(addrs))
+	v6 := make([]netip.Addr, 0, len(addrs))
+	for _, a := range addrs {
+		a = a.Unmap()
+		if a.Is4() {
+			v4 = append(v4, a)
+		} else {
+			v6 = append(v6, a)
+		}
+	}
+	return append(v4, v6...)
+}
+
 func (t *toolboxSpeedTester) resolveHostAddrs(ctx context.Context, host string) ([]netip.Addr, error) {
 	if t.params.UseSystemDns && gLocalDNSTransport != nil {
 		sysCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -321,7 +352,7 @@ func (t *toolboxSpeedTester) resolveHostAddrs(ctx context.Context, host string) 
 		}
 		cancel()
 		if len(addrs) > 0 {
-			return addrs, nil
+			return sortIPv4First(addrs), nil
 		}
 	}
 	if !t.direct && t.box != nil && t.box.Box != nil && t.box.dnsRouter != nil {
@@ -333,12 +364,16 @@ func (t *toolboxSpeedTester) resolveHostAddrs(ctx context.Context, host string) 
 				}
 			}
 			if len(filtered) > 0 {
-				return filtered, nil
+				return sortIPv4First(filtered), nil
 			}
 		}
 	}
 	dialer := newProtectedDirectDialer(8 * time.Second)
-	return resolveProtectedDirectAddrs(ctx, host, dialer)
+	addrs, err := resolveProtectedDirectAddrs(ctx, host, dialer)
+	if err != nil {
+		return nil, err
+	}
+	return sortIPv4First(addrs), nil
 }
 
 func (t *toolboxSpeedTester) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -359,10 +394,14 @@ func (t *toolboxSpeedTester) dialContext(ctx context.Context, network, addr stri
 		if ip, pErr := netip.ParseAddr(host); pErr == nil {
 			return outbound.DialContext(ctx, N.NetworkTCP, M.SocksaddrFrom(ip.Unmap(), uint16(port)))
 		}
-		if addrs, rErr := t.resolveHostAddrs(ctx, host); rErr == nil {
-			for _, ip := range addrs {
-				if conn, dErr := outbound.DialContext(ctx, N.NetworkTCP, M.SocksaddrFrom(ip.Unmap(), uint16(port))); dErr == nil {
-					return conn, nil
+		// Let the remote proxy exit resolve domains by default to preserve geo/CDN affinity.
+		// Only pre-resolve locally when the user explicitly opts into System DNS.
+		if t.params.UseSystemDns {
+			if addrs, rErr := t.resolveHostAddrs(ctx, host); rErr == nil {
+				for _, ip := range addrs {
+					if conn, dErr := outbound.DialContext(ctx, N.NetworkTCP, M.SocksaddrFrom(ip.Unmap(), uint16(port))); dErr == nil {
+						return conn, nil
+					}
 				}
 			}
 		}
@@ -395,17 +434,20 @@ func (t *toolboxSpeedTester) newH1H2Client(timeout time.Duration, forceH2 bool, 
 	if maxConns <= 0 {
 		maxConns = 1
 	}
+	connsPerHost := max(maxConns*2, 16)
 	tr := &http.Transport{
 		DialContext:           t.dialContext,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 		ForceAttemptHTTP2:     forceH2,
 		DisableCompression:    true,
-		MaxIdleConns:          max(32, maxConns*2),
-		MaxConnsPerHost:       maxConns,
-		MaxIdleConnsPerHost:   maxConns,
+		ReadBufferSize:        128 * 1024,
+		WriteBufferSize:       128 * 1024,
+		MaxIdleConns:          max(64, connsPerHost*2),
+		MaxConnsPerHost:       connsPerHost,
+		MaxIdleConnsPerHost:   connsPerHost,
 		IdleConnTimeout:       30 * time.Second,
 		TLSHandshakeTimeout:   8 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
+		ExpectContinueTimeout: 0,
 	}
 	if !forceH2 {
 		tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
@@ -477,18 +519,22 @@ func (t *toolboxSpeedTester) update(fn func(s *ToolboxSpeedTestState)) {
 	t.mu.Lock()
 	fn(&t.state)
 	t.state.Bytes = t.bytes.Load()
+	t.state.Serial = t.serial
 	snap := t.state
 	snap.Samples = slices.Clone(t.state.Samples)
 	snap.DownloadSamples = slices.Clone(t.state.DownloadSamples)
 	snap.UploadSamples = slices.Clone(t.state.UploadSamples)
 	t.mu.Unlock()
-	tbSpeedState.Store(&snap)
+	if t.publishGlobal && t.serial > 0 && tbSpeedActiveSerial.Load() == t.serial {
+		tbSpeedState.Store(&snap)
+	}
 }
 
 func (t *toolboxSpeedTester) snapshot() ToolboxSpeedTestState {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.state.Bytes = t.bytes.Load()
+	t.state.Serial = t.serial
 	snap := t.state
 	snap.Samples = slices.Clone(t.state.Samples)
 	snap.DownloadSamples = slices.Clone(t.state.DownloadSamples)
@@ -558,6 +604,76 @@ func (t *toolboxSpeedTester) fetchSpeedtestNetServers(ctx context.Context, searc
 	return servers, nil
 }
 
+func speedtestBaseURL(host string) string {
+	trimmed := strings.TrimSpace(host)
+	if strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://") {
+		return strings.TrimRight(trimmed, "/")
+	}
+	return "https://" + strings.TrimRight(trimmed, "/")
+}
+
+func cloudflareDownloadURL(base string, size int) string {
+	return strings.TrimRight(base, "/") + "/__down?bytes=" + strconv.Itoa(size)
+}
+
+func (t *toolboxSpeedTester) probeSpeedtestDownloadURL(ctx context.Context, base string) bool {
+	for _, pathSuffix := range []string{"/download?size=65536", "/random1000x1000.jpg"} {
+		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, base+pathSuffix, nil)
+		if err != nil {
+			cancel()
+			continue
+		}
+		req.Header.Set("Cache-Control", "no-store")
+		resp, err := t.client.Do(req)
+		if err != nil {
+			cancel()
+			continue
+		}
+		if resp.StatusCode == http.StatusOK {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			cancel()
+			return true
+		}
+		_ = resp.Body.Close()
+		cancel()
+	}
+	return false
+}
+
+func (t *toolboxSpeedTester) selectHealthySpeedtestServer(ctx context.Context, servers []toolboxSpeedtestNetServer) (toolboxSpeedtestNetServer, bool) {
+	candidates := make([]toolboxSpeedtestNetServer, 0, len(servers))
+	for _, s := range servers {
+		if s.Latency > 0 && strings.TrimSpace(s.Host) != "" {
+			candidates = append(candidates, s)
+		}
+	}
+	if len(candidates) == 0 {
+		return toolboxSpeedtestNetServer{}, false
+	}
+	slices.SortStableFunc(candidates, func(a, b toolboxSpeedtestNetServer) int {
+		switch {
+		case a.Latency < b.Latency:
+			return -1
+		case a.Latency > b.Latency:
+			return 1
+		default:
+			return 0
+		}
+	})
+	limit := min(len(candidates), 5)
+	for i := 0; i < limit; i++ {
+		if ctx.Err() != nil {
+			break
+		}
+		if t.probeSpeedtestDownloadURL(ctx, speedtestBaseURL(candidates[i].Host)) {
+			return candidates[i], true
+		}
+	}
+	return candidates[0], true
+}
+
 func (t *toolboxSpeedTester) probeSpeedtestNetServers(ctx context.Context, servers []toolboxSpeedtestNetServer) {
 	var wg sync.WaitGroup
 	limit := min(len(servers), 10)
@@ -566,7 +682,7 @@ func (t *toolboxSpeedTester) probeSpeedtestNetServers(ctx context.Context, serve
 		wg.Add(1)
 		go func(srv *toolboxSpeedtestNetServer) {
 			defer wg.Done()
-			rtt, _, code, err := t.probeLatencyWithClient(ctx, t.client, "https://"+srv.Host+"/latency.txt")
+			rtt, _, code, err := t.probeLatencyWithClient(ctx, t.client, speedtestBaseURL(srv.Host)+"/latency.txt")
 			if err == nil && code == http.StatusOK && rtt > 0 {
 				srv.Latency = rtt
 			}
@@ -636,7 +752,7 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 
 	case "speedtest":
 		if sel := t.params.Server; sel != nil && strings.TrimSpace(sel.Host) != "" {
-			base := "https://" + strings.TrimSpace(sel.Host)
+			base := speedtestBaseURL(sel.Host)
 			_, _, code, err := t.probeLatencyWithClient(ctx, t.client, base+"/latency.txt")
 			if err != nil {
 				return nil, err
@@ -653,9 +769,10 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 				country = strings.TrimSpace(sel.Cc)
 			}
 			return &tbSpeedTarget{
-				latencyURL:  base + "/latency.txt",
-				downloadURL: base + "/download?size=" + strconv.Itoa(tbSpeedDownloadBytes),
-				uploadURL:   base + "/upload",
+				latencyURL:          base + "/latency.txt",
+				downloadURL:         base + "/download?size=" + strconv.Itoa(tbSpeedDownloadBytes),
+				downloadFallbackURL: base + "/random4000x4000.jpg",
+				uploadURL:           base + "/upload",
 				server: &ToolboxSpeedServer{
 					Host:    sel.Host,
 					Country: strings.ToUpper(country),
@@ -670,21 +787,16 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			return nil, err
 		}
 		t.probeSpeedtestNetServers(ctx, servers)
-		bestIdx := -1
-		for i, s := range servers {
-			if s.Latency > 0 && (bestIdx < 0 || s.Latency < servers[bestIdx].Latency) {
-				bestIdx = i
-			}
-		}
-		if bestIdx < 0 {
+		s, ok := t.selectHealthySpeedtestServer(ctx, servers)
+		if !ok {
 			return nil, errors.New(tbSpeedErrorUnavailable)
 		}
-		s := servers[bestIdx]
-		base := "https://" + s.Host
+		base := speedtestBaseURL(s.Host)
 		return &tbSpeedTarget{
-			latencyURL:  base + "/latency.txt",
-			downloadURL: base + "/download?size=" + strconv.Itoa(tbSpeedDownloadBytes),
-			uploadURL:   base + "/upload",
+			latencyURL:          base + "/latency.txt",
+			downloadURL:         base + "/download?size=" + strconv.Itoa(tbSpeedDownloadBytes),
+			downloadFallbackURL: base + "/random4000x4000.jpg",
+			uploadURL:           base + "/upload",
 			server: &ToolboxSpeedServer{
 				Host:    s.Host,
 				Country: strings.ToUpper(s.Cc),
@@ -694,9 +806,13 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 		}, nil
 
 	default:
+		cfBase := "https://speed.cloudflare.com"
+		if t.cfDownBaseURL != "" {
+			cfBase = strings.TrimRight(t.cfDownBaseURL, "/")
+		}
 		reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
-		req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, "https://speed.cloudflare.com/cdn-cgi/trace", nil)
+		req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, cfBase+"/cdn-cgi/trace", nil)
 		resp, err := t.client.Do(req)
 		if err != nil {
 			return nil, err
@@ -720,9 +836,9 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			Sponsor: "Cloudflare",
 		}
 		return &tbSpeedTarget{
-			latencyURL:  "https://speed.cloudflare.com/__down?bytes=0",
-			downloadURL: "https://speed.cloudflare.com/__down?bytes=" + strconv.Itoa(tbSpeedDownloadBytes),
-			uploadURL:   "https://speed.cloudflare.com/__up",
+			latencyURL:  cfBase + "/__down?bytes=0",
+			downloadURL: cloudflareDownloadURL(cfBase, tbSpeedDownloadBytes),
+			uploadURL:   cfBase + "/__up",
 			server:      srv,
 			exitIP:      trace["ip"],
 		}, nil
@@ -879,14 +995,139 @@ func tbStableSpeedMbps(samples []tbSpeedSample) float64 {
 	return float64(last.bytes-first.bytes) * 8.0 / dt / 1e6
 }
 
+// tbSmoothWindowMbps computes sliding-window throughput in Mbps with a 500ms floor during ramp-up.
+func tbSmoothWindowMbps(samples []tbSpeedSample, window time.Duration) float64 {
+	if len(samples) < 2 {
+		return 0
+	}
+	last := samples[len(samples)-1]
+	first := samples[0]
+	for i := len(samples) - 2; i >= 0; i-- {
+		first = samples[i]
+		if last.at-samples[i].at >= window {
+			break
+		}
+	}
+	dt := (last.at - first.at).Seconds()
+	if dt <= 0 {
+		return 0
+	}
+	// Prevent initial 100-400ms burst from causing an artificial speed spike followed by a crash.
+	if first.at == 0 && dt < 0.5 {
+		dt = 0.5
+	}
+	return float64(last.bytes-first.bytes) * 8.0 / dt / 1e6
+}
+
+type tbSpeedSmoother struct {
+	value       float64
+	initialized bool
+}
+
+func (s *tbSpeedSmoother) Update(rawMbps float64, bytesGrowing bool) float64 {
+	if rawMbps <= 0 {
+		if !s.initialized {
+			return 0
+		}
+		if bytesGrowing {
+			return s.value
+		}
+		s.value *= 0.94
+		return s.value
+	}
+	if !s.initialized {
+		s.initialized = true
+		s.value = rawMbps * 0.40
+		return s.value
+	}
+	if rawMbps >= s.value {
+		s.value += 0.24 * (rawMbps - s.value)
+	} else {
+		// Strong downward damping prevents jarring drops on transient packet dips.
+		s.value += 0.08 * (rawMbps - s.value)
+	}
+	return s.value
+}
+
 // Legacy alias kept for compatibility with Stage 2 contract tests.
 func computeSteadyMbps(samples []tbSpeedSample) float64 {
 	return tbStableSpeedMbps(samples)
 }
 
-func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, targetURL, latURL string, isUpload bool) []float64 {
+func sleepPhaseCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, target *tbSpeedTarget, isUpload bool) ([]float64, int64, bool) {
+	targetURL := target.downloadURL
+	fallbackDownloadURL := target.downloadFallbackURL
+	if isUpload {
+		targetURL = target.uploadURL
+		fallbackDownloadURL = ""
+	}
+	latURL := target.latencyURL
+
 	// Pre-warm probe connection before saturated traffic starts.
 	_, _, _, _ = t.probeLatencyWithClient(ctx, t.probe, latURL)
+
+	loadClients := t.load
+	if len(loadClients) == 0 {
+		loadClients = []*http.Client{t.client}
+	}
+
+	cfBase := "https://speed.cloudflare.com"
+	if t.cfDownBaseURL != "" {
+		cfBase = strings.TrimRight(t.cfDownBaseURL, "/")
+	}
+	useCFAdaptive := !isUpload && t.params.Provider == "cloudflare" && t.baseURL == ""
+
+	var cfChunkIdx atomic.Int32
+	var ulChunkIdx atomic.Int32
+	var useFallbackDownload atomic.Bool
+	var rateLimitedHit atomic.Bool
+
+	if useCFAdaptive {
+		probeClient := loadClients[0]
+		sawRateLimit := false
+		allRateLimited := true
+		for idx, sz := range tbCfDownloadSizes {
+			if ctx.Err() != nil {
+				return nil, 0, false
+			}
+			reqCtx, pCancel := context.WithTimeout(ctx, 4*time.Second)
+			req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, cloudflareDownloadURL(cfBase, sz), nil)
+			req.Header.Set("Cache-Control", "no-store")
+			resp, pErr := probeClient.Do(req)
+			if pErr != nil {
+				pCancel()
+				allRateLimited = false
+				break
+			}
+			_ = resp.Body.Close()
+			pCancel()
+			if resp.StatusCode == http.StatusOK {
+				cfChunkIdx.Store(int32(idx))
+				allRateLimited = false
+				break
+			}
+			if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+				sawRateLimit = true
+				continue
+			}
+			allRateLimited = false
+			break
+		}
+		if sawRateLimit && allRateLimited {
+			return nil, 0, true
+		}
+	}
 
 	dur := time.Duration(t.params.Duration) * time.Second
 	phaseCtx, cancel := context.WithTimeout(ctx, dur)
@@ -896,10 +1137,6 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 	var failures atomic.Int32
 	var wg sync.WaitGroup
 	payload := getTbSpeedUploadChunk()
-	loadClients := t.load
-	if len(loadClients) == 0 {
-		loadClients = []*http.Client{t.client}
-	}
 
 	for i := 0; i < t.params.Streams; i++ {
 		client := loadClients[i%len(loadClients)]
@@ -910,16 +1147,22 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 			defer tbSpeedBufPool.Put(bufPtr)
 			for phaseCtx.Err() == nil {
 				var err error
+				var downgraded bool
 				if isUpload {
+					uIdx := int(ulChunkIdx.Load())
+					if uIdx >= len(tbUploadChunkSizes) {
+						uIdx = len(tbUploadChunkSizes) - 1
+					}
+					chunkBytes := int64(tbUploadChunkSizes[uIdx])
 					body := &tbSpeedUploadReader{
 						payload:   payload,
-						remaining: tbSpeedUploadBytes,
+						remaining: chunkBytes,
 						counter:   &phaseBytes,
 						total:     &t.bytes,
 					}
 					req, rErr := http.NewRequestWithContext(phaseCtx, http.MethodPost, targetURL, body)
 					if rErr == nil {
-						req.ContentLength = tbSpeedUploadBytes
+						req.ContentLength = chunkBytes
 						req.Header.Set("Content-Type", "application/octet-stream")
 						resp, doErr := client.Do(req)
 						if doErr != nil {
@@ -928,49 +1171,92 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 							_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 							_ = resp.Body.Close()
 							if resp.StatusCode >= http.StatusBadRequest {
-								err = errors.New(tbSpeedErrorBlocked)
+								if (resp.StatusCode == http.StatusRequestEntityTooLarge ||
+									resp.StatusCode == http.StatusTooManyRequests ||
+									resp.StatusCode == http.StatusBadRequest ||
+									resp.StatusCode >= http.StatusInternalServerError) &&
+									uIdx+1 < len(tbUploadChunkSizes) &&
+									ulChunkIdx.CompareAndSwap(int32(uIdx), int32(uIdx+1)) {
+									downgraded = true
+								} else {
+									if resp.StatusCode == http.StatusTooManyRequests {
+										rateLimitedHit.Store(true)
+									}
+									err = errors.New(tbSpeedErrorBlocked)
+								}
 							}
 						}
 					} else {
 						err = rErr
 					}
 				} else {
-					req, rErr := http.NewRequestWithContext(phaseCtx, http.MethodGet, targetURL, nil)
+					cIdx := int(cfChunkIdx.Load())
+					reqURL := targetURL
+					if useCFAdaptive {
+						if cIdx >= len(tbCfDownloadSizes) {
+							rateLimitedHit.Store(true)
+							return
+						}
+						reqURL = cloudflareDownloadURL(cfBase, tbCfDownloadSizes[cIdx])
+					} else if useFallbackDownload.Load() && fallbackDownloadURL != "" {
+						reqURL = fallbackDownloadURL
+					}
+					req, rErr := http.NewRequestWithContext(phaseCtx, http.MethodGet, reqURL, nil)
 					if rErr == nil {
 						req.Header.Set("Cache-Control", "no-store")
 						resp, doErr := client.Do(req)
 						if doErr != nil {
 							err = doErr
-						} else {
-							if resp.StatusCode != http.StatusOK {
-								_ = resp.Body.Close()
-								err = errors.New(tbSpeedErrorBlocked)
+						} else if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+							_ = resp.Body.Close()
+							if useCFAdaptive && cIdx+1 < len(tbCfDownloadSizes) && cfChunkIdx.CompareAndSwap(int32(cIdx), int32(cIdx+1)) {
+								downgraded = true
 							} else {
-								for phaseCtx.Err() == nil {
-									n, readErr := resp.Body.Read(*bufPtr)
-									if n > 0 {
-										phaseBytes.Add(int64(n))
-										t.bytes.Add(int64(n))
-									}
-									if readErr != nil {
-										if !errors.Is(readErr, io.EOF) && phaseCtx.Err() == nil {
-											err = readErr
-										}
-										break
-									}
+								if useCFAdaptive {
+									rateLimitedHit.Store(true)
 								}
-								_ = resp.Body.Close()
+								err = errors.New(tbSpeedErrorBlocked)
 							}
+						} else if resp.StatusCode != http.StatusOK {
+							_ = resp.Body.Close()
+							if fallbackDownloadURL != "" && !useFallbackDownload.Swap(true) {
+								downgraded = true
+							} else {
+								err = errors.New(tbSpeedErrorBlocked)
+							}
+						} else {
+							for phaseCtx.Err() == nil {
+								n, readErr := resp.Body.Read(*bufPtr)
+								if n > 0 {
+									phaseBytes.Add(int64(n))
+									t.bytes.Add(int64(n))
+								}
+								if readErr != nil {
+									if !errors.Is(readErr, io.EOF) && phaseCtx.Err() == nil {
+										err = readErr
+									}
+									break
+								}
+							}
+							_ = resp.Body.Close()
 						}
 					} else {
 						err = rErr
 					}
 				}
+				if downgraded {
+					if !sleepPhaseCtx(phaseCtx, 250*time.Millisecond) {
+						return
+					}
+					continue
+				}
 				if err != nil && phaseCtx.Err() == nil {
 					if failures.Add(1) > int32(t.params.Streams*3) {
 						return
 					}
-					time.Sleep(200 * time.Millisecond)
+					if !sleepPhaseCtx(phaseCtx, 200*time.Millisecond) {
+						return
+					}
 				}
 			}
 		}()
@@ -1002,6 +1288,8 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 	samples := make([]tbSpeedSample, 0, int(dur/tbSpeedSampleTick)+4)
 	samples = append(samples, tbSpeedSample{at: 0, bytes: 0})
 	chartSamples := make([]float64, 0, 64)
+	var smoother tbSpeedSmoother
+	var prevBytes int64
 	ticker := time.NewTicker(tbSpeedSampleTick)
 	defer ticker.Stop()
 
@@ -1017,8 +1305,11 @@ loop:
 			elapsed := time.Since(start)
 			samples = append(samples, tbSpeedSample{at: elapsed, bytes: nowBytes})
 
-			winMbps := tbWindowSpeedMbps(samples, time.Second)
-			chartSamples = append(chartSamples, winMbps)
+			rawMbps := tbSmoothWindowMbps(samples, tbSpeedLiveWindow)
+			smoothMbps := smoother.Update(rawMbps, nowBytes > prevBytes)
+			prevBytes = nowBytes
+
+			chartSamples = append(chartSamples, smoothMbps)
 			if len(chartSamples) > 48 {
 				chartSamples = chartSamples[len(chartSamples)-48:]
 			}
@@ -1028,37 +1319,38 @@ loop:
 			if isUpload {
 				baseProgress = 0.6
 			}
-			steady := tbStableSpeedMbps(samples)
 			t.update(func(s *ToolboxSpeedTestState) {
 				s.Phase = phase
 				s.Progress = baseProgress + 0.4*frac
-				s.Speed = winMbps
+				s.Speed = smoothMbps
 				s.Samples = slices.Clone(chartSamples)
 				if isUpload {
 					s.UploadSamples = slices.Clone(chartSamples)
-					if steady > 0 {
-						s.Upload = steady
+					if smoothMbps > 0 {
+						s.Upload = smoothMbps
 					}
 				} else {
 					s.DownloadSamples = slices.Clone(chartSamples)
-					if steady > 0 {
-						s.Download = steady
+					if smoothMbps > 0 {
+						s.Download = smoothMbps
 					}
 				}
 			})
 		}
 	}
 
+	// Freeze exact end timestamp and transferred bytes BEFORE tearing down workers,
+	// so socket shutdown delay never deflates the measured throughput.
+	endAt := time.Since(start)
+	endBytes := phaseBytes.Load()
+	samples = append(samples, tbSpeedSample{at: endAt, bytes: endBytes})
+
 	cancel()
 	wg.Wait()
 
-	samples = append(samples, tbSpeedSample{at: time.Since(start), bytes: phaseBytes.Load()})
 	finalMbps := tbStableSpeedMbps(samples)
-	if finalMbps == 0 && len(samples) > 0 {
-		dt := samples[len(samples)-1].at.Seconds()
-		if dt > 0 {
-			finalMbps = float64(samples[len(samples)-1].bytes) * 8.0 / dt / 1e6
-		}
+	if finalMbps == 0 && endBytes > 0 && endAt > 0 {
+		finalMbps = float64(endBytes) * 8.0 / endAt.Seconds() / 1e6
 	}
 	loadedMu.Lock()
 	loadedCopy := slices.Clone(loadedLatencies)
@@ -1081,7 +1373,7 @@ loop:
 			}
 		}
 	})
-	return loadedCopy
+	return loadedCopy, endBytes, rateLimitedHit.Load()
 }
 
 func (t *toolboxSpeedTester) run(ctx context.Context) {
@@ -1140,7 +1432,7 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 	}
 
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	t.update(func(s *ToolboxSpeedTestState) {
@@ -1202,20 +1494,35 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 	})
 
 	// Download phase
-	dlLoaded := t.measurePhase(ctx, tbSpeedPhaseDownload, target.downloadURL, target.latencyURL, false)
+	dlLoaded, dlBytes, dlRateLimited := t.measurePhase(ctx, tbSpeedPhaseDownload, target, false)
 	if ctx.Err() != nil {
 		t.update(func(s *ToolboxSpeedTestState) {
 			s.Phase = tbSpeedPhaseDone
+			s.Speed = 0
 			s.Error = tbSpeedErrorCancelled
+		})
+		return
+	}
+	if dlBytes <= 0 || t.snapshot().Download <= 0 {
+		errCode := tbSpeedErrorBlocked
+		if dlRateLimited {
+			errCode = tbSpeedErrorRateLimited
+		}
+		t.update(func(s *ToolboxSpeedTestState) {
+			s.Phase = tbSpeedPhaseDone
+			s.Progress = 1.0
+			s.Speed = 0
+			s.Error = errCode
 		})
 		return
 	}
 
 	// Upload phase
-	ulLoaded := t.measurePhase(ctx, tbSpeedPhaseUpload, target.uploadURL, target.latencyURL, true)
+	ulLoaded, _, _ := t.measurePhase(ctx, tbSpeedPhaseUpload, target, true)
 	if ctx.Err() != nil {
 		t.update(func(s *ToolboxSpeedTestState) {
 			s.Phase = tbSpeedPhaseDone
+			s.Speed = 0
 			s.Error = tbSpeedErrorCancelled
 		})
 		return
@@ -1254,7 +1561,7 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 		return
 	}
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	if target.server != nil && target.server.City == "" && t.params.Provider == "cloudflare" && target.latencyURL != "" {
@@ -1273,7 +1580,7 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 	})
 }
 
-func beginToolboxSpeedTest() (context.Context, func()) {
+func beginToolboxSpeedTest() (context.Context, uint64, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tbSpeedLock.Lock()
 	if tbSpeedCancel != nil {
@@ -1282,8 +1589,9 @@ func beginToolboxSpeedTest() (context.Context, func()) {
 	tbSpeedCancel = cancel
 	tbSpeedSerial++
 	serial := tbSpeedSerial
+	tbSpeedActiveSerial.Store(serial)
 	tbSpeedLock.Unlock()
-	return ctx, func() {
+	return ctx, serial, func() {
 		tbSpeedLock.Lock()
 		if tbSpeedSerial == serial {
 			tbSpeedCancel = nil
@@ -1298,10 +1606,11 @@ func beginToolboxSpeedTest() (context.Context, func()) {
 func StartToolboxSpeedTest(paramsJson string, cb ToolboxCallback) string {
 	var params ToolboxSpeedTestParams
 	_ = json.Unmarshal([]byte(paramsJson), &params)
-	ctx, finish := beginToolboxSpeedTest()
+	ctx, serial, finish := beginToolboxSpeedTest()
 	defer finish()
 
 	tester := newToolboxSpeedTester(params, true, nil)
+	tester.serial = serial
 	tester.notify = func(state ToolboxSpeedTestState) {
 		toolboxEmit(cb, state)
 	}
@@ -1312,7 +1621,7 @@ func StartToolboxSpeedTest(paramsJson string, cb ToolboxCallback) string {
 	return string(data)
 }
 
-// CancelToolboxSpeedTest cancels any active toolbox speed test session.
+// CancelToolboxSpeedTest cancels any active toolbox speed test session and invalidates its serial.
 func CancelToolboxSpeedTest() bool {
 	tbSpeedLock.Lock()
 	defer tbSpeedLock.Unlock()
@@ -1320,6 +1629,8 @@ func CancelToolboxSpeedTest() bool {
 		tbSpeedCancel()
 		tbSpeedCancel = nil
 	}
+	tbSpeedSerial++
+	tbSpeedActiveSerial.Store(tbSpeedSerial)
 	return true
 }
 
@@ -1331,8 +1642,10 @@ func (b *BoxInstance) StartToolboxSpeedTestAsync(paramsJson string) bool {
 	if params.Direct != nil {
 		direct = *params.Direct
 	}
-	ctx, finish := beginToolboxSpeedTest()
+	ctx, serial, finish := beginToolboxSpeedTest()
 	tester := newToolboxSpeedTester(params, direct, b)
+	tester.serial = serial
+	tester.publishGlobal = true
 	initial := tester.snapshot()
 	tbSpeedState.Store(&initial)
 

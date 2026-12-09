@@ -2107,6 +2107,10 @@
     <string name="toolbox_speed_jitter_label">Jitter</string>
     <string name="toolbox_speed_disclaimer">Results reflect real-time path throughput and public test node load.</string>
     <string name="toolbox_speed_fallback_note">HTTP/3 unavailable, fell back to HTTP/2</string>
+    <string name="toolbox_speed_error_ratelimited">Current source is rate-limited; try switching to Apple or Speedtest</string>
+    <string name="toolbox_speed_data_used">Data used: %1$s</string>
+    <string name="toolbox_speed_fallback_h2">HTTP/3 unavailable, fell back to HTTP/2</string>
+    <string name="toolbox_speed_fallback_h1">Selected protocol unavailable, fell back to TCP (HTTP/1.1)</string>
 
     <string name="toolbox_iperf_dir_bidir">Bidir</string>
     <string name="toolbox_iperf_keep_awake">Server only runs while this page stays open and keeps the screen awake.</string>
