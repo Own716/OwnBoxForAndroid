@@ -312,7 +312,7 @@
                                     android:layout_height="match_parent"
                                     android:layout_weight="1"
                                     android:gravity="center"
-                                    android:text="✎"
+                                    android:text=""
                                     android:textSize="13sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -373,7 +373,7 @@
                                     android:layout_height="match_parent"
                                     android:layout_weight="1"
                                     android:gravity="center"
-                                    android:text="✎"
+                                    android:text=""
                                     android:textSize="13sp" />
                             </LinearLayout>
                         </LinearLayout>

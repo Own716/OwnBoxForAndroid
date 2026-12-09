@@ -132,27 +132,36 @@
 
                             <ImageButton
                                 android:id="@+id/keySecretEyeBtn"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@null"
+                                android:padding="7dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_visibility_off_24"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/keySecretPasteBtn"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@null"
+                                android:padding="7dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_content_paste_24"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/keySecretCopyBtn"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@null"
+                                android:padding="7dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_content_copy"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
 
                         <EditText
@@ -203,11 +212,14 @@
 
                             <ImageButton
                                 android:id="@+id/keyPublicCopyBtn"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@null"
+                                android:padding="7dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_content_copy"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
 
                         <TextView
@@ -235,13 +247,13 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/ageDerivePublicBtn"
-                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:layout_marginTop="8dp"
                     android:text="@string/toolbox_age_derive_btn"
                     android:textAllCaps="false"
-                    app:cornerRadius="23dp" />
+                    app:cornerRadius="23dp"
+                    app:elevation="0dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -251,7 +263,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/ageApplyEncryptBtn"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -260,7 +272,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/ageApplyDecryptBtn"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"

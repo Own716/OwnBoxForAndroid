@@ -27,40 +27,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- 1. 探测路径切换 -->
-            <LinearLayout
-                android:id="@+id/natModeTrack"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <TextView
-                    android:id="@+id/tabNatFollow"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/toolbox_nat_mode_follow"
-                    android:textSize="13.5sp" />
-
-                <TextView
-                    android:id="@+id/tabNatDirect"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/toolbox_direct_bypass_vpn"
-                    android:textSize="13.5sp" />
-            </LinearLayout>
-
-            <!-- 1.5 当前出站节点与路由状态卡 -->
+            <!-- 1. 顶部统一配置与状态卡片 (节点 / 规则模式 / STUN 服务器) -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/natRouteStatusCard"
+                android:id="@+id/natConfigCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
                 app:cardBackgroundColor="@color/md3_surface"
                 app:cardCornerRadius="18dp"
                 app:cardElevation="0dp"
@@ -69,132 +40,159 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="14dp">
+                    android:orientation="vertical">
 
                     <LinearLayout
+                        android:id="@+id/natNodeRow"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_hardware_router"
+                            app:tint="?attr/colorPrimary" />
 
                         <TextView
-                            android:layout_width="78dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
                             android:text="@string/toolbox_nat_outbound_label"
-                            android:textAppearance="?attr/textAppearanceCaption"
+                            android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
 
                         <TextView
                             android:id="@+id/natOutboundValue"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
                             android:layout_weight="1"
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="end"
                             android:maxLines="1"
                             android:textAppearance="?attr/textAppearanceBody2" />
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginStart="4dp"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="?android:attr/textColorSecondary" />
                     </LinearLayout>
 
-                    <LinearLayout
+                    <View
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="16dp"
+                        android:background="#14000000" />
+
+                    <LinearLayout
+                        android:id="@+id/natRuleRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_baseline_alt_route_24"
+                            app:tint="?attr/colorPrimary" />
 
                         <TextView
-                            android:layout_width="78dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
                             android:text="@string/toolbox_nat_route_label"
-                            android:textAppearance="?attr/textAppearanceCaption"
+                            android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
 
                         <TextView
                             android:id="@+id/natRouteValue"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
                             android:layout_weight="1"
                             android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="end"
                             android:maxLines="1"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?attr/colorPrimary" />
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
-            <!-- 2. STUN 服务器选择卡 -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/stunServerCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:clickable="true"
-                android:focusable="true"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="14dp">
-
-                    <FrameLayout
-                        android:id="@+id/stunServerIconBg"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_baseline_nat_24"
-                            app:tint="?attr/colorPrimary" />
-                    </FrameLayout>
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="16dp"
+                        android:background="#14000000" />
 
                     <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:id="@+id/stunServerCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_baseline_nat_24"
+                            app:tint="?attr/colorPrimary" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
                             android:text="@string/nat_stun_server_hint"
-                            android:textAppearance="?attr/textAppearanceCaption"
+                            android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
 
                         <TextView
                             android:id="@+id/natSelectedServerText"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="end"
+                            android:maxLines="1"
                             android:text="stun.voipgate.com:3478"
-                            android:textAppearance="?attr/textAppearanceBody1" />
-                    </LinearLayout>
+                            android:textAppearance="?attr/textAppearanceBody2" />
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_chevron_right_24"
-                        app:tint="?android:attr/textColorSecondary" />
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginStart="4dp"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="?android:attr/textColorSecondary" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 3. 判定结论与进度卡片 -->
+            <!-- 2. 主判定结果与进度卡片 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
@@ -210,16 +208,16 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingVertical="2dp">
+                        android:paddingVertical="4dp">
 
                         <FrameLayout
                             android:id="@+id/natEmptyIconBg"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp">
+                            android:layout_width="46dp"
+                            android:layout_height="46dp">
 
                             <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_baseline_nat_24"
                                 app:tint="?attr/colorPrimary" />
@@ -256,13 +254,69 @@
                         android:orientation="vertical"
                         android:visibility="gone">
 
-                        <TextView
-                            android:id="@+id/stunPhaseText"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/stun_attest_loading"
-                            android:textAppearance="?attr/textAppearanceBody1" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ProgressBar
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:indeterminateTint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:id="@+id/stunPhaseText"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/stun_attest_loading"
+                                android:textAppearance="?attr/textAppearanceBody1" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/natStepBinding"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="5dp"
+                                android:text="@string/toolbox_nat_step_binding"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/natStepFiltering"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="5dp"
+                                android:text="@string/toolbox_nat_step_filtering"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/natStepMapping"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="5dp"
+                                android:text="@string/toolbox_nat_step_mapping"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
 
                         <com.google.android.material.progressindicator.LinearProgressIndicator
                             android:id="@+id/stunProgressBar"
@@ -280,29 +334,57 @@
                         android:orientation="vertical"
                         android:visibility="gone">
 
-                        <TextView
-                            android:id="@+id/natTypeBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="5dp"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/natTypeHeadline"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textAppearance="?attr/textAppearanceHeadline6"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <FrameLayout
+                                android:id="@+id/natVerdictIconBg"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp">
+
+                                <ImageView
+                                    android:id="@+id/natVerdictIconImg"
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_baseline_nat_24" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/natTypeHeadline"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:textSize="19sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/natTypeBadge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="3dp"
+                                    android:textSize="11.5sp" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/natTypeDesc"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="12dp"
                             android:lineSpacingExtra="3dp"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -311,7 +393,113 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 4. 结构化详情网格卡片 -->
+            <!-- 3. 并排双卡：映射行为 / 过滤行为 -->
+            <LinearLayout
+                android:id="@+id/natBehaviorRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_baseline_compare_arrows_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="@string/toolbox_nat_mapping"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/natMappingValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="--"
+                            android:textAppearance="?attr/textAppearanceSubtitle2" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_baseline_filter_list_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="@string/toolbox_nat_filtering"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/natFilteringValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="--"
+                            android:textAppearance="?attr/textAppearanceSubtitle2" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- 4. 结构化详情网格卡片 (公网映射 / 本地地址 / 端口保留 / STUN 协议) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/natDetailsCard"
                 android:layout_width="match_parent"
@@ -331,7 +519,7 @@
                     android:padding="14dp" />
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 5. 独立 UDP 质量卡片 -->
+            <!-- 5. 独立 UDP 质量环形仪表卡 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/natQualityCard"
                 android:layout_width="match_parent"
@@ -359,85 +547,26 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
-                        <LinearLayout
-                            android:id="@+id/tileUdpLatency"
+                        <io.nekohasekai.sagernet.widget.NatMetricRingView
+                            android:id="@+id/ringUdpLatency"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:layout_height="104dp"
+                            android:layout_weight="1" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/toolbox_nat_udp_latency"
-                                android:textAppearance="?attr/textAppearanceCaption"
-                                android:textColor="?android:attr/textColorSecondary" />
-
-                            <TextView
-                                android:id="@+id/udpLatencyValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="--"
-                                android:textSize="15sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/tileUdpJitter"
+                        <io.nekohasekai.sagernet.widget.NatMetricRingView
+                            android:id="@+id/ringUdpJitter"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:layout_height="104dp"
+                            android:layout_weight="1" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/toolbox_metric_jitter"
-                                android:textAppearance="?attr/textAppearanceCaption"
-                                android:textColor="?android:attr/textColorSecondary" />
-
-                            <TextView
-                                android:id="@+id/udpJitterValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="--"
-                                android:textSize="15sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/tileUdpLoss"
+                        <io.nekohasekai.sagernet.widget.NatMetricRingView
+                            android:id="@+id/ringUdpLoss"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/toolbox_metric_loss"
-                                android:textAppearance="?attr/textAppearanceCaption"
-                                android:textColor="?android:attr/textColorSecondary" />
-
-                            <TextView
-                                android:id="@+id/udpLossValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="--"
-                                android:textSize="15sp" />
-                        </LinearLayout>
+                            android:layout_height="104dp"
+                            android:layout_weight="1" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -458,7 +587,9 @@
             android:id="@+id/stunTest"
             android:layout_width="match_parent"
             android:layout_height="52dp"
+            android:fontFamily="sans-serif-medium"
             android:text="@string/toolbox_nat_start_cta"
+            android:textAllCaps="false"
             android:textSize="15sp"
             app:cornerRadius="26dp" />
     </FrameLayout>

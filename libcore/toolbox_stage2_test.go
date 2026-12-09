@@ -303,7 +303,28 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	if snap.Latency < 0 || snap.Download <= 0 || snap.Upload <= 0 || snap.Bytes <= 0 {
 		t.Fatalf("unexpected loopback speedtest metrics: %+v", snap)
 	}
+	if len(snap.DownloadSamples) == 0 || len(snap.UploadSamples) == 0 {
+		t.Fatalf("expected separate DownloadSamples and UploadSamples, got dl=%d ul=%d", len(snap.DownloadSamples), len(snap.UploadSamples))
+	}
 	if cc, colo := parseAppleEndpoint("uslax-edge-01.example.com"); cc != "US" || colo != "LAX" {
 		t.Fatalf("parseAppleEndpoint mismatch: %s %s", cc, colo)
+	}
+	if cloudflareColoCountry["HKG"] != "HK" {
+		t.Fatalf("unexpected cloudflareColoCountry[HKG]=%q", cloudflareColoCountry["HKG"])
+	}
+	norm := normalizeToolboxSpeedParams(ToolboxSpeedTestParams{})
+	if norm.Protocol != tbSpeedProtoH1 || norm.Streams != 8 {
+		t.Fatalf("expected default protocol h1 and 8 streams, got %+v", norm)
+	}
+	samples := []tbSpeedSample{
+		{at: 0, bytes: 0},
+		{at: 300 * time.Millisecond, bytes: 1_000_000},
+		{at: 1000 * time.Millisecond, bytes: 8_000_000},
+	}
+	if w := tbWindowSpeedMbps(samples, 700*time.Millisecond); w <= 0 {
+		t.Fatalf("expected positive window speed, got %v", w)
+	}
+	if st := tbStableSpeedMbps(samples); st <= 0 {
+		t.Fatalf("expected positive stable speed discarding ramp-up, got %v", st)
 	}
 }

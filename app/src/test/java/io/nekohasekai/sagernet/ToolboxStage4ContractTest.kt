@@ -189,4 +189,33 @@ class ToolboxStage4ContractTest {
         val report = ToolboxModels.formatDnsCompareReport(listOf(d1, d2))
         assertTrue(report.contains("93.184.216.34"))
     }
+
+    @Test
+    fun parseSpeedTestV51FieldsAndCountryFlag() {
+        val raw = """
+            {
+              "phase":"done",
+              "progress":1.0,
+              "provider":"cloudflare",
+              "fallback":false,
+              "streams":8,
+              "duration":10,
+              "direct":true,
+              "outbound":"DIRECT",
+              "exit-ip":"1.2.3.4",
+              "server":{"host":"speed.cloudflare.com","country":"HK","city":"Hong Kong","colo":"HKG","sponsor":"Cloudflare"},
+              "download":312.4,
+              "upload":88.6,
+              "download-samples":[120.5,280.1,315.0],
+              "upload-samples":[45.0,85.2,90.4]
+            }
+        """.trimIndent()
+        val state = ToolboxModels.parseSpeedTestState(raw)
+        assertNotNull(state)
+        assertEquals("h1", state!!.protocol)
+        assertEquals("HKG", state.serverColo)
+        assertEquals(3, state.downloadSamples.size)
+        assertEquals(3, state.uploadSamples.size)
+        assertEquals("\uD83C\uDDED\uD83C\uDDF0", ToolboxModels.countryCodeToFlag("HK"))
+    }
 }

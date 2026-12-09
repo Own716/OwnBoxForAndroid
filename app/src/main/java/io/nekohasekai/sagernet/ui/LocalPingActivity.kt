@@ -115,7 +115,7 @@ class LocalPingActivity : ThemedActivity() {
         binding.pingCountTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.pingIntervalTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.pingSizeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.pingEmptyIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(12).toFloat())
+        binding.pingEmptyIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
         binding.pingPortBadge.background = ToolboxUiHelper.makePillDrawable(
             ColorUtils.setAlphaComponent(primary, 30),
             dp2px(10).toFloat(),
@@ -177,8 +177,13 @@ class LocalPingActivity : ThemedActivity() {
         val countBtns = listOf(binding.countPreset5, binding.countPreset10, binding.countPreset50, binding.countPresetCustom)
         fun refreshCount() {
             val idx = counts.indexOf(countValue)
-            binding.countPresetCustom.text = if (idx == -1) "$countValue" else "\u270E"
             ToolboxUiHelper.stylePresetRow(countBtns, if (idx >= 0) idx else 3, this)
+            ToolboxUiHelper.setEditIconOrText(
+                binding.countPresetCustom,
+                if (idx == -1) "$countValue" else null,
+                idx == -1,
+                this,
+            )
         }
         counts.forEachIndexed { idx, v ->
             countBtns[idx].setOnClickListener { countValue = v; refreshCount() }
@@ -202,8 +207,13 @@ class LocalPingActivity : ThemedActivity() {
         val intervalBtns = listOf(binding.intervalPreset200, binding.intervalPreset500, binding.intervalPreset1000, binding.intervalPresetCustom)
         fun refreshInterval() {
             val idx = intervals.indexOf(intervalValue)
-            binding.intervalPresetCustom.text = if (idx == -1) "${intervalValue}ms" else "\u270E"
             ToolboxUiHelper.stylePresetRow(intervalBtns, if (idx >= 0) idx else 3, this)
+            ToolboxUiHelper.setEditIconOrText(
+                binding.intervalPresetCustom,
+                if (idx == -1) "${intervalValue}ms" else null,
+                idx == -1,
+                this,
+            )
         }
         intervals.forEachIndexed { idx, v ->
             intervalBtns[idx].setOnClickListener { intervalValue = v; refreshInterval() }
@@ -227,8 +237,13 @@ class LocalPingActivity : ThemedActivity() {
         val sizeBtns = listOf(binding.sizePreset32, binding.sizePreset56, binding.sizePreset1472, binding.sizePresetCustom)
         fun refreshSize() {
             val idx = sizes.indexOf(sizeValue)
-            binding.sizePresetCustom.text = if (idx == -1) "${sizeValue}B" else "\u270E"
             ToolboxUiHelper.stylePresetRow(sizeBtns, if (idx >= 0) idx else 3, this)
+            ToolboxUiHelper.setEditIconOrText(
+                binding.sizePresetCustom,
+                if (idx == -1) "${sizeValue}B" else null,
+                idx == -1,
+                this,
+            )
         }
         sizes.forEachIndexed { idx, v ->
             sizeBtns[idx].setOnClickListener { sizeValue = v; refreshSize() }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -63,6 +64,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         private const val MENU_HISTORY = 102
         private const val MENU_SETTINGS = 103
         private const val MENU_COPY = 104
+        private val UPLOAD_COLOR = Color.parseColor("#7C4DFF")
+        private val STOP_RED = Color.parseColor("#D93025")
+        private val DONE_GREEN = Color.parseColor("#1E8E3E")
     }
 
     private lateinit var binding: LayoutToolboxSpeedtestBinding
@@ -71,11 +75,12 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var historyRecordedForRun = false
     private var wantDirect = false
     private var provider = "cloudflare"
-    private var protocol = "h2"
+    private var protocol = "h1"
     private var streams = 8
     private var duration = 8
     private var useSystemDns = false
     private var selectedServer: SpeedTestServerModel? = null
+    private var probedServerText: String? = null
     private var lastState: SpeedTestStateModel? = null
     private var copyMenuItem: MenuItem? = null
 
@@ -102,10 +107,24 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         setupVisualStyles()
         refreshInfoCard()
         updateStepperUi("")
-        binding.speedGaugeView.setState(null, getString(R.string.toolbox_speed_ready), "Mbps", getColorAttr(com.google.android.material.R.attr.colorPrimary))
+        updateTileHighlights("")
+        binding.speedGaugeView.setState(null, getString(R.string.toolbox_speed_ready), "Mbps", primaryColor(), isSpinning = false, showNeedlePointer = false)
 
+        binding.speedNodeRow.setOnClickListener {
+            if (!running) {
+                wantDirect = !wantDirect
+                probedServerText = null
+                refreshInfoCard()
+                probeTargetMetadata()
+            }
+        }
+        binding.speedRuleRow.setOnClickListener {
+            if (!running) showSettingsSheet()
+        }
         binding.speedServerRow.setOnClickListener {
-            if (!running) showServerPickerDialog()
+            if (!running) {
+                if (provider == "speedtest") showServerPickerDialog() else showSourceDialog()
+            }
         }
         binding.speedSourceBadge.setOnClickListener {
             if (!running) showSourceDialog()
@@ -115,7 +134,10 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         connection.connect(this, this)
+        probeTargetMetadata()
     }
+
+    private fun primaryColor(): Int = getColorAttr(com.google.android.material.R.attr.colorPrimary)
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, MENU_SOURCE, 0, R.string.toolbox_speed_source_title)
@@ -163,24 +185,81 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun setupVisualStyles() {
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val primary = primaryColor()
+        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
         binding.speedSourceBadge.background = ToolboxUiHelper.makePillDrawable(
             ColorUtils.setAlphaComponent(primary, 28),
             dp2px(10).toFloat(),
         )
         binding.speedSourceBadge.setTextColor(primary)
+
+        binding.dlIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
+        binding.dlIconImg.imageTintList = ColorStateList.valueOf(primary)
+        binding.ulIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(UPLOAD_COLOR, 28))
+        binding.ulIconImg.imageTintList = ColorStateList.valueOf(UPLOAD_COLOR)
+        binding.latIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 24))
+        binding.latIconImg.imageTintList = ColorStateList.valueOf(primary)
+        binding.jitIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(textPrimary, 18))
+        binding.jitIconImg.imageTintList = ColorStateList.valueOf(getColorAttr(android.R.attr.textColorSecondary))
+
+        binding.legendDlDot.background = ToolboxUiHelper.makeCircleDrawable(primary)
+        binding.legendUlDot.background = ToolboxUiHelper.makeCircleDrawable(UPLOAD_COLOR)
+    }
+
+    private fun updateTileHighlights(phase: String) {
+        val primary = primaryColor()
+        val textPri = getColorAttr(android.R.attr.textColorPrimary)
+        val idleFill = ColorUtils.setAlphaComponent(textPri, 10)
+        val radius = dp2px(14).toFloat()
+
+        fun tileBg(fill: Int, strokeColor: Int? = null): GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(fill)
+            if (strokeColor != null) {
+                setStroke(dp2px(1.5f.toInt()).coerceAtLeast(3), ColorUtils.setAlphaComponent(strokeColor, 140))
+            }
+        }
+
+        binding.tileDownload.background = if (phase == "download") {
+            tileBg(ColorUtils.setAlphaComponent(primary, 22), primary)
+        } else {
+            tileBg(idleFill)
+        }
+        binding.tileUpload.background = if (phase == "upload") {
+            tileBg(ColorUtils.setAlphaComponent(UPLOAD_COLOR, 22), UPLOAD_COLOR)
+        } else {
+            tileBg(idleFill)
+        }
+        binding.tileLatency.background = if (phase == "latency") {
+            tileBg(ColorUtils.setAlphaComponent(primary, 22), primary)
+        } else {
+            tileBg(idleFill)
+        }
+        binding.tileJitter.background = tileBg(idleFill)
     }
 
     private fun providerDisplayName(p: String): String = when (p) {
         "apple" -> "Apple"
-        "speedtest" -> "Ookla"
+        "speedtest" -> "Speedtest"
         else -> "Cloudflare"
     }
 
     private fun protocolDisplayName(proto: String): String = when (proto) {
         "h3" -> "HTTP/3"
-        "h1" -> "HTTP/1.1"
-        else -> "HTTP/2"
+        "h2" -> "HTTP/2"
+        else -> "TCP"
+    }
+
+    private fun formatServerDisplay(state: SpeedTestStateModel?): String {
+        if (state == null) return ""
+        val flag = ToolboxModels.countryCodeToFlag(state.serverCountry)
+        val text = listOf(state.serverCountry, state.serverColo, state.serverCity, state.serverSponsor)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" · ")
+        return listOf(flag, text).filter { it.isNotBlank() }.joinToString(" ")
     }
 
     private fun refreshInfoCard() {
@@ -188,19 +267,25 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val connected = ToolboxUiHelper.isServiceConnected(svc)
         val profileName = ProfileManager.getProfile(DataStore.selectedProxy)?.displayName().orEmpty()
         binding.speedNodeText.text = when {
-            connected && profileName.isNotBlank() -> profileName
-            connected -> getString(R.string.proxy)
-            else -> getString(R.string.toolbox_nat_route_disconnected)
+            wantDirect || !connected -> getString(R.string.direct)
+            profileName.isNotBlank() -> profileName
+            else -> getString(R.string.proxy)
         }
         binding.speedRuleText.text = when {
-            wantDirect -> getString(R.string.direct)
+            wantDirect -> getString(R.string.toolbox_direct_bypass_vpn)
             connected -> getString(R.string.toolbox_nat_route_follow)
             else -> getString(R.string.toolbox_nat_route_disconnected)
         }
-        binding.speedServerText.text = selectedServer?.let { srv ->
-            listOf(srv.sponsor, srv.name, srv.cc).filter { it.isNotBlank() }.joinToString(" · ")
-                .ifBlank { srv.host }
-        } ?: getString(R.string.toolbox_speed_server_auto)
+        binding.speedServerText.text = when {
+            provider == "speedtest" && selectedServer != null -> {
+                val srv = selectedServer!!
+                val flag = ToolboxModels.countryCodeToFlag(srv.cc)
+                val info = listOf(srv.cc, srv.name, srv.sponsor).filter { it.isNotBlank() }.joinToString(" · ")
+                listOf(flag, info).filter { it.isNotBlank() }.joinToString(" ").ifBlank { srv.host }
+            }
+            !probedServerText.isNullOrBlank() -> probedServerText!!
+            else -> getString(R.string.toolbox_speed_server_auto)
+        }
 
         binding.speedSourceBadge.text = providerDisplayName(provider)
         val streamText = if (streams <= 1) getString(R.string.toolbox_speed_single_thread) else "${streams}x"
@@ -208,19 +293,59 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedConfigBadge.text = "${protocolDisplayName(protocol)} · $streamText · ${duration}s$dnsTag"
     }
 
-    private fun updateStepperUi(phase: String) {
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val textSec = getColorAttr(android.R.attr.textColorSecondary)
-        val textPri = getColorAttr(android.R.attr.textColorPrimary)
-        val mutedFill = ColorUtils.setAlphaComponent(textPri, 14)
-        val activeFill = ColorUtils.setAlphaComponent(primary, 32)
-        val doneFill = ColorUtils.setAlphaComponent(Color.parseColor("#1E8E3E"), 24)
-        val doneText = Color.parseColor("#1E8E3E")
+    private fun probeTargetMetadata() {
+        val svc = connection.service
+        val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+        val paramsJson = JSONObject().apply {
+            put("provider", provider)
+            put("direct", !useProxy)
+            put("use-system-dns", useSystemDns)
+            if (provider == "speedtest") {
+                selectedServer?.let { srv ->
+                    put(
+                        "server",
+                        JSONObject().apply {
+                            put("host", srv.host)
+                            put("name", srv.name)
+                            put("city", srv.name)
+                            put("cc", srv.cc)
+                            put("country", srv.cc)
+                            put("sponsor", srv.sponsor)
+                        },
+                    )
+                }
+            }
+        }.toString()
 
-        val stages = listOf(
-            "latency" to binding.stepLatencyBadge,
-            "download" to binding.stepDownloadBadge,
-            "upload" to binding.stepUploadBadge,
+        runOnDefaultDispatcher {
+            val raw = runCatching {
+                if (useProxy) svc!!.probeActiveToolboxSpeedTestJson(paramsJson)
+                else Libcore.probeToolboxSpeedTest(paramsJson)
+            }.getOrDefault("")
+            val parsed = ToolboxModels.parseSpeedTestState(raw) ?: return@runOnDefaultDispatcher
+            val formatted = formatServerDisplay(parsed)
+            onMainDispatcher {
+                if (isFinishing || isDestroyed) return@onMainDispatcher
+                if (formatted.isNotBlank()) {
+                    probedServerText = formatted
+                }
+                if (!running && !parsed.direct && parsed.outbound.isNotBlank() && parsed.outbound != "DIRECT") {
+                    binding.speedNodeText.text = parsed.outbound
+                }
+                refreshInfoCard()
+            }
+        }
+    }
+
+    private fun updateStepperUi(phase: String) {
+        val primary = primaryColor()
+        val textSec = getColorAttr(android.R.attr.textColorSecondary)
+        val mutedDot = ColorUtils.setAlphaComponent(textSec, 80)
+
+        val steps = listOf(
+            "latency" to (binding.stepLatencyDot to binding.stepLatencyLabel),
+            "download" to (binding.stepDownloadDot to binding.stepDownloadLabel),
+            "upload" to (binding.stepUploadDot to binding.stepUploadLabel),
         )
         val activeIndex = when (phase) {
             "connecting", "latency" -> 0
@@ -229,19 +354,24 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             "done" -> 3
             else -> -1
         }
-        stages.forEachIndexed { idx, (_, view) ->
+        steps.forEachIndexed { idx, (_, pair) ->
+            val (dot, label) = pair
             when {
                 activeIndex > idx -> {
-                    view.background = ToolboxUiHelper.makePillDrawable(doneFill, dp2px(12).toFloat())
-                    view.setTextColor(doneText)
+                    dot.background = ToolboxUiHelper.makeCircleDrawable(DONE_GREEN)
+                    label.setTextColor(DONE_GREEN)
+                    label.setTypeface(null, Typeface.NORMAL)
                 }
                 activeIndex == idx -> {
-                    view.background = ToolboxUiHelper.makePillDrawable(activeFill, dp2px(12).toFloat())
-                    view.setTextColor(primary)
+                    val c = if (idx == 2) UPLOAD_COLOR else primary
+                    dot.background = ToolboxUiHelper.makeCircleDrawable(c)
+                    label.setTextColor(c)
+                    label.setTypeface(null, Typeface.BOLD)
                 }
                 else -> {
-                    view.background = ToolboxUiHelper.makePillDrawable(mutedFill, dp2px(12).toFloat())
-                    view.setTextColor(textSec)
+                    dot.background = ToolboxUiHelper.makeCircleDrawable(mutedDot)
+                    label.setTextColor(textSec)
+                    label.setTypeface(null, Typeface.NORMAL)
                 }
             }
         }
@@ -249,7 +379,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun showSourceDialog() {
         val keys = arrayOf("cloudflare", "apple", "speedtest")
-        val labels = arrayOf("Cloudflare", "Apple", "Ookla Speedtest")
+        val labels = arrayOf("Cloudflare", "Apple CDN", "Speedtest")
         val checked = keys.indexOf(provider).coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.toolbox_speed_source_title)
@@ -258,7 +388,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 if (picked != provider) {
                     provider = picked
                     selectedServer = null
+                    probedServerText = null
                     refreshInfoCard()
+                    probeTargetMetadata()
                 }
                 dlg.dismiss()
             }
@@ -268,7 +400,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun showSettingsSheet() {
         val dialog = BottomSheetDialog(this)
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val primary = primaryColor()
         val textPri = getColorAttr(android.R.attr.textColorPrimary)
         val textSec = getColorAttr(android.R.attr.textColorSecondary)
         val pad = dp2px(20)
@@ -329,45 +461,46 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             },
         )
 
-        // Routing Mode
         addSectionTitle(R.string.toolbox_speed_rule_label)
         buildSegmentedRow(
             listOf(getString(R.string.toolbox_nat_route_follow), getString(R.string.toolbox_direct_bypass_vpn)),
             if (wantDirect) 1 else 0,
         ) { idx ->
             wantDirect = (idx == 1)
+            probedServerText = null
+            probeTargetMetadata()
         }
 
-        // Server row
-        addSectionTitle(R.string.toolbox_speed_server_label)
-        val serverRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPri, 12), dp2px(12).toFloat())
-            setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
-            val tv = TextView(this@ToolboxSpeedTestActivity).apply {
-                text = selectedServer?.let { listOf(it.sponsor, it.name).filter { s -> s.isNotBlank() }.joinToString(" · ") }
-                    ?: getString(R.string.toolbox_speed_server_auto)
-                textSize = 14f
-                setTextColor(textPri)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        if (provider == "speedtest") {
+            addSectionTitle(R.string.toolbox_speed_server_label)
+            val serverRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPri, 12), dp2px(12).toFloat())
+                setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
+                val tv = TextView(this@ToolboxSpeedTestActivity).apply {
+                    text = selectedServer?.let { listOf(it.sponsor, it.name).filter { s -> s.isNotBlank() }.joinToString(" · ") }
+                        ?: getString(R.string.toolbox_speed_server_auto)
+                    textSize = 14f
+                    setTextColor(textPri)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                addView(tv)
+                addView(
+                    TextView(this@ToolboxSpeedTestActivity).apply {
+                        text = "›"
+                        textSize = 18f
+                        setTextColor(primary)
+                    },
+                )
+                setOnClickListener {
+                    dialog.dismiss()
+                    showServerPickerDialog()
+                }
             }
-            addView(tv)
-            addView(
-                TextView(this@ToolboxSpeedTestActivity).apply {
-                    text = "›"
-                    textSize = 18f
-                    setTextColor(primary)
-                },
-            )
-            setOnClickListener {
-                dialog.dismiss()
-                showServerPickerDialog()
-            }
+            root.addView(serverRow)
         }
-        root.addView(serverRow)
 
-        // Connection Mode (Single / Multi)
         addSectionTitle(R.string.toolbox_speed_conn_mode)
         buildSegmentedRow(
             listOf(getString(R.string.toolbox_speed_single_thread), getString(R.string.toolbox_speed_multi_thread)),
@@ -376,7 +509,6 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             streams = if (idx == 0) 1 else 8
         }
 
-        // Duration
         addSectionTitle(R.string.toolbox_duration_label)
         val durVals = listOf(5, 8, 15, 20)
         buildSegmentedRow(
@@ -386,17 +518,15 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             duration = durVals[idx]
         }
 
-        // Protocol
         addSectionTitle(R.string.toolbox_speed_protocol)
-        val protos = listOf("h2", "h3", "h1")
+        val protos = listOf("h1", "h2", "h3")
         buildSegmentedRow(
-            listOf("HTTP/2", "HTTP/3", "HTTP/1.1"),
+            listOf(getString(R.string.toolbox_speed_proto_h1), "HTTP/2", "HTTP/3"),
             protos.indexOf(protocol).coerceAtLeast(0),
         ) { idx ->
             protocol = protos[idx]
         }
 
-        // System DNS switch
         val dnsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -430,7 +560,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun showServerPickerDialog() {
         val dialog = BottomSheetDialog(this)
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val primary = primaryColor()
         val textPri = getColorAttr(android.R.attr.textColorPrimary)
         val textSec = getColorAttr(android.R.attr.textColorSecondary)
         val pad = dp2px(18)
@@ -441,7 +571,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         }
         container.addView(
             TextView(this).apply {
-                text = "${getString(R.string.toolbox_speed_pick_server)} (${providerDisplayName(provider)})"
+                text = "${getString(R.string.toolbox_speed_pick_server)} (${providerDisplayName("speedtest")})"
                 textSize = 17f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(textPri)
@@ -480,7 +610,6 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         var allServers: List<SpeedTestServerModel> = emptyList()
         fun renderList(filter: String) {
             listLayout.removeAllViews()
-            // Auto Nearest option at top
             val autoRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -524,12 +653,14 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     background = ToolboxUiHelper.makePillDrawable(bgColor, dp2px(12).toFloat())
                     setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
                 }
+                val flag = ToolboxModels.countryCodeToFlag(srv.cc)
+                val titleText = listOf(flag, srv.sponsor, srv.name, srv.cc).filter { it.isNotBlank() }.joinToString(" · ")
                 val infoCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     addView(
                         TextView(this@ToolboxSpeedTestActivity).apply {
-                            text = listOf(srv.sponsor, srv.name, srv.cc).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { srv.host }
+                            text = titleText.ifBlank { srv.host }
                             textSize = 14f
                             setTextColor(if (isSelected) primary else textPri)
                         },
@@ -543,7 +674,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     )
                 }
                 row.addView(infoCol)
-                if (srv.latency >= 0) {
+                if (srv.latency > 0) {
                     row.addView(
                         TextView(this).apply {
                             text = "${"%.0f".format(srv.latency)} ms"
@@ -576,7 +707,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val svc = connection.service
         val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
         val paramsJson = JSONObject().apply {
-            put("provider", provider)
+            put("provider", "speedtest")
             put("direct", !useProxy)
             put("use-system-dns", useSystemDns)
         }.toString()
@@ -693,10 +824,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         if (historyRecordedForRun || state.phase != "done" || state.error.isNotBlank()) return
         historyRecordedForRun = true
         val existing = ToolboxModels.parseSpeedTestHistory(DataStore.profileCacheStore.getString(HISTORY_KEY).orEmpty())
-        val srvLabel = listOf(state.serverSponsor, state.serverCity, state.serverCountry)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-            .ifBlank { state.serverHost }
+        val srvLabel = formatServerDisplay(state).ifBlank { state.serverHost }
         val entry = SpeedTestHistoryItem(
             timestamp = System.currentTimeMillis(),
             provider = provider,
@@ -717,34 +845,39 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val stopRed = Color.parseColor("#D93025")
-        binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(if (isRunning) stopRed else primary)
-        binding.speedStartBtn.setText(if (isRunning) R.string.toolbox_speed_stop_cta else R.string.toolbox_speed_start_cta)
+        val primary = primaryColor()
+        if (isRunning) {
+            binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(STOP_RED, 28))
+            binding.speedStartBtn.setTextColor(STOP_RED)
+            binding.speedStartBtn.text = "■ ${getString(R.string.toolbox_stop)}"
+        } else {
+            binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(primary)
+            binding.speedStartBtn.setTextColor(Color.WHITE)
+            binding.speedStartBtn.setText(R.string.toolbox_speed_start_cta)
+        }
         copyMenuItem?.isVisible = (lastState != null)
     }
 
     private fun startSpeedTest() {
         val svc = connection.service
         val useProxyInBg = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val primary = primaryColor()
 
         lastState = null
         historyRecordedForRun = false
         updateStepperUi("connecting")
-        binding.speedGaugeView.setState(0.0, getString(R.string.toolbox_speed_phase_connecting), "Mbps", primary)
-        binding.speedPhaseNotice.setText(R.string.toolbox_speed_phase_connecting)
-        binding.metricDownload.text = "--"
-        binding.metricDownloadSub.text = ""
-        binding.metricUpload.text = "--"
-        binding.metricUploadSub.text = ""
-        binding.metricIdleLatency.text = "--"
-        binding.metricLoadedLatency.text = ""
-        binding.metricJitter.text = "--"
-        binding.metricBytesSub.text = ""
-        binding.speedMetaFooter.isVisible = false
-        binding.speedMetaFooter.text = ""
-        binding.speedWaveChart.setSamples(emptyList(), primary)
+        updateTileHighlights("latency")
+        binding.speedGaugeView.setState(0.0, getString(R.string.toolbox_speed_phase_connecting), "Mbps", primary, isSpinning = true, showNeedlePointer = false)
+        binding.speedPhaseNotice.isVisible = false
+        binding.metricDownload.text = "— Mbps"
+        binding.metricDownloadSub.isVisible = false
+        binding.metricUpload.text = "— Mbps"
+        binding.metricUploadSub.isVisible = false
+        binding.metricIdleLatency.text = "— ms"
+        binding.metricLoadedLatency.isVisible = false
+        binding.metricJitter.text = "— ms"
+        binding.metricBytesSub.isVisible = false
+        binding.speedDualChart.setSeries(emptyList(), emptyList(), primary, UPLOAD_COLOR)
         setRunningUi(true)
 
         val paramsJson = JSONObject().apply {
@@ -754,18 +887,20 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             put("duration", duration)
             put("protocol", protocol)
             put("use-system-dns", useSystemDns)
-            selectedServer?.let { srv ->
-                put(
-                    "server",
-                    JSONObject().apply {
-                        put("host", srv.host)
-                        put("name", srv.name)
-                        put("city", srv.name)
-                        put("cc", srv.cc)
-                        put("country", srv.cc)
-                        put("sponsor", srv.sponsor)
-                    },
-                )
+            if (provider == "speedtest") {
+                selectedServer?.let { srv ->
+                    put(
+                        "server",
+                        JSONObject().apply {
+                            put("host", srv.host)
+                            put("name", srv.name)
+                            put("city", srv.name)
+                            put("cc", srv.cc)
+                            put("country", srv.cc)
+                            put("sponsor", srv.sponsor)
+                        },
+                    )
+                }
             }
         }.toString()
 
@@ -775,8 +910,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 if (!started) {
                     onMainDispatcher {
                         if (!isFinishing && !isDestroyed) {
-                            binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", primary)
+                            binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", primary, isSpinning = false, showNeedlePointer = false)
                             binding.speedPhaseNotice.setText(R.string.error_title)
+                            binding.speedPhaseNotice.isVisible = true
                             setRunningUi(false)
                         }
                     }
@@ -821,15 +957,27 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         runOnDefaultDispatcher {
             runCatching { connection.service?.cancelActiveToolboxSpeedTest() }
         }
+        updateStepperUi("")
+        updateTileHighlights("")
         setRunningUi(false)
     }
 
     private fun applyState(state: SpeedTestStateModel) {
         lastState = state
         copyMenuItem?.isVisible = true
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val primary = primaryColor()
+
+        val srvText = formatServerDisplay(state)
+        if (srvText.isNotBlank()) {
+            probedServerText = srvText
+            binding.speedServerText.text = srvText
+        }
+        if (!state.direct && state.outbound.isNotBlank() && state.outbound != "DIRECT") {
+            binding.speedNodeText.text = state.outbound
+        }
 
         updateStepperUi(state.phase)
+        updateTileHighlights(state.phase)
         val phaseLabel = when (state.phase) {
             "connecting" -> getString(R.string.toolbox_speed_phase_connecting)
             "latency" -> getString(R.string.toolbox_speed_phase_latency)
@@ -839,77 +987,87 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         if (state.error.isNotBlank()) {
-            binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", primary)
+            binding.speedGaugeView.setState(null, getString(R.string.error_title), "Mbps", STOP_RED, isSpinning = false, showNeedlePointer = false)
             binding.speedPhaseNotice.text = when (state.error) {
                 "cancelled" -> getString(R.string.toolbox_cancelled)
                 "blocked" -> getString(R.string.toolbox_speed_error_blocked)
                 else -> getString(R.string.toolbox_error_network)
             }
+            binding.speedPhaseNotice.isVisible = true
+            updateStepperUi("")
+            updateTileHighlights("")
             setRunningUi(false)
             return
         }
 
-        val gaugeVal: Double? = when (state.phase) {
-            "connecting", "latency" -> 0.0
-            "download", "upload" -> state.speed
-            else -> maxOf(state.download, state.upload)
-        }
-        binding.speedGaugeView.setState(gaugeVal, phaseLabel, "Mbps", primary)
-        binding.speedPhaseNotice.text = if (state.fallback) {
-            getString(R.string.toolbox_speed_fallback_note)
-        } else {
-            phaseLabel
-        }
-        binding.speedWaveChart.setSamples(state.samples, primary)
-
-        binding.metricDownload.text = if (state.download > 0) "${"%.1f".format(state.download)} Mbps" else "--"
-        binding.metricDownloadSub.text = if (state.downloadLatency >= 0) {
-            "Loaded ${"%.0f".format(state.downloadLatency)} ms"
-        } else {
-            ""
-        }
-        binding.metricUpload.text = if (state.upload > 0) "${"%.1f".format(state.upload)} Mbps" else "--"
-        binding.metricUploadSub.text = if (state.uploadLatency >= 0) {
-            "Loaded ${"%.0f".format(state.uploadLatency)} ms"
-        } else {
-            ""
-        }
-        binding.metricIdleLatency.text = if (state.latency >= 0) "${"%.1f".format(state.latency)} ms" else "--"
-        binding.metricLoadedLatency.text = when {
-            state.rpm > 0 -> "RPM ${state.rpm}"
-            state.downloadLatency >= 0 || state.uploadLatency >= 0 -> {
-                val dl = if (state.downloadLatency >= 0) "${"%.0f".format(state.downloadLatency)}" else "-"
-                val ul = if (state.uploadLatency >= 0) "${"%.0f".format(state.uploadLatency)}" else "-"
-                "↓$dl / ↑$ul ms"
+        when (state.phase) {
+            "connecting", "latency" -> {
+                binding.speedGaugeView.setState(0.0, phaseLabel, "Mbps", primary, isSpinning = true, showNeedlePointer = false)
             }
-            else -> ""
+            "download" -> {
+                binding.speedGaugeView.setState(state.speed, phaseLabel, "↓ Mbps", primary, isSpinning = false, showNeedlePointer = true)
+            }
+            "upload" -> {
+                binding.speedGaugeView.setState(state.speed, phaseLabel, "↑ Mbps", UPLOAD_COLOR, isSpinning = false, showNeedlePointer = true)
+            }
+            else -> {
+                binding.speedGaugeView.setState(maxOf(state.download, state.upload), phaseLabel, "Mbps", primary, isSpinning = false, showNeedlePointer = true)
+            }
         }
-        binding.metricJitter.text = if (state.jitter >= 0 && state.latency >= 0) "${"%.1f".format(state.jitter)} ms" else "--"
-        binding.metricBytesSub.text = if (state.bytes > 0) ToolboxModels.formatBytes(state.bytes) else ""
 
-        val parts = mutableListOf<String>()
-        parts.add(if (state.direct) getString(R.string.direct) else state.outbound.ifBlank { getString(R.string.proxy) })
-        val srvText = listOf(state.serverSponsor, state.serverCity, state.serverCountry)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-        if (srvText.isNotBlank()) parts.add(srvText)
-        if (state.exitIp.isNotBlank()) parts.add(state.exitIp)
-        if (state.protocol.isNotBlank()) parts.add(protocolDisplayName(state.protocol))
-        binding.speedMetaFooter.isVisible = parts.isNotEmpty()
-        binding.speedMetaFooter.text = parts.joinToString(" · ")
+        if (state.fallback) {
+            binding.speedPhaseNotice.setText(R.string.toolbox_speed_fallback_note)
+            binding.speedPhaseNotice.isVisible = true
+        } else {
+            binding.speedPhaseNotice.isVisible = false
+        }
+
+        val dlCurve = if (state.downloadSamples.isNotEmpty()) state.downloadSamples else if (state.phase == "download") state.samples else emptyList()
+        val ulCurve = if (state.uploadSamples.isNotEmpty()) state.uploadSamples else if (state.phase == "upload") state.samples else emptyList()
+        binding.speedDualChart.setSeries(dlCurve, ulCurve, primary, UPLOAD_COLOR)
+
+        val liveDl = if (state.phase == "download") state.speed else state.download
+        val liveUl = if (state.phase == "upload") state.speed else state.upload
+
+        binding.metricDownload.text = if (liveDl > 0) "${"%.1f".format(liveDl)} Mbps" else "— Mbps"
+        if (state.downloadLatency >= 0) {
+            binding.metricDownloadSub.text = "Loaded ${"%.0f".format(state.downloadLatency)} ms"
+            binding.metricDownloadSub.isVisible = true
+        }
+        binding.metricUpload.text = if (liveUl > 0) "${"%.1f".format(liveUl)} Mbps" else "— Mbps"
+        if (state.uploadLatency >= 0) {
+            binding.metricUploadSub.text = "Loaded ${"%.0f".format(state.uploadLatency)} ms"
+            binding.metricUploadSub.isVisible = true
+        }
+        binding.metricIdleLatency.text = if (state.latency >= 0) "${"%.1f".format(state.latency)} ms" else "— ms"
+        if (state.rpm > 0) {
+            binding.metricLoadedLatency.text = "RPM ${state.rpm}"
+            binding.metricLoadedLatency.isVisible = true
+        }
+        binding.metricJitter.text = if (state.jitter >= 0 && state.latency >= 0) "${"%.1f".format(state.jitter)} ms" else "— ms"
+        if (state.bytes > 0) {
+            binding.metricBytesSub.text = ToolboxModels.formatBytes(state.bytes)
+            binding.metricBytesSub.isVisible = true
+        }
 
         if (state.phase == "done") {
+            updateTileHighlights("")
             saveHistoryIfDone(state)
             setRunningUi(false)
         }
     }
 
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+        probedServerText = null
         refreshInfoCard()
+        if (state == BaseService.State.Connected) {
+            probeTargetMetadata()
+        }
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
         refreshInfoCard()
+        probeTargetMetadata()
     }
 
     override fun onDestroy() {

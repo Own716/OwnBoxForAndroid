@@ -12,13 +12,14 @@
         android:layout_height="wrap_content" />
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:paddingHorizontal="16dp"
         android:paddingTop="8dp"
-        android:paddingBottom="16dp">
+        android:paddingBottom="20dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -329,25 +330,5 @@
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <LinearLayout
-        android:id="@+id/bottom_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/md3_background"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="16dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/trace_btn"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/toolbox_route_trace_start"
-            android:textAllCaps="false"
-            android:textSize="15sp"
-            app:cornerRadius="26dp" />
-    </LinearLayout>
 
 </LinearLayout>

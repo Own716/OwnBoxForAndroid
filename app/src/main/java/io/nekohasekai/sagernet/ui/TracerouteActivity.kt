@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutToolboxTracerouteBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
@@ -35,9 +36,17 @@ import io.nekohasekai.sagernet.utils.ToolboxUiHelper
 import io.nekohasekai.sagernet.utils.TracerouteStateModel
 import libcore.Libcore
 import libcore.ToolboxCallback
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
 
 class TracerouteActivity : ThemedActivity() {
+
+    companion object {
+        private const val HISTORY_KEY = "toolbox_traceroute_history"
+        private const val MAX_HISTORY = 12
+    }
 
     private lateinit var binding: LayoutToolboxTracerouteBinding
     private var running = false
@@ -46,6 +55,9 @@ class TracerouteActivity : ThemedActivity() {
     private var continuousMode = false
     private var maxHops = 30
     private var copyMenuItem: MenuItem? = null
+
+    private val geoCache = ConcurrentHashMap<String, String>()
+    private val geoInFlight = ConcurrentHashMap.newKeySet<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +87,10 @@ class TracerouteActivity : ThemedActivity() {
         binding.traceStartBtn.setOnClickListener {
             if (running) stopTraceroute() else startTraceroute()
         }
+        binding.traceClearHistoryBtn.setOnClickListener {
+            DataStore.profileCacheStore.putString(HISTORY_KEY, "[]")
+            populateQuickTargets()
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -98,22 +114,25 @@ class TracerouteActivity : ThemedActivity() {
 
     private fun setupVisualStyles() {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
-        val tileFill = ColorUtils.setAlphaComponent(textPrimary, 12)
-        val tileRadius = dp2px(12).toFloat()
+        val amber = Color.parseColor("#E59A1A")
+        val green = Color.parseColor("#1E8E3E")
 
         binding.traceModeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.traceHopsTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.traceEmptyIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(12).toFloat())
-        binding.traceStateBadge.background = ToolboxUiHelper.makePillDrawable(
-            ColorUtils.setAlphaComponent(primary, 28),
+        binding.traceHeroIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
+        binding.traceMaxHopsBadge.background = ToolboxUiHelper.makePillDrawable(
+            ColorUtils.setAlphaComponent(primary, 24),
             dp2px(10).toFloat(),
         )
-        binding.traceStateBadge.setTextColor(primary)
+        binding.traceMaxHopsBadge.setTextColor(primary)
 
-        listOf(binding.traceTileHops, binding.traceTileRound, binding.traceTileElapsed).forEach {
-            it.background = ToolboxUiHelper.makePillDrawable(tileFill, tileRadius)
-        }
+        binding.traceHopsIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(9).toFloat())
+        binding.traceHopsIconImg.imageTintList = ColorStateList.valueOf(primary)
+        binding.traceAvgIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(amber, dp2px(9).toFloat())
+        binding.traceAvgIconImg.imageTintList = ColorStateList.valueOf(amber)
+        binding.traceLossIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(green, dp2px(9).toFloat())
+        binding.traceLossIconImg.imageTintList = ColorStateList.valueOf(green)
+        binding.traceRoundIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(9).toFloat())
+        binding.traceRoundIconImg.imageTintList = ColorStateList.valueOf(primary)
     }
 
     private fun setupModeAndHops() {
@@ -140,15 +159,21 @@ class TracerouteActivity : ThemedActivity() {
         modeTabs[2].setOnClickListener { if (!running) selectMode(2) }
         selectMode(0)
 
-        val hopValues = listOf(15, 30, 64)
-        val hopBtns = listOf(binding.hopsPreset15, binding.hopsPreset30, binding.hopsPreset64)
-        hopValues.forEachIndexed { idx, v ->
-            hopBtns[idx].setOnClickListener {
+        binding.traceMaxHopsBadge.text = "$maxHops hops"
+        binding.traceMaxHopsBadge.setOnClickListener {
+            if (running) return@setOnClickListener
+            ToolboxUiHelper.showNumberInputDialog(
+                this,
+                getString(R.string.toolbox_trace_metric_hops),
+                "5 - 64",
+                maxHops,
+                5,
+                64,
+            ) { v ->
                 maxHops = v
-                ToolboxUiHelper.stylePresetRow(hopBtns, idx, this)
+                binding.traceMaxHopsBadge.text = "$maxHops hops"
             }
         }
-        ToolboxUiHelper.stylePresetRow(hopBtns, 1, this)
     }
 
     private fun setupTargetControls() {
@@ -174,60 +199,73 @@ class TracerouteActivity : ThemedActivity() {
         }
     }
 
+    private fun loadHistory(): List<String> {
+        val raw = DataStore.profileCacheStore.getString(HISTORY_KEY).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun pushHistory(target: String) {
+        val updated = (listOf(target) + loadHistory().filterNot { it.equals(target, ignoreCase = true) }).take(MAX_HISTORY)
+        DataStore.profileCacheStore.putString(HISTORY_KEY, JSONArray(updated).toString())
+        populateQuickTargets()
+    }
+
     private fun populateQuickTargets() {
         binding.traceQuickTargetsContainer.removeAllViews()
-        val endpoints = ToolboxUiHelper.detectLocalNetworkEndpoints(this)
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
         val surface = getColor(R.color.md3_surface)
+        val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
+        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
+        val history = loadHistory()
+        binding.traceClearHistoryBtn.isVisible = history.isNotEmpty()
 
-        fun addPill(label: String, targetValue: String, iconRes: Int? = null, highlight: Boolean = false) {
+        val items: List<Pair<String, Int?>> = if (history.isNotEmpty()) {
+            history.map { it to R.drawable.ic_baseline_history_24 }
+        } else {
+            val endpoints = ToolboxUiHelper.detectLocalNetworkEndpoints(this)
+            buildList {
+                endpoints.gateway?.let { add(it to R.drawable.ic_hardware_router) }
+                add("223.5.5.5" to null)
+                add("1.1.1.1" to null)
+                add("baidu.com" to null)
+            }
+        }
+
+        for ((value, iconRes) in items) {
             val pill = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = ToolboxUiHelper.makePillDrawable(
-                    if (highlight) ColorUtils.setAlphaComponent(primary, 24) else surface,
-                    dp2px(16).toFloat(),
-                )
-                setPadding(dp2px(12), dp2px(7), dp2px(12), dp2px(7))
+                background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
+                setPadding(dp2px(11), dp2px(7), dp2px(12), dp2px(7))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply { marginEnd = dp2px(8) }
                 setOnClickListener {
-                    binding.traceTarget.setText(targetValue)
-                    binding.traceTarget.setSelection(targetValue.length)
+                    binding.traceTarget.setText(value)
+                    binding.traceTarget.setSelection(value.length)
                 }
             }
             if (iconRes != null) {
                 pill.addView(
                     ImageView(this).apply {
                         setImageResource(iconRes)
-                        imageTintList = ColorStateList.valueOf(if (highlight) primary else textSecondary)
-                        layoutParams = LinearLayout.LayoutParams(dp2px(15), dp2px(15)).apply {
-                            marginEnd = dp2px(6)
-                        }
+                        imageTintList = ColorStateList.valueOf(textSecondary)
+                        layoutParams = LinearLayout.LayoutParams(dp2px(14), dp2px(14)).apply { marginEnd = dp2px(6) }
                     },
                 )
             }
             pill.addView(
                 TextView(this).apply {
-                    text = label
+                    text = value
                     textSize = 12.5f
-                    setTextColor(if (highlight) primary else getColorAttr(android.R.attr.textColorPrimary))
+                    setTextColor(textPrimary)
                 },
             )
             binding.traceQuickTargetsContainer.addView(pill)
-        }
-
-        endpoints.gateway?.let { gw ->
-            addPill("${getString(R.string.toolbox_quick_gateway)} $gw", gw, R.drawable.ic_hardware_router, true)
-        }
-        endpoints.dnsServers.forEach { dns ->
-            addPill("DNS $dns", dns, R.drawable.ic_action_dns, true)
-        }
-        listOf("223.5.5.5", "1.1.1.1", "8.8.8.8", "baidu.com").forEach { preset ->
-            addPill(preset, preset)
         }
     }
 
@@ -235,8 +273,18 @@ class TracerouteActivity : ThemedActivity() {
         running = isRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val stopRed = Color.parseColor("#D93025")
-        binding.traceStartBtn.backgroundTintList = ColorStateList.valueOf(if (isRunning) stopRed else primary)
-        binding.traceStartBtn.setText(if (isRunning) R.string.toolbox_trace_stop_cta else R.string.toolbox_trace_start_cta)
+        binding.traceHeroSpinner.isVisible = isRunning
+        binding.traceHeroIcon.isVisible = !isRunning
+
+        if (isRunning) {
+            binding.traceStartBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(stopRed, 28))
+            binding.traceStartBtn.setTextColor(stopRed)
+            binding.traceStartBtn.setText(R.string.toolbox_trace_stop_cta)
+        } else {
+            binding.traceStartBtn.backgroundTintList = ColorStateList.valueOf(primary)
+            binding.traceStartBtn.setTextColor(Color.WHITE)
+            binding.traceStartBtn.setText(if (lastState != null) R.string.toolbox_retest else R.string.toolbox_trace_start_cta)
+        }
         copyMenuItem?.isVisible = (lastState?.hops?.isNotEmpty() == true)
     }
 
@@ -248,14 +296,15 @@ class TracerouteActivity : ThemedActivity() {
         }
 
         lastState = null
-        binding.traceEmptyState.isVisible = false
         binding.traceLivePanel.isVisible = true
         binding.traceHopsContainer.removeAllViews()
-        binding.traceStatusText.setText(R.string.toolbox_resolving_target)
-        binding.traceStateBadge.setText(R.string.toolbox_probing)
-        binding.traceMetricHops.text = "--"
-        binding.traceMetricRound.text = if (continuousMode) getString(R.string.toolbox_trace_continuous_badge, 0) else "0/$roundsCount"
-        binding.traceMetricElapsed.text = "0.0s"
+        binding.traceHeroTitle.setText(R.string.toolbox_probing)
+        binding.traceHeroSubtitle.setText(R.string.toolbox_resolving_target)
+        binding.traceRoundSideLabel.isVisible = false
+        binding.traceMetricHops.text = "0"
+        binding.traceMetricAvg.text = "--"
+        binding.traceMetricLoss.text = "0%"
+        binding.traceMetricRound.text = if (continuousMode) getString(R.string.toolbox_trace_continuous_badge, 0) else "0 / $roundsCount"
         setRunningUi(true)
 
         val paramsJson = JSONObject().apply {
@@ -272,7 +321,7 @@ class TracerouteActivity : ThemedActivity() {
                 val parsed = ToolboxModels.parseTracerouteState(stateJson) ?: return@ToolboxCallback
                 runOnMainDispatcher {
                     if (isFinishing || isDestroyed) return@runOnMainDispatcher
-                    applyTraceState(parsed, isFinal = parsed.phase == "done")
+                    applyTraceState(parsed)
                 }
             }
             val finalJson = Libcore.startTraceroute(paramsJson, cb)
@@ -280,7 +329,10 @@ class TracerouteActivity : ThemedActivity() {
             onMainDispatcher {
                 if (isFinishing || isDestroyed) return@onMainDispatcher
                 if (finalState != null) {
-                    applyTraceState(finalState, isFinal = true)
+                    if (finalState.error != "invalid" && finalState.error != "resolve") {
+                        pushHistory(target)
+                    }
+                    applyTraceState(finalState)
                 }
                 setRunningUi(false)
             }
@@ -292,35 +344,104 @@ class TracerouteActivity : ThemedActivity() {
         setRunningUi(false)
     }
 
-    private fun applyTraceState(state: TracerouteStateModel, isFinal: Boolean) {
+    private fun isPublicIp(raw: String): Boolean {
+        val clean = raw.trim()
+        if (clean.isEmpty() || clean == "*") return false
+        return runCatching {
+            val addr = InetAddress.getByName(clean)
+            !addr.isAnyLocalAddress &&
+                !addr.isLoopbackAddress &&
+                !addr.isLinkLocalAddress &&
+                !addr.isSiteLocalAddress &&
+                !addr.isMulticastAddress
+        }.getOrDefault(false)
+    }
+
+    private fun resolveHopGeoAsync(ip: String) {
+        if (geoCache.containsKey(ip) || !isPublicIp(ip) || !geoInFlight.add(ip)) return
+        runOnDefaultDispatcher {
+            val raw = runCatching { Libcore.lookupIPDetailDirectJSON(ip, 4000) }.getOrDefault("")
+            val label = runCatching {
+                val o = JSONObject(raw)
+                val loc = listOf(o.optString("country"), o.optString("region"), o.optString("city"))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .joinToString(" ")
+                val asn = o.optString("asn").trim()
+                val isp = o.optString("isp").ifBlank { o.optString("org") }.trim()
+                listOf(loc, asn, isp).filter { it.isNotEmpty() }.joinToString(" · ")
+            }.getOrDefault("")
+            geoInFlight.remove(ip)
+            if (label.isNotEmpty()) {
+                geoCache[ip] = label
+                onMainDispatcher {
+                    if (!isFinishing && !isDestroyed) {
+                        lastState?.let { renderHops(it) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyTraceState(state: TracerouteStateModel) {
         lastState = state
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val stopRed = Color.parseColor("#D93025")
+
         if (state.error.isNotBlank()) {
-            binding.traceStatusText.text = when (state.error) {
+            binding.traceHeroIcon.setImageResource(R.drawable.ic_baseline_running_with_errors_24)
+            binding.traceHeroIcon.imageTintList = ColorStateList.valueOf(stopRed)
+            binding.traceHeroIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(stopRed, 28))
+            binding.traceHeroTitle.setText(R.string.error_title)
+            binding.traceHeroSubtitle.text = when (state.error) {
                 "invalid" -> getString(R.string.toolbox_error_invalid_target)
                 "resolve" -> getString(R.string.toolbox_error_resolve)
                 "denied" -> getString(R.string.toolbox_error_icmp_denied)
                 else -> getString(R.string.toolbox_error_network)
             }
-            binding.traceStateBadge.setText(R.string.error_title)
             setRunningUi(false)
             return
         }
 
+        val done = (state.phase == "done")
+        binding.traceHeroIcon.setImageResource(
+            if (done) R.drawable.ic_baseline_check_24 else R.drawable.ic_baseline_alt_route_24,
+        )
+        binding.traceHeroIcon.imageTintList = ColorStateList.valueOf(primary)
+        binding.traceHeroIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
+
+        binding.traceHeroTitle.setText(if (done) R.string.toolbox_completed else R.string.toolbox_probing)
         val addrPart = if (state.address.isNotBlank()) " (${state.address})" else ""
-        binding.traceStatusText.text = "${state.target}$addrPart"
-        binding.traceStateBadge.text = if (state.phase == "done") {
-            getString(R.string.toolbox_completed)
-        } else {
-            getString(R.string.toolbox_probing)
-        }
-        binding.traceMetricHops.text = if (state.reached > 0) "${state.reached} 跳" else "${state.hops.size} 跳"
-        binding.traceMetricRound.text = if (continuousMode) {
+        binding.traceHeroSubtitle.text = "${state.target}$addrPart · ICMP"
+
+        binding.traceRoundSideLabel.isVisible = true
+        binding.traceRoundSideLabel.text = if (continuousMode) {
             getString(R.string.toolbox_trace_continuous_badge, state.round)
         } else {
-            "${state.round}/${state.count}"
+            getString(R.string.toolbox_trace_round_format, state.round, state.count)
         }
-        binding.traceMetricElapsed.text = "${"%.1f".format(state.elapsed)}s"
 
+        val hopsCount = if (state.reached > 0) state.reached else state.hops.size
+        binding.traceMetricHops.text = "$hopsCount"
+
+        val answeredHops = state.hops.filter { it.received > 0 }
+        val avgRtt = answeredHops.lastOrNull()?.avg ?: 0.0
+        binding.traceMetricAvg.text = if (answeredHops.isNotEmpty()) "${"%.1f".format(avgRtt)} ms" else "--"
+
+        val totalSent = state.hops.sumOf { it.sent }
+        val totalRecv = state.hops.sumOf { it.received }
+        val overallLoss = if (totalSent > 0) ((totalSent - totalRecv) * 100.0 / totalSent) else 0.0
+        binding.traceMetricLoss.text = "${"%.0f".format(overallLoss)}%"
+        binding.traceMetricRound.text = if (continuousMode) "${state.round}" else "${state.round} / ${state.count}"
+
+        for (hop in state.hops) {
+            hop.addrs.firstOrNull()?.let { resolveHopGeoAsync(it) }
+        }
+        renderHops(state)
+    }
+
+    private fun renderHops(state: TracerouteStateModel) {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val okGreen = Color.parseColor("#22A06B")
         val warnAmber = Color.parseColor("#E59A1A")
@@ -333,29 +454,16 @@ class TracerouteActivity : ThemedActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = ToolboxUiHelper.makePillDrawable(
-                    ColorUtils.setAlphaComponent(textPrimary, 10),
-                    dp2px(12).toFloat(),
-                )
-                setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp2px(6) }
+                setPadding(dp2px(4), dp2px(9), dp2px(4), dp2px(9))
             }
 
             row.addView(
                 TextView(this).apply {
                     text = "${hop.ttl}"
-                    textSize = 12f
+                    textSize = 13f
                     gravity = Gravity.CENTER
-                    setTypeface(null, Typeface.BOLD)
                     setTextColor(if (hop.received > 0) primary else textSec)
-                    background = ToolboxUiHelper.makePillDrawable(
-                        ColorUtils.setAlphaComponent(if (hop.received > 0) primary else textSec, 26),
-                        dp2px(14).toFloat(),
-                    )
-                    layoutParams = LinearLayout.LayoutParams(dp2px(28), dp2px(28)).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp2px(28), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         marginEnd = dp2px(10)
                     }
                 },
@@ -365,49 +473,64 @@ class TracerouteActivity : ThemedActivity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
+            val primaryIp = hop.addrs.firstOrNull()
             val addrLine = if (hop.addrs.isEmpty()) "*" else hop.addrs.joinToString(", ")
             centerCol.addView(
                 TextView(this).apply {
-                    text = addrLine + if (hop.unreachable) " [不可达]" else ""
+                    text = addrLine + if (hop.unreachable) " [!]" else ""
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(if (hop.addrs.isEmpty()) textSec else textPrimary)
                 },
             )
+            val geoLabel = primaryIp?.let { geoCache[it] }
+            val subText = if (!geoLabel.isNullOrBlank()) {
+                geoLabel
+            } else if (hop.received > 0) {
+                "最佳 ${"%.1f".format(hop.best)}ms · 最差 ${"%.1f".format(hop.worst)}ms"
+            } else {
+                "*"
+            }
             centerCol.addView(
                 TextView(this).apply {
-                    text = if (hop.received > 0) {
-                        "最佳 ${"%.1f".format(hop.best)}ms · 最差 ${"%.1f".format(hop.worst)}ms · 丢包 ${"%.0f".format(hop.lossPercent)}%"
-                    } else {
-                        "已发 ${hop.sent} · 丢包 ${"%.0f".format(hop.lossPercent)}%"
-                    }
-                    textSize = 11.5f
+                    text = subText
+                    textSize = 12f
                     setTextColor(textSec)
                 },
             )
             row.addView(centerCol)
 
-            row.addView(
+            val rightCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp2px(8)
+                }
+            }
+            val rttColor = when {
+                hop.received == 0 -> textSec
+                hop.avg < 80 -> okGreen
+                hop.avg < 180 -> warnAmber
+                else -> errRed
+            }
+            rightCol.addView(
                 TextView(this).apply {
-                    text = if (hop.received > 0) "${"%.1f".format(hop.avg)} ms" else "超时"
+                    text = if (hop.received > 0) "${"%.1f".format(hop.avg)} ms" else getString(R.string.toolbox_reply_timeout)
                     textSize = 13.5f
                     setTypeface(null, Typeface.BOLD)
-                    setTextColor(
-                        when {
-                            hop.received == 0 -> errRed
-                            hop.avg > 150 -> warnAmber
-                            else -> okGreen
-                        },
-                    )
+                    setTextColor(rttColor)
                 },
             )
+            rightCol.addView(
+                TextView(this).apply {
+                    text = "${"%.0f".format(hop.lossPercent)}%"
+                    textSize = 11.5f
+                    setTextColor(textSec)
+                },
+            )
+            row.addView(rightCol)
 
             binding.traceHopsContainer.addView(row)
-        }
-
-        copyMenuItem?.isVisible = state.hops.isNotEmpty()
-        if (isFinal) {
-            setRunningUi(false)
         }
     }
 

@@ -87,7 +87,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         setupVisualStyles()
-        setupModeTabs()
+        setupRouteToggles()
         setupServerPicker()
         refreshRouteStatusCard()
 
@@ -119,28 +119,56 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun setupVisualStyles() {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
-        val tileFill = ColorUtils.setAlphaComponent(textPrimary, 12)
-        val tileRadius = dp2px(12).toFloat()
-
-        binding.natModeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.stunServerIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(11).toFloat())
-        binding.natEmptyIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, dp2px(12).toFloat())
-        listOf(binding.tileUdpLatency, binding.tileUdpJitter, binding.tileUdpLoss).forEach {
-            it.background = ToolboxUiHelper.makePillDrawable(tileFill, tileRadius)
-        }
+        binding.natEmptyIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
+        updateStepPills("")
     }
 
-    private fun setupModeTabs() {
-        val tabs = listOf(binding.tabNatFollow, binding.tabNatDirect)
-        fun select(idx: Int) {
-            wantDirect = (idx == 1)
-            ToolboxUiHelper.styleSegmentedGroup(tabs, idx, this)
-            refreshRouteStatusCard()
+    private fun setupRouteToggles() {
+        val toggle = {
+            if (!running) {
+                wantDirect = !wantDirect
+                refreshRouteStatusCard()
+            }
         }
-        tabs[0].setOnClickListener { if (!running) select(0) }
-        tabs[1].setOnClickListener { if (!running) select(1) }
-        select(0)
+        binding.natNodeRow.setOnClickListener { toggle() }
+        binding.natRuleRow.setOnClickListener { toggle() }
+    }
+
+    private fun updateStepPills(phase: String) {
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
+        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
+        val doneGreen = Color.parseColor("#22A06B")
+        val order = listOf("binding", "filtering", "mapping")
+        val curIdx = when (phase) {
+            "binding" -> 0
+            "filtering" -> 1
+            "mapping" -> 2
+            "done" -> 3
+            else -> -1
+        }
+        val views = listOf(binding.natStepBinding, binding.natStepFiltering, binding.natStepMapping)
+        val radius = dp2px(12).toFloat()
+        views.forEachIndexed { idx, tv ->
+            when {
+                idx < curIdx -> {
+                    tv.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(doneGreen, 24), radius)
+                    tv.setTextColor(doneGreen)
+                    tv.setTypeface(null, Typeface.BOLD)
+                }
+                idx == curIdx -> {
+                    tv.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 28), radius)
+                    tv.setTextColor(primary)
+                    tv.setTypeface(null, Typeface.BOLD)
+                }
+                else -> {
+                    tv.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPrimary, 10), radius)
+                    tv.setTextColor(textSecondary)
+                    tv.setTypeface(null, Typeface.NORMAL)
+                }
+            }
+        }
+        order.size // keep reference clean
     }
 
     private fun refreshRouteStatusCard() {
@@ -282,7 +310,13 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val stopRed = Color.parseColor("#D93025")
         binding.stunTest.backgroundTintList = ColorStateList.valueOf(if (isRunning) stopRed else primary)
-        binding.stunTest.setText(if (isRunning) R.string.toolbox_nat_stop_cta else R.string.toolbox_nat_start_cta)
+        binding.stunTest.setText(
+            when {
+                isRunning -> R.string.toolbox_nat_stop_cta
+                lastState != null -> R.string.toolbox_retest
+                else -> R.string.toolbox_nat_start_cta
+            },
+        )
         binding.waitLayout.isVisible = isRunning
         copyMenuItem?.isVisible = (lastState != null)
     }
@@ -294,10 +328,12 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         lastState = null
         binding.natEmptyState.isVisible = false
         binding.natVerdictPanel.isVisible = false
+        binding.natBehaviorRow.isVisible = false
         binding.natDetailsCard.isVisible = false
         binding.natQualityCard.isVisible = false
         binding.stunProgressBar.progress = 8
         binding.stunProgressBar.isIndeterminate = useProxyInBg
+        updateStepPills(if (useProxyInBg) "" else "binding")
         binding.stunPhaseText.setText(
             if (useProxyInBg) R.string.toolbox_nat_phase_proxy_wait else R.string.toolbox_nat_phase_connecting,
         )
@@ -355,6 +391,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         copyMenuItem?.isVisible = true
         binding.stunProgressBar.isIndeterminate = false
         binding.stunProgressBar.progress = (state.progress * 100).toInt().coerceIn(8, 100)
+        updateStepPills(state.phase)
         binding.stunPhaseText.text = when (state.phase) {
             "connecting" -> getString(R.string.toolbox_nat_phase_connecting)
             "binding" -> getString(R.string.toolbox_nat_phase_binding)
@@ -366,6 +403,9 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         if (state.error.isNotBlank()) {
             val errRed = Color.parseColor("#D93025")
             binding.natVerdictPanel.isVisible = true
+            binding.natBehaviorRow.isVisible = false
+            binding.natVerdictIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(errRed, 28))
+            binding.natVerdictIconImg.imageTintList = ColorStateList.valueOf(errRed)
             binding.natTypeBadge.text = getString(R.string.error_title)
             binding.natTypeBadge.setTextColor(errRed)
             binding.natTypeBadge.background = ToolboxUiHelper.makePillDrawable(
@@ -373,6 +413,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
                 dp2px(10).toFloat(),
             )
             binding.natTypeHeadline.setText(R.string.error_title)
+            binding.natTypeHeadline.setTextColor(errRed)
             binding.natTypeDesc.text = when (state.error) {
                 "unsupported" -> getString(R.string.toolbox_nat_error_unsupported)
                 "cancelled" -> getString(R.string.toolbox_cancelled)
@@ -385,6 +426,8 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         if (state.externalIp.isNotBlank() || state.natType == "blocked" || state.phase == "done") {
             val accent = natVerdictColor(state.natType)
             binding.natVerdictPanel.isVisible = true
+            binding.natVerdictIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(accent, 28))
+            binding.natVerdictIconImg.imageTintList = ColorStateList.valueOf(accent)
             binding.natTypeBadge.text = if (state.direct) "直连探测" else "代理 · ${state.outbound.ifBlank { "PROXY" }}"
             binding.natTypeBadge.setTextColor(accent)
             binding.natTypeBadge.background = ToolboxUiHelper.makePillDrawable(
@@ -394,6 +437,10 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
             binding.natTypeHeadline.text = ToolboxModels.natTypeLabel(state.natType)
             binding.natTypeHeadline.setTextColor(accent)
             binding.natTypeDesc.text = ToolboxModels.natTypeDescription(state.natType)
+
+            binding.natBehaviorRow.isVisible = true
+            binding.natMappingValue.text = ToolboxModels.natBehaviorLabel(state.mapping)
+            binding.natFilteringValue.text = ToolboxModels.natBehaviorLabel(state.filtering)
 
             populateDetailsGrid(state)
             populateUdpQuality(state)
@@ -415,12 +462,10 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
             else -> "--"
         }
         val rows = listOf(
-            "映射行为" to ToolboxModels.natBehaviorLabel(state.mapping),
-            "过滤行为" to ToolboxModels.natBehaviorLabel(state.filtering),
             "公网映射" to ext,
             "本地地址" to loc,
             "端口保留" to preserved,
-            "STUN 协议" to if (state.rfc5780) "支持 RFC 5780 (${state.server})" else "仅基础绑定 (${state.server})",
+            "STUN 协议" to if (state.rfc5780) "RFC 5780 (${state.server})" else "基础绑定 (${state.server})",
         )
 
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
@@ -474,16 +519,44 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
         binding.natQualityCard.isVisible = true
-        binding.udpLatencyValue.text = "${"%.1f".format(state.latency)} ms"
-        binding.udpJitterValue.text = "${"%.1f".format(state.jitter)} ms"
+        val green = Color.parseColor("#22A06B")
+        val amber = Color.parseColor("#E59A1A")
+        val red = Color.parseColor("#D93025")
+
+        val latColor = when {
+            state.latency <= 80.0 -> green
+            state.latency <= 180.0 -> amber
+            else -> red
+        }
+        val jitColor = when {
+            state.jitter <= 15.0 -> green
+            state.jitter <= 40.0 -> amber
+            else -> red
+        }
         val lossPct = if (state.packetLoss >= 0) state.packetLoss * 100.0 else 0.0
-        binding.udpLossValue.text = "${"%.1f".format(lossPct)}%"
-        binding.udpLossValue.setTextColor(
-            when {
-                lossPct == 0.0 -> Color.parseColor("#22A06B")
-                lossPct < 10.0 -> Color.parseColor("#E59A1A")
-                else -> Color.parseColor("#D93025")
-            },
+        val lossColor = when {
+            lossPct == 0.0 -> green
+            lossPct < 10.0 -> amber
+            else -> red
+        }
+
+        binding.ringUdpLatency.setMetric(
+            "${state.latency.toInt()}ms",
+            getString(R.string.toolbox_nat_udp_latency),
+            (state.latency / 250.0).toFloat().coerceIn(0.08f, 1f),
+            latColor,
+        )
+        binding.ringUdpJitter.setMetric(
+            "${"%.1f".format(state.jitter)}ms",
+            getString(R.string.toolbox_metric_jitter),
+            (state.jitter / 50.0).toFloat().coerceIn(0.08f, 1f),
+            jitColor,
+        )
+        binding.ringUdpLoss.setMetric(
+            "${"%.1f".format(lossPct)}%",
+            getString(R.string.toolbox_metric_loss),
+            (lossPct / 100.0).toFloat().coerceAtLeast(if (lossPct == 0.0) 1f else 0.08f),
+            lossColor,
         )
     }
 

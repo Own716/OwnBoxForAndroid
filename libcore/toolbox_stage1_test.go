@@ -364,3 +364,49 @@ func TestTracerouteContinuousParamNormalization(t *testing.T) {
 		t.Fatalf("unexpected continuous traceroute normalized params: %+v", p)
 	}
 }
+
+func TestExchangeSystemDnsWithExplicitServersHTTPSType(t *testing.T) {
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			_ = pc.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+			n, from, rErr := pc.ReadFrom(buf)
+			if rErr != nil {
+				select {
+				case <-done:
+					return
+				default:
+					continue
+				}
+			}
+			var req D.Msg
+			if uErr := req.Unpack(buf[:n]); uErr != nil {
+				continue
+			}
+			resp := &D.Msg{}
+			resp.SetReply(&req)
+			resp.Rcode = D.RcodeSuccess
+			if raw, pErr := resp.Pack(); pErr == nil {
+				_, _ = pc.WriteTo(raw, from)
+			}
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	reply, err := exchangeSystemDnsWithServers(ctx, "google.com", D.TypeHTTPS, []string{pc.LocalAddr().String()})
+	if err != nil {
+		t.Fatalf("exchangeSystemDnsWithServers failed: %v", err)
+	}
+	if reply == nil || reply.Rcode != D.RcodeSuccess {
+		t.Fatalf("unexpected reply: %+v", reply)
+	}
+}

@@ -19,34 +19,35 @@
         android:clipToPadding="false"
         android:paddingHorizontal="16dp"
         android:paddingTop="10dp"
-        android:paddingBottom="16dp">
+        android:paddingBottom="24dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- 1. 搜索型无框域名输入框 + 右侧圆形发送键 -->
+            <!-- 1. 顶部搜索框 + 右侧圆形发送键 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
+                app:cardCornerRadius="26dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="52dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="14dp"
+                    android:paddingStart="16dp"
                     android:paddingEnd="8dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_action_dns"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_baseline_search_24"
                         app:tint="?android:attr/textColorSecondary" />
 
                     <EditText
@@ -69,6 +70,7 @@
                         android:layout_height="32dp"
                         android:layout_marginEnd="4dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@null"
                         android:src="@drawable/ic_navigation_close"
                         android:visibility="gone"
                         app:tint="?android:attr/textColorSecondary" />
@@ -79,92 +81,138 @@
                         android:layout_height="38dp"
                         android:contentDescription="@string/toolbox_dns_query_btn"
                         android:padding="9dp"
+                        android:scaleType="centerInside"
                         android:src="@drawable/ic_baseline_arrow_forward_24"
                         app:tint="?attr/colorPrimary" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 2. 快捷域名胶囊 -->
-            <HorizontalScrollView
+            <!-- 2. 统一配置大卡：模式分段 + 记录类型标签 + 对比解析开关 + 警告 -->
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:scrollbars="none">
+                android:layout_marginTop="12dp"
+                app:cardBackgroundColor="@color/md3_surface"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
-                    android:id="@+id/dnsQuickDomainsContainer"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                    android:orientation="vertical"
+                    android:padding="14dp">
 
-            <!-- 3. 3段模式切换：跟随规则 / 系统 DNS / 自定义 -->
-            <LinearLayout
-                android:id="@+id/dnsModeTrack"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="4dp">
+                    <LinearLayout
+                        android:id="@+id/dnsModeTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
 
-                <TextView
-                    android:id="@+id/tabModeFollow"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/toolbox_dns_mode_follow"
-                    android:textSize="13.5sp" />
+                        <TextView
+                            android:id="@+id/tabModeFollow"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="@string/toolbox_dns_mode_follow"
+                            android:textSize="13sp" />
 
-                <TextView
-                    android:id="@+id/tabModeSystem"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/toolbox_dns_mode_system"
-                    android:textSize="13.5sp" />
+                        <TextView
+                            android:id="@+id/tabModeSystem"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="@string/toolbox_dns_mode_system"
+                            android:textSize="13sp" />
 
-                <TextView
-                    android:id="@+id/tabModeCustom"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/toolbox_dns_mode_custom"
-                    android:textSize="13.5sp" />
-            </LinearLayout>
+                        <TextView
+                            android:id="@+id/tabModeCustom"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="@string/toolbox_dns_mode_custom"
+                            android:textSize="13sp" />
+                    </LinearLayout>
 
-            <!-- 未连接代理提示（跟随规则不可用） -->
-            <LinearLayout
-                android:id="@+id/dnsFollowWarning"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:visibility="gone">
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/dnsTypeChipGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        app:chipSpacingHorizontal="8dp"
+                        app:chipSpacingVertical="8dp" />
 
-                <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
-                    android:src="@drawable/ic_baseline_info_24"
-                    app:tint="#E59A1A" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="@string/toolbox_dns_follow_unavailable"
-                    android:textAppearance="?attr/textAppearanceCaption"
-                    android:textColor="#E59A1A" />
-            </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-            <!-- 4. 自定义服务器与代理开关卡 -->
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/toolbox_dns_compare"
+                                android:textAppearance="?attr/textAppearanceBody2" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/toolbox_dns_compare_desc"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/dnsCompareSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="false" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/dnsFollowWarning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_baseline_info_24"
+                            app:tint="#E59A1A" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="@string/toolbox_dns_follow_unavailable"
+                            android:textAppearance="?attr/textAppearanceCaption"
+                            android:textColor="#E59A1A" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 3. 自定义服务器卡片（仅自定义/对比模式可见） -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/dnsCustomPanel"
                 android:layout_width="match_parent"
@@ -215,8 +263,9 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_chevron_right_24"
                             app:tint="?android:attr/textColorSecondary" />
                     </LinearLayout>
@@ -250,96 +299,50 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 5. 多行流式记录类型选择卡片 -->
-            <com.google.android.material.card.MaterialCardView
+            <!-- 4. 查询历史栏（与参考样式一致：左侧胶囊 + 右侧清空图标） -->
+            <LinearLayout
+                android:id="@+id/dnsHistoryRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <HorizontalScrollView
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="14dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
-                        android:text="@string/toolbox_dns_record_type"
-                        android:textAppearance="?attr/textAppearanceCaption"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/dnsTypeChipGroup"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:chipSpacingHorizontal="6dp"
-                        app:chipSpacingVertical="6dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 6. 对比解析开关卡片 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="14dp">
+                    android:layout_weight="1"
+                    android:scrollbars="none">
 
                     <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/toolbox_dns_compare"
-                            android:textAppearance="?attr/textAppearanceBody1" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/toolbox_dns_compare_desc"
-                            android:textAppearance="?attr/textAppearanceCaption"
-                            android:textColor="?android:attr/textColorSecondary" />
-                    </LinearLayout>
-
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/dnsCompareSwitch"
+                        android:id="@+id/dnsQuickDomainsContainer"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:checked="false" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
-            <!-- 7. DNS 结果卡 -->
+                <ImageButton
+                    android:id="@+id/dnsClearHistoryBtn"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="6dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@null"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_action_delete"
+                    android:visibility="gone"
+                    app:tint="?android:attr/textColorSecondary" />
+            </LinearLayout>
+
+            <!-- 5. DNS 结果卡 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
@@ -347,24 +350,26 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="18dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:id="@+id/dnsEmptyState"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:paddingVertical="4dp">
 
                         <FrameLayout
                             android:id="@+id/dnsEmptyIconBg"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp">
+                            android:layout_width="42dp"
+                            android:layout_height="42dp">
 
                             <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
                                 android:layout_gravity="center"
+                                android:contentDescription="@null"
                                 android:src="@drawable/ic_action_dns"
                                 app:tint="?attr/colorPrimary" />
                         </FrameLayout>
@@ -407,13 +412,18 @@
                             android:fontFamily="sans-serif-medium"
                             android:textAppearance="?attr/textAppearanceSubtitle1" />
 
-                        <LinearLayout
-                            android:id="@+id/dnsBadgesRow"
+                        <HorizontalScrollView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal" />
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/dnsBadgesRow"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
 
                         <TextView
                             android:id="@+id/dnsCompareSummaryBanner"
@@ -436,7 +446,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 8. 模式提示 -->
+            <!-- 6. 模式提示 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -448,6 +458,7 @@
                 <ImageView
                     android:layout_width="16dp"
                     android:layout_height="16dp"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_baseline_info_24"
                     app:tint="?android:attr/textColorSecondary" />
 
@@ -464,23 +475,5 @@
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <FrameLayout
-        android:id="@+id/bottomBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="16dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/dnsQueryBtn"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="@string/toolbox_dns_query_btn"
-            android:textAllCaps="false"
-            android:textSize="15sp"
-            app:cornerRadius="26dp" />
-    </FrameLayout>
 
 </LinearLayout>

@@ -210,7 +210,7 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:gravity="center"
-                                android:text="@string/toolbox_custom_short"
+                                android:text=""
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -272,7 +272,7 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:gravity="center"
-                                android:text="@string/toolbox_custom_short"
+                                android:text=""
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -335,7 +335,7 @@
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
                                 android:gravity="center"
-                                android:text="@string/toolbox_custom_short"
+                                android:text=""
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>

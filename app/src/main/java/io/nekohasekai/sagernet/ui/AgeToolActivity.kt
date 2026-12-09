@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -139,6 +140,7 @@ class AgeToolActivity : ThemedActivity() {
     }
 
     private fun setupVisualStyles() {
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
         binding.ageOpTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.ageKeyTypeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
@@ -147,6 +149,10 @@ class AgeToolActivity : ThemedActivity() {
             ColorUtils.setAlphaComponent(textPrimary, 12),
             dp2px(12).toFloat(),
         )
+        binding.ageDerivePublicBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(primary, 24))
+        binding.ageDerivePublicBtn.setTextColor(primary)
+        binding.ageDerivePublicBtn.elevation = 0f
+        binding.ageDerivePublicBtn.stateListAnimator = null
     }
 
     private fun setupTabs() {

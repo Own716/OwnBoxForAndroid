@@ -148,7 +148,9 @@ class IperfActivity : ThemedActivity() {
             binding.iperfBwTrack,
         ).forEach { it.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this) }
 
-        binding.iperfEmptyIconBg.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, radius)
+        binding.iperfEmptyIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 28))
+        binding.iperfScanBtn.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(primary, 24))
+        binding.iperfScanBtn.imageTintList = ColorStateList.valueOf(primary)
         val pillBg = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 28), dp2px(10).toFloat())
         binding.iperfPortBadge.background = pillBg
         binding.iperfPortBadge.setTextColor(primary)
@@ -208,12 +210,21 @@ class IperfActivity : ThemedActivity() {
 
         val pVals = listOf(1, 4, 8)
         val pBtns = listOf(binding.iperfP1, binding.iperfP4, binding.iperfP8, binding.iperfPCustom)
+        fun refreshParallel() {
+            val presetIdx = pVals.indexOf(parallel)
+            ToolboxUiHelper.stylePresetRow(pBtns, if (presetIdx >= 0) presetIdx else 3, this)
+            ToolboxUiHelper.setEditIconOrText(
+                binding.iperfPCustom,
+                if (presetIdx == -1) parallel.toString() else null,
+                presetIdx == -1,
+                this,
+            )
+        }
         pBtns.take(3).forEachIndexed { idx, v ->
             v.setOnClickListener {
                 if (!clientRunning) {
                     parallel = pVals[idx]
-                    binding.iperfPCustom.text = "✎"
-                    ToolboxUiHelper.stylePresetRow(pBtns, idx, this)
+                    refreshParallel()
                 }
             }
         }
@@ -228,26 +239,28 @@ class IperfActivity : ThemedActivity() {
                 64,
             ) { v ->
                 parallel = v
-                val presetIdx = pVals.indexOf(v)
-                if (presetIdx >= 0) {
-                    binding.iperfPCustom.text = "✎"
-                    ToolboxUiHelper.stylePresetRow(pBtns, presetIdx, this)
-                } else {
-                    binding.iperfPCustom.text = v.toString()
-                    ToolboxUiHelper.stylePresetRow(pBtns, 3, this)
-                }
+                refreshParallel()
             }
         }
-        ToolboxUiHelper.stylePresetRow(pBtns, 1, this)
+        refreshParallel()
 
         val dVals = listOf(5, 10, 30)
         val dBtns = listOf(binding.iperfDur5, binding.iperfDur10, binding.iperfDur30, binding.iperfDurCustom)
+        fun refreshDuration() {
+            val presetIdx = dVals.indexOf(duration)
+            ToolboxUiHelper.stylePresetRow(dBtns, if (presetIdx >= 0) presetIdx else 3, this)
+            ToolboxUiHelper.setEditIconOrText(
+                binding.iperfDurCustom,
+                if (presetIdx == -1) "${duration}s" else null,
+                presetIdx == -1,
+                this,
+            )
+        }
         dBtns.take(3).forEachIndexed { idx, v ->
             v.setOnClickListener {
                 if (!clientRunning) {
                     duration = dVals[idx]
-                    binding.iperfDurCustom.text = "✎"
-                    ToolboxUiHelper.stylePresetRow(dBtns, idx, this)
+                    refreshDuration()
                 }
             }
         }
@@ -262,17 +275,10 @@ class IperfActivity : ThemedActivity() {
                 300,
             ) { v ->
                 duration = v
-                val presetIdx = dVals.indexOf(v)
-                if (presetIdx >= 0) {
-                    binding.iperfDurCustom.text = "✎"
-                    ToolboxUiHelper.stylePresetRow(dBtns, presetIdx, this)
-                } else {
-                    binding.iperfDurCustom.text = "${v}s"
-                    ToolboxUiHelper.stylePresetRow(dBtns, 3, this)
-                }
+                refreshDuration()
             }
         }
-        ToolboxUiHelper.stylePresetRow(dBtns, 1, this)
+        refreshDuration()
 
         val bwVals = listOf(50.0, 100.0, 500.0)
         val bwBtns = listOf(binding.iperfBw50, binding.iperfBw100, binding.iperfBw500)
@@ -548,7 +554,13 @@ class IperfActivity : ThemedActivity() {
 
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         if (state.error.isNotBlank()) {
+            val errRed = Color.parseColor("#D93025")
             binding.iperfStatusBadge.setText(R.string.error_title)
+            binding.iperfStatusBadge.setTextColor(errRed)
+            binding.iperfStatusBadge.background = ToolboxUiHelper.makePillDrawable(
+                ColorUtils.setAlphaComponent(errRed, 28),
+                dp2px(10).toFloat(),
+            )
             binding.iperfLiveMbps.text = "--"
             binding.iperfPeerFooter.text = when (state.error) {
                 "refused" -> getString(R.string.toolbox_iperf_error_refused)
@@ -559,6 +571,14 @@ class IperfActivity : ThemedActivity() {
             }
             return
         }
+
+        val isDone = state.phase == "done"
+        val badgeColor = if (isDone) Color.parseColor("#1E8E3E") else primary
+        binding.iperfStatusBadge.setTextColor(badgeColor)
+        binding.iperfStatusBadge.background = ToolboxUiHelper.makePillDrawable(
+            ColorUtils.setAlphaComponent(badgeColor, 28),
+            dp2px(10).toFloat(),
+        )
 
         val isBidir = state.direction == "bidirectional" &&
             (state.uploadSpeed > 0.0 || state.downloadSpeed > 0.0)

@@ -703,23 +703,55 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 .distinct()
                 .joinToString(" · ")
             if (locationLine.isNotBlank()) {
-                rootCol.addView(buildKvLine(getString(R.string.toolbox_ip_lookup_location), locationLine, secondary, primaryText))
+                rootCol.addView(
+                    buildKvLine(
+                        getString(R.string.toolbox_ip_lookup_location),
+                        locationLine,
+                        secondary,
+                        primaryText,
+                        R.drawable.baseline_public_24,
+                    ),
+                )
             }
             val asnOrg = listOf(info.asn, info.org.ifBlank { info.isp })
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString(" · ")
             if (asnOrg.isNotBlank()) {
-                rootCol.addView(buildKvLine(getString(R.string.toolbox_ip_lookup_asn), asnOrg, secondary, primaryText))
+                rootCol.addView(
+                    buildKvLine(
+                        getString(R.string.toolbox_ip_lookup_asn),
+                        asnOrg,
+                        secondary,
+                        primaryText,
+                        R.drawable.ic_baseline_dns_24,
+                    ),
+                )
             }
             if (isProxyEntry && info.riskScore > 0) {
                 val badgeText = "${info.typeLabel} · ${info.levelLabel} (${info.riskScore})"
-                rootCol.addView(buildKvLine(getString(R.string.toolbox_ip_lookup_type), badgeText, secondary, primaryText))
+                rootCol.addView(
+                    buildKvLine(
+                        getString(R.string.toolbox_ip_lookup_type),
+                        badgeText,
+                        secondary,
+                        primaryText,
+                        R.drawable.ic_baseline_info_24,
+                    ),
+                )
             }
         } else if (entry.ip.isNotBlank() && !entry.loading) {
             val cls = ToolboxModels.classifyIpAddress(entry.ip)
             if (cls != ToolboxModels.IpAddressClass.PUBLIC) {
-                rootCol.addView(buildKvLine(getString(R.string.toolbox_ip_lookup_type), cls.name, secondary, primaryText))
+                rootCol.addView(
+                    buildKvLine(
+                        getString(R.string.toolbox_ip_lookup_type),
+                        cls.name,
+                        secondary,
+                        primaryText,
+                        R.drawable.ic_baseline_info_24,
+                    ),
+                )
             }
         }
 
@@ -774,8 +806,19 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         secondary: Int,
         primaryText: Int,
     ) {
-        val riskColor = Color.parseColor(risk.severity.colorHex)
-        val severityLabel = when (risk.severity) {
+        val displayScore = risk.scamalyticsScore ?: risk.score
+        val displaySeverity = if (risk.scamalyticsScore != null) {
+            when {
+                displayScore < 25 -> IpRiskSeverity.LOW
+                displayScore < 50 -> IpRiskSeverity.MEDIUM
+                displayScore < 75 -> IpRiskSeverity.HIGH
+                else -> IpRiskSeverity.VERY_HIGH
+            }
+        } else {
+            risk.severity
+        }
+        val riskColor = Color.parseColor(displaySeverity.colorHex)
+        val severityLabel = when (displaySeverity) {
             IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
             IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
             IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
@@ -788,7 +831,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             gravity = Gravity.CENTER_VERTICAL
         }
         headerRow.addView(TextView(this).apply {
-            text = "${risk.score}"
+            text = "$displayScore"
             textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(riskColor)
@@ -811,7 +854,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
 
         // Gradient bar
         rootCol.addView(RiskGradientBarView(this).apply {
-            setScore(risk.score, riskColor)
+            setScore(displayScore, riskColor)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
                 topMargin = dp2px(6)
             }
@@ -917,15 +960,12 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             }
         }
         items.forEach { item ->
-            val hit = item.hit
-            val dotColor = when (hit) {
-                true -> Color.parseColor("#EF4444")
-                false -> Color.parseColor("#16A34A")
-                null -> secondary
-            }
-            val bgColor = when (hit) {
-                true -> ColorUtils.setAlphaComponent(dotColor, 24)
-                else -> ColorUtils.setAlphaComponent(primaryText, 12)
+            val hit = item.hit == true
+            val dotColor = Color.parseColor("#EF4444")
+            val bgColor = if (hit) {
+                ColorUtils.setAlphaComponent(dotColor, 24)
+            } else {
+                ColorUtils.setAlphaComponent(primaryText, 10)
             }
             val pill = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -934,13 +974,22 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
             }
             pill.addView(View(this).apply {
-                background = ToolboxUiHelper.makePillDrawable(dotColor, dp2px(4).toFloat())
+                background = if (hit) {
+                    ToolboxUiHelper.makeCircleDrawable(dotColor)
+                } else {
+                    ToolboxUiHelper.makeCircleDrawable(
+                        Color.TRANSPARENT,
+                        ColorUtils.setAlphaComponent(secondary, 150),
+                        dp2px(1).coerceAtLeast(2),
+                    )
+                }
                 layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply { marginEnd = dp2px(6) }
             })
             pill.addView(TextView(this).apply {
                 text = item.label
                 textSize = 12f
-                setTextColor(if (hit == true) dotColor else primaryText)
+                typeface = if (hit) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(if (hit) dotColor else secondary)
             })
             group.addView(pill)
         }
@@ -981,15 +1030,47 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(primary)
                 })
-                addView(buildKvLine(getString(R.string.toolbox_ip_lookup_net_type), transportLabel, secondary, primaryText))
+                addView(
+                    buildKvLine(
+                        getString(R.string.toolbox_ip_lookup_net_type),
+                        transportLabel,
+                        secondary,
+                        primaryText,
+                        R.drawable.ic_baseline_alt_route_24,
+                    ),
+                )
                 if (lanIp.isNotBlank()) {
-                    addView(buildKvLine(getString(R.string.toolbox_ip_lookup_lan_ip), lanIp, secondary, primaryText))
+                    addView(
+                        buildKvLine(
+                            getString(R.string.toolbox_ip_lookup_lan_ip),
+                            lanIp,
+                            secondary,
+                            primaryText,
+                            R.drawable.baseline_public_24,
+                        ),
+                    )
                 }
                 if (!endpoints.gateway.isNullOrBlank()) {
-                    addView(buildKvLine(getString(R.string.toolbox_ip_lookup_gateway), endpoints.gateway, secondary, primaryText))
+                    addView(
+                        buildKvLine(
+                            getString(R.string.toolbox_ip_lookup_gateway),
+                            endpoints.gateway,
+                            secondary,
+                            primaryText,
+                            R.drawable.ic_hardware_router,
+                        ),
+                    )
                 }
                 if (endpoints.dnsServers.isNotEmpty()) {
-                    addView(buildKvLine(getString(R.string.toolbox_ip_lookup_system_dns), endpoints.dnsServers.joinToString("\n"), secondary, primaryText))
+                    addView(
+                        buildKvLine(
+                            getString(R.string.toolbox_ip_lookup_system_dns),
+                            endpoints.dnsServers.joinToString("\n"),
+                            secondary,
+                            primaryText,
+                            R.drawable.ic_baseline_dns_24,
+                        ),
+                    )
                 }
             }
             addView(col)
@@ -1013,10 +1094,27 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         return "-"
     }
 
-    private fun buildKvLine(label: String, value: String, labelColor: Int, valColor: Int): View {
+    private fun buildKvLine(
+        label: String,
+        value: String,
+        labelColor: Int,
+        valColor: Int,
+        iconRes: Int? = null,
+    ): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
             setPadding(0, dp2px(6), 0, 0)
+            if (iconRes != null) {
+                addView(ImageView(context).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(labelColor)
+                    layoutParams = LinearLayout.LayoutParams(dp2px(15), dp2px(15)).apply {
+                        topMargin = dp2px(2)
+                        marginEnd = dp2px(6)
+                    }
+                })
+            }
             addView(TextView(context).apply {
                 text = label
                 textSize = 13f

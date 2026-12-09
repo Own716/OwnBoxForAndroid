@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -76,9 +78,9 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         }
         toolbar.setNavigationOnClickListener { finish() }
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.bottomBar) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { v, insets ->
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.updatePadding(bottom = navBars.bottom + dp2px(16))
+            v.updatePadding(bottom = navBars.bottom + dp2px(20))
             insets
         }
 
@@ -111,7 +113,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         copyMenuItem = menu.add(0, 1, 0, R.string.toolbox_copy).apply {
-            setIcon(R.drawable.ic_action_copyright)
+            setIcon(R.drawable.ic_content_copy)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             isVisible = false
         }
@@ -221,7 +223,6 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             matchedOnly = !matchedOnly
             renderActiveResult()
         }
-        binding.traceBtn.setOnClickListener { runTrace() }
     }
 
     private fun loadHistory() {
@@ -254,24 +255,34 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         binding.historyBar.isVisible = historyList.isNotEmpty()
         if (historyList.isEmpty()) return
         val secondary = getColorAttr(android.R.attr.textColorSecondary)
-        val surface = getColorAttr(R.attr.colorSurface)
+        val surface = getColor(R.color.md3_surface)
         historyList.forEach { item ->
-            binding.historyRow.addView(TextView(this).apply {
-                text = item
-                textSize = 12f
-                setTextColor(secondary)
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = ToolboxUiHelper.makePillDrawable(surface, dp2px(14).toFloat())
-                setPadding(dp2px(12), dp2px(6), dp2px(12), dp2px(6))
+                setPadding(dp2px(10), dp2px(6), dp2px(12), dp2px(6))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply { marginEnd = dp2px(8) }
                 setOnClickListener {
                     binding.targetInput.setText(item)
                     binding.targetInput.setSelection(item.length)
                     runTrace()
                 }
+            }
+            pill.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_baseline_history_24)
+                imageTintList = ColorStateList.valueOf(secondary)
+                layoutParams = LinearLayout.LayoutParams(dp2px(14), dp2px(14)).apply { marginEnd = dp2px(5) }
             })
+            pill.addView(TextView(this).apply {
+                text = item
+                textSize = 12f
+                setTextColor(secondary)
+            })
+            binding.historyRow.addView(pill)
         }
     }
 
@@ -290,8 +301,8 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
 
-        binding.traceBtn.isEnabled = false
-        binding.traceBtn.setText(R.string.toolbox_testing)
+        binding.submitBtn.isEnabled = false
+        binding.submitBtn.alpha = 0.45f
         pushHistory(target)
 
         port = (binding.portInput.text?.toString()?.toIntOrNull() ?: 443).coerceIn(1, 65535)
@@ -310,8 +321,8 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
                     runCatching { svc.traceActiveRouteJson(reqJson) }.getOrDefault("")
                 }
             }
-            binding.traceBtn.isEnabled = true
-            binding.traceBtn.setText(R.string.toolbox_route_trace_start)
+            binding.submitBtn.isEnabled = true
+            binding.submitBtn.alpha = 1f
 
             if (isDns) {
                 lastDnsResult = ToolboxModels.parseDnsTraceResult(raw)
@@ -508,9 +519,9 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             text = "#${index + 1} · $badge"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (matched) hitGreen else primary)
+            setTextColor(if (matched) hitGreen else secondary)
             background = ToolboxUiHelper.makePillDrawable(
-                ColorUtils.setAlphaComponent(if (matched) hitGreen else primary, 24),
+                if (matched) ColorUtils.setAlphaComponent(hitGreen, 24) else ColorUtils.setAlphaComponent(primaryText, 14),
                 dp2px(10).toFloat()
             )
             setPadding(dp2px(8), dp2px(3), dp2px(8), dp2px(3))
@@ -520,7 +531,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             ).apply { marginEnd = dp2px(8) }
         })
         top.addView(TextView(this).apply {
-            text = if (matched) "HIT → $targetTag" else targetTag
+            text = if (matched) "\u2713 $targetTag" else targetTag
             textSize = 12f
             typeface = if (matched) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             setTextColor(if (matched) hitGreen else secondary)

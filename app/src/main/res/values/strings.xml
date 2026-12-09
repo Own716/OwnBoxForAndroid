@@ -2156,4 +2156,23 @@
     <string name="toolbox_route_trace_disconnected">VPN stopped, cannot simulate core routing</string>
     <string name="toolbox_route_trace_port_label">Port</string>
     <string name="toolbox_traffic_selected_bar">Selected %1$s · Total %2$s (Proxy %3$s · Direct %4$s)</string>
+
+    <string name="toolbox_speed_realtime">Realtime Throughput</string>
+    <string name="toolbox_speed_proto_h1">TCP (HTTP/1.1)</string>
+    <string name="toolbox_speed_probing">Probing node…</string>
+    <string name="toolbox_nat_mapping">Mapping</string>
+    <string name="toolbox_nat_filtering">Filtering</string>
+    <string name="toolbox_nat_step_binding">Binding</string>
+    <string name="toolbox_nat_step_filtering">Filtering</string>
+    <string name="toolbox_nat_step_mapping">Mapping</string>
+    <string name="toolbox_nat_result_title">NAT Result</string>
+    <string name="toolbox_retest">Retest</string>
+    <string name="toolbox_trace_rounds_label">Rounds</string>
+    <string name="toolbox_trace_round_format">Round %1$d / %2$d</string>
+    <string name="toolbox_ruleset_settings_title">Lookup Settings</string>
+    <string name="toolbox_ruleset_tap_action">Item Tap Action</string>
+    <string name="toolbox_ruleset_tap_view">View rule entries</string>
+    <string name="toolbox_ruleset_tap_copy">Copy rule name</string>
+    <string name="toolbox_ruleset_resolve_dns">Resolve domain via DNS rules</string>
+    <string name="toolbox_ruleset_resolve_dns_desc">When enabled, resolve domain IPs using active DNS rules to match GeoIP sets</string>
 </resources>

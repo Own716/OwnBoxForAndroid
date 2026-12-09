@@ -138,11 +138,14 @@ data class SpeedTestStateModel(
     val bytes: Long,
     val samples: List<Double>,
     val error: String,
-    val protocol: String = "h2",
+    val protocol: String = "h1",
     val fallback: Boolean = false,
     val rpm: Int = 0,
     val streams: Int = 8,
     val duration: Int = 10,
+    val serverColo: String = "",
+    val downloadSamples: List<Double> = emptyList(),
+    val uploadSamples: List<Double> = emptyList(),
 )
 
 data class SpeedTestServerModel(
@@ -538,6 +541,14 @@ object ToolboxModels {
         return sb.toString().trim()
     }
 
+    fun countryCodeToFlag(cc: String): String {
+        val code = cc.trim().uppercase()
+        if (code.length != 2 || code[0] !in 'A'..'Z' || code[1] !in 'A'..'Z') return ""
+        val first = Character.toChars(0x1F1E6 + (code[0].code - 'A'.code))
+        val second = Character.toChars(0x1F1E6 + (code[1].code - 'A'.code))
+        return String(first) + String(second)
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
         val kb = bytes / 1024.0
@@ -557,6 +568,16 @@ object ToolboxModels {
             val samples = ArrayList<Double>(samplesArr.length())
             for (i in 0 until samplesArr.length()) {
                 samples.add(samplesArr.optDouble(i, 0.0))
+            }
+            val dlSamplesArr = obj.optJSONArray("download-samples") ?: JSONArray()
+            val dlSamples = ArrayList<Double>(dlSamplesArr.length())
+            for (i in 0 until dlSamplesArr.length()) {
+                dlSamples.add(dlSamplesArr.optDouble(i, 0.0))
+            }
+            val ulSamplesArr = obj.optJSONArray("upload-samples") ?: JSONArray()
+            val ulSamples = ArrayList<Double>(ulSamplesArr.length())
+            for (i in 0 until ulSamplesArr.length()) {
+                ulSamples.add(ulSamplesArr.optDouble(i, 0.0))
             }
             SpeedTestStateModel(
                 phase = obj.optString("phase", ""),
@@ -579,11 +600,14 @@ object ToolboxModels {
                 bytes = obj.optLong("bytes", 0L),
                 samples = samples,
                 error = obj.optString("error", ""),
-                protocol = obj.optString("protocol", "h2"),
+                protocol = obj.optString("protocol", "h1"),
                 fallback = obj.optBoolean("fallback", false),
                 rpm = obj.optInt("rpm", 0),
                 streams = obj.optInt("streams", 8),
                 duration = obj.optInt("duration", 10),
+                serverColo = srv?.optString("colo", "") ?: "",
+                downloadSamples = dlSamples,
+                uploadSamples = ulSamples,
             )
         }.getOrNull()
     }

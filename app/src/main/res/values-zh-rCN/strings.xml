@@ -2078,4 +2078,23 @@
     <string name="toolbox_route_trace_disconnected">代理未启动，无法模拟内核路由</string>
     <string name="toolbox_route_trace_port_label">端口</string>
     <string name="toolbox_traffic_selected_bar">时段 %1$s · 总计 %2$s (代理 %3$s · 直连 %4$s)</string>
+
+    <string name="toolbox_speed_realtime">实时速率</string>
+    <string name="toolbox_speed_proto_h1">TCP (HTTP/1.1)</string>
+    <string name="toolbox_speed_probing">探测节点中…</string>
+    <string name="toolbox_nat_mapping">映射行为</string>
+    <string name="toolbox_nat_filtering">过滤行为</string>
+    <string name="toolbox_nat_step_binding">绑定</string>
+    <string name="toolbox_nat_step_filtering">过滤</string>
+    <string name="toolbox_nat_step_mapping">映射</string>
+    <string name="toolbox_nat_result_title">检测结果</string>
+    <string name="toolbox_retest">重新测试</string>
+    <string name="toolbox_trace_rounds_label">轮数</string>
+    <string name="toolbox_trace_round_format">第 %1$d / %2$d 轮</string>
+    <string name="toolbox_ruleset_settings_title">设置</string>
+    <string name="toolbox_ruleset_tap_action">自定义点击行为</string>
+    <string name="toolbox_ruleset_tap_view">查看规则列表</string>
+    <string name="toolbox_ruleset_tap_copy">复制规则名称</string>
+    <string name="toolbox_ruleset_resolve_dns">使用 DNS 规则解析域名</string>
+    <string name="toolbox_ruleset_resolve_dns_desc">开启后，针对域名按当前 DNS 配置解析出 IP 并进行匹配</string>
 </resources>

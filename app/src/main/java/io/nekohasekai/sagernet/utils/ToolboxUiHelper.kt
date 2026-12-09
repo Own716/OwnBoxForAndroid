@@ -8,10 +8,15 @@ import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ImageSpan
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.drawable.DrawableCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -188,6 +193,50 @@ object ToolboxUiHelper {
             fillColor = ColorUtils.setAlphaComponent(tintColor, 30),
             radiusPx = radiusPx,
         )
+    }
+
+    fun makeCircleDrawable(
+        fillColor: Int,
+        strokeColor: Int = Color.TRANSPARENT,
+        strokeWidthPx: Int = 0,
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fillColor)
+            if (strokeWidthPx > 0) {
+                setStroke(strokeWidthPx, strokeColor)
+            }
+        }
+    }
+
+    fun setEditIconOrText(
+        view: TextView,
+        customText: String?,
+        selected: Boolean,
+        context: Context,
+    ) {
+        val textValue = customText?.trim().orEmpty()
+        if (textValue.isNotEmpty()) {
+            view.text = textValue
+            return
+        }
+        val raw = ContextCompat.getDrawable(context, R.drawable.ic_image_edit)?.mutate()
+        if (raw == null) {
+            view.setText(R.string.toolbox_custom_short)
+            return
+        }
+        val tint = if (selected) {
+            context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        } else {
+            context.getColorAttr(android.R.attr.textColorSecondary)
+        }
+        val wrapped = DrawableCompat.wrap(raw)
+        DrawableCompat.setTint(wrapped, tint)
+        val size = context.dp2px(15)
+        wrapped.setBounds(0, 0, size, size)
+        val span = SpannableString(" ")
+        span.setSpan(ImageSpan(wrapped, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        view.text = span
     }
 
     fun styleSegmentedGroup(buttons: List<TextView>, selectedIndex: Int, context: Context) {

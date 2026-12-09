@@ -35,11 +35,12 @@ const (
 )
 
 type DnsQueryParams struct {
-	Domain string `json:"domain"`
-	Type   string `json:"type"`
-	Mode   string `json:"mode"`
-	Server string `json:"server"`
-	Direct *bool  `json:"direct,omitempty"`
+	Domain        string   `json:"domain"`
+	Type          string   `json:"type"`
+	Mode          string   `json:"mode"`
+	Server        string   `json:"server"`
+	SystemServers []string `json:"system-servers,omitempty"`
+	Direct        *bool    `json:"direct,omitempty"`
 }
 
 type DnsQueryRecord struct {
@@ -406,17 +407,69 @@ func exchangeWireConn(rawConn net.Conn, msg *D.Msg, deadline time.Time, udp bool
 }
 
 func exchangeSystemDns(ctx context.Context, domain string, kind uint16) (*D.Msg, error) {
+	return exchangeSystemDnsWithServers(ctx, domain, kind, nil)
+}
+
+func exchangeSystemDnsWithServers(ctx context.Context, domain string, kind uint16, systemServers []string) (*D.Msg, error) {
 	msg := &D.Msg{}
 	msg.SetQuestion(D.Fqdn(domain), kind)
 	msg.RecursionDesired = true
 
-	if gLocalDNSTransport != nil {
-		if gLocalDNSTransport.raw || kind == D.TypeA || kind == D.TypeAAAA {
-			return gLocalDNSTransport.Exchange(ctx, msg)
+	var lastErr error
+	for _, rawSrv := range systemServers {
+		srv := strings.TrimSpace(rawSrv)
+		if srv == "" {
+			continue
+		}
+		if addr, err := netip.ParseAddr(strings.Trim(srv, "[]")); err == nil && addr.IsValid() {
+			srv = net.JoinHostPort(addr.Unmap().String(), "53")
+		}
+		spec, parseErr := parseDnsServerSpec(srv)
+		if parseErr != nil {
+			continue
+		}
+		subCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+		reply, err := spec.exchangeCustom(subCtx, msg, nil, true)
+		cancel()
+		if err == nil && reply != nil {
+			return reply, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 	}
 
-	// Fallback for non-A/AAAA on Android <10 or desktop Go tests.
+	if gLocalDNSTransport != nil && (kind == D.TypeA || kind == D.TypeAAAA) {
+		if reply, err := gLocalDNSTransport.Exchange(ctx, msg); err == nil && reply != nil {
+			return reply, nil
+		} else if err != nil {
+			lastErr = err
+		}
+	}
+
+	// Fallback for non-A/AAAA or when Android raw/local transport is unavailable.
+	for _, fallbackSrv := range []string{"114.114.114.114:53", "8.8.8.8:53"} {
+		spec, parseErr := parseDnsServerSpec(fallbackSrv)
+		if parseErr != nil {
+			continue
+		}
+		subCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+		reply, err := spec.exchangeCustom(subCtx, msg, nil, true)
+		cancel()
+		if err == nil && reply != nil {
+			return reply, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+
 	resolver := net.DefaultResolver
 	reply := &D.Msg{}
 	reply.SetReply(msg)
@@ -430,6 +483,9 @@ func exchangeSystemDns(ctx context.Context, domain string, kind uint16) (*D.Msg,
 		}
 		ips, err := resolver.LookupNetIP(ctx, network, domain)
 		if err != nil {
+			if lastErr != nil {
+				return nil, lastErr
+			}
 			return nil, err
 		}
 		for _, ip := range ips {
@@ -494,8 +550,10 @@ func exchangeSystemDns(ctx context.Context, domain string, kind uint16) (*D.Msg,
 		}
 		return reply, nil
 	default:
-		spec, _ := parseDnsServerSpec("223.5.5.5:53")
-		return spec.exchangeCustom(ctx, msg, nil, true)
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, errors.New("system dns lookup failed")
 	}
 }
 
@@ -565,7 +623,7 @@ func runDnsQuery(ctx context.Context, params DnsQueryParams, box *BoxInstance) D
 		result.Server = "system"
 		result.Direct = true
 		result.Route = "system"
-		reply, err = exchangeSystemDns(queryCtx, host, kind)
+		reply, err = exchangeSystemDnsWithServers(queryCtx, host, kind, params.SystemServers)
 
 	default:
 		result.Mode = dnsQueryModeFollow

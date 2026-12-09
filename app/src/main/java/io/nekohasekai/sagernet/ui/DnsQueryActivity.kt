@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -14,6 +15,7 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageView
@@ -28,11 +30,11 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.chip.Chip
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutToolboxDnsQueryBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
@@ -45,9 +47,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import libcore.Libcore
+import org.json.JSONArray
 import org.json.JSONObject
 
 class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
+
+    companion object {
+        private const val HISTORY_KEY = "toolbox_dns_query_history"
+        private const val MAX_HISTORY = 12
+    }
 
     private lateinit var binding: LayoutToolboxDnsQueryBinding
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
@@ -87,9 +95,9 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         }
         toolbar.setNavigationOnClickListener { finish() }
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.bottomBar) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { v, insets ->
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.updatePadding(bottom = navBars.bottom + dp2px(16))
+            v.updatePadding(bottom = navBars.bottom + dp2px(24))
             insets
         }
 
@@ -101,8 +109,11 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         setupServerPicker()
         refreshFollowAvailability()
 
-        binding.dnsQueryBtn.setOnClickListener { executeQuery() }
         binding.dnsSubmitBtn.setOnClickListener { executeQuery() }
+        binding.dnsClearHistoryBtn.setOnClickListener {
+            DataStore.profileCacheStore.putString(HISTORY_KEY, "[]")
+            populateQuickDomains()
+        }
         binding.dnsCompareSwitch.setOnCheckedChangeListener { _, checked ->
             binding.dnsCustomPanel.isVisible = checked || (mode == "custom")
         }
@@ -219,17 +230,36 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         }
     }
 
+    private fun loadHistory(): List<String> {
+        val raw = DataStore.profileCacheStore.getString(HISTORY_KEY).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun pushHistory(domain: String) {
+        val list = listOf(domain) + loadHistory().filterNot { it.equals(domain, ignoreCase = true) }
+        val trimmed = list.take(MAX_HISTORY)
+        DataStore.profileCacheStore.putString(HISTORY_KEY, JSONArray(trimmed).toString())
+        populateQuickDomains()
+    }
+
     private fun populateQuickDomains() {
         binding.dnsQuickDomainsContainer.removeAllViews()
         val surface = getColor(R.color.md3_surface)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
-        listOf("google.com", "github.com", "baidu.com", "cloudflare.com", "apple.com").forEach { d ->
-            val pill = TextView(this).apply {
-                text = d
-                textSize = 12.5f
-                setTextColor(textPrimary)
+        val textSec = getColorAttr(android.R.attr.textColorSecondary)
+        val history = loadHistory()
+        binding.dnsClearHistoryBtn.isVisible = history.isNotEmpty()
+        val items = if (history.isNotEmpty()) history else listOf("google.com", "github.com", "baidu.com", "cloudflare.com")
+        items.forEach { d ->
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
-                setPadding(dp2px(12), dp2px(7), dp2px(12), dp2px(7))
+                setPadding(dp2px(11), dp2px(7), dp2px(12), dp2px(7))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -239,6 +269,22 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
                     binding.dnsDomainInput.setSelection(d.length)
                 }
             }
+            if (history.isNotEmpty()) {
+                pill.addView(
+                    ImageView(this).apply {
+                        setImageResource(R.drawable.ic_baseline_history_24)
+                        imageTintList = ColorStateList.valueOf(textSec)
+                        layoutParams = LinearLayout.LayoutParams(dp2px(14), dp2px(14)).apply { marginEnd = dp2px(5) }
+                    },
+                )
+            }
+            pill.addView(
+                TextView(this).apply {
+                    text = d
+                    textSize = 12.5f
+                    setTextColor(textPrimary)
+                },
+            )
             binding.dnsQuickDomainsContainer.addView(pill)
         }
     }
@@ -247,33 +293,47 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         binding.dnsTypeChipGroup.removeAllViews()
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
-        val chipBg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(ColorUtils.setAlphaComponent(primary, 32), ColorUtils.setAlphaComponent(textPrimary, 12)),
-        )
-        val chipText = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(primary, textPrimary),
-        )
+        val strokeCol = ColorUtils.setAlphaComponent(textPrimary, 40)
+        val radius = dp2px(14).toFloat()
+
+        val pillViews = mutableListOf<Pair<String, TextView>>()
+        fun refreshStyles() {
+            for ((typeName, tv) in pillViews) {
+                val active = (typeName == recordType)
+                tv.text = if (active) "✓  $typeName" else typeName
+                tv.setTextColor(if (active) primary else textPrimary)
+                tv.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                tv.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radius
+                    if (active) {
+                        setColor(ColorUtils.setAlphaComponent(primary, 32))
+                    } else {
+                        setColor(Color.TRANSPARENT)
+                        setStroke(dp2px(1), strokeCol)
+                    }
+                }
+            }
+        }
 
         recordTypes.forEach { typeName ->
-            val chip = Chip(this).apply {
-                id = View.generateViewId()
-                text = typeName
-                isCheckable = true
-                isChecked = (typeName == recordType)
-                isCheckedIconVisible = true
-                checkedIconTint = ColorStateList.valueOf(primary)
-                chipBackgroundColor = chipBg
-                setTextColor(chipText)
-                chipStrokeWidth = 0f
-                chipCornerRadius = dp2px(12).toFloat()
-                textSize = 13f
-                setEnsureMinTouchTargetSize(false)
-                setOnClickListener { recordType = typeName }
+            val tv = TextView(this).apply {
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                setPadding(dp2px(13), dp2px(7), dp2px(13), dp2px(7))
+                layoutParams = ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                setOnClickListener {
+                    recordType = typeName
+                    refreshStyles()
+                }
             }
-            binding.dnsTypeChipGroup.addView(chip)
+            pillViews.add(typeName to tv)
+            binding.dnsTypeChipGroup.addView(tv)
         }
+        refreshStyles()
     }
 
     private fun setupServerPicker() {
@@ -392,6 +452,12 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
             put("mode", targetMode)
             put("server", customServer)
             put("direct", direct)
+            if (targetMode == "system") {
+                val endpoints = ToolboxUiHelper.detectLocalNetworkEndpoints(this@DnsQueryActivity)
+                if (endpoints.dnsServers.isNotEmpty()) {
+                    put("system-servers", JSONArray(endpoints.dnsServers))
+                }
+            }
         }.toString()
         val svc = connection.service
         val isConnected = ToolboxUiHelper.isServiceConnected(svc)
@@ -413,8 +479,9 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         }
         val direct = binding.dnsDirectSwitch.isChecked
         val compare = binding.dnsCompareSwitch.isChecked
+        pushHistory(domain)
 
-        binding.dnsQueryBtn.isEnabled = false
+        binding.dnsSubmitBtn.isEnabled = false
         binding.dnsEmptyState.isVisible = false
         binding.dnsLivePanel.isVisible = true
         binding.dnsResultTitle.setText(R.string.testing_dns)
@@ -439,7 +506,7 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
                 }
                 onMainDispatcher {
                     if (isFinishing || isDestroyed) return@onMainDispatcher
-                    binding.dnsQueryBtn.isEnabled = true
+                    binding.dnsSubmitBtn.isEnabled = true
                     if (results.isEmpty()) {
                         binding.dnsResultTitle.setText(R.string.toolbox_error_network)
                     } else {
@@ -454,7 +521,7 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
                 val result = runSingleQuery(selectedMode, domain, direct)
                 onMainDispatcher {
                     if (isFinishing || isDestroyed) return@onMainDispatcher
-                    binding.dnsQueryBtn.isEnabled = true
+                    binding.dnsSubmitBtn.isEnabled = true
                     if (result != null) {
                         applyResult(result)
                     } else {
