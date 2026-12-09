@@ -40,7 +40,8 @@
         <item
             android:id="@+id/nav_live_graphs"
             android:icon="@drawable/ic_baseline_show_chart_24"
-            android:title="@string/menu_traffic_charts" />
+            android:title="@string/menu_traffic_charts"
+            android:visible="false" />
         <item
             android:id="@+id/nav_tools"
             android:icon="@drawable/baseline_construction_24"

@@ -80,7 +80,7 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         }
 
         binding.trafficStatsCard.setOnClickListener {
-            startActivity(Intent(requireContext(), ToolboxTrafficStatsActivity::class.java))
+            (activity as? MainActivity)?.openLiveGraphsFromTools()
         }
 
         binding.routeTraceCard.setOnClickListener {

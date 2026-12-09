@@ -2026,19 +2026,7 @@
     <string name="toolbox_testing">Testing…</string>
     <string name="toolbox_filter_all">All</string>
 
-    <string name="toolbox_traffic_stats">Traffic Statistics</string>
-    <string name="toolbox_traffic_stats_summary">Analyze daily/hourly traffic distribution and domain/app/node/rule rankings</string>
-    <string name="toolbox_traffic_total_label">Period Total Traffic</string>
-    <string name="toolbox_traffic_chart_hourly">24-Hour Distribution</string>
-    <string name="toolbox_traffic_chart_daily">Daily Trend</string>
-    <string name="toolbox_traffic_clear_confirm">Clear all historical traffic statistics and rankings?</string>
-    <string name="toolbox_traffic_cleared">Traffic statistics cleared</string>
-    <string name="toolbox_traffic_tab_hosts">Domains</string>
-    <string name="toolbox_traffic_tab_apps">Apps</string>
-    <string name="toolbox_traffic_tab_profiles">Nodes</string>
-    <string name="toolbox_traffic_tab_rules">Rules</string>
-    <string name="toolbox_traffic_hits">%d connections</string>
-    <string name="toolbox_traffic_empty">No recorded traffic in this period yet</string>
+    <string name="toolbox_traffic_charts_summary">Live speed waveforms, core status, and daily/node/app traffic breakdown</string>
 
     <string name="toolbox_route_trace">Rule Match Trace</string>
     <string name="toolbox_route_trace_summary">Inspect step-by-step routing and DNS rule matching with final outbound chain</string>
@@ -2155,7 +2143,6 @@
 
     <string name="toolbox_route_trace_disconnected">VPN stopped, cannot simulate core routing</string>
     <string name="toolbox_route_trace_port_label">Port</string>
-    <string name="toolbox_traffic_selected_bar">Selected %1$s · Total %2$s (Proxy %3$s · Direct %4$s)</string>
 
     <string name="toolbox_speed_realtime">Realtime Throughput</string>
     <string name="toolbox_speed_proto_h1">TCP (HTTP/1.1)</string>

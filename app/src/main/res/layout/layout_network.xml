@@ -562,7 +562,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 流量统计 -->
+        <!-- 流量图表 -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/traffic_stats_card"
             android:layout_width="match_parent"
@@ -606,7 +606,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:text="@string/toolbox_traffic_stats"
+                        android:text="@string/menu_traffic_charts"
                         android:textAppearance="?attr/textAppearanceSubtitle1" />
 
                     <TextView
@@ -615,7 +615,7 @@
                         android:layout_marginTop="2dp"
                         android:ellipsize="end"
                         android:maxLines="2"
-                        android:text="@string/toolbox_traffic_stats_summary"
+                        android:text="@string/toolbox_traffic_charts_summary"
                         android:textAppearance="?attr/textAppearanceBody2"
                         android:textColor="?android:attr/textColorSecondary" />
                 </LinearLayout>

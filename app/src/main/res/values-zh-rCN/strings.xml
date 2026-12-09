@@ -1948,19 +1948,7 @@
     <string name="toolbox_testing">正在检测…</string>
     <string name="toolbox_filter_all">全部</string>
 
-    <string name="toolbox_traffic_stats">流量统计</string>
-    <string name="toolbox_traffic_stats_summary">按日、周、月查看趋势及域名、应用、节点与规则排行</string>
-    <string name="toolbox_traffic_total_label">统计周期总流量</string>
-    <string name="toolbox_traffic_chart_hourly">24 小时流量分布</string>
-    <string name="toolbox_traffic_chart_daily">每日流量趋势</string>
-    <string name="toolbox_traffic_clear_confirm">确定要清空所有历史流量记录和排行吗？</string>
-    <string name="toolbox_traffic_cleared">已清空全部流量记录</string>
-    <string name="toolbox_traffic_tab_hosts">域名排行</string>
-    <string name="toolbox_traffic_tab_apps">应用排行</string>
-    <string name="toolbox_traffic_tab_profiles">节点排行</string>
-    <string name="toolbox_traffic_tab_rules">规则命中</string>
-    <string name="toolbox_traffic_hits">%d 次连接</string>
-    <string name="toolbox_traffic_empty">当前时间范围内暂无流量记录</string>
+    <string name="toolbox_traffic_charts_summary">实时网速波形、内核状态与按日、节点、应用三维度流量统计</string>
 
     <string name="toolbox_route_trace">规则匹配追踪</string>
     <string name="toolbox_route_trace_summary">模拟并逐条追踪当前路由分流与 DNS 规则命中及最终出站链路</string>
@@ -2077,7 +2065,6 @@
 
     <string name="toolbox_route_trace_disconnected">代理未启动，无法模拟内核路由</string>
     <string name="toolbox_route_trace_port_label">端口</string>
-    <string name="toolbox_traffic_selected_bar">时段 %1$s · 总计 %2$s (代理 %3$s · 直连 %4$s)</string>
 
     <string name="toolbox_speed_realtime">实时速率</string>
     <string name="toolbox_speed_proto_h1">TCP (HTTP/1.1)</string>

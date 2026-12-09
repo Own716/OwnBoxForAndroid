@@ -125,6 +125,16 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     )
 
     companion object {
+        const val ARG_FROM_TOOLS = "from_tools"
+
+        fun newInstance(fromTools: Boolean = false): LiveGraphsFragment {
+            return LiveGraphsFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_FROM_TOOLS, fromTools)
+                }
+            }
+        }
+
         private const val POLL_MS = 500L
         private const val STATS_REFRESH_TICKS = 10 // ~5s
         private const val STALE_MS = 3000L
@@ -170,6 +180,9 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private var lastLoadedStats = LoadedStats(TrafficStatsDb.TrafficSummary(), emptyList(), emptyList())
     private var bgProcessPssBytes = 0L
 
+    private val openedFromTools: Boolean
+        get() = arguments?.getBoolean(ARG_FROM_TOOLS, false) == true
+
     private val charts
         get() = listOf(
             binding.liveTrafficChart,
@@ -187,6 +200,16 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
         val context = requireContext()
         val primaryTextColor = context.getColorAttr(android.R.attr.textColorPrimary)
+        if (openedFromTools) {
+            toolbar.setNavigationIcon(R.drawable.baseline_arrow_back_24)
+            toolbar.navigationIcon?.mutate()?.let {
+                DrawableCompat.setTint(it, primaryTextColor)
+                toolbar.navigationIcon = it
+            }
+            toolbar.setNavigationOnClickListener {
+                (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_tools)
+            }
+        }
         toolbar.menu?.findItem(R.id.action_live_clear)?.icon?.mutate()?.let {
             DrawableCompat.setTint(it, primaryTextColor)
         }
@@ -1370,6 +1393,14 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
         }
         show(binding.liveConnectionsValue, binding.liveConnectionsChart, LiveStatsBatch.CONNECTIONS, countAxis)
+    }
+
+    override fun onBackPressed(): Boolean {
+        if (openedFromTools) {
+            (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_tools)
+            return true
+        }
+        return false
     }
 }
 

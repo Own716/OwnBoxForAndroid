@@ -307,7 +307,11 @@ class MainActivity : ThemedActivity(),
                 is ConnectionsFragment -> R.id.nav_connections
                 is ToolsFragment -> R.id.nav_tools
                 is LogcatFragment -> R.id.nav_logcat
-                is LiveGraphsFragment -> R.id.nav_live_graphs
+                is LiveGraphsFragment -> if (currentMainFragment?.arguments?.getBoolean(LiveGraphsFragment.ARG_FROM_TOOLS, false) == true) {
+                    R.id.nav_tools
+                } else {
+                    R.id.nav_live_graphs
+                }
                 is DocsFragment -> R.id.nav_docs
                 is AboutFragment -> R.id.nav_about
                 else -> null
@@ -1443,6 +1447,11 @@ class MainActivity : ThemedActivity(),
         }
         displayFragment(fragment)
         setCheckedItem(R.id.nav_connections)
+    }
+
+    fun openLiveGraphsFromTools() {
+        displayFragment(LiveGraphsFragment.newInstance(fromTools = true))
+        setCheckedItem(R.id.nav_tools)
     }
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {

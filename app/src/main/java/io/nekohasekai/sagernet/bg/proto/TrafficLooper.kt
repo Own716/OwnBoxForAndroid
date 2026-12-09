@@ -81,9 +81,6 @@ class TrafficLooper
                 data.proxy?.box?.drainAppTrafficDeltaJSON()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
-                data.proxy?.box?.consumeToolboxTrafficDeltasJSON()?.let { json ->
-                    TrafficStatsRecorder.recordToolboxDeltasJson(json)
-                }
             }
             val flushDone = CompletableDeferred<Unit>()
             CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
@@ -504,11 +501,6 @@ class TrafficLooper
                         proxy.box.drainAppTrafficDeltaJSON()
                     }.getOrNull()?.let { json ->
                         TrafficStatsRecorder.recordAppDeltasJson(json)
-                    }
-                    runCatching {
-                        proxy.box.consumeToolboxTrafficDeltasJSON()
-                    }.getOrNull()?.let { json ->
-                        TrafficStatsRecorder.recordToolboxDeltasJson(json)
                     }
                 }
                 TrafficStatsRecorder.flushToDb(force = false)

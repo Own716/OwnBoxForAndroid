@@ -470,12 +470,6 @@
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.ToolboxTrafficStatsActivity"
-            android:configChanges="uiMode"
-            android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
-        <activity
             android:name="io.nekohasekai.sagernet.ui.RouteTraceActivity"
             android:configChanges="uiMode"
             android:launchMode="singleTask"
