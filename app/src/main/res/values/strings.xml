@@ -700,9 +700,8 @@
         Using it in an insecure way defeats its purpose. \n\nIf you must use this, try N=2 first to
         see if it solves your issues. Strongly recommend against using more than 4 connections here.</string>
 
-    <string name="stun_test">NAT behaviour discovery</string>
-    <string name="stun_test_summary">Determine the client\'s NAT mapping behaviour and the NAT
-        filtering behaviour defined in RFC 3478 using STUN.</string>
+    <string name="stun_test">NAT Check</string>
+    <string name="stun_test_summary">Detect NAT type, RFC 5780 mapping and filtering behavior, external address, and UDP quality.</string>
     <string name="start">Start</string>
     <string name="stun_attest_loading">This may take a few minutes…</string>
     <string name="nat_stun_server_hint">Stun server</string>
@@ -1833,4 +1832,46 @@
     <string name="strategy_sort_latency_asc">Sort: Latency ↑</string>
     <string name="strategy_sort_default">Sort: Default</string>
     <string name="strategy_check_done">Check finished: %2$d of %1$d available</string>
+    <string name="toolbox_local_ping">Local Ping</string>
+    <string name="toolbox_local_ping_summary">Direct ICMP, TCP, and UDP latency, jitter, and packet loss test</string>
+    <string name="toolbox_traceroute">Traceroute</string>
+    <string name="toolbox_traceroute_summary">Probe hop-by-hop direct network path, latency, and packet loss</string>
+    <string name="toolbox_dns_query">DNS Query</string>
+    <string name="toolbox_dns_query_summary">Resolve domains via active rules, system DNS, or custom servers</string>
+    <string name="toolbox_target_hint">Target host or IP</string>
+    <string name="toolbox_protocol_label">Protocol</string>
+    <string name="toolbox_port_hint">Port</string>
+    <string name="toolbox_count_hint">Count</string>
+    <string name="toolbox_interval_hint">Interval (ms)</string>
+    <string name="toolbox_size_hint">Size (B)</string>
+    <string name="toolbox_ping_details_title">Probe Details</string>
+    <string name="toolbox_max_hops_hint">Max hops</string>
+    <string name="toolbox_rounds_hint">Rounds</string>
+    <string name="toolbox_dns_domain_hint">Domain name</string>
+    <string name="toolbox_dns_record_type">Record type</string>
+    <string name="toolbox_dns_mode">Resolution mode</string>
+    <string name="toolbox_dns_mode_follow">Follow rules</string>
+    <string name="toolbox_dns_mode_system">System DNS</string>
+    <string name="toolbox_dns_mode_custom">Custom server</string>
+    <string name="toolbox_dns_server_hint">DNS server (IP, udp://, tcp://, tls://, https://, quic://)</string>
+    <string name="toolbox_direct_bypass_vpn">Direct (bypass proxy)</string>
+    <string name="toolbox_dns_query_btn">Query</string>
+    <string name="toolbox_dns_no_answers">No answer records returned</string>
+    <string name="toolbox_dns_error_stopped">Proxy is not connected. Connect first or switch to System / Custom DNS.</string>
+    <string name="toolbox_dns_error_server">Invalid DNS server format</string>
+    <string name="toolbox_nat_route_mode">Connection path</string>
+    <string name="toolbox_nat_mode_follow">Follow current connection</string>
+    <string name="toolbox_nat_phase_connecting">Connecting to STUN server…</string>
+    <string name="toolbox_nat_phase_binding">Running STUN binding &amp; UDP burst check…</string>
+    <string name="toolbox_nat_phase_filtering">Probing NAT filtering behavior…</string>
+    <string name="toolbox_nat_phase_mapping">Probing NAT mapping behavior…</string>
+    <string name="toolbox_nat_error_unsupported">Current outbound does not support UDP relay</string>
+    <string name="toolbox_nat_error_unavailable">STUN server unreachable or connection failed</string>
+    <string name="toolbox_resolving_target">Resolving target…</string>
+    <string name="toolbox_completed">Completed</string>
+    <string name="toolbox_cancelled">Cancelled</string>
+    <string name="toolbox_error_invalid_target">Invalid host or IP address</string>
+    <string name="toolbox_error_resolve">Failed to resolve target address</string>
+    <string name="toolbox_error_icmp_denied">ICMP socket permission denied on this device; try TCP or UDP</string>
+    <string name="toolbox_error_network">Network probe failed</string>
 </resources>

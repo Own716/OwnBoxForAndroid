@@ -1,0 +1,435 @@
+package io.nekohasekai.sagernet.utils
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+
+data class LocalPingReplyModel(
+    val seq: Int,
+    val status: String,
+    val rtt: Double,
+    val ttl: Int,
+    val bytes: Int,
+)
+
+data class LocalPingStateModel(
+    val session: Int,
+    val phase: String,
+    val target: String,
+    val address: String,
+    val protocol: String,
+    val port: Int,
+    val size: Int,
+    val count: Int,
+    val interval: Int,
+    val sent: Int,
+    val elapsed: Double,
+    val reply: LocalPingReplyModel?,
+    val replies: List<LocalPingReplyModel>,
+    val error: String,
+)
+
+data class LocalPingStatsModel(
+    val sent: Int,
+    val received: Int,
+    val lost: Int,
+    val lossPercent: Double,
+    val minRtt: Double?,
+    val avgRtt: Double?,
+    val maxRtt: Double?,
+    val jitter: Double?,
+)
+
+data class TracerouteHopModel(
+    val ttl: Int,
+    val addrs: List<String>,
+    val sent: Int,
+    val received: Int,
+    val last: Double,
+    val best: Double,
+    val worst: Double,
+    val avg: Double,
+    val stdev: Double,
+    val unreachable: Boolean,
+) {
+    val lossPercent: Double
+        get() = if (sent <= 0) 0.0 else ((sent - received).coerceAtLeast(0) * 100.0) / sent
+}
+
+data class TracerouteStateModel(
+    val session: Int,
+    val phase: String,
+    val target: String,
+    val address: String,
+    val maxHops: Int,
+    val count: Int,
+    val interval: Int,
+    val round: Int,
+    val reached: Int,
+    val elapsed: Double,
+    val hops: List<TracerouteHopModel>,
+    val error: String,
+)
+
+data class DnsQueryRecordModel(
+    val name: String,
+    val type: String,
+    val ttl: Long,
+    val data: String,
+)
+
+data class DnsQueryResultModel(
+    val domain: String,
+    val type: String,
+    val mode: String,
+    val server: String,
+    val direct: Boolean,
+    val rcode: String,
+    val answers: List<DnsQueryRecordModel>,
+    val elapsed: Double,
+    val route: String,
+    val outbound: String,
+    val error: String,
+)
+
+data class NatTestStateModel(
+    val phase: String,
+    val progress: Double,
+    val server: String,
+    val address: String,
+    val direct: Boolean,
+    val outbound: String,
+    val natType: String,
+    val mapping: String,
+    val filtering: String,
+    val isPublic: Boolean,
+    val rfc5780: Boolean,
+    val externalIp: String,
+    val externalPort: Int,
+    val localIp: String,
+    val localPort: Int,
+    val portPreserved: Int,
+    val otherAddress: String,
+    val software: String,
+    val latency: Double,
+    val jitter: Double,
+    val packetLoss: Double,
+    val error: String,
+)
+
+object ToolboxModels {
+
+    private fun parsePingReply(obj: JSONObject?): LocalPingReplyModel? {
+        obj ?: return null
+        return LocalPingReplyModel(
+            seq = obj.optInt("seq", 0),
+            status = obj.optString("status", ""),
+            rtt = obj.optDouble("rtt", 0.0),
+            ttl = obj.optInt("ttl", 0),
+            bytes = obj.optInt("bytes", 0),
+        )
+    }
+
+    fun parseLocalPingState(jsonStr: String): LocalPingStateModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            val repliesArr = obj.optJSONArray("replies") ?: JSONArray()
+            val replies = ArrayList<LocalPingReplyModel>(repliesArr.length())
+            for (i in 0 until repliesArr.length()) {
+                parsePingReply(repliesArr.optJSONObject(i))?.let { replies.add(it) }
+            }
+            LocalPingStateModel(
+                session = obj.optInt("session", 0),
+                phase = obj.optString("phase", ""),
+                target = obj.optString("target", ""),
+                address = obj.optString("address", ""),
+                protocol = obj.optString("protocol", "icmp"),
+                port = obj.optInt("port", 0),
+                size = obj.optInt("size", 0),
+                count = obj.optInt("count", 0),
+                interval = obj.optInt("interval", 1000),
+                sent = obj.optInt("sent", 0),
+                elapsed = obj.optDouble("elapsed", 0.0),
+                reply = parsePingReply(obj.optJSONObject("reply")),
+                replies = replies,
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun computeLocalPingStats(replies: List<LocalPingReplyModel>): LocalPingStatsModel {
+        val sent = replies.size
+        val okReplies = replies.filter { it.status == "ok" || it.status == "closed" }
+        val rtts = okReplies.map { it.rtt }
+        val received = replies.count { it.status == "ok" }
+        val lost = (sent - received).coerceAtLeast(0)
+        val lossPercent = if (sent > 0) lost * 100.0 / sent else 0.0
+        val minRtt = rtts.minOrNull()
+        val maxRtt = rtts.maxOrNull()
+        val avgRtt = if (rtts.isNotEmpty()) rtts.sum() / rtts.size else null
+        val jitter = if (rtts.size > 1) {
+            var diffSum = 0.0
+            for (i in 1 until rtts.size) {
+                diffSum += abs(rtts[i] - rtts[i - 1])
+            }
+            diffSum / (rtts.size - 1)
+        } else {
+            null
+        }
+        return LocalPingStatsModel(
+            sent = sent,
+            received = received,
+            lost = lost,
+            lossPercent = lossPercent,
+            minRtt = minRtt,
+            avgRtt = avgRtt,
+            maxRtt = maxRtt,
+            jitter = jitter,
+        )
+    }
+
+    fun parseTracerouteState(jsonStr: String): TracerouteStateModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            val hopsArr = obj.optJSONArray("hops") ?: JSONArray()
+            val hops = ArrayList<TracerouteHopModel>(hopsArr.length())
+            for (i in 0 until hopsArr.length()) {
+                val h = hopsArr.optJSONObject(i) ?: continue
+                val addrsArr = h.optJSONArray("addrs") ?: JSONArray()
+                val addrs = ArrayList<String>(addrsArr.length())
+                for (j in 0 until addrsArr.length()) {
+                    val addr = addrsArr.optString(j, "")
+                    if (addr.isNotBlank()) addrs.add(addr)
+                }
+                hops.add(
+                    TracerouteHopModel(
+                        ttl = h.optInt("ttl", i + 1),
+                        addrs = addrs,
+                        sent = h.optInt("sent", 0),
+                        received = h.optInt("received", 0),
+                        last = h.optDouble("last", 0.0),
+                        best = h.optDouble("best", 0.0),
+                        worst = h.optDouble("worst", 0.0),
+                        avg = h.optDouble("avg", 0.0),
+                        stdev = h.optDouble("stdev", 0.0),
+                        unreachable = h.optBoolean("unreachable", false),
+                    ),
+                )
+            }
+            TracerouteStateModel(
+                session = obj.optInt("session", 0),
+                phase = obj.optString("phase", ""),
+                target = obj.optString("target", ""),
+                address = obj.optString("address", ""),
+                maxHops = obj.optInt("max-hops", 30),
+                count = obj.optInt("count", 5),
+                interval = obj.optInt("interval", 1000),
+                round = obj.optInt("round", 0),
+                reached = obj.optInt("reached", 0),
+                elapsed = obj.optDouble("elapsed", 0.0),
+                hops = hops,
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseDnsQueryResult(jsonStr: String): DnsQueryResultModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            val ansArr = obj.optJSONArray("answers") ?: JSONArray()
+            val answers = ArrayList<DnsQueryRecordModel>(ansArr.length())
+            for (i in 0 until ansArr.length()) {
+                val a = ansArr.optJSONObject(i) ?: continue
+                answers.add(
+                    DnsQueryRecordModel(
+                        name = a.optString("name", ""),
+                        type = a.optString("type", ""),
+                        ttl = a.optLong("ttl", 0L),
+                        data = a.optString("data", ""),
+                    ),
+                )
+            }
+            DnsQueryResultModel(
+                domain = obj.optString("domain", ""),
+                type = obj.optString("type", "A"),
+                mode = obj.optString("mode", "follow"),
+                server = obj.optString("server", ""),
+                direct = obj.optBoolean("direct", true),
+                rcode = obj.optString("rcode", ""),
+                answers = answers,
+                elapsed = obj.optDouble("elapsed", 0.0),
+                route = obj.optString("route", ""),
+                outbound = obj.optString("outbound", ""),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseNatTestState(jsonStr: String): NatTestStateModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            NatTestStateModel(
+                phase = obj.optString("phase", ""),
+                progress = obj.optDouble("progress", 0.0),
+                server = obj.optString("server", ""),
+                address = obj.optString("address", ""),
+                direct = obj.optBoolean("direct", true),
+                outbound = obj.optString("outbound", ""),
+                natType = obj.optString("nat-type", "unknown"),
+                mapping = obj.optString("mapping", ""),
+                filtering = obj.optString("filtering", ""),
+                isPublic = obj.optBoolean("public", false),
+                rfc5780 = obj.optBoolean("rfc5780", false),
+                externalIp = obj.optString("external-ip", ""),
+                externalPort = obj.optInt("external-port", 0),
+                localIp = obj.optString("local-ip", ""),
+                localPort = obj.optInt("local-port", 0),
+                portPreserved = obj.optInt("port-preserved", -1),
+                otherAddress = obj.optString("other-address", ""),
+                software = obj.optString("software", ""),
+                latency = obj.optDouble("latency", -1.0),
+                jitter = obj.optDouble("jitter", 0.0),
+                packetLoss = obj.optDouble("packet-loss", -1.0),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun natTypeLabel(code: String): String = when (code) {
+        "open" -> "开放网络 (Open Internet)"
+        "full-cone" -> "完全锥型 NAT (Full Cone / NAT 1)"
+        "restricted" -> "受限锥型 NAT (Restricted Cone / NAT 2)"
+        "port-restricted" -> "端口受限锥型 NAT (Port Restricted / NAT 3)"
+        "symmetric" -> "对称型 NAT (Symmetric / NAT 4)"
+        "cone" -> "锥型 NAT (Cone NAT)"
+        "blocked" -> "UDP 被阻断 (Blocked)"
+        else -> "未知 (Unknown)"
+    }
+
+    fun natTypeDescription(code: String): String = when (code) {
+        "open" -> "公网直连无 NAT 转换，所有入站与 P2P 连接均可直通。"
+        "full-cone" -> "所有外部主机均可向同一映射端口回包，P2P 与联机体验最佳。"
+        "restricted" -> "仅曾通信过的外部 IP 可回包，大多数 P2P 打洞可正常工作。"
+        "port-restricted" -> "仅曾通信过的外部 IP 与端口可回包，常规家庭宽带常见类型，多数直连正常。"
+        "symmetric" -> "每次访问不同目标均分配新端口，P2P 直连打洞通常需要中继转发。"
+        "cone" -> "映射与目标无关（锥型 NAT），但服务器不支持完整 RFC 5780 过滤行为探测。"
+        "blocked" -> "未收到 STUN 服务器 UDP 响应，请检查 UDP 通道、节点 UDP 转发或更换服务器。"
+        else -> "暂无法确定 NAT 类型。"
+    }
+
+    fun natBehaviorLabel(code: String): String = when (code) {
+        "independent" -> "端点无关 (Endpoint-Independent)"
+        "address" -> "地址相关 (Address-Dependent)"
+        "address-port" -> "地址和端口相关 (Address & Port-Dependent)"
+        "dependent" -> "端点相关 (Endpoint-Dependent)"
+        else -> "未测出"
+    }
+
+    fun formatLocalPingReport(state: LocalPingStateModel?, replies: List<LocalPingReplyModel>): String {
+        val stats = computeLocalPingStats(replies)
+        val sb = StringBuilder()
+        if (state != null) {
+            val proto = state.protocol.uppercase()
+            val portPart = if (state.port > 0) ":${state.port}" else ""
+            val addrPart = if (state.address.isNotBlank()) " (${state.address})" else ""
+            sb.appendLine("本地 Ping: ${state.target}$addrPart [$proto$portPart]")
+        }
+        sb.appendLine(
+            "已发送 ${stats.sent} · 成功 ${stats.received} · 丢包 ${stats.lost} (${"%.1f".format(stats.lossPercent)}%)",
+        )
+        if (stats.minRtt != null && stats.avgRtt != null && stats.maxRtt != null) {
+            val jitterStr = stats.jitter?.let { " · 抖动 ${"%.2f".format(it)} ms" } ?: ""
+            sb.appendLine(
+                "延迟: 最小 ${"%.2f".format(stats.minRtt)} ms · 平均 ${"%.2f".format(stats.avgRtt)} ms · 最大 ${"%.2f".format(stats.maxRtt)} ms$jitterStr",
+            )
+        }
+        sb.appendLine()
+        for (r in replies) {
+            val line = when (r.status) {
+                "ok" -> {
+                    val ttlStr = if (r.ttl > 0) " TTL=${r.ttl}" else ""
+                    val bytesStr = if (r.bytes > 0) " ${r.bytes}B" else ""
+                    "#${r.seq}  ${"%.2f".format(r.rtt)} ms$ttlStr$bytesStr"
+                }
+                "closed" -> "#${r.seq}  端口关闭 (${"%.2f".format(r.rtt)} ms)"
+                "timeout" -> "#${r.seq}  请求超时"
+                "unreachable" -> "#${r.seq}  目标不可达"
+                else -> "#${r.seq}  错误"
+            }
+            sb.appendLine(line)
+        }
+        return sb.toString().trim()
+    }
+
+    fun formatTracerouteReport(state: TracerouteStateModel): String {
+        val sb = StringBuilder()
+        val addrPart = if (state.address.isNotBlank()) " (${state.address})" else ""
+        sb.appendLine("路由追踪: ${state.target}$addrPart · 轮次 ${state.round}/${state.count}")
+        sb.appendLine()
+        for (hop in state.hops) {
+            val addrText = if (hop.addrs.isEmpty()) "*" else hop.addrs.joinToString(", ")
+            val rttText = if (hop.received > 0) {
+                "avg ${"%.1f".format(hop.avg)} ms (min ${"%.1f".format(hop.best)} / max ${"%.1f".format(hop.worst)})"
+            } else {
+                "超时"
+            }
+            val lossText = "${"%.0f".format(hop.lossPercent)}% 丢包"
+            sb.appendLine(String.format("%2d  %-24s  %s  %s", hop.ttl, addrText, lossText, rttText))
+        }
+        return sb.toString().trim()
+    }
+
+    fun formatDnsQueryReport(res: DnsQueryResultModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("域名: ${res.domain} (${res.type})")
+        sb.appendLine("模式: ${res.mode} · 服务器: ${res.server.ifBlank { "-" }} · 出站: ${if (res.direct) "直连" else res.outbound.ifBlank { "代理" }}")
+        if (res.error.isNotBlank()) {
+            sb.appendLine("错误: ${res.error}")
+            return sb.toString().trim()
+        }
+        sb.appendLine("状态: ${res.rcode} · 耗时: ${"%.1f".format(res.elapsed)} ms")
+        if (res.route.isNotBlank()) {
+            sb.appendLine("解析路径: ${res.route}")
+        }
+        sb.appendLine()
+        if (res.answers.isEmpty()) {
+            sb.appendLine("(无应答记录)")
+        } else {
+            for (ans in res.answers) {
+                sb.appendLine("${ans.name}  [${ans.type}]  TTL=${ans.ttl}s  ->  ${ans.data}")
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    fun formatNatTestReport(state: NatTestStateModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("NAT 类型: ${natTypeLabel(state.natType)}")
+        sb.appendLine("映射行为: ${natBehaviorLabel(state.mapping)}")
+        sb.appendLine("过滤行为: ${natBehaviorLabel(state.filtering)}")
+        val ext = if (state.externalIp.isNotBlank()) "${state.externalIp}:${state.externalPort}" else "-"
+        val loc = if (state.localIp.isNotBlank()) "${state.localIp}:${state.localPort}" else "-"
+        sb.appendLine("公网映射: $ext")
+        sb.appendLine("本地地址: $loc")
+        val preserved = when (state.portPreserved) {
+            1 -> "是"
+            0 -> "否"
+            else -> "未知"
+        }
+        sb.appendLine("端口保留: $preserved · RFC 5780: ${if (state.rfc5780) "支持" else "不支持"}")
+        sb.appendLine("连接方式: ${if (state.direct) "直连 (绕过代理)" else "跟随当前连接 (${state.outbound.ifBlank { "PROXY" }})"}")
+        if (state.latency >= 0) {
+            val lossStr = if (state.packetLoss >= 0) "${"%.1f".format(state.packetLoss * 100)}%" else "-"
+            sb.appendLine("UDP 质量: 延迟 ${"%.1f".format(state.latency)} ms · 抖动 ${"%.1f".format(state.jitter)} ms · 丢包 $lossStr")
+        }
+        sb.appendLine("STUN 服务器: ${state.server} (${state.address.ifBlank { "-" }})")
+        if (state.software.isNotBlank()) {
+            sb.appendLine("服务端标识: ${state.software}")
+        }
+        return sb.toString().trim()
+    }
+}

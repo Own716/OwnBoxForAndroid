@@ -425,7 +425,26 @@
             android:name="io.nekohasekai.sagernet.ui.StunActivity"
             android:configChanges="uiMode"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.LocalPingActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.TracerouteActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.DnsQueryActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"

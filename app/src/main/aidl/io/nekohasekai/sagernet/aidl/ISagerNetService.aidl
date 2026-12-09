@@ -32,4 +32,8 @@ interface ISagerNetService {
   String getPendingTrafficStatsJson();
   void clearSessionTrafficStats();
   void deleteProfileTrafficStats(long profileId);
+
+  String queryActiveDnsJson(String paramsJson);
+  String runActiveNatTestJson(String paramsJson);
+  oneway void cancelActiveNatTest();
 }

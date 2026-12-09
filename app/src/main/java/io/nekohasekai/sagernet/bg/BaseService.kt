@@ -363,6 +363,26 @@ class BaseService {
             runCatching { box.clearClosedConnections() }
         }
 
+        override fun queryActiveDnsJson(paramsJson: String): String {
+            val currentData = data ?: return """{"error":"stopped"}"""
+            if (currentData.state != State.Connected) return """{"error":"stopped"}"""
+            val box = currentData.proxy?.box ?: return """{"error":"stopped"}"""
+            return runCatching { box.queryDnsJSON(paramsJson) }
+                .getOrElse { """{"error":"query failed"}""" }
+        }
+
+        override fun runActiveNatTestJson(paramsJson: String): String {
+            val currentData = data ?: return """{"error":"unavailable"}"""
+            if (currentData.state != State.Connected) return """{"error":"unavailable"}"""
+            val box = currentData.proxy?.box ?: return """{"error":"unavailable"}"""
+            return runCatching { box.runNatTestJSON(paramsJson) }
+                .getOrElse { """{"error":"unavailable"}""" }
+        }
+
+        override fun cancelActiveNatTest() {
+            runCatching { Libcore.cancelNatTest() }
+        }
+
         private var lastPssReadAtMs = 0L
         private var cachedPssBytes = 0L
 

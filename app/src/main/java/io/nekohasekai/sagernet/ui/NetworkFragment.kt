@@ -27,9 +27,29 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         binding.lanSharingCard.setOnClickListener(openLanSharing)
         binding.lanSharingBtn.setOnClickListener(openLanSharing)
 
-        binding.stunTest.setOnClickListener {
+        val openLocalPing = View.OnClickListener {
+            startActivity(Intent(requireContext(), LocalPingActivity::class.java))
+        }
+        binding.localPingCard.setOnClickListener(openLocalPing)
+        binding.localPingBtn.setOnClickListener(openLocalPing)
+
+        val openTraceroute = View.OnClickListener {
+            startActivity(Intent(requireContext(), TracerouteActivity::class.java))
+        }
+        binding.tracerouteCard.setOnClickListener(openTraceroute)
+        binding.tracerouteBtn.setOnClickListener(openTraceroute)
+
+        val openDnsQuery = View.OnClickListener {
+            startActivity(Intent(requireContext(), DnsQueryActivity::class.java))
+        }
+        binding.dnsQueryCard.setOnClickListener(openDnsQuery)
+        binding.dnsQueryBtn.setOnClickListener(openDnsQuery)
+
+        val openStun = View.OnClickListener {
             startActivity(Intent(requireContext(), StunActivity::class.java))
         }
+        binding.stunCard.setOnClickListener(openStun)
+        binding.stunTest.setOnClickListener(openStun)
 
         binding.dnsLeakTest.setOnClickListener {
             binding.dnsLeakResult.visibility = View.VISIBLE
