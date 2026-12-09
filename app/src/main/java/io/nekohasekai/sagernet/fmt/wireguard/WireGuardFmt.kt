@@ -7,18 +7,50 @@ import io.nekohasekai.sagernet.ktx.applyDefaultValues
 import moe.matsuri.nb4a.SingBoxOptions
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.ini4j.Ini
-import java.io.StringReader
 
 private const val BASE64_ALPHABET =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
-    val ini = Ini().apply {
-        config.isMultiSection = true
-        load(StringReader(conf))
+private class IniSection(val name: String) {
+    private val entries = LinkedHashMap<String, MutableList<String>>()
+
+    fun add(key: String, value: String) {
+        entries.getOrPut(key) { mutableListOf() }.add(value)
     }
-    val iface = ini["Interface"] ?: error("Missing 'Interface' selection")
+
+    operator fun get(key: String): String? = entries[key]?.lastOrNull()
+
+    fun getAll(key: String): List<String>? = entries[key]
+}
+
+private fun parseIniSections(conf: String): Map<String, List<IniSection>> {
+    val sections = LinkedHashMap<String, MutableList<IniSection>>()
+    var current: IniSection? = null
+    conf.lineSequence().forEach { rawLine ->
+        val trimmed = rawLine.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) return@forEach
+        if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length > 2) {
+            val sectionName = trimmed.substring(1, trimmed.length - 1).trim()
+            current = IniSection(sectionName).also {
+                sections.getOrPut(sectionName) { mutableListOf() }.add(it)
+            }
+            return@forEach
+        }
+        val eqIdx = trimmed.indexOf('=')
+        if (eqIdx > 0 && current != null) {
+            val key = trimmed.substring(0, eqIdx).trim()
+            val value = trimmed.substring(eqIdx + 1).trim()
+            if (key.isNotEmpty()) {
+                current!!.add(key, value)
+            }
+        }
+    }
+    return sections
+}
+
+fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
+    val sections = parseIniSections(conf)
+    val iface = sections["Interface"]?.firstOrNull() ?: error("Missing 'Interface' selection")
     val jc = iface["Jc"]?.trim()?.toIntOrNull()
     val jmin = iface["Jmin"]?.trim()?.toIntOrNull()
     val jmax = iface["Jmax"]?.trim()?.toIntOrNull()
@@ -55,7 +87,7 @@ fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
         this.h4 = h4
     }
 
-    val peers = ini.getAll("Peer")
+    val peers = sections["Peer"]
     if (peers.isNullOrEmpty()) error("Missing 'Peer' selections")
 
     val beans = peers.mapNotNull { peer ->

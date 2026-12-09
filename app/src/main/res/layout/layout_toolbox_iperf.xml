@@ -169,8 +169,11 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:layout_width="54dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:maxLines="2"
+                                android:minWidth="64dp"
+                                android:paddingEnd="8dp"
                                 android:text="@string/toolbox_protocol_label"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:textColor="?android:attr/textColorSecondary" />
@@ -212,8 +215,11 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:layout_width="54dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:maxLines="2"
+                                android:minWidth="64dp"
+                                android:paddingEnd="8dp"
                                 android:text="@string/toolbox_direction_label"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:textColor="?android:attr/textColorSecondary" />
@@ -264,8 +270,11 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:layout_width="54dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:maxLines="2"
+                                android:minWidth="64dp"
+                                android:paddingEnd="8dp"
                                 android:text="@string/toolbox_streams_label"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:textColor="?android:attr/textColorSecondary" />
@@ -325,8 +334,11 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:layout_width="54dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:maxLines="2"
+                                android:minWidth="64dp"
+                                android:paddingEnd="8dp"
                                 android:text="@string/toolbox_duration_label"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:textColor="?android:attr/textColorSecondary" />
@@ -388,8 +400,11 @@
                             android:visibility="gone">
 
                             <TextView
-                                android:layout_width="54dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:maxLines="2"
+                                android:minWidth="64dp"
+                                android:paddingEnd="8dp"
                                 android:text="@string/toolbox_iperf_bw_label"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:textColor="?android:attr/textColorSecondary" />
@@ -489,7 +504,7 @@
                             android:fontFamily="sans-serif-medium"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="6dp"
-                            android:text="端口 5201"
+                            android:text=":5201"
                             android:textSize="13sp" />
                     </LinearLayout>
 

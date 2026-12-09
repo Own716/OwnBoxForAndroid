@@ -561,10 +561,24 @@ func (h *httpResponse) GetHeader(key string) *StringBox {
 	return wrapString(h.Header.Get(key))
 }
 
+const (
+	maxHTTPContentBytes = 32 * 1024 * 1024
+	maxHTTPWriteBytes   = 256 * 1024 * 1024
+)
+
 func (h *httpResponse) GetContent() ([]byte, error) {
 	h.getContentOnce.Do(func() {
 		defer h.Body.Close()
-		h.content, h.contentError = io.ReadAll(h.Body)
+		data, err := io.ReadAll(io.LimitReader(h.Body, maxHTTPContentBytes+1))
+		if err != nil {
+			h.contentError = err
+			return
+		}
+		if len(data) > maxHTTPContentBytes {
+			h.contentError = fmt.Errorf("HTTP response exceeds %d bytes", maxHTTPContentBytes)
+			return
+		}
+		h.content = data
 	})
 	return h.content, h.contentError
 }
@@ -591,7 +605,23 @@ func (h *httpResponse) WriteTo(path string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	_, err = io.Copy(file, h.Body)
-	return err
+	success := false
+	defer func() {
+		_ = file.Close()
+		if !success {
+			_ = os.Remove(path)
+		}
+	}()
+	written, err := io.Copy(file, io.LimitReader(h.Body, maxHTTPWriteBytes+1))
+	if err != nil {
+		return err
+	}
+	if written > maxHTTPWriteBytes {
+		return fmt.Errorf("HTTP file download exceeds %d bytes", maxHTTPWriteBytes)
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	success = true
+	return nil
 }

@@ -83,6 +83,7 @@ class TracerouteActivity : ThemedActivity() {
         setupModeAndHops()
         setupTargetControls()
         populateQuickTargets()
+        setRunningUi(false)
 
         binding.traceStartBtn.setOnClickListener {
             if (running) stopTraceroute() else startTraceroute()
@@ -272,19 +273,16 @@ class TracerouteActivity : ThemedActivity() {
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val stopRed = Color.parseColor("#D93025")
         binding.traceHeroSpinner.isVisible = isRunning
         binding.traceHeroIcon.isVisible = !isRunning
 
-        if (isRunning) {
-            binding.traceStartBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(stopRed, 28))
-            binding.traceStartBtn.setTextColor(stopRed)
-            binding.traceStartBtn.setText(R.string.toolbox_trace_stop_cta)
-        } else {
-            binding.traceStartBtn.backgroundTintList = ColorStateList.valueOf(primary)
-            binding.traceStartBtn.setTextColor(Color.WHITE)
-            binding.traceStartBtn.setText(if (lastState != null) R.string.toolbox_retest else R.string.toolbox_trace_start_cta)
-        }
+        ToolboxUiHelper.styleActionButton(
+            binding.traceStartBtn,
+            isRunning = isRunning,
+            idleBgColor = primary,
+            idleText = getString(if (lastState != null) R.string.toolbox_retest else R.string.toolbox_trace_start_cta),
+            stopText = getString(R.string.toolbox_trace_stop_cta),
+        )
         copyMenuItem?.isVisible = (lastState?.hops?.isNotEmpty() == true)
     }
 

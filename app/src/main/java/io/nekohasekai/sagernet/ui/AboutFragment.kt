@@ -499,8 +499,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 ) {
                                     releaseCompareVersion = tag
                                     releaseDisplayName = name.ifBlank { tag }
-                                    releaseUrl = release.optString("html_url").trim()
-                                        .ifBlank { "https://github.com/Own716/OwnBoxForAndroid/releases/tag/$tag" }
+                                    releaseUrl = resolveTrustedReleaseUrl(release.optString("html_url"), tag)
                                 }
                             } catch (e: Exception) {
                                 Logs.w("GitHub /releases/latest query failed, trying /releases", e)
@@ -585,7 +584,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                     )
                                 )
                                 .setPositiveButton(R.string.yes) { _, _ ->
-                                    val intent = Intent(Intent.ACTION_VIEW, targetUrl.toUri())
+                                    val safeUrl = resolveTrustedReleaseUrl(targetUrl, compareTag)
+                                    val intent = Intent(Intent.ACTION_VIEW, safeUrl.toUri())
                                     context.startActivity(intent)
                                 }
                                 .setNegativeButton(R.string.no, null)
@@ -629,6 +629,27 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
             private val numberRegex = Regex("\\d+")
 
+            fun isTrustedReleaseUrl(url: String): Boolean {
+                val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+                return uri.scheme.equals("https", ignoreCase = true) &&
+                    uri.host.equals("github.com", ignoreCase = true) &&
+                    uri.userInfo == null &&
+                    (uri.port == -1 || uri.port == 443) &&
+                    (uri.path?.startsWith("/Own716/OwnBoxForAndroid/releases/") == true ||
+                        uri.path == "/Own716/OwnBoxForAndroid/releases")
+            }
+
+            fun resolveTrustedReleaseUrl(candidateUrl: String?, tag: String?): String {
+                val trimmed = candidateUrl?.trim().orEmpty()
+                if (isTrustedReleaseUrl(trimmed)) return trimmed
+                val cleanTag = tag?.trim().orEmpty()
+                return if (cleanTag.isNotEmpty() && !cleanTag.contains('/') && !cleanTag.contains('\\') && !cleanTag.contains("..")) {
+                    "https://github.com/Own716/OwnBoxForAndroid/releases/tag/${java.net.URLEncoder.encode(cleanTag, "UTF-8")}"
+                } else {
+                    "https://github.com/Own716/OwnBoxForAndroid/releases"
+                }
+            }
+
             fun selectBestRelease(arr: JSONArray, targetIsPreview: Boolean): ReleaseCandidate? {
                 var best: ReleaseCandidate? = null
                 for (i in 0 until arr.length()) {
@@ -641,8 +662,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                         isPreKeyword(tag) ||
                         isPreKeyword(name)
                     if (isPre != targetIsPreview) continue
-                    val htmlUrl = rel.optString("html_url").trim()
-                        .ifBlank { "https://github.com/Own716/OwnBoxForAndroid/releases/tag/$tag" }
+                    val htmlUrl = resolveTrustedReleaseUrl(rel.optString("html_url"), tag)
                     if (best == null || compareVersionNames(tag, best.tag) > 0) {
                         best = ReleaseCandidate(
                             tag = tag,

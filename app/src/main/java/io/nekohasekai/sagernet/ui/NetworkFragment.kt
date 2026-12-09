@@ -97,9 +97,9 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
 
             runOnDefaultDispatcher {
                 val reportText = try {
-                    DnsLeakTester.formatReport(DnsLeakTester.runFullCheck())
+                    DnsLeakTester.formatReport(requireContext(), DnsLeakTester.runFullCheck())
                 } catch (e: Exception) {
-                    "检测失败: ${e.message ?: e.javaClass.simpleName}"
+                    getString(R.string.dns_leak_failed_format, e.message ?: e.javaClass.simpleName)
                 }
 
                 onMainDispatcher {
@@ -119,7 +119,11 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
                 val success = BackupHelper.autoBackupLocal()
                 onMainDispatcher {
                     if (!isAdded || getView() == null) return@onMainDispatcher
-                    val message = if (success) "本地备份成功 (已保存至应用备份目录)" else "备份失败"
+                    val message = if (success) {
+                        getString(R.string.backup_local_success)
+                    } else {
+                        getString(R.string.backup_local_failed)
+                    }
                     val hostActivity = activity as? MainActivity
                     if (hostActivity != null) {
                         hostActivity.snackbar(message).setDuration(Snackbar.LENGTH_SHORT).show()

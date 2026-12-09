@@ -132,33 +132,33 @@
 
                             <ImageButton
                                 android:id="@+id/keySecretEyeBtn"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@null"
-                                android:padding="7dp"
+                                android:contentDescription="@string/toolbox_age_a11y_toggle_secret"
+                                android:padding="8dp"
                                 android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_visibility_off_24"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/keySecretPasteBtn"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@null"
-                                android:padding="7dp"
+                                android:contentDescription="@string/toolbox_age_a11y_paste"
+                                android:padding="8dp"
                                 android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_content_paste_24"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/keySecretCopyBtn"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@null"
-                                android:padding="7dp"
+                                android:contentDescription="@string/toolbox_age_a11y_copy"
+                                android:padding="8dp"
                                 android:scaleType="centerInside"
                                 android:src="@drawable/ic_content_copy"
                                 app:tint="?android:attr/textColorSecondary" />
@@ -212,11 +212,11 @@
 
                             <ImageButton
                                 android:id="@+id/keyPublicCopyBtn"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@null"
-                                android:padding="7dp"
+                                android:contentDescription="@string/toolbox_age_a11y_copy"
+                                android:padding="8dp"
                                 android:scaleType="centerInside"
                                 android:src="@drawable/ic_content_copy"
                                 app:tint="?android:attr/textColorSecondary" />
@@ -358,26 +358,35 @@
 
                                 <ImageButton
                                     android:id="@+id/ageKeyEyeBtn"
-                                    android:layout_width="30dp"
-                                    android:layout_height="30dp"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
                                     android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/toolbox_age_a11y_toggle_secret"
+                                    android:padding="8dp"
+                                    android:scaleType="centerInside"
                                     android:src="@drawable/ic_baseline_visibility_off_24"
                                     android:visibility="gone"
                                     app:tint="?android:attr/textColorSecondary" />
 
                                 <ImageButton
                                     android:id="@+id/ageKeyPasteBtn"
-                                    android:layout_width="30dp"
-                                    android:layout_height="30dp"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
                                     android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/toolbox_age_a11y_paste"
+                                    android:padding="8dp"
+                                    android:scaleType="centerInside"
                                     android:src="@drawable/ic_baseline_content_paste_24"
                                     app:tint="?attr/colorPrimary" />
 
                                 <ImageButton
                                     android:id="@+id/ageKeyClearBtn"
-                                    android:layout_width="30dp"
-                                    android:layout_height="30dp"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
                                     android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/toolbox_age_a11y_clear"
+                                    android:padding="8dp"
+                                    android:scaleType="centerInside"
                                     android:src="@drawable/ic_baseline_cancel_24"
                                     app:tint="?android:attr/textColorSecondary" />
                             </LinearLayout>
@@ -452,25 +461,34 @@
 
                             <ImageButton
                                 android:id="@+id/ageTextPasteBtn"
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/toolbox_age_a11y_paste"
+                                android:padding="8dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_content_paste_24"
                                 app:tint="?attr/colorPrimary" />
 
                             <ImageButton
                                 android:id="@+id/agePickFileBtn"
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/toolbox_age_a11y_pick_file"
+                                android:padding="8dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_folder_open_24"
                                 app:tint="?attr/colorPrimary" />
 
                             <ImageButton
                                 android:id="@+id/ageTextClearBtn"
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/toolbox_age_a11y_clear"
+                                android:padding="8dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_cancel_24"
                                 app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
@@ -517,9 +535,12 @@
 
                             <ImageButton
                                 android:id="@+id/ageClearFileBtn"
-                                android:layout_width="28dp"
-                                android:layout_height="28dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/toolbox_age_a11y_clear"
+                                android:padding="8dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_baseline_cancel_24"
                                 app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
@@ -570,9 +591,12 @@
 
                             <ImageButton
                                 android:id="@+id/ageResultCopyBtn"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/toolbox_age_a11y_copy"
+                                android:padding="8dp"
+                                android:scaleType="centerInside"
                                 android:src="@drawable/ic_content_copy"
                                 android:visibility="gone"
                                 app:tint="?attr/colorPrimary" />

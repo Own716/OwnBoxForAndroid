@@ -5501,6 +5501,16 @@ class ConfigurationFragment @JvmOverloads constructor(
             view.findViewById<View>(R.id.btn_empty_clear_search)?.setOnClickListener {
                 (parentFragment as? ConfigurationFragment)?.clearSelectSearchQuery()
             }
+            view.findViewById<View>(R.id.btn_empty_import_sub)?.setOnClickListener {
+                startActivity(Intent(requireContext(), GroupSettingsActivity::class.java))
+            }
+            view.findViewById<View>(R.id.btn_empty_add_node)?.setOnClickListener {
+                val pf = parentFragment as? ConfigurationFragment ?: return@setOnClickListener
+                if (pf.isToolbarInitialized) {
+                    pf.toolbar.findViewById<View>(R.id.action_add)?.performClick()
+                        ?: pf.toolbar.menu.performIdentifierAction(R.id.action_add, 0)
+                }
+            }
 
             if (!select) {
                 undoManager = UndoSnackbarManager(activity as MainActivity, adapter!!)
@@ -5517,18 +5527,22 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         fun updateEmptySearchState() {
             val root = view ?: return
-            val emptyContainer = root.findViewById<View>(R.id.empty_search_container) ?: return
+            val emptyContainer = root.findViewById<View>(R.id.empty_search_container)
+            val emptyProfilesContainer = root.findViewById<View>(R.id.empty_profiles_container)
             val ad = adapter
             if (ad == null || !ad.hasLoadedOnce) {
-                emptyContainer.isGone = true
+                emptyContainer?.isGone = true
+                emptyProfilesContainer?.isGone = true
                 return
             }
             val pf = parentFragment as? ConfigurationFragment ?: return
             val query = pf.currentSearchQuery.trim()
-            val showEmpty = ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect))
-            emptyContainer.isVisible = showEmpty
-            configurationListView.isVisible = !showEmpty
-            if (showEmpty) {
+            val showSearchEmpty = ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect))
+            val showProfileEmpty = !select && !showSearchEmpty && ad.configurationIdList.isEmpty()
+            emptyContainer?.isVisible = showSearchEmpty
+            emptyProfilesContainer?.isVisible = showProfileEmpty
+            configurationListView.isVisible = !(showSearchEmpty || showProfileEmpty)
+            if (showSearchEmpty) {
                 val emptyText = root.findViewById<TextView>(R.id.empty_search_text)
                 val clearBtn = root.findViewById<View>(R.id.btn_empty_clear_search)
                 if (query.isNotEmpty()) {

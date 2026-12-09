@@ -218,7 +218,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var mixedPassword by configurationStore.string(Key.MIXED_PASSWORD) { "" }
 
     val mixedInboundNeedsAuth: Boolean
-        get() = serviceMode != Key.MODE_PROXY && !mixedInboundDisabled && mixedUsername.isNotBlank()
+        get() = serviceMode != Key.MODE_PROXY &&
+            !mixedInboundDisabled &&
+            mixedUsername.isNotBlank() &&
+            mixedPassword.isNotBlank()
 
     val mixedInboundUser: String get() = if (mixedInboundAuthed) mixedUsername else ""
     val mixedInboundPass: String get() = if (mixedInboundAuthed) mixedPassword else ""

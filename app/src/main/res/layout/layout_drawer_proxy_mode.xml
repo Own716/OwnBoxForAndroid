@@ -25,7 +25,8 @@
     <!-- Row 1: Smart Routing & Global Mode Segmented Toggle -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
+        android:minHeight="42dp"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginBottom="6dp"
@@ -36,6 +37,7 @@
             android:id="@+id/btn_mode_smart"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:minHeight="42dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_active"
             android:clickable="true"
@@ -43,7 +45,9 @@
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp">
 
             <ImageView
                 android:id="@+id/icon_mode_smart"
@@ -58,10 +62,11 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:gravity="center"
+                android:maxLines="2"
                 android:text="@string/mode_smart_routing"
                 android:textColor="?android:attr/textColorPrimary"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -74,6 +79,7 @@
             android:id="@+id/btn_mode_global"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:minHeight="42dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_inactive"
             android:clickable="true"
@@ -81,7 +87,9 @@
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp">
 
             <ImageView
                 android:id="@+id/icon_mode_global"
@@ -96,10 +104,11 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:gravity="center"
+                android:maxLines="2"
                 android:text="@string/mode_global_proxy"
                 android:textColor="?android:attr/textColorSecondary"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -108,7 +117,8 @@
     <LinearLayout
         android:id="@+id/btn_app_proxy"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginBottom="5dp"
@@ -118,7 +128,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="14dp"
-        android:paddingEnd="14dp">
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
 
         <ImageView
             android:id="@+id/icon_app_proxy"
@@ -132,12 +144,13 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:text="@string/proxied_apps"
             android:textColor="?android:attr/textColorPrimary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <!-- Status Chip -->
@@ -175,7 +188,8 @@
     <LinearLayout
         android:id="@+id/btn_custom_route"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginBottom="6dp"
@@ -185,7 +199,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="14dp"
-        android:paddingEnd="14dp">
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
 
         <ImageView
             android:id="@+id/icon_custom_route"
@@ -199,12 +215,13 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:text="@string/custom_route"
             android:textColor="?android:attr/textColorPrimary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <!-- Status Chip -->

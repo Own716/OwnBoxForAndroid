@@ -80,7 +80,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="端口 2080 · 认证 无"
+                    android:text="2080"
                     android:textAppearance="?attr/textAppearanceBody2"
                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -214,7 +214,7 @@
                                 android:layout_marginStart="16dp"
                                 android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
-                                android:singleLine="true"
+                                android:maxLines="2"
                                 android:ellipsize="end"
                                 android:text="@string/lan_sharing_hotspot_ip"
                                 android:textAppearance="?attr/textAppearanceSubtitle1"
@@ -263,7 +263,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="代理主机名 (Host)"
+                                    android:text="@string/lan_sharing_host_field"
                                     android:textAppearance="?attr/textAppearanceCaption"
                                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -286,7 +286,7 @@
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="复制主机名"
+                                android:text="@string/lan_sharing_copy_host_btn"
                                 android:textSize="12sp"
                                 app:cornerRadius="8dp"
                                 app:icon="@drawable/ic_content_copy"
@@ -312,7 +312,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="代理端口 (Port)"
+                                    android:text="@string/lan_sharing_port_field"
                                     android:textAppearance="?attr/textAppearanceCaption"
                                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -335,7 +335,7 @@
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="复制端口"
+                                android:text="@string/lan_sharing_copy_port_btn"
                                 android:textSize="12sp"
                                 app:cornerRadius="8dp"
                                 app:icon="@drawable/ic_content_copy"
@@ -381,7 +381,7 @@
                                 android:layout_marginStart="16dp"
                                 android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
-                                android:singleLine="true"
+                                android:maxLines="2"
                                 android:ellipsize="end"
                                 android:text="@string/lan_sharing_wifi_ip"
                                 android:textAppearance="?attr/textAppearanceSubtitle1"
@@ -430,7 +430,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="代理主机名 (Host)"
+                                    android:text="@string/lan_sharing_host_field"
                                     android:textAppearance="?attr/textAppearanceCaption"
                                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -453,7 +453,7 @@
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="复制主机名"
+                                android:text="@string/lan_sharing_copy_host_btn"
                                 android:textSize="12sp"
                                 app:cornerRadius="8dp"
                                 app:icon="@drawable/ic_content_copy"
@@ -479,7 +479,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="代理端口 (Port)"
+                                    android:text="@string/lan_sharing_port_field"
                                     android:textAppearance="?attr/textAppearanceCaption"
                                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -502,7 +502,7 @@
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="复制端口"
+                                android:text="@string/lan_sharing_copy_port_btn"
                                 android:textSize="12sp"
                                 app:cornerRadius="8dp"
                                 app:icon="@drawable/ic_content_copy"
@@ -703,7 +703,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💡 小米 / 安卓设备设置与避坑核心指南"
+                        android:text="@string/lan_sharing_guide_title"
                         android:textAppearance="?attr/textAppearanceSubtitle1"
                         android:textStyle="bold" />
 
@@ -712,7 +712,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="3dp"
-                        android:text="1. 本机开启【局域网共享】，开启【个人热点】，VPN 连接好节点。\n2. 目标手机连接该热点，在 Wi-Fi 详情中找到【代理】，从“无”改为【手动】。\n3. ⚠️【避坑核心】：保持【IP 设置】为默认的【DHCP】，千万不要改成静态 IP，也不要填路由器 IP！\n4. ✅【主机名】填 192.168.43.1（点击上方复制），【端口】填 2080。\n点击此处卡片可查看完整手把手设置教程 →"
+                        android:text="@string/lan_sharing_guide_body"
                         android:textAppearance="?attr/textAppearanceCaption"
                         android:textColor="?android:attr/textColorSecondary" />
 

@@ -450,26 +450,6 @@ func exchangeSystemDnsWithServers(ctx context.Context, domain string, kind uint1
 		}
 	}
 
-	// Fallback for non-A/AAAA or when Android raw/local transport is unavailable.
-	for _, fallbackSrv := range []string{"114.114.114.114:53", "8.8.8.8:53"} {
-		spec, parseErr := parseDnsServerSpec(fallbackSrv)
-		if parseErr != nil {
-			continue
-		}
-		subCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
-		reply, err := spec.exchangeCustom(subCtx, msg, nil, true)
-		cancel()
-		if err == nil && reply != nil {
-			return reply, nil
-		}
-		if err != nil {
-			lastErr = err
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-	}
-
 	resolver := net.DefaultResolver
 	reply := &D.Msg{}
 	reply.SetReply(msg)

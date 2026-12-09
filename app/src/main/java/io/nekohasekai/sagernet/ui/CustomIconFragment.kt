@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.utils.CustomIconManager
+import io.nekohasekai.sagernet.utils.ToolboxUiHelper
 import android.service.quicksettings.TileService as BaseTileService
 
 class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
@@ -193,11 +194,12 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         }
 
         if (active) {
+            val fg = ToolboxUiHelper.resolveHighContrastForeground(primaryColor)
             binding.cardSimulatedTile.setCardBackgroundColor(primaryColor)
-            binding.tvSimulatedTileName.setTextColor(Color.WHITE)
-            binding.tvSimulatedTileState.setTextColor(Color.WHITE)
+            binding.tvSimulatedTileName.setTextColor(fg)
+            binding.tvSimulatedTileState.setTextColor(fg)
             binding.tvSimulatedTileState.setText(R.string.custom_icon_tile_state_active)
-            binding.ivSimulatedTileIcon.imageTintList = ColorStateList.valueOf(Color.WHITE)
+            binding.ivSimulatedTileIcon.imageTintList = ColorStateList.valueOf(fg)
         } else {
             // Inactive 状态：仿 Android 真实 QS Tile 关闭状态
             val inactiveBgColor = if (isNight) Color.parseColor("#2D3038") else Color.parseColor("#E2E2E6")

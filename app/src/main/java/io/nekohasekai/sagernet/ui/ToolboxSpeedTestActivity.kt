@@ -167,6 +167,12 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         return true
     }
 
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(MENU_SOURCE)?.isEnabled = !running
+        menu.findItem(MENU_SETTINGS)?.isEnabled = !running
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             MENU_SOURCE -> {
@@ -304,7 +310,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedSourceBadge.text = providerDisplayName(provider)
         val streamText = if (streams <= 1) getString(R.string.toolbox_speed_single_thread) else "${streams}x"
         val dnsTag = if (useSystemDns) " · System DNS" else ""
-        binding.speedConfigBadge.text = "${protocolDisplayName(protocol)} · $streamText · ${duration}s$dnsTag"
+        val dirDuration = getString(R.string.toolbox_speed_duration_per_dir, duration)
+        binding.speedConfigBadge.text = "${protocolDisplayName(protocol)} · $streamText · $dirDuration$dnsTag"
     }
 
     private fun probeTargetMetadata() {
@@ -976,16 +983,28 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
         val primary = primaryColor()
-        if (isRunning) {
-            binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(STOP_RED, 28))
-            binding.speedStartBtn.setTextColor(STOP_RED)
-            binding.speedStartBtn.text = "■ ${getString(R.string.toolbox_stop)}"
-        } else {
-            binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(primary)
-            val onPrimary = if (ColorUtils.calculateLuminance(primary) > 0.5) Color.BLACK else Color.WHITE
-            binding.speedStartBtn.setTextColor(onPrimary)
-            binding.speedStartBtn.setText(R.string.toolbox_speed_start_cta)
-        }
+        ToolboxUiHelper.styleActionButton(
+            binding.speedStartBtn,
+            isRunning = isRunning,
+            idleBgColor = primary,
+            idleText = getString(R.string.toolbox_speed_start_cta),
+            stopText = "■ ${getString(R.string.toolbox_stop)}",
+        )
+        val controlsAlpha = if (isRunning) 0.5f else 1f
+        binding.speedNodeRow.isEnabled = !isRunning
+        binding.speedNodeRow.isClickable = !isRunning
+        binding.speedNodeRow.alpha = controlsAlpha
+        binding.speedRuleRow.isEnabled = !isRunning
+        binding.speedRuleRow.isClickable = !isRunning
+        binding.speedRuleRow.alpha = controlsAlpha
+        binding.speedSourceBadge.isEnabled = !isRunning
+        binding.speedSourceBadge.isClickable = !isRunning
+        binding.speedSourceBadge.alpha = controlsAlpha
+        val canPickServer = (provider == "speedtest") && !isRunning
+        binding.speedServerRow.isEnabled = canPickServer
+        binding.speedServerRow.isClickable = canPickServer
+        binding.speedServerRow.alpha = if (provider == "speedtest" && isRunning) 0.5f else 1f
+        invalidateOptionsMenu()
         copyMenuItem?.isVisible = (lastState != null)
     }
 

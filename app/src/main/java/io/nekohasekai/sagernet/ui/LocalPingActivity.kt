@@ -81,6 +81,7 @@ class LocalPingActivity : ThemedActivity() {
         setupPresetTracks()
         setupTargetControls()
         populateQuickTargets()
+        setRunningUi(false)
 
         binding.pingStartBtn.setOnClickListener {
             if (running) stopPing() else startPing()
@@ -381,9 +382,13 @@ class LocalPingActivity : ThemedActivity() {
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val stopRed = Color.parseColor("#D93025")
-        binding.pingStartBtn.backgroundTintList = ColorStateList.valueOf(if (isRunning) stopRed else primary)
-        binding.pingStartBtn.setText(if (isRunning) R.string.toolbox_ping_stop_cta else R.string.toolbox_ping_start_cta)
+        ToolboxUiHelper.styleActionButton(
+            binding.pingStartBtn,
+            isRunning = isRunning,
+            idleBgColor = primary,
+            idleText = getString(R.string.toolbox_ping_start_cta),
+            stopText = getString(R.string.toolbox_ping_stop_cta),
+        )
         copyMenuItem?.isVisible = liveReplies.isNotEmpty()
     }
 

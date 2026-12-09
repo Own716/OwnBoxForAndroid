@@ -353,13 +353,21 @@ class AssetsActivity : ThemedActivity() {
     )
 
     companion object {
+        fun isValidHttpsUrl(url: String): Boolean {
+            val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+            return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+        }
+
         fun normalizeAssetUpdateUrl(input: String, fileName: String): String {
             var raw = input.trim()
             if (raw.isBlank()) return ""
-            if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            if (!raw.contains("://")) {
                 raw = "https://$raw"
             }
             val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return raw
+            if (!uri.scheme.equals("https", ignoreCase = true)) {
+                return raw
+            }
             val host = uri.host?.lowercase().orEmpty()
 
             if (host == "github.com" || host.endsWith(".github.com")) {
@@ -378,6 +386,16 @@ class AssetsActivity : ThemedActivity() {
                 }
             }
             return raw
+        }
+
+        private fun replaceFileChecked(src: File, dst: File) {
+            if (dst.exists()) {
+                dst.delete()
+            }
+            if (!src.renameTo(dst)) {
+                src.copyTo(dst, overwrite = true)
+                src.delete()
+            }
         }
     }
 
@@ -450,6 +468,10 @@ class AssetsActivity : ThemedActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val rawUrl = input.text.toString().trim()
                 val resolvedUrl = normalizeAssetUpdateUrl(rawUrl, file.name)
+                if (resolvedUrl.isNotBlank() && !isValidHttpsUrl(resolvedUrl)) {
+                    Toast.makeText(this, R.string.asset_https_required, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 DataStore.setAssetUpdateUrl(file.name, resolvedUrl)
                 if (resolvedUrl.isNotBlank()) {
                     Toast.makeText(this, "已保存更新地址", Toast.LENGTH_SHORT).show()
@@ -517,6 +539,10 @@ class AssetsActivity : ThemedActivity() {
                 }
             }
 
+            if (!isValidHttpsUrl(browserDownloadUrl)) {
+                error(getString(R.string.asset_https_required))
+            }
+
             val response = client.newRequest().apply {
                 setURL(browserDownloadUrl)
             }.execute()
@@ -524,13 +550,19 @@ class AssetsActivity : ThemedActivity() {
             val cacheFile = File(file.parentFile, fileName + ".tmp")
             cacheFile.parentFile?.mkdirs()
 
-            response.writeTo(cacheFile.canonicalPath)
+            try {
+                response.writeTo(cacheFile.canonicalPath)
 
-            if (fileName.endsWith(".xz")) {
-                Libcore.unxz(cacheFile.absolutePath, file.absolutePath)
-                cacheFile.delete()
-            } else {
-                cacheFile.renameTo(file)
+                if (fileName.endsWith(".xz")) {
+                    Libcore.unxz(cacheFile.absolutePath, file.absolutePath)
+                    cacheFile.delete()
+                } else {
+                    replaceFileChecked(cacheFile, file)
+                }
+            } finally {
+                if (cacheFile.exists()) {
+                    cacheFile.delete()
+                }
             }
 
             versionFile.writeText(tagName)
@@ -542,6 +574,9 @@ class AssetsActivity : ThemedActivity() {
             }
             return true
         } finally {
+            if (cacheFile.exists()) {
+                cacheFile.delete()
+            }
             client.close()
         }
     }
@@ -558,11 +593,15 @@ class AssetsActivity : ThemedActivity() {
         if (url.isBlank()) {
             error(getString(R.string.asset_update_url_hint))
         }
+        if (!isValidHttpsUrl(url)) {
+            error(getString(R.string.asset_https_required))
+        }
         val client = Libcore.newHttpClient().apply {
             modernTLS()
             keepAlive()
             tryProxyOutbound()
         }
+        val cacheFile = File(file.parentFile, fileName + ".tmp")
         try {
             var response = runCatching {
                 client.newRequest().apply {
@@ -574,7 +613,7 @@ class AssetsActivity : ThemedActivity() {
             if (response == null && fileName.contains("-lite")) {
                 val baseFileName = if (fileName.contains("geosite")) "geosite.db" else "geoip.db"
                 val fallbackUrl = url.replace(fileName, baseFileName)
-                if (fallbackUrl != url) {
+                if (fallbackUrl != url && isValidHttpsUrl(fallbackUrl)) {
                     response = runCatching {
                         client.newRequest().apply {
                             setURL(fallbackUrl)
@@ -587,7 +626,6 @@ class AssetsActivity : ThemedActivity() {
                 error("无法连接到更新服务器或链接无效: $url")
             }
 
-            val cacheFile = File(file.parentFile, fileName + ".tmp")
             cacheFile.parentFile?.mkdirs()
             response.writeTo(cacheFile.canonicalPath)
 
@@ -604,7 +642,7 @@ class AssetsActivity : ThemedActivity() {
                 error(getString(R.string.asset_update_html_error))
             }
 
-            cacheFile.renameTo(file)
+            replaceFileChecked(cacheFile, file)
 
             val currentDate = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date())
             versionFile.writeText(currentDate)
@@ -624,6 +662,9 @@ class AssetsActivity : ThemedActivity() {
             }
             return true
         } finally {
+            if (cacheFile.exists()) {
+                cacheFile.delete()
+            }
             client.close()
         }
     }

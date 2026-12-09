@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,6 +18,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.DrawableCompat
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -239,13 +241,57 @@ object ToolboxUiHelper {
         view.text = span
     }
 
+    fun resolveHighContrastForeground(backgroundArgb: Int): Int {
+        val opaqueBg = backgroundArgb or (0xFF shl 24)
+        val blackContrast = ColorUtils.calculateContrast(Color.BLACK, opaqueBg)
+        val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, opaqueBg)
+        return if (blackContrast >= whiteContrast) Color.BLACK else Color.WHITE
+    }
+
+    fun resolveReadableAccentTextColor(context: Context, accentColor: Int): Int {
+        val surfaceColor = context.getColorAttr(com.google.android.material.R.attr.colorSurface)
+        val textPrimary = context.getColorAttr(android.R.attr.textColorPrimary)
+        val opaqueAccent = accentColor or (0xFF shl 24)
+        val opaqueSurface = surfaceColor or (0xFF shl 24)
+        return if (ColorUtils.calculateContrast(opaqueAccent, opaqueSurface) >= 4.5) {
+            opaqueAccent
+        } else {
+            textPrimary
+        }
+    }
+
+    fun styleActionButton(
+        button: MaterialButton,
+        isRunning: Boolean,
+        idleBgColor: Int,
+        idleText: CharSequence,
+        stopText: CharSequence,
+    ) {
+        val stopRed = Color.parseColor("#C62828")
+        if (isRunning) {
+            button.backgroundTintList = ColorStateList.valueOf(stopRed)
+            button.setTextColor(Color.WHITE)
+            button.iconTint = ColorStateList.valueOf(Color.WHITE)
+            button.text = stopText
+        } else {
+            val fg = resolveHighContrastForeground(idleBgColor)
+            button.backgroundTintList = ColorStateList.valueOf(idleBgColor)
+            button.setTextColor(fg)
+            button.iconTint = ColorStateList.valueOf(fg)
+            button.text = idleText
+        }
+    }
+
     fun styleSegmentedGroup(buttons: List<TextView>, selectedIndex: Int, context: Context) {
         val primary = context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val accentText = resolveReadableAccentTextColor(context, primary)
         val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
         buttons.forEachIndexed { idx, view ->
-            if (idx == selectedIndex) {
+            val selected = (idx == selectedIndex)
+            view.isSelected = selected
+            if (selected) {
                 view.background = makeSegmentActiveDrawable(context)
-                view.setTextColor(primary)
+                view.setTextColor(accentText)
                 view.setTypeface(null, Typeface.BOLD)
             } else {
                 view.background = null
@@ -261,12 +307,15 @@ object ToolboxUiHelper {
         context: Context,
     ) {
         val primary = context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val accentText = resolveReadableAccentTextColor(context, primary)
         val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
         val activeBg = ColorUtils.setAlphaComponent(primary, 34)
         buttons.forEachIndexed { idx, view ->
-            if (idx == selectedIndex) {
+            val selected = (idx == selectedIndex)
+            view.isSelected = selected
+            if (selected) {
                 view.background = makePillDrawable(activeBg, dp2px(10).toFloat())
-                view.setTextColor(primary)
+                view.setTextColor(accentText)
                 view.setTypeface(null, Typeface.BOLD)
             } else {
                 view.background = null

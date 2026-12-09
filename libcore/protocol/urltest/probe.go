@@ -95,9 +95,8 @@ func probeSingleURL(parentCtx context.Context, detour adapter.Outbound, link str
 			return detour.DialContext(dialCtx, network, M.ParseSocksaddr(addr))
 		},
 		TLSClientConfig: &tls.Config{
-			ServerName:         hostname,
-			InsecureSkipVerify: true,
-			NextProtos:         []string{"h2", "http/1.1"},
+			ServerName: hostname,
+			NextProtos: []string{"h2", "http/1.1"},
 		},
 		ForceAttemptHTTP2: true,
 		DisableKeepAlives: false,

@@ -162,8 +162,11 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="44dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:maxLines="2"
+                            android:minWidth="56dp"
+                            android:paddingEnd="8dp"
                             android:text="@string/toolbox_count_hint"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -224,8 +227,11 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="44dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:maxLines="2"
+                            android:minWidth="56dp"
+                            android:paddingEnd="8dp"
                             android:text="@string/toolbox_interval_short"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -287,8 +293,11 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="44dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:maxLines="2"
+                            android:minWidth="56dp"
+                            android:paddingEnd="8dp"
                             android:text="@string/toolbox_size_short"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />

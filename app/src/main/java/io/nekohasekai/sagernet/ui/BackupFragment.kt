@@ -53,9 +53,105 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal object WebdavBackupPaths {
     const val DEFAULT_PATH = "OwnBox"
     const val LEGACY_PATH = "Throne"
+    const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
+    const val MAX_PROPFIND_BYTES = 2 * 1024 * 1024
+    const val MAX_ZIP_ENTRIES = 16
 
     fun normalizeBackupPath(configuredPath: String?): String =
         configuredPath?.trim('/')?.takeIf { it.isNotEmpty() } ?: DEFAULT_PATH
+
+    fun isPrivateOrLoopbackHost(host: String): Boolean {
+        val h = host.trim('[', ']').lowercase(Locale.ROOT)
+        if (h == "localhost" || h == "127.0.0.1" || h == "::1" || h.endsWith(".local")) {
+            return true
+        }
+        val parts = h.split('.')
+        if (parts.size == 4) {
+            val a = parts[0].toIntOrNull() ?: return false
+            val b = parts[1].toIntOrNull() ?: return false
+            val c = parts[2].toIntOrNull() ?: return false
+            val d = parts[3].toIntOrNull() ?: return false
+            if (a !in 0..255 || b !in 0..255 || c !in 0..255 || d !in 0..255) return false
+            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+        }
+        return false
+    }
+
+    fun validateServerUrl(rawServer: String, httpsErrorMessage: String = "WebDAV requires HTTPS for non-private servers"): HttpUrl {
+        val trimmed = rawServer.trim().trimEnd('/')
+        if (trimmed.isEmpty()) {
+            throw IllegalArgumentException("Server URL is empty")
+        }
+        val httpUrl = trimmed.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid server URL")
+        if (httpUrl.username.isNotEmpty() || httpUrl.password.isNotEmpty()) {
+            throw IllegalArgumentException("Server URL must not embed credentials")
+        }
+        when (httpUrl.scheme.lowercase(Locale.ROOT)) {
+            "https" -> Unit
+            "http" -> {
+                if (!isPrivateOrLoopbackHost(httpUrl.host)) {
+                    throw IllegalArgumentException(httpsErrorMessage)
+                }
+            }
+            else -> throw IllegalArgumentException("Invalid server URL scheme")
+        }
+        return httpUrl
+    }
+
+    fun buildHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    fun readBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalArgumentException("Payload exceeds size limit (${maxBytes / (1024 * 1024)} MB)")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    fun readBackupJsonFromZip(input: java.io.InputStream, maxBytes: Int = MAX_BACKUP_BYTES): String {
+        ZipInputStream(BufferedInputStream(input)).use { zis ->
+            var entries = 0
+            while (entries < MAX_ZIP_ENTRIES) {
+                val entry = zis.nextEntry ?: break
+                entries++
+                if (entry.isDirectory) {
+                    zis.closeEntry()
+                    continue
+                }
+                val entryName = entry.name.replace('\\', '/')
+                if (entryName.contains("..") || !entryName.endsWith(".json", ignoreCase = true)) {
+                    zis.closeEntry()
+                    continue
+                }
+                return readBoundedBytes(zis, maxBytes).toString(Charsets.UTF_8)
+            }
+        }
+        throw IllegalArgumentException("Invalid backup archive: no JSON entry found")
+    }
+
+    fun redactForLog(raw: String?, maxLen: Int = 160): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw.replace(Regex("""(?i)(authorization|password|passwd|secret|token)\s*[:=]\s*\S+"""), "$1=[REDACTED]")
+            .replace("\r", " ")
+            .replace("\n", " ")
+            .take(maxLen)
+    }
 
     fun restoreCandidates(configuredPath: String?): List<String> {
         val primary = normalizeBackupPath(configuredPath)
@@ -227,10 +323,14 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 )
                 isWebDAVBackup = false
                 
-                val client = OkHttpClient()
+                val client = WebdavBackupPaths.buildHttpClient()
 
-                // 规范化 URL
-                val baseUrl = DataStore.webdavServer!!.trimEnd('/')
+                // 规范化并校验 URL（非内网地址强制 HTTPS）
+                val httpsMsg = app.getString(R.string.webdav_https_required)
+                val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
+                    DataStore.webdavServer ?: "",
+                    httpsMsg,
+                )
                 val path = WebdavBackupPaths.normalizeBackupPath(DataStore.webdavPath)
 
                 // 使用英文格式的时间戳作为文件名，修改后缀为 .zip
@@ -238,23 +338,13 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 val version = BuildConfig.VERSION_NAME
                 val fileName = "OwnBox_backup_${version}_$timestamp.zip"
 
-                // 确保 baseUrl 是有效的 URL
-                if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-                    throw Exception("Invalid server URL: must start with http:// or https://")
-                }
-
-                // 使用 HttpUrl 构建路径，避免 # 等特殊字符被当作 fragment
-                val baseHttpUrl = baseUrl.toHttpUrlOrNull()
-                    ?: throw Exception("Invalid server URL: $baseUrl")
-
                 val dirUrl = WebdavBackupPaths.buildDirectoryUrl(baseHttpUrl, path)
 
                 val fileUrl = dirUrl.newBuilder()
                     .addPathSegment(fileName)
                     .build()
 
-                Logs.d("WebDAV backup - Directory URL: $dirUrl")
-                Logs.d("WebDAV backup - File URL: $fileUrl")
+                Logs.d("WebDAV backup - Host: ${baseHttpUrl.host}, file: $fileName")
 
                 // 先检查目录是否存在
                 val propfindRequest = Request.Builder()
@@ -276,8 +366,12 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                         401 -> throw Exception("Authentication failed")
                         else -> {
                             if (!response.isSuccessful) {
-                                val errorBody = response.body?.string()
-                                Logs.e("WebDAV backup - PROPFIND error: $errorBody")
+                                val errorPreview = WebdavBackupPaths.redactForLog(
+                                    response.body?.byteStream()?.let {
+                                        WebdavBackupPaths.readBoundedBytes(it, 8192).toString(Charsets.UTF_8)
+                                    }
+                                )
+                                Logs.e("WebDAV backup - PROPFIND error (${response.code}): $errorPreview")
                                 throw Exception("Failed to check directory (${response.code}): ${response.message}")
                             }
                         }
@@ -298,8 +392,12 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
                     client.newCall(mkcolRequest).execute().use { response ->
                         if (!response.isSuccessful) {
-                            val errorBody = response.body?.string()
-                            Logs.e("WebDAV backup - MKCOL error: $errorBody")
+                            val errorPreview = WebdavBackupPaths.redactForLog(
+                                response.body?.byteStream()?.let {
+                                    WebdavBackupPaths.readBoundedBytes(it, 8192).toString(Charsets.UTF_8)
+                                }
+                            )
+                            Logs.e("WebDAV backup - MKCOL error (${response.code}): $errorPreview")
                             throw Exception("Failed to create directory (${response.code}): ${response.message}")
                         }
                     }
@@ -319,9 +417,13 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
                 client.newCall(putRequest).execute().use { response ->
                     if (!response.isSuccessful) {
-                        val errorBody = response.body?.string()
-                        Logs.e("WebDAV backup - PUT error: $errorBody")
-                        throw Exception("Upload failed (${response.code}): ${response.message}\n$errorBody")
+                        val errorPreview = WebdavBackupPaths.redactForLog(
+                            response.body?.byteStream()?.let {
+                                WebdavBackupPaths.readBoundedBytes(it, 8192).toString(Charsets.UTF_8)
+                            }
+                        )
+                        Logs.e("WebDAV backup - PUT error (${response.code}): $errorPreview")
+                        throw Exception("Upload failed (${response.code}): ${response.message}")
                     }
                     Logs.d("WebDAV backup - Upload successful")
                 }
@@ -361,21 +463,18 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         val activity = requireActivity()
         restoreJob = runOnDefaultDispatcher {
             try {
-                val client = OkHttpClient()
-                val baseUrl = DataStore.webdavServer!!.trimEnd('/')
+                val client = WebdavBackupPaths.buildHttpClient()
+                val httpsMsg = app.getString(R.string.webdav_https_required)
+                val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
+                    DataStore.webdavServer ?: "",
+                    httpsMsg,
+                )
                 val candidatePaths = WebdavBackupPaths.restoreCandidates(DataStore.webdavPath)
 
-                if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-                    throw Exception("Invalid server URL: must start with http:// or https://")
-                }
-
-                val baseHttpUrl = baseUrl.toHttpUrlOrNull()
-                    ?: throw Exception("Invalid server URL: $baseUrl")
-
                 val patterns = listOf(
-                    """<D:href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</D:href>""".toRegex(RegexOption.IGNORE_CASE),
-                    """<d:href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</d:href>""".toRegex(RegexOption.IGNORE_CASE),
-                    """<href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</href>""".toRegex(RegexOption.IGNORE_CASE)
+                    """<D:href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^</\\]*?\d{8}_\d{6}\.(json|zip)</D:href>""".toRegex(RegexOption.IGNORE_CASE),
+                    """<d:href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^</\\]*?\d{8}_\d{6}\.(json|zip)</d:href>""".toRegex(RegexOption.IGNORE_CASE),
+                    """<href>[^<]*?(?:OwnBox|ownbox|throne)_backup_[^</\\]*?\d{8}_\d{6}\.(json|zip)</href>""".toRegex(RegexOption.IGNORE_CASE)
                 )
 
                 var resolvedDirUrl: HttpUrl? = null
@@ -386,7 +485,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 for ((index, path) in candidatePaths.withIndex()) {
                     val hasFallback = index < candidatePaths.lastIndex
                     val candidateDirUrl = WebdavBackupPaths.buildDirectoryUrl(baseHttpUrl, path)
-                    Logs.d("WebDAV restore - Directory URL: $candidateDirUrl")
+                    Logs.d("WebDAV restore - Checking path: $path on ${baseHttpUrl.host}")
 
                     val propfindRequest = Request.Builder()
                         .url(candidateDirUrl)
@@ -408,30 +507,31 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                             throw Exception("Failed to list directory: ${response.message}")
                         }
                         if (!response.isSuccessful && response.code != 207) {
-                            val errorBody = response.body?.string()
-                            Logs.e("WebDAV restore - PROPFIND error: $errorBody")
-                            throw Exception("Failed to list directory: ${response.message}")
+                            Logs.e("WebDAV restore - PROPFIND failed: HTTP ${response.code}")
+                            throw Exception("Failed to list directory (${response.code}): ${response.message}")
                         }
                         anyDirectoryExisted = true
 
-                        val responseBody = response.body?.string() ?: throw Exception("Empty response")
-                        Logs.d("WebDAV restore - Directory listing: $responseBody")
+                        val body = response.body ?: throw Exception("Empty response")
+                        val responseBody = body.byteStream().use {
+                            WebdavBackupPaths.readBoundedBytes(it, WebdavBackupPaths.MAX_PROPFIND_BYTES)
+                                .toString(Charsets.UTF_8)
+                        }
 
                         val backupFiles = mutableListOf<String>()
                         for (pattern in patterns) {
                             pattern.findAll(responseBody).forEach { match ->
                                 val href = match.value
-                                Logs.d("WebDAV restore - Found backup file with pattern ${pattern.pattern}: $href")
-                                val fileName = """(?:OwnBox|ownbox|throne)_backup_[^<]*?\d{8}_\d{6}\.(json|zip)""".toRegex(RegexOption.IGNORE_CASE)
+                                val fileName = """(?:OwnBox|ownbox|throne)_backup_[^</\\]*?\d{8}_\d{6}\.(json|zip)""".toRegex(RegexOption.IGNORE_CASE)
                                     .find(href)?.value
-                                if (fileName != null) {
+                                if (fileName != null && !fileName.contains("..")) {
                                     backupFiles.add(fileName)
                                 }
                             }
                             if (backupFiles.isNotEmpty()) break
                         }
 
-                        Logs.d("WebDAV restore - Found ${backupFiles.size} backup files: ${backupFiles.joinToString()}")
+                        Logs.d("WebDAV restore - Found ${backupFiles.size} backup files in '$path'")
                         backupFiles.maxByOrNull { fileName ->
                             """(\d{8}_\d{6})""".toRegex().find(fileName)?.value ?: ""
                         }
@@ -457,7 +557,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 val fileUrl = resolvedDirUrl.newBuilder()
                     .addPathSegment(latestBackup)
                     .build()
-                Logs.d("WebDAV restore - File URL: $fileUrl")
+                Logs.d("WebDAV restore - Downloading backup: $latestBackup")
 
                 val getRequest = Request.Builder()
                     .url(fileUrl)
@@ -470,29 +570,24 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
                 val content = client.newCall(getRequest).execute().use { response ->
                     if (!response.isSuccessful) {
-                        val errorBody = response.body?.string()
-                        Logs.e("WebDAV restore - GET error: $errorBody")
+                        Logs.e("WebDAV restore - GET error: HTTP ${response.code}")
                         throw Exception("Download failed (${response.code}): ${response.message}")
                     }
-                    response.body?.bytes() ?: throw Exception("Empty backup file")
+                    val body = response.body ?: throw Exception("Empty backup file")
+                    if (body.contentLength() > WebdavBackupPaths.MAX_BACKUP_BYTES) {
+                        throw IllegalArgumentException("Backup file exceeds maximum allowed size")
+                    }
+                    body.byteStream().use {
+                        WebdavBackupPaths.readBoundedBytes(it, WebdavBackupPaths.MAX_BACKUP_BYTES)
+                    }
                 }
 
-                Logs.d("WebDAV restore - Successfully downloaded backup file, size: ${content.size}")
+                Logs.d("WebDAV restore - Downloaded backup file, size: ${content.size}")
 
                 // 根据文件类型处理内容
-                val backupContent = if (latestBackup.endsWith(".zip")) {
-                    // ZIP 文件处理
-                    ZipInputStream(content.inputStream()).use { zis ->
-                        zis.nextEntry?.let { entry ->
-                            if (entry.name.endsWith(".json")) {
-                                zis.readBytes().toString(Charsets.UTF_8)
-                            } else {
-                                throw Exception("Invalid backup file format")
-                            }
-                        } ?: throw Exception("Invalid backup file format")
-                    }
+                val backupContent = if (latestBackup.endsWith(".zip", ignoreCase = true)) {
+                    WebdavBackupPaths.readBackupJsonFromZip(content.inputStream())
                 } else {
-                    // JSON 文件处理
                     content.toString(Charsets.UTF_8)
                 }
 
@@ -506,7 +601,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     }
 
                     val import = LayoutImportBinding.inflate(layoutInflater)
-                    if (!json.has("profiles")) {
+                    if (io.nekohasekai.sagernet.utils.BackupCodec.resolveProfilesKey(json) == null) {
                         import.backupConfigurations.isVisible = false
                     }
                     if (!json.has("rules")) {
@@ -609,7 +704,9 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             if (setting) {
                 put("settings", JSONArray().apply {
                     io.nekohasekai.sagernet.utils.BackupCodec.exportSettingsWithDefaults(
-                        PublicDatabase.kvPairDao.all()
+                        io.nekohasekai.sagernet.utils.BackupCodec.filterExportableSettings(
+                            PublicDatabase.kvPairDao.all()
+                        )
                     ).forEach {
                         put(it.toBase64Str())
                     }
@@ -681,7 +778,9 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
 
         try {
-            val bytes = requireContext().contentResolver.openInputStream(file)!!.use { it.readBytes() }
+            val bytes = requireContext().contentResolver.openInputStream(file)!!.use {
+                WebdavBackupPaths.readBoundedBytes(it, WebdavBackupPaths.MAX_BACKUP_BYTES)
+            }
             val parsed = ThroneDesktopBackupImporter.parse(bytes, app.cacheDir)
             onMainDispatcher {
                 if (!isAdded) {
@@ -762,18 +861,11 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
         try {
             val content = requireContext().contentResolver.openInputStream(file)!!.use { input ->
-                if (fileName.endsWith(".zip")) {
-                    ZipInputStream(BufferedInputStream(input)).use { zis ->
-                        zis.nextEntry?.let { entry ->
-                            if (entry.name.endsWith(".json")) {
-                                zis.readBytes().toString(Charsets.UTF_8)
-                            } else {
-                                throw Exception("Invalid backup file format")
-                            }
-                        } ?: throw Exception("Invalid backup file format")
-                    }
+                if (fileName.endsWith(".zip", ignoreCase = true)) {
+                    WebdavBackupPaths.readBackupJsonFromZip(input)
                 } else {
-                    input.readBytes().toString(Charsets.UTF_8)
+                    WebdavBackupPaths.readBoundedBytes(input, WebdavBackupPaths.MAX_BACKUP_BYTES)
+                        .toString(Charsets.UTF_8)
                 }
             }
 
@@ -833,36 +925,43 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
     ) {
         val profileKey = io.nekohasekai.sagernet.utils.BackupCodec.resolveProfilesKey(content)
-        if (profile && profileKey != null) {
-            val profiles = mutableListOf<ProxyEntity>()
+        val decodedProfiles = if (profile && profileKey != null) {
             val jsonProfiles = content.getJSONArray(profileKey)
-            for (i in 0 until jsonProfiles.length()) {
-                val data = Util.b64Decode(jsonProfiles[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                profiles.add(ProxyEntity.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+            ArrayList<ProxyEntity>(jsonProfiles.length()).apply {
+                for (i in 0 until jsonProfiles.length()) {
+                    val data = Util.b64Decode(jsonProfiles.getString(i))
+                    val parcel = Parcel.obtain()
+                    try {
+                        parcel.unmarshall(data, 0, data.size)
+                        parcel.setDataPosition(0)
+                        add(ProxyEntity.CREATOR.createFromParcel(parcel))
+                    } finally {
+                        parcel.recycle()
+                    }
+                }
             }
-            SagerDatabase.proxyDao.reset()
-            SagerDatabase.proxyDao.insert(profiles)
+        } else null
 
-            val groups = mutableListOf<ProxyGroup>()
+        val decodedGroups = if (profile && profileKey != null) {
             val jsonGroups = content.getJSONArray("groups")
-            for (i in 0 until jsonGroups.length()) {
-                val data = Util.b64Decode(jsonGroups[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                groups.add(ProxyGroup.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+            ArrayList<ProxyGroup>(jsonGroups.length()).apply {
+                for (i in 0 until jsonGroups.length()) {
+                    val data = Util.b64Decode(jsonGroups.getString(i))
+                    val parcel = Parcel.obtain()
+                    try {
+                        parcel.unmarshall(data, 0, data.size)
+                        parcel.setDataPosition(0)
+                        add(ProxyGroup.CREATOR.createFromParcel(parcel))
+                    } finally {
+                        parcel.recycle()
+                    }
+                }
             }
-            SagerDatabase.groupDao.reset()
-            SagerDatabase.groupDao.insert(groups)
-        }
-        if (rule && content.has("rules")) {
+        } else null
+
+        val decodedRules = if (rule && content.has("rules")) {
             val jsonRules = content.getJSONArray("rules")
-            val rules = io.nekohasekai.sagernet.utils.BackupCodec.decodeRules(jsonRules) { b64 ->
+            io.nekohasekai.sagernet.utils.BackupCodec.decodeRules(jsonRules) { b64 ->
                 val data = Util.b64Decode(b64)
                 val parcel = Parcel.obtain()
                 try {
@@ -873,22 +972,44 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     parcel.recycle()
                 }
             }
-            SagerDatabase.rulesDao.reset()
-            SagerDatabase.rulesDao.insert(rules)
-        }
-        if (setting && content.has("settings")) {
-            val settings = mutableListOf<KeyValuePair>()
+        } else null
+
+        val decodedSettings = if (setting && content.has("settings")) {
             val jsonSettings = content.getJSONArray("settings")
-            for (i in 0 until jsonSettings.length()) {
-                val data = Util.b64Decode(jsonSettings[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                settings.add(KeyValuePair.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+            ArrayList<KeyValuePair>(jsonSettings.length()).apply {
+                for (i in 0 until jsonSettings.length()) {
+                    val data = Util.b64Decode(jsonSettings.getString(i))
+                    val parcel = Parcel.obtain()
+                    try {
+                        parcel.unmarshall(data, 0, data.size)
+                        parcel.setDataPosition(0)
+                        add(KeyValuePair.CREATOR.createFromParcel(parcel))
+                    } finally {
+                        parcel.recycle()
+                    }
+                }
             }
-            PublicDatabase.kvPairDao.reset()
-            PublicDatabase.kvPairDao.insert(settings)
+        } else null
+
+        if (decodedProfiles != null && decodedGroups != null || decodedRules != null) {
+            SagerDatabase.instance.runInTransaction {
+                if (decodedProfiles != null && decodedGroups != null) {
+                    SagerDatabase.proxyDao.reset()
+                    SagerDatabase.proxyDao.insert(decodedProfiles)
+                    SagerDatabase.groupDao.reset()
+                    SagerDatabase.groupDao.insert(decodedGroups)
+                }
+                if (decodedRules != null) {
+                    SagerDatabase.rulesDao.reset()
+                    SagerDatabase.rulesDao.insert(decodedRules)
+                }
+            }
+        }
+        if (decodedSettings != null) {
+            PublicDatabase.instance.runInTransaction {
+                PublicDatabase.kvPairDao.reset()
+                PublicDatabase.kvPairDao.insert(decodedSettings)
+            }
         }
     }
 

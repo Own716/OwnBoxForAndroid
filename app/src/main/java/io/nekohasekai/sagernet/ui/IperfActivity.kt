@@ -105,6 +105,7 @@ class IperfActivity : ThemedActivity() {
         setupHostControls()
         populateQuickHosts()
         refreshServerCard()
+        updateActionButtonUi()
 
         binding.iperfActionBtn.setOnClickListener {
             if (isServerRole) {
@@ -429,15 +430,18 @@ class IperfActivity : ThemedActivity() {
         updateKeepScreenOn()
         val active = if (isServerRole) serverRunning else clientRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val stopRed = Color.parseColor("#D93025")
-        binding.iperfActionBtn.backgroundTintList = ColorStateList.valueOf(if (active) stopRed else primary)
-        binding.iperfActionBtn.setText(
-            when {
-                isServerRole && active -> R.string.toolbox_iperf_stop_server_cta
-                isServerRole -> R.string.toolbox_iperf_start_server_cta
-                active -> R.string.toolbox_iperf_stop_client_cta
-                else -> R.string.toolbox_iperf_start_client_cta
-            },
+        val idleLabel = getString(
+            if (isServerRole) R.string.toolbox_iperf_start_server_cta else R.string.toolbox_iperf_start_client_cta,
+        )
+        val stopLabel = getString(
+            if (isServerRole) R.string.toolbox_iperf_stop_server_cta else R.string.toolbox_iperf_stop_client_cta,
+        )
+        ToolboxUiHelper.styleActionButton(
+            binding.iperfActionBtn,
+            isRunning = active,
+            idleBgColor = primary,
+            idleText = idleLabel,
+            stopText = stopLabel,
         )
         copyMenuItem?.isVisible = (lastState != null)
     }

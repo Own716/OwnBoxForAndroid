@@ -43,8 +43,10 @@ import moe.matsuri.nb4a.utils.Util
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import org.yaml.snakeyaml.TypeDescription
+import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.nodes.Tag
 import androidx.core.net.toUri
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -171,6 +173,9 @@ object RawUpdater : GroupUpdater() {
                 }
 
                 val contentStr = Util.getStringBox(response.contentString)
+                if (contentStr.length > 16 * 1024 * 1024) {
+                    error("Subscription payload exceeds maximum allowed size")
+                }
                 val parsed = parseRaw(contentStr)
                 if (!parsed.isNullOrEmpty()) {
                     fetchedProxies = parsed
@@ -537,10 +542,20 @@ object RawUpdater : GroupUpdater() {
             // clash & meta
 
             try {
-
-                val yaml = Yaml().apply {
-                    addTypeDescription(TypeDescription(String::class.java, "str"))
-                }.loadAs(text, Map::class.java)
+                val loaderOptions = LoaderOptions().apply {
+                    codePointLimit = 10 * 1024 * 1024
+                    maxAliasesForCollections = 50
+                    nestingDepthLimit = 50
+                    isAllowRecursiveKeys = false
+                    isAllowDuplicateKeys = true
+                }
+                val safeConstructor = object : SafeConstructor(loaderOptions) {
+                    init {
+                        yamlConstructors[Tag("str")] = yamlConstructors[Tag.STR]
+                    }
+                }
+                val yaml = (Yaml(safeConstructor).load<Any?>(text) as? Map<String, Any?>)
+                    ?: error(app.getString(R.string.no_proxies_found_in_file))
 
                 val globalClientFingerprint = yaml["global-client-fingerprint"]?.toString() ?: ""
 

@@ -172,17 +172,22 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
         binding.switchLanSharing.isChecked = DataStore.allowAccess
         binding.switchLanSharing.setOnCheckedChangeListener { _, isChecked ->
             if (DataStore.allowAccess != isChecked) {
-                DataStore.allowAccess = isChecked
-                if (isChecked) {
-                    ensureLocalNetworkPermissionIfNeeded()
+                if (isChecked && !DataStore.mixedInboundNeedsAuth) {
+                    binding.switchLanSharing.isChecked = false
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.lan_sharing_no_auth_confirm_title)
+                        .setMessage(R.string.lan_sharing_no_auth_confirm_msg)
+                        .setPositiveButton(R.string.lan_sharing_configure_auth) { _, _ ->
+                            showAuthDialog()
+                        }
+                        .setNeutralButton(R.string.lan_sharing_enable_anyway) { _, _ ->
+                            enableLanSharing()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
                 } else {
-                    clientAggregator.clear()
-                    pollClientDevices()
+                    applyLanSharingEnabled(isChecked)
                 }
-                updateUIState()
-                restartServiceIfNeeded(
-                    if (isChecked) R.string.lan_sharing_turn_on else R.string.lan_sharing_turn_off
-                )
             }
         }
 
@@ -192,8 +197,10 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
 
         // 热点主机名 (IP) 复制
         val copyHotspotHostAction = {
-            val ip = detectedHotspotIp ?: "192.168.43.1"
-            copyToClipboard(ip, getString(R.string.lan_sharing_copied_ip, ip))
+            if (isHotspotCurrentlyActive) {
+                val ip = detectedHotspotIp ?: "192.168.43.1"
+                copyToClipboard(ip, getString(R.string.lan_sharing_copied_ip, ip))
+            }
         }
         binding.btnCopyHotspotIp.setOnClickListener { copyHotspotHostAction() }
 
@@ -453,16 +460,20 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             binding.textHotspotIp.text = ip
             binding.badgeHotspotStatus.text = getString(R.string.lan_sharing_hotspot_detected)
             binding.badgeHotspotStatus.setTextColor(primaryColor)
+            binding.btnCopyHotspotIp.isEnabled = true
+            binding.btnCopyHotspotIp.alpha = 1.0f
             if (ip != "192.168.43.1") {
-                binding.textHotspotDesc.text = "检测到本机热点分配网关为 $ip，其他设备连接热点后请在代理主机填入此 IP"
+                binding.textHotspotDesc.text = getString(R.string.lan_sharing_hotspot_ip_hint, ip)
             } else {
                 binding.textHotspotDesc.text = getString(R.string.lan_sharing_hotspot_desc)
             }
         } else {
-            binding.textHotspotIp.text = "192.168.43.1"
+            binding.textHotspotIp.text = getString(R.string.lan_sharing_hotspot_inactive_default)
             binding.badgeHotspotStatus.text = getString(R.string.lan_sharing_hotspot_not_active)
             binding.badgeHotspotStatus.setTextColor(secondaryColor)
             binding.textHotspotDesc.text = getString(R.string.lan_sharing_hotspot_hint_off)
+            binding.btnCopyHotspotIp.isEnabled = false
+            binding.btnCopyHotspotIp.alpha = 0.5f
         }
         binding.textHotspotPort.text = port.toString()
 
@@ -483,10 +494,31 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
         updateUIState()
     }
 
+    private fun enableLanSharing() {
+        binding.switchLanSharing.isChecked = true
+        applyLanSharingEnabled(true)
+    }
+
+    private fun applyLanSharingEnabled(isChecked: Boolean) {
+        DataStore.allowAccess = isChecked
+        if (isChecked) {
+            ensureLocalNetworkPermissionIfNeeded()
+        } else {
+            clientAggregator.clear()
+            pollClientDevices()
+        }
+        updateUIState()
+        restartServiceIfNeeded(
+            if (isChecked) R.string.lan_sharing_turn_on else R.string.lan_sharing_turn_off,
+        )
+    }
+
     private fun updateUIState() {
         val enabled = DataStore.allowAccess
         val port = DataStore.mixedPort
-        val hasAuth = DataStore.mixedUsername.isNotBlank()
+        val proxyOnlyMode = DataStore.serviceMode == Key.MODE_PROXY
+        val hasCreds = DataStore.mixedUsername.isNotBlank() && DataStore.mixedPassword.isNotBlank()
+        val effectiveAuth = DataStore.mixedInboundNeedsAuth
         val isStarted = DataStore.serviceState.started
         val isConnecting = DataStore.serviceState == BaseService.State.Connecting || isRestarting
 
@@ -515,16 +547,20 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             binding.imgHeroStatus.setColorFilter(secondary)
         }
 
-        val authSummary = if (hasAuth) getString(R.string.lan_sharing_auth_enabled) else getString(R.string.lan_sharing_auth_none)
+        val authSummary = when {
+            effectiveAuth -> getString(R.string.lan_sharing_auth_enabled)
+            proxyOnlyMode && hasCreds -> getString(R.string.lan_sharing_auth_proxy_mode_inactive)
+            else -> getString(R.string.lan_sharing_auth_none)
+        }
         binding.textHeroSubtitle.text = getString(R.string.lan_sharing_status_sub, port, authSummary)
 
         // 认证行
-        binding.textAuthStatus.text = if (hasAuth) {
-            "${DataStore.mixedUsername} : ••••••"
-        } else {
-            getString(R.string.lan_sharing_auth_none)
+        binding.textAuthStatus.text = when {
+            effectiveAuth -> "${DataStore.mixedUsername} : ••••••"
+            proxyOnlyMode && hasCreds -> getString(R.string.lan_sharing_auth_proxy_mode_inactive)
+            else -> getString(R.string.lan_sharing_auth_none)
         }
-        binding.btnAuthAction.text = if (hasAuth) getString(R.string.action_edit) else getString(R.string.settings)
+        binding.btnAuthAction.text = if (hasCreds) getString(R.string.action_edit) else getString(R.string.settings)
     }
 
     // --- 活跃代理设备监控核心逻辑 ---
@@ -867,6 +903,10 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val user = userEdit.text.toString().trim()
                 val pass = passEdit.text.toString().trim()
+                if ((user.isNotEmpty() && pass.isEmpty()) || (user.isEmpty() && pass.isNotEmpty())) {
+                    Toast.makeText(this, R.string.lan_sharing_auth_need_password, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 DataStore.mixedUsername = user
                 DataStore.mixedPassword = pass
                 updateUIState()

@@ -77,17 +77,26 @@ object DashboardManager {
             throw IllegalArgumentException("URL cannot be empty")
         }
         val lower = trimmed.lowercase(Locale.ROOT)
-        if (lower.startsWith("javascript:") || lower.startsWith("file:") ||
-            lower.startsWith("content:") || lower.startsWith("data:") ||
-            lower.startsWith("intent:") || lower.startsWith("about:")
-        ) {
-            throw IllegalArgumentException("Unsupported or dangerous URL scheme")
+        val schemeMatch = Regex("^([a-z][a-z0-9+.-]*):").find(lower)
+        if (schemeMatch != null) {
+            val scheme = schemeMatch.groupValues[1]
+            val rest = lower.substring(scheme.length + 1)
+            val isPortLike = rest.isNotEmpty() && rest[0].isDigit()
+            if (!isPortLike && scheme != "http" && scheme != "https") {
+                throw IllegalArgumentException("Unsupported or dangerous URL scheme: $scheme")
+            }
         }
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             trimmed = if (lower.startsWith("//")) "http:$trimmed" else "http://$trimmed"
         }
         val httpUrl = trimmed.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Invalid URL format: unable to parse host or port")
+        if (httpUrl.scheme != "http" && httpUrl.scheme != "https") {
+            throw IllegalArgumentException("Unsupported URL scheme: ${httpUrl.scheme}")
+        }
+        if (httpUrl.host.isBlank()) {
+            throw IllegalArgumentException("URL host cannot be empty")
+        }
         return httpUrl.toString()
     }
 
@@ -99,7 +108,9 @@ object DashboardManager {
             try {
                 val arr = JSONArray(jsonStr)
                 for (i in 0 until arr.length()) {
-                    list.add(DashboardItem.fromJsonObject(arr.getJSONObject(i)))
+                    val item = DashboardItem.fromJsonObject(arr.getJSONObject(i))
+                    val safeUrl = runCatching { normalizeUrl(item.url) }.getOrNull() ?: continue
+                    list.add(item.copy(url = safeUrl))
                 }
             } catch (e: Exception) {
                 Logs.w("Failed to parse customDashboardListJson: ${e.message}")

@@ -23,8 +23,11 @@ class DashboardManagerTest {
             "file:///data/data/com.ownbox.app/databases",
             "content://telephony/siminfo",
             "data:text/html,<html>Evil</html>",
+            "vbscript:msgbox(1)",
+            "customscheme://open",
             "intent:#Intent;action=android.intent.action.VIEW;end",
             "about:blank",
+            "   ",
             ""
         )
         for (url in dangerousUrls) {

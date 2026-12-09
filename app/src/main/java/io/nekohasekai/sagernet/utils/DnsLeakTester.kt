@@ -246,6 +246,73 @@ object DnsLeakTester {
         return sb.toString().trim()
     }
 
+    fun formatReport(context: android.content.Context, report: DnsLeakReport): String {
+        val sb = StringBuilder()
+        val stateLabel = if (report.serviceRunning) {
+            context.getString(io.nekohasekai.sagernet.R.string.dns_leak_status_running)
+        } else {
+            context.getString(io.nekohasekai.sagernet.R.string.dns_leak_status_stopped)
+        }
+        val modeLabel = when (report.serviceMode) {
+            Key.MODE_VPN -> context.getString(io.nekohasekai.sagernet.R.string.dns_leak_mode_vpn)
+            Key.MODE_PROXY -> context.getString(io.nekohasekai.sagernet.R.string.dns_leak_mode_proxy)
+            else -> report.serviceMode
+        }
+        sb.append(stateLabel).append(" (").append(modeLabel).append(")\n")
+
+        when {
+            !report.serviceRunning -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_fakeip_not_running))
+            report.serviceMode == Key.MODE_PROXY -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_fakeip_proxy_na))
+            !report.fakeIp.enabledInSettings -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_fakeip_disabled))
+            report.fakeIp.active -> sb.append(
+                context.getString(
+                    io.nekohasekai.sagernet.R.string.dns_leak_fakeip_verified,
+                    report.fakeIp.resolvedIps.joinToString(", ")
+                )
+            )
+            else -> {
+                val detail = report.fakeIp.resolvedIps.ifEmpty {
+                    listOf(report.fakeIp.note.ifBlank { context.getString(io.nekohasekai.sagernet.R.string.dns_leak_no_result) })
+                }.joinToString(", ")
+                sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_fakeip_unverified, detail))
+            }
+        }
+        sb.append('\n')
+
+        sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_egress_label))
+        if (!report.egressIp.isNullOrBlank()) {
+            val locSuffix = report.egressLoc?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            sb.append(report.egressIp).append(locSuffix)
+        } else {
+            sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_egress_unavailable))
+        }
+        sb.append('\n')
+
+        sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_proxy_dns_label))
+        if (report.proxyDns != null) {
+            val geo = report.proxyDns.geo.ifBlank { "-" }
+            sb.append(report.proxyDns.ip).append(" (").append(geo).append(")")
+        } else {
+            sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_egress_unavailable))
+        }
+        sb.append('\n')
+
+        if (report.systemDns != null) {
+            val geo = report.systemDns.geo.ifBlank { "-" }
+            sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_sys_dns_label))
+                .append(report.systemDns.ip).append(" (").append(geo).append(")\n")
+        }
+
+        sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_conclusion_prefix))
+        when (report.verdict) {
+            LeakVerdict.SAFE -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_verdict_safe))
+            LeakVerdict.LEAK_RISK -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_verdict_risk))
+            LeakVerdict.DIRECT_NOT_RUNNING -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_verdict_not_running))
+            LeakVerdict.INCONCLUSIVE -> sb.append(context.getString(io.nekohasekai.sagernet.R.string.dns_leak_verdict_inconclusive))
+        }
+        return sb.toString().trim()
+    }
+
     suspend fun runFullCheck(): DnsLeakReport = withContext(Dispatchers.IO) {
         val serviceRunning = DataStore.serviceState.started
         val serviceMode = DataStore.serviceMode

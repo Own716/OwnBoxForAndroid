@@ -580,6 +580,8 @@
         <item name="colorMaterial100">@color/material_amber_100</item>
         <item name="colorMaterial300">@color/material_amber_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_amber</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Blue" parent="Theme.SagerNet">
@@ -616,6 +618,8 @@
         <item name="colorMaterial100">@color/material_cyan_100</item>
         <item name="colorMaterial300">@color/material_cyan_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_cyan</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.DeepOrange" parent="Theme.SagerNet">
@@ -652,6 +656,8 @@
         <item name="colorMaterial100">@color/material_grey_100</item>
         <item name="colorMaterial300">@color/material_grey_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_grey</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Indigo" parent="Theme.SagerNet">
@@ -670,6 +676,8 @@
         <item name="colorMaterial100">@color/material_light_blue_100</item>
         <item name="colorMaterial300">@color/material_light_blue_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_light_blue</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.LightGreen" parent="Theme.SagerNet">
@@ -679,6 +687,8 @@
         <item name="colorMaterial100">@color/material_light_green_100</item>
         <item name="colorMaterial300">@color/material_light_green_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_light_green</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Lime" parent="Theme.SagerNet">
@@ -688,6 +698,8 @@
         <item name="colorMaterial100">@color/material_lime_100</item>
         <item name="colorMaterial300">@color/material_lime_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_lime</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Orange" parent="Theme.SagerNet">
@@ -697,6 +709,8 @@
         <item name="colorMaterial100">@color/material_orange_100</item>
         <item name="colorMaterial300">@color/material_orange_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_orange</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Purple" parent="Theme.SagerNet">
@@ -744,6 +758,8 @@
         <item name="colorMaterial100">@color/material_amber_100</item>
         <item name="colorMaterial300">@color/material_amber_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_amber</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Blue" parent="Theme.SagerNet.Dialog">
@@ -780,6 +796,8 @@
         <item name="colorMaterial100">@color/material_cyan_100</item>
         <item name="colorMaterial300">@color/material_cyan_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_cyan</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.DeepOrange" parent="Theme.SagerNet.Dialog">
@@ -816,6 +834,8 @@
         <item name="colorMaterial100">@color/material_grey_100</item>
         <item name="colorMaterial300">@color/material_grey_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_grey</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Indigo" parent="Theme.SagerNet.Dialog">
@@ -834,6 +854,8 @@
         <item name="colorMaterial100">@color/material_light_blue_100</item>
         <item name="colorMaterial300">@color/material_light_blue_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_light_blue</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.LightGreen" parent="Theme.SagerNet.Dialog">
@@ -843,6 +865,8 @@
         <item name="colorMaterial100">@color/material_light_green_100</item>
         <item name="colorMaterial300">@color/material_light_green_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_light_green</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Lime" parent="Theme.SagerNet.Dialog">
@@ -852,6 +876,8 @@
         <item name="colorMaterial100">@color/material_lime_100</item>
         <item name="colorMaterial300">@color/material_lime_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_lime</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Orange" parent="Theme.SagerNet.Dialog">
@@ -861,6 +887,8 @@
         <item name="colorMaterial100">@color/material_orange_100</item>
         <item name="colorMaterial300">@color/material_orange_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_orange</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Purple" parent="Theme.SagerNet.Dialog">

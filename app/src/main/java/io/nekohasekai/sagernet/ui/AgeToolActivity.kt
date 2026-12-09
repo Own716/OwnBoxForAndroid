@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
 import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
@@ -47,6 +49,8 @@ class AgeToolActivity : ThemedActivity() {
     private var selectedInputName: String = "file"
     private var pendingOutputFile: File? = null
     private var outputText: String = ""
+    private var encryptKeyDraft: String = ""
+    private var decryptKeyDraft: String = ""
     private var copyMenuItem: MenuItem? = null
 
     private val openFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -70,13 +74,17 @@ class AgeToolActivity : ThemedActivity() {
         }
         runOnDefaultDispatcher {
             val ok = runCatching {
-                contentResolver.openOutputStream(outUri)?.use { out ->
-                    src.inputStream().use { inp -> inp.copyTo(out) }
+                val out = contentResolver.openOutputStream(outUri)
+                    ?: throw IllegalStateException("Cannot open output stream")
+                out.use { stream ->
+                    src.inputStream().use { inp -> inp.copyTo(stream) }
                 }
                 true
             }.getOrDefault(false)
-            src.delete()
-            pendingOutputFile = null
+            if (ok) {
+                src.delete()
+                pendingOutputFile = null
+            }
             onMainDispatcher {
                 if (isFinishing || isDestroyed) return@onMainDispatcher
                 binding.ageResultCard.isVisible = true
@@ -86,7 +94,8 @@ class AgeToolActivity : ThemedActivity() {
                     binding.ageOutputText.text = getString(R.string.toolbox_age_file_saved, selectedInputName)
                 } else {
                     showBadge(getString(R.string.error_title), false)
-                    binding.ageOutputText.text = getString(R.string.toolbox_error_network)
+                    binding.ageOutputText.setTextColor(Color.parseColor("#D32F2F"))
+                    binding.ageOutputText.text = getString(R.string.toolbox_age_save_failed)
                 }
                 binding.ageExecuteBtn.isEnabled = true
             }
@@ -142,6 +151,8 @@ class AgeToolActivity : ThemedActivity() {
     private fun setupVisualStyles() {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
+        val onPrimary = ToolboxUiHelper.resolveHighContrastForeground(primary)
+        val accentText = ToolboxUiHelper.resolveReadableAccentTextColor(this, primary)
         binding.ageOpTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.ageKeyTypeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.ageAuthTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
@@ -149,8 +160,12 @@ class AgeToolActivity : ThemedActivity() {
             ColorUtils.setAlphaComponent(textPrimary, 12),
             dp2px(12).toFloat(),
         )
+        binding.ageGenKeyPairBtn.backgroundTintList = ColorStateList.valueOf(primary)
+        binding.ageGenKeyPairBtn.setTextColor(onPrimary)
+        binding.ageExecuteBtn.backgroundTintList = ColorStateList.valueOf(primary)
+        binding.ageExecuteBtn.setTextColor(onPrimary)
         binding.ageDerivePublicBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(primary, 24))
-        binding.ageDerivePublicBtn.setTextColor(primary)
+        binding.ageDerivePublicBtn.setTextColor(accentText)
         binding.ageDerivePublicBtn.elevation = 0f
         binding.ageDerivePublicBtn.stateListAnimator = null
     }
@@ -158,6 +173,11 @@ class AgeToolActivity : ThemedActivity() {
     private fun setupTabs() {
         val opTabs = listOf(binding.tabAgeKeys, binding.tabAgeEncrypt, binding.tabAgeDecrypt)
         fun selectOp(idx: Int) {
+            if (topTabIndex == 1) {
+                encryptKeyDraft = binding.ageKeyInput.text?.toString().orEmpty()
+            } else if (topTabIndex == 2) {
+                decryptKeyDraft = binding.ageKeyInput.text?.toString().orEmpty()
+            }
             topTabIndex = idx
             encryptMode = (idx == 1)
             ToolboxUiHelper.styleSegmentedGroup(opTabs, idx, this)
@@ -172,6 +192,7 @@ class AgeToolActivity : ThemedActivity() {
                 binding.agePayloadHeaderLabel.setText(if (encryptMode) R.string.toolbox_age_target_text else R.string.toolbox_age_op_decrypt)
                 binding.ageExecuteBtn.setText(if (encryptMode) R.string.toolbox_age_encrypt_cta else R.string.toolbox_age_decrypt_cta)
                 binding.ageKeyEyeBtn.isVisible = !encryptMode
+                binding.ageKeyInput.setText(if (encryptMode) encryptKeyDraft else decryptKeyDraft)
                 applyCryptKeyMask()
             }
         }
@@ -211,6 +232,7 @@ class AgeToolActivity : ThemedActivity() {
         binding.keySecretEyeBtn.setImageResource(
             if (secretVisibleKeysTab) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24
         )
+        binding.keySecretEyeBtn.contentDescription = getString(R.string.toolbox_age_a11y_toggle_secret)
         if (sel >= 0) binding.keySecretInput.setSelection(sel.coerceAtMost(binding.keySecretInput.text.length))
     }
 
@@ -225,6 +247,7 @@ class AgeToolActivity : ThemedActivity() {
         binding.ageKeyEyeBtn.setImageResource(
             if (secretVisibleCryptTab) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24
         )
+        binding.ageKeyEyeBtn.contentDescription = getString(R.string.toolbox_age_a11y_toggle_secret)
         if (sel >= 0) binding.ageKeyInput.setSelection(sel.coerceAtMost(binding.ageKeyInput.text.length))
     }
 
@@ -294,6 +317,7 @@ class AgeToolActivity : ThemedActivity() {
                 Toast.makeText(this, R.string.toolbox_age_missing_key_toast, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            encryptKeyDraft = pub
             binding.tabAuthKey.performClick()
             binding.tabAgeEncrypt.performClick()
             binding.ageKeyInput.setText(pub)
@@ -305,6 +329,7 @@ class AgeToolActivity : ThemedActivity() {
                 Toast.makeText(this, R.string.toolbox_age_missing_key_toast, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            decryptKeyDraft = sec
             binding.tabAuthKey.performClick()
             binding.tabAgeDecrypt.performClick()
             binding.ageKeyInput.setText(sec)
@@ -520,7 +545,15 @@ class AgeToolActivity : ThemedActivity() {
 
     private fun copyToClipboard(label: String, text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        val isSensitive = label == "AgeSecret" || (label == "AgeResult" && !encryptMode)
+        val clip = ClipData.newPlainText(label, text).apply {
+            if (isSensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                description.extras = PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+            }
+        }
+        cm.setPrimaryClip(clip)
         Toast.makeText(this, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
     }
 

@@ -90,6 +90,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         setupRouteToggles()
         setupServerPicker()
         refreshRouteStatusCard()
+        setRunningUi(false)
 
         binding.stunTest.setOnClickListener {
             if (running) stopTest() else doTest()
@@ -308,14 +309,12 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val stopRed = Color.parseColor("#D93025")
-        binding.stunTest.backgroundTintList = ColorStateList.valueOf(if (isRunning) stopRed else primary)
-        binding.stunTest.setText(
-            when {
-                isRunning -> R.string.toolbox_nat_stop_cta
-                lastState != null -> R.string.toolbox_retest
-                else -> R.string.toolbox_nat_start_cta
-            },
+        ToolboxUiHelper.styleActionButton(
+            binding.stunTest,
+            isRunning = isRunning,
+            idleBgColor = primary,
+            idleText = getString(if (lastState != null) R.string.toolbox_retest else R.string.toolbox_nat_start_cta),
+            stopText = getString(R.string.toolbox_nat_stop_cta),
         )
         binding.waitLayout.isVisible = isRunning
         copyMenuItem?.isVisible = (lastState != null)

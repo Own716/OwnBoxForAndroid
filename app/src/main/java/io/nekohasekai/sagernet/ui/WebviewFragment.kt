@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
@@ -33,6 +34,7 @@ import io.nekohasekai.sagernet.ui.dashboard.DashboardManager
 import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.utils.WebViewUtil
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -76,15 +78,23 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
         // webview
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         mWebView = binding.webview
+        @Suppress("DEPRECATION")
         mWebView.settings.apply {
             domStorageEnabled = true
             javaScriptEnabled = true
-            allowFileAccess = true
-            // 允许 HTTPS 外部面板（如 https://board.zash.run.place/）安全请求本地 HTTP Clash API（http://127.0.0.1:9090）
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
         }
         mWebView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val http = request?.url?.toString()?.toHttpUrlOrNull()
+                return http == null || (http.scheme != "http" && http.scheme != "https")
+            }
+
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString()?.toHttpUrlOrNull() ?: return null
                 if (!request.isForMainFrame || request.method != "GET" ||
@@ -123,12 +133,10 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (url != null) {
-                    if (url.contains("zash") || url.contains("run.place") || url.contains("board")) {
-                        injectZashboardAutoConnect(view)
-                    } else if (url.contains("metacubex") || url.contains("metacubexd")) {
-                        injectMetaCubeXDAutoConnect(view)
-                    }
+                if (isExactZashboardOrigin(url)) {
+                    injectZashboardAutoConnect(view)
+                } else if (isExactMetaCubeXDOrigin(url)) {
+                    injectMetaCubeXDAutoConnect(view)
                 }
             }
         }
@@ -155,11 +163,23 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
             mapOf("Cache-Control" to "no-store"), html.byteInputStream())
     }
 
+    private fun isExactZashboardOrigin(url: String?): Boolean {
+        val http = url?.toHttpUrlOrNull() ?: return false
+        return http.scheme == "https" && http.host.equals("board.zash.run.place", ignoreCase = true)
+    }
+
+    private fun isExactMetaCubeXDOrigin(url: String?): Boolean {
+        val http = url?.toHttpUrlOrNull() ?: return false
+        return http.scheme == "https" &&
+            http.host.equals("metacubex.github.io", ignoreCase = true) &&
+            http.encodedPath.startsWith("/metacubexd")
+    }
+
     private fun injectZashboardAutoConnect(view: WebView?) {
-        val secret = DataStore.clashApiSecret
+        val secretJson = JSONObject.quote(DataStore.clashApiSecret)
         val js = """
             (function() {
-                var secret = "$secret";
+                var secret = $secretJson;
                 var listKey = "setup/api-list";
                 var activeKey = "setup/active-uuid";
 
@@ -274,10 +294,10 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
     }
 
     private fun injectMetaCubeXDAutoConnect(view: WebView?) {
-        val secret = DataStore.clashApiSecret
+        val secretJson = JSONObject.quote(DataStore.clashApiSecret)
         val js = """
             (function() {
-                var secret = "$secret";
+                var secret = $secretJson;
                 var localUrl = "http://127.0.0.1:9090";
 
                 // 1. 同步注入与自愈 Pinia / useLocalStorage 状态
@@ -379,11 +399,12 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
     }
 
     private fun buildEffectiveDashboardUrl(url: String): String {
-        val secret = DataStore.clashApiSecret
-        val normalized = runCatching { DashboardManager.normalizeUrl(url) }.getOrDefault(url)
+        val secret = Uri.encode(DataStore.clashApiSecret)
+        val normalized = runCatching { DashboardManager.normalizeUrl(url) }
+            .getOrDefault(DashboardManager.PRESET_YACD_URL)
         return when {
             normalized.startsWith("https://board.zash.run.place/#/setup") -> DashboardManager.PRESET_ZASHBOARD_URL
-            (normalized.contains("metacubex") || normalized.contains("metacubexd")) && !normalized.contains("hostname=") -> {
+            isExactMetaCubeXDOrigin(normalized) && !normalized.contains("hostname=") -> {
                 val clean = normalized.trimEnd('/')
                 "$clean/#/setup?hostname=127.0.0.1&port=9090&secret=$secret&http=true"
             }
@@ -393,6 +414,12 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
 
     private fun loadDashboard(url: String) {
         val targetUrl = buildEffectiveDashboardUrl(url)
+        val trustedHttpsPreset = isExactZashboardOrigin(targetUrl) || isExactMetaCubeXDOrigin(targetUrl)
+        mWebView.settings.mixedContentMode = if (trustedHttpsPreset) {
+            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        } else {
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
         mWebView.loadUrl(targetUrl)
         updateToolbarSubtitle()
     }

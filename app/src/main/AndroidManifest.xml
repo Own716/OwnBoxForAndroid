@@ -569,6 +569,10 @@
         </receiver>
 
         <receiver
+            android:name="io.nekohasekai.sagernet.widget.OwnBoxWidgetActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider"
             android:exported="true"
             android:label="@string/widget_name">

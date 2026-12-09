@@ -56,7 +56,9 @@ object BackupHelper {
             }
             if (setting) {
                 put("settings", JSONArray().apply {
-                    BackupCodec.exportSettingsWithDefaults(PublicDatabase.kvPairDao.all()).forEach {
+                    BackupCodec.exportSettingsWithDefaults(
+                        BackupCodec.filterExportableSettings(PublicDatabase.kvPairDao.all())
+                    ).forEach {
                         put(it.toBase64Str())
                     }
                 })

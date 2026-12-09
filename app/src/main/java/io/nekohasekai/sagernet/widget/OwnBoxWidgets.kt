@@ -172,7 +172,7 @@ object OwnBoxWidgetHelper {
     }
 
     private fun getPendingIntents(context: Context): Triple<PendingIntent, PendingIntent, PendingIntent> {
-        val toggleIntent = Intent(context, OwnBoxWidgetProvider::class.java).apply {
+        val toggleIntent = Intent(context, OwnBoxWidgetActionReceiver::class.java).apply {
             action = ACTION_TOGGLE
         }
         val togglePending = PendingIntent.getBroadcast(
@@ -420,56 +420,24 @@ object OwnBoxWidgetHelper {
 }
 
 class OwnBoxWidget1x1 : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == OwnBoxWidgetHelper.ACTION_TOGGLE) {
-            OwnBoxWidgetHelper.handleToggle(context)
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         OwnBoxWidgetHelper.updateAllWidgets(context)
     }
 }
 
 class OwnBoxWidget2x2 : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == OwnBoxWidgetHelper.ACTION_TOGGLE) {
-            OwnBoxWidgetHelper.handleToggle(context)
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         OwnBoxWidgetHelper.updateAllWidgets(context)
     }
 }
 
 class OwnBoxWidget4x1 : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == OwnBoxWidgetHelper.ACTION_TOGGLE) {
-            OwnBoxWidgetHelper.handleToggle(context)
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         OwnBoxWidgetHelper.updateAllWidgets(context)
     }
 }
 
 class OwnBoxWidget4x2 : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == OwnBoxWidgetHelper.ACTION_TOGGLE) {
-            OwnBoxWidgetHelper.handleToggle(context)
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         OwnBoxWidgetHelper.updateAllWidgets(context)
     }

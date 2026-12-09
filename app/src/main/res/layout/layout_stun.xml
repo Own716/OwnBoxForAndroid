@@ -76,7 +76,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:textAppearance="?attr/textAppearanceBody2" />
 
                         <ImageView
@@ -96,13 +96,15 @@
                     <LinearLayout
                         android:id="@+id/natRuleRow"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="16dp">
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="10dp">
 
                         <ImageView
                             android:layout_width="18dp"
@@ -127,7 +129,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?attr/colorPrimary" />
                     </LinearLayout>
@@ -141,13 +143,15 @@
                     <LinearLayout
                         android:id="@+id/stunServerCard"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="16dp">
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="10dp">
 
                         <ImageView
                             android:layout_width="18dp"
@@ -172,7 +176,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="stun.voipgate.com:3478"
                             android:textAppearance="?attr/textAppearanceBody2" />
 

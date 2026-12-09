@@ -66,11 +66,22 @@ class AboutUpdateCheckTest {
         val bestPreview = AboutFragment.AboutContent.selectBestRelease(releases, targetIsPreview = true)
         assertNotNull(bestPreview)
         assertEquals("v26.11.24.29-preview", bestPreview!!.tag)
+        assertEquals(
+            "https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.11.24.29-preview",
+            bestPreview.htmlUrl,
+        )
 
         val bestFormal = AboutFragment.AboutContent.selectBestRelease(releases, targetIsPreview = false)
         assertNotNull(bestFormal)
         assertEquals("v26.12.1", bestFormal!!.tag)
         assertEquals("OwnBox v26.12.1 正式版 (Build 2)", bestFormal.displayName)
+        assertEquals(
+            "https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.12.1",
+            bestFormal.htmlUrl,
+        )
+        assertTrue(AboutFragment.AboutContent.isTrustedReleaseUrl(bestFormal.htmlUrl))
+        assertFalse(AboutFragment.AboutContent.isTrustedReleaseUrl("https://evil.example/Own716/OwnBoxForAndroid/releases/tag/v1"))
+        assertFalse(AboutFragment.AboutContent.isTrustedReleaseUrl("http://github.com/Own716/OwnBoxForAndroid/releases/tag/v1"))
         // Comparing strictly by tag ensures display suffixes like "(Build 2)" never skew semver.
         assertEquals(0, AboutFragment.AboutContent.compareVersionNames(bestFormal.tag, "26.12.1"))
     }

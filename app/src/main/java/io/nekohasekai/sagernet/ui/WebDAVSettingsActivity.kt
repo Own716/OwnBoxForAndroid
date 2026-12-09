@@ -82,6 +82,21 @@ class WebDAVSettingsActivity : ThemedActivity() {
                     editText.setSingleLine()
                     editText.setSelection(editText.text.length)
                 }
+                setOnPreferenceChangeListener { _, newValue ->
+                    val raw = (newValue as? String)?.trim().orEmpty()
+                    if (raw.isEmpty()) return@setOnPreferenceChangeListener true
+                    try {
+                        WebdavBackupPaths.validateServerUrl(raw, getString(R.string.webdav_https_required))
+                        true
+                    } catch (e: Exception) {
+                        Snackbar.make(
+                            requireView(),
+                            e.message ?: getString(R.string.webdav_https_required),
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        false
+                    }
+                }
                 summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
             }
             
@@ -130,16 +145,15 @@ class WebDAVSettingsActivity : ThemedActivity() {
                         throw Exception(getString(R.string.webdav_server_empty))
                     }
 
-                    val url = URL(server)
-                    val client = OkHttpClient.Builder()
-                        .connectTimeout(10, TimeUnit.SECONDS)
-                        .readTimeout(10, TimeUnit.SECONDS)
-                        .writeTimeout(10, TimeUnit.SECONDS)
-                        .build()
+                    val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
+                        server,
+                        getString(R.string.webdav_https_required),
+                    )
+                    val client = WebdavBackupPaths.buildHttpClient()
 
                     // 首先测试连接和认证
                     val authRequest = Request.Builder()
-                        .url(url)
+                        .url(baseHttpUrl)
                         .method("PROPFIND", null)
                         .apply {
                             val credentials = Credentials.basic(
@@ -151,30 +165,23 @@ class WebDAVSettingsActivity : ThemedActivity() {
                         }
                         .build()
 
-                    val response = client.newCall(authRequest).execute()
-                    
-                    when (response.code) {
-                        401 -> throw Exception(getString(R.string.webdav_auth_error))
-                        403 -> throw Exception(getString(R.string.webdav_permission_denied))
-                        404 -> throw Exception(getString(R.string.webdav_server_not_found))
-                        in 500..599 -> throw Exception(getString(R.string.webdav_server_error))
-                    }
+                    client.newCall(authRequest).execute().use { response ->
+                        when (response.code) {
+                            401 -> throw Exception(getString(R.string.webdav_auth_error))
+                            403 -> throw Exception(getString(R.string.webdav_permission_denied))
+                            404 -> throw Exception(getString(R.string.webdav_server_not_found))
+                            in 500..599 -> throw Exception(getString(R.string.webdav_server_error))
+                        }
 
-                    if (!response.isSuccessful) {
-                        throw Exception(getString(R.string.webdav_connect_failed, response.code))
+                        if (!response.isSuccessful) {
+                            throw Exception(getString(R.string.webdav_connect_failed, response.code))
+                        }
                     }
 
                     // 如果认证成功，再测试目录操作
                     val path = (DataStore.webdavPath ?: "").trim('/')
                     if (path.isNotBlank()) {
-                        val baseHttpUrl = server.toHttpUrlOrNull()
-                            ?: throw Exception(getString(R.string.webdav_server_not_found))
-
-                        val dirUrl = baseHttpUrl.newBuilder().apply {
-                            path.split('/').filter { it.isNotEmpty() }.forEach { segment ->
-                                addPathSegment(segment)
-                            }
-                        }.build()
+                        val dirUrl = WebdavBackupPaths.buildDirectoryUrl(baseHttpUrl, path)
 
                         val dirRequest = Request.Builder()
                             .url(dirUrl)
@@ -188,9 +195,10 @@ class WebDAVSettingsActivity : ThemedActivity() {
                             }
                             .build()
 
-                        val dirResponse = client.newCall(dirRequest).execute()
-                        if (!dirResponse.isSuccessful && dirResponse.code != 405) {  // 405 表示目录已存在
-                            throw Exception(getString(R.string.webdav_create_dir_failed))
+                        client.newCall(dirRequest).execute().use { dirResponse ->
+                            if (!dirResponse.isSuccessful && dirResponse.code != 405) {  // 405 表示目录已存在
+                                throw Exception(getString(R.string.webdav_create_dir_failed))
+                            }
                         }
                     }
 

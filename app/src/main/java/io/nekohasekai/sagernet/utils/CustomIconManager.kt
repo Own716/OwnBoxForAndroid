@@ -18,6 +18,9 @@ object CustomIconManager {
     const val FILE_TILE = "tile.png"
     const val REQUIRED_WIDTH = 512
     const val REQUIRED_HEIGHT = 512
+    private const val MAX_ICON_ZIP_ENTRIES = 32
+    private const val MAX_ICON_ENTRY_BYTES = 4 * 1024 * 1024
+    private const val MAX_ICON_TOTAL_BYTES = 8 * 1024 * 1024
 
     sealed class ImportResult {
         object Success : ImportResult()
@@ -85,9 +88,15 @@ object CustomIconManager {
 
         try {
             val extractedFiles = mutableSetOf<String>()
+            var entryCount = 0
+            var totalBytes = 0
             ZipInputStream(inputStream).use { zis ->
                 var entry: ZipEntry? = zis.nextEntry
                 while (entry != null) {
+                    entryCount++
+                    if (entryCount > MAX_ICON_ZIP_ENTRIES) {
+                        return ImportResult.SecurityError("压缩包条目数量超出限制")
+                    }
                     val entryName = entry.name
                     // 安全校验：防止 Zip 路径穿越漏洞
                     if (entryName.contains("..") || entryName.startsWith("/") || entryName.startsWith("\\")) {
@@ -96,10 +105,21 @@ object CustomIconManager {
 
                     // 规范化文件名，只接受根目录或单级文件中的 icon.png 与 tile.png
                     val fileName = File(entryName).name.lowercase()
-                    if (fileName == FILE_ICON || fileName == FILE_TILE) {
+                    if (!entry.isDirectory && (fileName == FILE_ICON || fileName == FILE_TILE)) {
                         val targetFile = File(tempDir, fileName)
+                        val buffer = ByteArray(8192)
+                        var entryBytes = 0
                         targetFile.outputStream().use { os ->
-                            zis.copyTo(os)
+                            while (true) {
+                                val read = zis.read(buffer)
+                                if (read <= 0) break
+                                entryBytes += read
+                                totalBytes += read
+                                if (entryBytes > MAX_ICON_ENTRY_BYTES || totalBytes > MAX_ICON_TOTAL_BYTES) {
+                                    return ImportResult.SecurityError("图标包体积超出安全限制")
+                                }
+                                os.write(buffer, 0, read)
+                            }
                         }
                         extractedFiles.add(fileName)
                     }

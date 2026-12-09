@@ -1618,9 +1618,8 @@ func newUrlTestTransportAndClient(outbound adapter.Outbound, hostname string) (*
 			return outbound.DialContext(ctx, network, M.ParseSocksaddr(addr))
 		},
 		TLSClientConfig: &tls.Config{
-			ServerName:         hostname,
-			InsecureSkipVerify: true,
-			NextProtos:         []string{"h2", "http/1.1"},
+			ServerName: hostname,
+			NextProtos: []string{"h2", "http/1.1"},
 		},
 		ForceAttemptHTTP2: true,
 		DisableKeepAlives: false,

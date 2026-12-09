@@ -75,7 +75,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="--"
                             android:textAppearance="?attr/textAppearanceBody2" />
                     </LinearLayout>
@@ -116,7 +116,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="--"
                             android:textAppearance="?attr/textAppearanceBody2" />
                     </LinearLayout>
@@ -157,7 +157,7 @@
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="@string/toolbox_speed_server_auto"
                             android:textAppearance="?attr/textAppearanceBody2" />
 

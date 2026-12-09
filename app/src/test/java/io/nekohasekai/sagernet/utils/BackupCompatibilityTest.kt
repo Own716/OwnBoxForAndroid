@@ -139,4 +139,36 @@ class BackupCompatibilityTest {
         assertTrue(codecSource.contains("Key.MIXED_PORT to DataStore.mixedPort.toString()"))
         assertTrue(codecSource.contains("Key.SPEED_INTERVAL to DataStore.speedInterval.toString()"))
     }
+
+    @Test
+    fun filterExportableSettingsRemovesSensitiveCredentials() {
+        val pairs = listOf(
+            KeyValuePair("clashApiSecret").apply { put("top-secret-token") },
+            KeyValuePair(Key.WEBDAV_USERNAME).apply { put("alice") },
+            KeyValuePair(Key.WEBDAV_PASSWORD).apply { put("hunter2") },
+            KeyValuePair(Key.MIXED_PASSWORD).apply { put("proxy-pass") },
+            KeyValuePair(Key.MTU).apply { put("1400") },
+        )
+        val filtered = BackupCodec.filterExportableSettings(pairs)
+        assertEquals(listOf(Key.MTU), filtered.map { it.key })
+    }
+
+    @Test
+    fun webdavServerUrlValidationRejectsRemoteCleartextAndAllowsHttpsOrPrivate() {
+        assertEquals(
+            "https://dav.example.com/dav",
+            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("https://dav.example.com/dav/").toString(),
+        )
+        assertEquals(
+            "http://192.168.1.50:8080/dav",
+            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://192.168.1.50:8080/dav").toString(),
+        )
+        var rejected = false
+        try {
+            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://dav.example.com/dav")
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Public http:// WebDAV server must be rejected", rejected)
+    }
 }
