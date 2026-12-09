@@ -36,7 +36,6 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
             binding.iconIperf,
             binding.iconAgeTool,
             binding.iconIpLookup,
-            binding.iconTrafficStats,
             binding.iconRouteTrace,
             binding.iconRulesetLookup,
             binding.iconLanSharing,
@@ -77,10 +76,6 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
 
         binding.ipLookupCard.setOnClickListener {
             startActivity(Intent(requireContext(), IpLookupActivity::class.java))
-        }
-
-        binding.trafficStatsCard.setOnClickListener {
-            (activity as? MainActivity)?.openLiveGraphsFromTools()
         }
 
         binding.routeTraceCard.setOnClickListener {

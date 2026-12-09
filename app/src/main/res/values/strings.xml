@@ -2026,8 +2026,6 @@
     <string name="toolbox_testing">Testing…</string>
     <string name="toolbox_filter_all">All</string>
 
-    <string name="toolbox_traffic_charts_summary">Live speed waveforms, core status, and daily/node/app traffic breakdown</string>
-
     <string name="toolbox_route_trace">Rule Match Trace</string>
     <string name="toolbox_route_trace_summary">Inspect step-by-step routing and DNS rule matching with final outbound chain</string>
     <string name="toolbox_route_trace_tab_route">Route Trace</string>

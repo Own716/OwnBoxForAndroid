@@ -1948,8 +1948,6 @@
     <string name="toolbox_testing">正在检测…</string>
     <string name="toolbox_filter_all">全部</string>
 
-    <string name="toolbox_traffic_charts_summary">实时网速波形、内核状态与按日、节点、应用三维度流量统计</string>
-
     <string name="toolbox_route_trace">规则匹配追踪</string>
     <string name="toolbox_route_trace_summary">模拟并逐条追踪当前路由分流与 DNS 规则命中及最终出站链路</string>
     <string name="toolbox_route_trace_tab_route">路由追踪</string>
