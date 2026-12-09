@@ -86,23 +86,27 @@ type IperfInterval struct {
 }
 
 type IperfState struct {
-	Role        string          `json:"role"` // client / server
-	Phase       string          `json:"phase"`
-	Peer        string          `json:"peer"`
-	Protocol    string          `json:"protocol"`
-	Direction   string          `json:"direction"`
-	Parallel    int             `json:"parallel"`
-	Duration    float64         `json:"duration"`
-	Elapsed     float64         `json:"elapsed"`
-	Speed       float64         `json:"speed"`    // live Mbps
-	AvgSpeed    float64         `json:"avgSpeed"` // average Mbps
-	Bytes       int64           `json:"bytes"`
-	JitterMs    float64         `json:"jitter"`
-	LostPackets int64           `json:"lost-packets"`
-	Packets     int64           `json:"packets"`
-	Samples     []float64       `json:"samples,omitempty"`
-	Intervals   []IperfInterval `json:"intervals,omitempty"`
-	Error       string          `json:"error"`
+	Role          string          `json:"role"` // client / server
+	Phase         string          `json:"phase"`
+	Peer          string          `json:"peer"`
+	Protocol      string          `json:"protocol"`
+	Direction     string          `json:"direction"`
+	Parallel      int             `json:"parallel"`
+	Duration      float64         `json:"duration"`
+	Elapsed       float64         `json:"elapsed"`
+	Speed         float64         `json:"speed"`    // live Mbps
+	AvgSpeed      float64         `json:"avgSpeed"` // average Mbps
+	UploadSpeed   float64         `json:"uploadSpeed"`
+	DownloadSpeed float64         `json:"downloadSpeed"`
+	Bytes         int64           `json:"bytes"`
+	UploadBytes   int64           `json:"uploadBytes"`
+	DownloadBytes int64           `json:"downloadBytes"`
+	JitterMs      float64         `json:"jitter"`
+	LostPackets   int64           `json:"lost-packets"`
+	Packets       int64           `json:"packets"`
+	Samples       []float64       `json:"samples,omitempty"`
+	Intervals     []IperfInterval `json:"intervals,omitempty"`
+	Error         string          `json:"error"`
 }
 
 type iperfWireParams struct {
@@ -112,6 +116,7 @@ type iperfWireParams struct {
 	Time          float64 `json:"time"`
 	Parallel      int     `json:"parallel"`
 	Reverse       bool    `json:"reverse,omitempty"`
+	Bidirectional bool    `json:"bidirectional,omitempty"`
 	Len           float64 `json:"len,omitempty"`
 	Bandwidth     float64 `json:"bandwidth,omitempty"`
 	UDPCounters64 int     `json:"udp_counters_64bit,omitempty"`
@@ -273,7 +278,7 @@ func (u *iperfUDPTracker) observe(pkt []byte, nowNano int64, counter64 bool) {
 	u.jitter += (delta - u.jitter) / 16.0
 }
 
-func iperfRunUDPStreamSend(ctx context.Context, conn net.Conn, blkSize int, bps float64, counter64 bool, bytesCtr, pktCtr *atomic.Int64) {
+func iperfRunUDPStreamSend(ctx context.Context, conn net.Conn, blkSize int, bps float64, counter64 bool, bytesCtr, extraCtr, pktCtr *atomic.Int64) {
 	if blkSize < 16 {
 		blkSize = iperfUDPBlockSize
 	}
@@ -318,6 +323,9 @@ func iperfRunUDPStreamSend(ctx context.Context, conn net.Conn, blkSize int, bps 
 		if bytesCtr != nil {
 			bytesCtr.Add(int64(n))
 		}
+		if extraCtr != nil {
+			extraCtr.Add(int64(n))
+		}
 		if pktCtr != nil {
 			pktCtr.Store(int64(seq))
 		}
@@ -335,8 +343,17 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 		proto = "tcp"
 	}
 	dir := strings.ToLower(strings.TrimSpace(params.Direction))
-	if dir != "download" {
+	switch dir {
+	case "download", "bidirectional":
+	case "bidir":
+		dir = "bidirectional"
+	default:
 		dir = "upload"
+	}
+	isBidir := dir == "bidirectional"
+	streamTotal := parallel
+	if isBidir {
+		streamTotal = parallel * 2
 	}
 	parallel := min(max(params.Parallel, 1), iperfMaxStreams)
 	if params.Parallel <= 0 {
@@ -433,6 +450,7 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 		Time:          float64(durSec),
 		Parallel:      parallel,
 		Reverse:       dir == "download",
+		Bidirectional: isBidir,
 		UDPCounters64: 1,
 		ClientVersion: "3.16",
 	}
@@ -469,7 +487,7 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 		return state
 	}
 
-	dataConns := make([]net.Conn, 0, parallel)
+	dataConns := make([]net.Conn, 0, streamTotal)
 	closeData := func() {
 		for _, c := range dataConns {
 			_ = c.Close()
@@ -477,7 +495,7 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 	}
 	defer closeData()
 
-	for range parallel {
+	for range streamTotal {
 		if proto == "tcp" {
 			dc, dErr := dialer.DialContext(ctx, "tcp", addr)
 			if dErr != nil {
@@ -553,8 +571,10 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 	defer cancelRun()
 
 	var totalBytes atomic.Int64
+	var uploadBytes atomic.Int64
+	var downloadBytes atomic.Int64
 	var sentPkts atomic.Int64
-	trackers := make([]*iperfUDPTracker, parallel)
+	trackers := make([]*iperfUDPTracker, streamTotal)
 	for i := range trackers {
 		trackers[i] = &iperfUDPTracker{}
 	}
@@ -563,16 +583,18 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 	perStreamBps := bps / float64(parallel)
 	for idx, conn := range dataConns {
 		wg.Add(1)
-		go func(i int, c net.Conn) {
+		isRecvStream := dir == "download" || (isBidir && idx >= parallel)
+		go func(i int, c net.Conn, recv bool) {
 			defer wg.Done()
 			if proto == "tcp" {
-				if dir == "download" {
+				if recv {
 					buf := make([]byte, iperfTCPBlockSize)
 					for runCtx.Err() == nil {
 						_ = c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 						n, rErr := c.Read(buf)
 						if n > 0 {
 							totalBytes.Add(int64(n))
+							downloadBytes.Add(int64(n))
 						}
 						if rErr != nil && !osIsTimeout(rErr) {
 							break
@@ -586,6 +608,7 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 						n, wErr := c.Write(blk)
 						if n > 0 {
 							totalBytes.Add(int64(n))
+							uploadBytes.Add(int64(n))
 						}
 						if wErr != nil && !osIsTimeout(wErr) {
 							break
@@ -593,13 +616,14 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 					}
 				}
 			} else {
-				if dir == "download" {
+				if recv {
 					buf := make([]byte, 4096)
 					for runCtx.Err() == nil {
 						_ = c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 						n, rErr := c.Read(buf)
 						if n > 0 {
 							totalBytes.Add(int64(n))
+							downloadBytes.Add(int64(n))
 							trackers[i].observe(buf[:n], time.Now().UnixNano(), true)
 						}
 						if rErr != nil && !osIsTimeout(rErr) {
@@ -607,10 +631,10 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 						}
 					}
 				} else {
-					iperfRunUDPStreamSend(runCtx, c, iperfUDPBlockSize, perStreamBps, true, &totalBytes, &sentPkts)
+					iperfRunUDPStreamSend(runCtx, c, iperfUDPBlockSize, perStreamBps, true, &totalBytes, &uploadBytes, &sentPkts)
 				}
 			}
-		}(idx, conn)
+		}(idx, conn, isRecvStream)
 	}
 
 	state.Phase = iperfPhaseRunning
@@ -641,11 +665,24 @@ loop:
 			lastTickTime = now
 
 			elapsed := now.Sub(start).Seconds()
+			curUp := uploadBytes.Load()
+			curDown := downloadBytes.Load()
+			if !isBidir {
+				if dir == "download" {
+					curDown = curBytes
+				} else {
+					curUp = curBytes
+				}
+			}
 			state.Elapsed = min(elapsed, float64(durSec))
 			state.Bytes = curBytes
+			state.UploadBytes = curUp
+			state.DownloadBytes = curDown
 			state.Speed = instMbps
 			if elapsed > 0 {
 				state.AvgSpeed = float64(curBytes) * 8.0 / elapsed / 1e6
+				state.UploadSpeed = float64(curUp) * 8.0 / elapsed / 1e6
+				state.DownloadSpeed = float64(curDown) * 8.0 / elapsed / 1e6
 			}
 			state.Samples = append(state.Samples, instMbps)
 			if len(state.Samples) > 40 {
@@ -745,8 +782,21 @@ loop:
 	state.Phase = iperfPhaseDone
 	state.Elapsed = elapsedTotal
 	state.Bytes = curBytes
+	finalUp := uploadBytes.Load()
+	finalDown := downloadBytes.Load()
+	if !isBidir {
+		if dir == "download" {
+			finalDown = curBytes
+		} else {
+			finalUp = curBytes
+		}
+	}
+	state.UploadBytes = finalUp
+	state.DownloadBytes = finalDown
 	state.Speed = 0
 	state.AvgSpeed = float64(curBytes) * 8.0 / elapsedTotal / 1e6
+	state.UploadSpeed = float64(finalUp) * 8.0 / elapsedTotal / 1e6
+	state.DownloadSpeed = float64(finalDown) * 8.0 / elapsedTotal / 1e6
 	emit()
 	return state
 }
@@ -939,16 +989,22 @@ func (s *iperfServer) serveControl(ctrl net.Conn, cookie []byte) {
 		proto = "udp"
 	}
 	dir := "upload"
-	if wp.Reverse {
+	if wp.Bidirectional {
+		dir = "bidirectional"
+	} else if wp.Reverse {
 		dir = "download"
 	}
 	parallel := min(max(wp.Parallel, 1), iperfMaxStreams)
+	expectedStreams := parallel
+	if wp.Bidirectional {
+		expectedStreams = parallel * 2
+	}
 	durSec := int(wp.Time)
 	if durSec <= 0 {
 		durSec = 10
 	}
 
-	waitCh := make(chan net.Conn, parallel)
+	waitCh := make(chan net.Conn, expectedStreams)
 	s.mu.Lock()
 	s.waiting = waitCh
 	s.mu.Unlock()
@@ -960,7 +1016,7 @@ func (s *iperfServer) serveControl(ctrl net.Conn, cookie []byte) {
 	var dataConns []net.Conn
 	if proto == "tcp" {
 		deadline := time.After(8 * time.Second)
-		for len(dataConns) < parallel {
+		for len(dataConns) < expectedStreams {
 			select {
 			case <-s.ctx.Done():
 				return
@@ -980,7 +1036,7 @@ func (s *iperfServer) serveControl(ctrl net.Conn, cookie []byte) {
 			s.udpMu.Lock()
 			cnt := len(s.udpPeers)
 			s.udpMu.Unlock()
-			if cnt >= parallel || cnt >= 1 && time.Since(deadline.Add(-4*time.Second)) > 300*time.Millisecond {
+			if cnt >= expectedStreams || cnt >= 1 && time.Since(deadline.Add(-4*time.Second)) > 300*time.Millisecond {
 				break
 			}
 			time.Sleep(30 * time.Millisecond)
@@ -1040,12 +1096,13 @@ func (s *iperfServer) serveControl(ctrl net.Conn, cookie []byte) {
 
 	var wg sync.WaitGroup
 	if proto == "tcp" {
-		for _, c := range dataConns {
+		for idx, c := range dataConns {
 			wg.Add(1)
-			go func(conn net.Conn) {
+			sendMode := wp.Reverse || (wp.Bidirectional && idx >= parallel)
+			go func(conn net.Conn, shouldSend bool) {
 				defer wg.Done()
 				defer conn.Close()
-				if wp.Reverse {
+				if shouldSend {
 					blk := make([]byte, iperfTCPBlockSize)
 					for sessCtx.Err() == nil {
 						_ = conn.SetWriteDeadline(time.Now().Add(400 * time.Millisecond))
@@ -1070,9 +1127,9 @@ func (s *iperfServer) serveControl(ctrl net.Conn, cookie []byte) {
 						}
 					}
 				}
-			}(c)
+			}(c, sendMode)
 		}
-	} else if wp.Reverse && s.udp != nil {
+	} else if (wp.Reverse || wp.Bidirectional) && s.udp != nil {
 		s.udpMu.Lock()
 		peers := make([]*iperfUDPPeer, 0, len(s.udpPeers))
 		for _, p := range s.udpPeers {

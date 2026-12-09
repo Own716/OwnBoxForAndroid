@@ -567,7 +567,7 @@
     <string name="backup_not_throne_desktop">不是 Throne 电脑版备份文件，预期 .thrbackup，但 %s</string>
     <string name="backup_rules">路由规则</string>
     <string name="nat_result_hint">NAT 测试结果</string>
-    <string name="nat_stun_server_hint">Stun 服务器</string>
+    <string name="nat_stun_server_hint">STUN 服务器</string>
     <string name="invalid_backup_file">无效的备份文件</string>
     <string name="backup_import_summary">导入将覆盖现有的数据。</string>
     <string name="backup_importing">正在导入…</string>
@@ -1821,8 +1821,6 @@
     <string name="toolbox_reply_timeout">请求超时</string>
     <string name="toolbox_reply_unreachable">目标不可达</string>
     <string name="toolbox_reply_error">错误</string>
-    <string name="toolbox_trace_mode_fast">快速追踪 (单轮)</string>
-    <string name="toolbox_trace_mode_continuous">持续追踪 (10 轮)</string>
     <string name="toolbox_trace_result_title">路径详情</string>
     <string name="toolbox_trace_empty_hint">输入目标并点击下方按钮查看每一跳路径与延迟</string>
     <string name="toolbox_trace_metric_hops">总跳数</string>
@@ -1947,24 +1945,8 @@
     <string name="toolbox_ip_lookup_system_dns">系统 DNS</string>
     <string name="toolbox_ip_lookup_cellular">移动网络</string>
 
-    <string name="toolbox_connectivity">连通性测试</string>
-    <string name="toolbox_connectivity_summary">常用 AI 与流媒体解锁探测，支持按分组或全部节点批量比对</string>
-    <string name="toolbox_conn_available">可用</string>
-    <string name="toolbox_conn_restricted">受限</string>
-    <string name="toolbox_conn_unavailable">不可用</string>
-    <string name="toolbox_conn_hint">点按卡片检测当前线路，点右侧「批量」可多节点对比</string>
-    <string name="toolbox_conn_test_all">一键检测当前分类</string>
-    <string name="toolbox_conn_batch_btn">批量</string>
-    <string name="toolbox_conn_tap_to_test">点按开始检测</string>
-    <string name="toolbox_conn_testing">正在检测…</string>
-    <string name="toolbox_conn_current_group">当前分组</string>
-    <string name="toolbox_conn_all_nodes">全部节点</string>
-    <string name="toolbox_conn_no_nodes">当前范围内没有可测节点</string>
-    <string name="toolbox_conn_select_scope">选择测试节点范围</string>
-    <string name="toolbox_conn_filter_all">全部</string>
-    <string name="toolbox_conn_switch_node">切换</string>
-    <string name="toolbox_conn_switched">已切换至「%s」</string>
-    <string name="toolbox_conn_batch_progress">已检测 %1$d / %2$d 个节点</string>
+    <string name="toolbox_testing">正在检测…</string>
+    <string name="toolbox_filter_all">全部</string>
 
     <string name="toolbox_traffic_stats">流量统计</string>
     <string name="toolbox_traffic_stats_summary">按日、周、月查看趋势及域名、应用、节点与规则排行</string>
@@ -2017,4 +1999,83 @@
     <string name="toolbox_ruleset_referenced_badge">已引用</string>
     <string name="toolbox_ruleset_entry_count">共 %d 条规则</string>
     <string name="toolbox_ruleset_matched_via">命中依据</string>
+
+    <string name="toolbox_trace_mode_fast">快速</string>
+    <string name="toolbox_trace_mode_standard">标准</string>
+    <string name="toolbox_trace_mode_continuous">持续</string>
+    <string name="toolbox_trace_continuous_badge">第 %d 轮 · 持续中</string>
+
+    <string name="toolbox_dns_compare">对比解析</string>
+    <string name="toolbox_dns_compare_desc">同时用跟随规则、系统 DNS 与指定服务器解析，便于发现污染与分流差异</string>
+    <string name="toolbox_dns_follow_unavailable">代理未启动，「跟随规则」不可用</string>
+    <string name="toolbox_dns_diff_consistent">各链路解析结果一致</string>
+    <string name="toolbox_dns_diff_diverged">发现不同解析器的返回差异</string>
+    <string name="toolbox_dns_diff_fakeip">命中 Fake-IP 映射</string>
+    <string name="toolbox_dns_custom_placeholder">自定义 DNS（如 9.9.9.9 或 https://…）</string>
+
+    <string name="toolbox_nat_outbound_label">出站节点</string>
+    <string name="toolbox_nat_route_label">路由状态</string>
+    <string name="toolbox_nat_route_follow">跟随当前代理</string>
+    <string name="toolbox_nat_route_direct">直连探测 (绕过代理)</string>
+    <string name="toolbox_nat_route_disconnected">未启动 · 直连探测</string>
+    <string name="toolbox_nat_custom_apply">使用</string>
+
+    <string name="toolbox_speed_node_label">出站节点</string>
+    <string name="toolbox_speed_rule_label">路由状态</string>
+    <string name="toolbox_speed_server_label">测速服务器</string>
+    <string name="toolbox_speed_server_auto">自动优选</string>
+    <string name="toolbox_speed_source_title">选择测速源</string>
+    <string name="toolbox_speed_history_title">测速记录</string>
+    <string name="toolbox_speed_history_empty">暂无测速历史记录</string>
+    <string name="toolbox_speed_history_clear">清空</string>
+    <string name="toolbox_speed_settings_title">测速设置</string>
+    <string name="toolbox_speed_conn_mode">连接方式</string>
+    <string name="toolbox_speed_single_thread">单线程</string>
+    <string name="toolbox_speed_multi_thread">多线程</string>
+    <string name="toolbox_speed_protocol">传输协议</string>
+    <string name="toolbox_speed_sys_dns">使用系统 DNS 解析</string>
+    <string name="toolbox_speed_pick_server">选择测速服务器</string>
+    <string name="toolbox_speed_search_server">搜索城市或服务商…</string>
+    <string name="toolbox_speed_step_latency">延迟</string>
+    <string name="toolbox_speed_step_download">下载</string>
+    <string name="toolbox_speed_step_upload">上传</string>
+    <string name="toolbox_speed_ready">测速就绪</string>
+    <string name="toolbox_speed_jitter_label">抖动</string>
+    <string name="toolbox_speed_disclaimer">测速结果受当前链路质量、节点负载与公网测速点状态影响。</string>
+    <string name="toolbox_speed_fallback_note">HTTP/3 不可用，已回退到 HTTP/2</string>
+
+    <string name="toolbox_iperf_dir_bidir">双向</string>
+    <string name="toolbox_iperf_keep_awake">服务端仅在本页面打开时运行，离开页面后自动停止；运行期间屏幕保持常亮。</string>
+    <string name="toolbox_iperf_scan_invalid">未从二维码中识别到有效主机或 iPerf3 命令</string>
+    <string name="toolbox_iperf_upload_label">上传带宽</string>
+    <string name="toolbox_iperf_download_label">下载带宽</string>
+
+    <string name="toolbox_age_tab_keys">密钥</string>
+    <string name="toolbox_age_keytype_x25519">X25519</string>
+    <string name="toolbox_age_keytype_pq">MLKEM768-X25519</string>
+    <string name="toolbox_age_generate_btn">生成新密钥对</string>
+    <string name="toolbox_age_derive_btn">从私钥生成公钥</string>
+    <string name="toolbox_age_apply_encrypt">用于加密</string>
+    <string name="toolbox_age_apply_decrypt">用于解密</string>
+    <string name="toolbox_age_local_notice">所有操作都在本机完成，私钥不会被保存或上传</string>
+    <string name="toolbox_age_secret_hint">输入或生成 AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_public_hint">生成的或推导出的 age1… 公钥</string>
+    <string name="toolbox_age_pick_file_btn">文件</string>
+
+    <string name="toolbox_ip_risk_blacklist">黑名单标记</string>
+    <string name="toolbox_ip_risk_proxy_type">代理类型</string>
+    <string name="toolbox_ip_risk_native_ip">优质原生 IP</string>
+    <string name="toolbox_ip_risk_datacenter">机房托管 IP</string>
+    <string name="toolbox_ip_risk_res_proxy">住宅代理</string>
+    <string name="toolbox_ip_risk_source">数据来源 %s</string>
+    <string name="toolbox_ip_risk_low">低风险</string>
+    <string name="toolbox_ip_risk_medium">中风险</string>
+    <string name="toolbox_ip_risk_high">高风险</string>
+    <string name="toolbox_ip_risk_very_high">极高风险</string>
+    <string name="toolbox_ip_risk_hostname">主机名</string>
+    <string name="toolbox_ip_risk_type_section">机房或代理</string>
+
+    <string name="toolbox_route_trace_disconnected">代理未启动，无法模拟内核路由</string>
+    <string name="toolbox_route_trace_port_label">端口</string>
+    <string name="toolbox_traffic_selected_bar">时段 %1$s · 总计 %2$s (代理 %3$s · 直连 %4$s)</string>
 </resources>

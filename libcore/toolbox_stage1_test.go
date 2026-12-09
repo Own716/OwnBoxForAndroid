@@ -351,3 +351,16 @@ func TestNatTesterAgainstLoopbackMockStunServer(t *testing.T) {
 		t.Fatalf("expected RFC 5780 default STUN server first, got %v", stunFallbackServers)
 	}
 }
+
+func TestTracerouteContinuousParamNormalization(t *testing.T) {
+	p := normalizeTracerouteParams(TracerouteParams{
+		Target:     "1.1.1.1",
+		MaxHops:    0,
+		Count:      0,
+		Interval:   100,
+		Continuous: true,
+	})
+	if p.MaxHops != 30 || p.Interval != tracerouteMinInterval || !p.Continuous {
+		t.Fatalf("unexpected continuous traceroute normalized params: %+v", p)
+	}
+}

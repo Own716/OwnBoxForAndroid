@@ -515,6 +515,39 @@ object LandingIpManager {
         }
     }
 
+    private suspend fun executeDirectGet(url: String, ua: String, timeoutMs: Long = 5000L): String? {
+        coroutineContext.ensureActive()
+        val client = getOrCreateStrictBaseClient().newBuilder()
+            .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .build()
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", ua)
+            .build()
+        val call = client.newCall(req)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resume(null)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val body = try {
+                        response.use { resp ->
+                            if (!resp.isSuccessful) null else resp.body?.string()
+                        }
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (cont.isActive) cont.resume(body)
+                }
+            })
+        }
+    }
+
     private suspend fun <T> raceFirstNonNull(
         tasks: List<Pair<Long, suspend () -> T?>>,
     ): T? = coroutineScope {
@@ -1023,15 +1056,16 @@ object LandingIpManager {
         cleanIp: String,
         ua: String,
         timeoutMs: Long = 4500L,
+        directFallback: Boolean = false,
     ): ProxyCheckSignal? {
         try {
             val encoded = URLEncoder.encode(cleanIp, "UTF-8")
-            val body = executeStrictGet(
-                "https://proxycheck.io/v2/$encoded?vpn=1&risk=1",
-                ua,
-                myGen = null,
-                timeoutMs = timeoutMs,
-            ) ?: return null
+            val reqUrl = "https://proxycheck.io/v2/$encoded?vpn=1&risk=1"
+            val body = (if (directFallback) {
+                executeDirectGet(reqUrl, ua, timeoutMs = timeoutMs)
+            } else {
+                executeStrictGet(reqUrl, ua, myGen = null, timeoutMs = timeoutMs)
+            }) ?: return null
             val json = JSONObject(body)
             val status = json.optString("status").lowercase(Locale.US)
             if (status != "ok" && status != "warning") return null
@@ -1141,8 +1175,10 @@ object LandingIpManager {
         rawIp: String,
         isCurrentEgress: Boolean = false,
         forceRefresh: Boolean = false,
+        allowDirectFallback: Boolean = false,
     ): Result<IpRiskReport> = withContext(Dispatchers.IO) {
-        if (!DataStore.serviceState.connected) {
+        val connected = DataStore.serviceState.connected
+        if (!connected && !allowDirectFallback) {
             return@withContext Result.failure(IllegalStateException("VPN not connected"))
         }
         val cleanIp = normalizeIpInput(rawIp)
@@ -1158,22 +1194,23 @@ object LandingIpManager {
         val ua = USER_AGENT.takeIf { it.isNotBlank() }
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         val encoded = URLEncoder.encode(cleanIp, "UTF-8")
+        val useDirect = !connected && allowDirectFallback
 
         val cachedBasic = ipDetailCache[cleanIp] ?: currentCache?.takeIf { it.ip == cleanIp }
         val (scamReport, proxyCheckSignal, ipPureSignal) = coroutineScope {
             val scamDeferred = async {
-                val html = executeStrictGet(
-                    "https://scamalytics.com/ip/$encoded",
-                    ua,
-                    myGen = null,
-                    timeoutMs = 6500L,
-                )
+                val url = "https://scamalytics.com/ip/$encoded"
+                val html = if (useDirect) {
+                    executeDirectGet(url, ua, timeoutMs = 6500L)
+                } else {
+                    executeStrictGet(url, ua, myGen = null, timeoutMs = 6500L)
+                }
                 if (html != null) IpRiskParser.parseScamalyticsHtml(cleanIp, html) else null
             }
             val proxyCheckDeferred = async {
-                fetchProxyCheckSignal(cleanIp, ua, timeoutMs = 4500L)
+                fetchProxyCheckSignal(cleanIp, ua, timeoutMs = 4500L, directFallback = useDirect)
             }
-            val ipPureDeferred = if (isCurrentEgress) {
+            val ipPureDeferred = if (isCurrentEgress && connected) {
                 async {
                     if (!forceRefresh) {
                         val hit = ipPureSignalCache[cleanIp]

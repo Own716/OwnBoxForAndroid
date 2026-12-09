@@ -1,8 +1,10 @@
 package io.nekohasekai.sagernet.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,11 +14,13 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -53,6 +57,27 @@ class IperfActivity : ThemedActivity() {
     private var lanIp = "127.0.0.1"
     private var lastState: IperfStateModel? = null
     private var copyMenuItem: MenuItem? = null
+
+    private val qrScanLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val raw = result.data?.getStringExtra(ScannerActivity.EXTRA_SCANNED_TEXT).orEmpty().trim()
+        if (raw.isEmpty()) return@registerForActivityResult
+        val parsed = ToolboxModels.parseIperfScanTarget(raw)
+        if (parsed == null) {
+            Toast.makeText(this, R.string.toolbox_iperf_scan_invalid, Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
+        val (scanHost, scanPort) = parsed
+        binding.iperfHostInput.setText(scanHost)
+        binding.iperfHostInput.setSelection(scanHost.length)
+        if (scanPort != null && scanPort in 1..65535) {
+            port = scanPort
+        }
+        binding.iperfPortBadge.text = ":$port"
+        refreshServerCard()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,40 +194,81 @@ class IperfActivity : ThemedActivity() {
         }
         ToolboxUiHelper.stylePresetRow(protoBtns, 0, this)
 
-        val dirBtns = listOf(binding.iperfDirUp, binding.iperfDirDown)
-        dirBtns[0].setOnClickListener {
-            if (!clientRunning) {
-                direction = "upload"
-                ToolboxUiHelper.stylePresetRow(dirBtns, 0, this)
-            }
-        }
-        dirBtns[1].setOnClickListener {
-            if (!clientRunning) {
-                direction = "download"
-                ToolboxUiHelper.stylePresetRow(dirBtns, 1, this)
+        val dirs = listOf("upload", "download", "bidirectional")
+        val dirBtns = listOf(binding.iperfDirUp, binding.iperfDirDown, binding.iperfDirBidir)
+        dirBtns.forEachIndexed { idx, v ->
+            v.setOnClickListener {
+                if (!clientRunning) {
+                    direction = dirs[idx]
+                    ToolboxUiHelper.stylePresetRow(dirBtns, idx, this)
+                }
             }
         }
         ToolboxUiHelper.stylePresetRow(dirBtns, 0, this)
 
         val pVals = listOf(1, 4, 8)
-        val pBtns = listOf(binding.iperfP1, binding.iperfP4, binding.iperfP8)
-        pBtns.forEachIndexed { idx, v ->
+        val pBtns = listOf(binding.iperfP1, binding.iperfP4, binding.iperfP8, binding.iperfPCustom)
+        pBtns.take(3).forEachIndexed { idx, v ->
             v.setOnClickListener {
                 if (!clientRunning) {
                     parallel = pVals[idx]
+                    binding.iperfPCustom.text = "✎"
                     ToolboxUiHelper.stylePresetRow(pBtns, idx, this)
+                }
+            }
+        }
+        binding.iperfPCustom.setOnClickListener {
+            if (clientRunning) return@setOnClickListener
+            ToolboxUiHelper.showNumberInputDialog(
+                this,
+                getString(R.string.toolbox_streams_label),
+                "1 - 64",
+                parallel,
+                1,
+                64,
+            ) { v ->
+                parallel = v
+                val presetIdx = pVals.indexOf(v)
+                if (presetIdx >= 0) {
+                    binding.iperfPCustom.text = "✎"
+                    ToolboxUiHelper.stylePresetRow(pBtns, presetIdx, this)
+                } else {
+                    binding.iperfPCustom.text = v.toString()
+                    ToolboxUiHelper.stylePresetRow(pBtns, 3, this)
                 }
             }
         }
         ToolboxUiHelper.stylePresetRow(pBtns, 1, this)
 
         val dVals = listOf(5, 10, 30)
-        val dBtns = listOf(binding.iperfDur5, binding.iperfDur10, binding.iperfDur30)
-        dBtns.forEachIndexed { idx, v ->
+        val dBtns = listOf(binding.iperfDur5, binding.iperfDur10, binding.iperfDur30, binding.iperfDurCustom)
+        dBtns.take(3).forEachIndexed { idx, v ->
             v.setOnClickListener {
                 if (!clientRunning) {
                     duration = dVals[idx]
+                    binding.iperfDurCustom.text = "✎"
                     ToolboxUiHelper.stylePresetRow(dBtns, idx, this)
+                }
+            }
+        }
+        binding.iperfDurCustom.setOnClickListener {
+            if (clientRunning) return@setOnClickListener
+            ToolboxUiHelper.showNumberInputDialog(
+                this,
+                getString(R.string.toolbox_duration_label),
+                "1 - 300",
+                duration,
+                1,
+                300,
+            ) { v ->
+                duration = v
+                val presetIdx = dVals.indexOf(v)
+                if (presetIdx >= 0) {
+                    binding.iperfDurCustom.text = "✎"
+                    ToolboxUiHelper.stylePresetRow(dBtns, presetIdx, this)
+                } else {
+                    binding.iperfDurCustom.text = "${v}s"
+                    ToolboxUiHelper.stylePresetRow(dBtns, 3, this)
                 }
             }
         }
@@ -233,6 +299,13 @@ class IperfActivity : ThemedActivity() {
         binding.iperfClearBtn.setOnClickListener {
             binding.iperfHostInput.setText("")
             binding.iperfHostInput.requestFocus()
+        }
+        binding.iperfScanBtn.setOnClickListener {
+            if (clientRunning || serverRunning) return@setOnClickListener
+            val intent = Intent(this, ScannerActivity::class.java).apply {
+                putExtra(ScannerActivity.EXTRA_RETURN_TEXT, true)
+            }
+            qrScanLauncher.launch(intent)
         }
         binding.iperfHostInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE && !isServerRole && !clientRunning) {
@@ -322,9 +395,32 @@ class IperfActivity : ThemedActivity() {
         binding.iperfLocalIpText.text = lanIp
         binding.iperfServerPortBadge.text = ":$port"
         binding.iperfCommandPill.text = "iperf3 -c $lanIp -p $port"
+        if (serverRunning) {
+            val qrBitmap = ToolboxUiHelper.createQrBitmap(
+                "iperf3://$lanIp:$port",
+                dp2px(160),
+                Color.BLACK,
+                Color.WHITE,
+            )
+            binding.iperfServerQrImage.isVisible = (qrBitmap != null)
+            if (qrBitmap != null) {
+                binding.iperfServerQrImage.setImageBitmap(qrBitmap)
+            }
+        } else {
+            binding.iperfServerQrImage.isVisible = false
+        }
+    }
+
+    private fun updateKeepScreenOn() {
+        if (clientRunning || serverRunning) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun updateActionButtonUi() {
+        updateKeepScreenOn()
         val active = if (isServerRole) serverRunning else clientRunning
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val stopRed = Color.parseColor("#D93025")
@@ -403,6 +499,7 @@ class IperfActivity : ThemedActivity() {
         binding.iperfLivePanel.isVisible = false
         binding.iperfEmptyTitle.setText(R.string.toolbox_iperf_server_listening)
         binding.iperfEmptySubtitle.text = "iperf3 -c $lanIp -p $port"
+        refreshServerCard()
         updateActionButtonUi()
 
         runOnDefaultDispatcher {
@@ -439,6 +536,7 @@ class IperfActivity : ThemedActivity() {
         serverRunning = false
         binding.iperfEmptyTitle.setText(R.string.toolbox_iperf_result_title)
         binding.iperfEmptySubtitle.setText(R.string.toolbox_iperf_empty_hint)
+        refreshServerCard()
         updateActionButtonUi()
     }
 
@@ -462,17 +560,36 @@ class IperfActivity : ThemedActivity() {
             return
         }
 
+        val isBidir = state.direction == "bidirectional" &&
+            (state.uploadSpeed > 0.0 || state.downloadSpeed > 0.0)
         val liveVal = if (state.phase == "running") state.speed else state.avgSpeed
-        binding.iperfLiveMbps.text = "${"%.1f".format(liveVal)} Mbps"
+        binding.iperfLiveMbps.text = if (isBidir) {
+            "↑ ${"%.1f".format(state.uploadSpeed)} / ↓ ${"%.1f".format(state.downloadSpeed)} Mbps"
+        } else {
+            "${"%.1f".format(liveVal)} Mbps"
+        }
+        val dirLabel = when (state.direction) {
+            "download" -> getString(R.string.toolbox_iperf_dir_down)
+            "bidirectional" -> getString(R.string.toolbox_iperf_dir_bidir)
+            else -> getString(R.string.toolbox_iperf_dir_up)
+        }
         binding.iperfStatusBadge.text = when (state.phase) {
             "connecting" -> getString(R.string.toolbox_nat_phase_connecting)
-            "running" -> "${state.protocol.uppercase()} · ${state.direction}"
+            "running" -> "${state.protocol.uppercase()} · $dirLabel"
             else -> getString(R.string.toolbox_completed)
         }
         binding.iperfWaveChart.setSamples(state.samples, primary)
 
-        binding.metricIperfAvg.text = "${"%.1f".format(state.avgSpeed)} Mbps"
-        binding.metricIperfBytes.text = ToolboxModels.formatBytes(state.bytes)
+        binding.metricIperfAvg.text = if (isBidir) {
+            "↑${"%.1f".format(state.uploadSpeed)} ↓${"%.1f".format(state.downloadSpeed)}"
+        } else {
+            "${"%.1f".format(state.avgSpeed)} Mbps"
+        }
+        binding.metricIperfBytes.text = if (isBidir && (state.uploadBytes > 0 || state.downloadBytes > 0)) {
+            "↑${ToolboxModels.formatBytes(state.uploadBytes)} / ↓${ToolboxModels.formatBytes(state.downloadBytes)}"
+        } else {
+            ToolboxModels.formatBytes(state.bytes)
+        }
         binding.metricIperfExtra.text = if (state.protocol == "udp" && state.packets > 0) {
             val lossPct = state.lostPackets * 100.0 / state.packets
             "${"%.1f".format(state.jitterMs)}ms / ${"%.1f".format(lossPct)}%"
@@ -518,6 +635,7 @@ class IperfActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Libcore.cancelIperfClient()
         Libcore.stopIperfServer()
         super.onDestroy()

@@ -28,24 +28,40 @@ type toolboxIPDetailResult struct {
 	Error       string `json:"error,omitempty"`
 }
 
-func newProtectedHTTPClient(timeout time.Duration) *http.Client {
+func newProtectedHTTPClientWithFamily(timeout time.Duration, ipv4Only bool) *http.Client {
 	dialer := newProtectedDirectDialer(timeout)
+	dialNetwork := "tcp"
+	if ipv4Only {
+		dialNetwork = "tcp4"
+	}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			targetNet := network
+			if ipv4Only {
+				targetNet = dialNetwork
+			}
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
-				return dialer.DialContext(ctx, network, addr)
+				return dialer.DialContext(ctx, targetNet, addr)
 			}
 			if ip, parseErr := netip.ParseAddr(host); parseErr == nil && ip.IsValid() {
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+				unmapped := ip.Unmap()
+				if ipv4Only && !unmapped.Is4() {
+					return nil, fmt.Errorf("ipv4-only client skipped %s", unmapped)
+				}
+				return dialer.DialContext(ctx, targetNet, net.JoinHostPort(unmapped.String(), port))
 			}
 			addrs, resErr := resolveProtectedDirectAddrs(ctx, host, dialer)
 			if resErr != nil || len(addrs) == 0 {
-				return dialer.DialContext(ctx, network, addr)
+				return dialer.DialContext(ctx, targetNet, addr)
 			}
 			var lastErr error
 			for _, a := range addrs {
-				conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
+				unmapped := a.Unmap()
+				if ipv4Only && !unmapped.Is4() {
+					continue
+				}
+				conn, dialErr := dialer.DialContext(ctx, targetNet, net.JoinHostPort(unmapped.String(), port))
 				if dialErr == nil {
 					return conn, nil
 				}
@@ -63,6 +79,14 @@ func newProtectedHTTPClient(timeout time.Duration) *http.Client {
 		Transport: transport,
 		Timeout:   timeout,
 	}
+}
+
+func newProtectedHTTPClient(timeout time.Duration) *http.Client {
+	return newProtectedHTTPClientWithFamily(timeout, false)
+}
+
+func newProtectedIPv4HTTPClient(timeout time.Duration) *http.Client {
+	return newProtectedHTTPClientWithFamily(timeout, true)
 }
 
 func fetchDirectJSON(ctx context.Context, client *http.Client, targetURL string, maxBytes int64) ([]byte, error) {
@@ -322,13 +346,26 @@ func raceDirectIPQueries(timeout time.Duration, fns []func(context.Context) (*to
 }
 
 // QueryDirectExitIPJSON queries the direct domestic/local ISP exit IP bypassing the VPN TUN.
+// Prefers IPv4 first so mobile networks don't wrap long IPv6 addresses, falling back to dual-stack if IPv4 is unavailable.
 func QueryDirectExitIPJSON(timeoutMs int32) string {
 	timeout := 6 * time.Second
 	if timeoutMs > 0 {
 		timeout = time.Duration(timeoutMs) * time.Millisecond
 	}
+	v4Timeout := max(2*time.Second, timeout*2/3)
+	v4Client := newProtectedIPv4HTTPClient(v4Timeout)
+	res, err := raceDirectIPQueries(v4Timeout, []func(context.Context) (*toolboxIPDetailResult, error){
+		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpipNetDirect(ctx, v4Client) },
+		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpApiDirect(ctx, v4Client, "") },
+		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpSbDirect(ctx, v4Client, "") },
+		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpInfoDirect(ctx, v4Client, "") },
+	})
+	if err == nil && res != nil && res.IP != "" {
+		out, _ := json.Marshal(res)
+		return string(out)
+	}
 	client := newProtectedHTTPClient(timeout)
-	res, err := raceDirectIPQueries(timeout, []func(context.Context) (*toolboxIPDetailResult, error){
+	res, err = raceDirectIPQueries(timeout, []func(context.Context) (*toolboxIPDetailResult, error){
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpipNetDirect(ctx, client) },
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpApiDirect(ctx, client, "") },
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpSbDirect(ctx, client, "") },

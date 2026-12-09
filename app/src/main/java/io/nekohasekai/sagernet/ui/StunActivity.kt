@@ -8,10 +8,12 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -21,11 +23,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.databinding.LayoutStunBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
@@ -84,6 +89,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         setupVisualStyles()
         setupModeTabs()
         setupServerPicker()
+        refreshRouteStatusCard()
 
         binding.stunTest.setOnClickListener {
             if (running) stopTest() else doTest()
@@ -130,54 +136,145 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         fun select(idx: Int) {
             wantDirect = (idx == 1)
             ToolboxUiHelper.styleSegmentedGroup(tabs, idx, this)
+            refreshRouteStatusCard()
         }
         tabs[0].setOnClickListener { if (!running) select(0) }
         tabs[1].setOnClickListener { if (!running) select(1) }
         select(0)
     }
 
-    private fun setupServerPicker() {
-        binding.natSelectedServerText.text = selectedServer
-        binding.stunServerCard.setOnClickListener {
-            if (running) return@setOnClickListener
-            val items = (presetServers + getString(R.string.toolbox_custom_server_option)).toTypedArray()
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.nat_stun_server_hint)
-                .setItems(items) { _, which ->
-                    if (which < presetServers.size) {
-                        selectedServer = presetServers[which]
-                        binding.natSelectedServerText.text = selectedServer
-                    } else {
-                        showCustomServerDialog()
-                    }
-                }
-                .show()
+    private fun refreshRouteStatusCard() {
+        val svc = connection.service
+        val connected = ToolboxUiHelper.isServiceConnected(svc)
+        val profileName = runCatching {
+            ProfileManager.getProfile(DataStore.selectedProxy)?.displayName()
+        }.getOrNull().orEmpty()
+        if (wantDirect || !connected) {
+            binding.natOutboundValue.text = getString(R.string.direct)
+            binding.natRouteValue.text = if (wantDirect) {
+                getString(R.string.toolbox_nat_route_direct)
+            } else {
+                getString(R.string.toolbox_nat_route_disconnected)
+            }
+        } else {
+            binding.natOutboundValue.text = profileName.ifBlank { getString(R.string.proxy) }
+            binding.natRouteValue.text = getString(R.string.toolbox_nat_route_follow)
         }
     }
 
-    private fun showCustomServerDialog() {
+    private fun setupServerPicker() {
+        binding.natSelectedServerText.text = selectedServer
+        binding.stunServerCard.setOnClickListener {
+            if (!running) showServerBottomSheet()
+        }
+    }
+
+    private fun showServerBottomSheet() {
+        val sheet = BottomSheetDialog(this)
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
+        val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
+        val surface = getColor(R.color.md3_surface)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.md3_background))
+            setPadding(dp2px(16), dp2px(14), dp2px(16), dp2px(20))
+        }
+        root.addView(TextView(this).apply {
+            text = getString(R.string.nat_stun_server_hint)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textPrimary)
+            setPadding(dp2px(4), dp2px(4), dp2px(4), dp2px(12))
+        })
+
+        val scroll = androidx.core.widget.NestedScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        presetServers.forEach { srv ->
+            val selected = srv.equals(selectedServer, ignoreCase = true)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ToolboxUiHelper.makePillDrawable(
+                    if (selected) ColorUtils.setAlphaComponent(primary, 24) else surface,
+                    dp2px(14).toFloat(),
+                )
+                setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp2px(6) }
+                setOnClickListener {
+                    selectedServer = srv
+                    binding.natSelectedServerText.text = srv
+                    sheet.dismiss()
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = srv
+                textSize = 14f
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(if (selected) primary else textPrimary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (selected) {
+                row.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_baseline_check_24)
+                    imageTintList = ColorStateList.valueOf(primary)
+                    layoutParams = LinearLayout.LayoutParams(dp2px(18), dp2px(18))
+                })
+            }
+            listCol.addView(row)
+        }
+        scroll.addView(listCol)
+        root.addView(scroll)
+
+        // Inline custom server row
+        val customCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
+            setPadding(dp2px(12), dp2px(6), dp2px(8), dp2px(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp2px(10) }
+        }
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(selectedServer)
-            setSelection(text.length)
-            hint = "host:port (e.g. stun.voipgate.com:3478)"
+            hint = getString(R.string.toolbox_custom_server_option) + " (host:port)"
+            setText(if (presetServers.contains(selectedServer)) "" else selectedServer)
+            background = null
+            textSize = 14f
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val container = FrameLayout(this).apply {
-            setPadding(dp2px(22), dp2px(8), dp2px(22), 0)
-            addView(input)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.toolbox_custom_server_option)
-            .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+        val applyBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+            text = getString(R.string.toolbox_nat_custom_apply)
+            setPadding(dp2px(14), 0, dp2px(14), 0)
+            minimumHeight = dp2px(36)
+            setOnClickListener {
                 val v = input.text?.toString()?.trim().orEmpty()
                 if (v.isNotEmpty()) {
                     selectedServer = v
-                    binding.natSelectedServerText.text = selectedServer
+                    binding.natSelectedServerText.text = v
+                    sheet.dismiss()
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
+        customCard.addView(input)
+        customCard.addView(applyBtn)
+        root.addView(customCard)
+
+        sheet.setContentView(root)
+        sheet.show()
     }
 
     private fun setRunningUi(isRunning: Boolean) {
@@ -390,9 +487,13 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         )
     }
 
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
+    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+        refreshRouteStatusCard()
+    }
 
-    override fun onServiceConnected(service: ISagerNetService) {}
+    override fun onServiceConnected(service: ISagerNetService) {
+        refreshRouteStatusCard()
+    }
 
     override fun onDestroy() {
         Libcore.cancelNatTest()

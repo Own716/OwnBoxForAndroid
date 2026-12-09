@@ -36,10 +36,11 @@ const (
 )
 
 type TracerouteParams struct {
-	Target   string `json:"target"`
-	MaxHops  int    `json:"max-hops"`
-	Count    int    `json:"count"`
-	Interval int    `json:"interval"`
+	Target     string `json:"target"`
+	MaxHops    int    `json:"max-hops"`
+	Count      int    `json:"count"`
+	Interval   int    `json:"interval"`
+	Continuous bool   `json:"continuous,omitempty"`
 }
 
 type TracerouteHop struct {
@@ -58,18 +59,19 @@ type TracerouteHop struct {
 }
 
 type TracerouteState struct {
-	Session  int             `json:"session"`
-	Phase    string          `json:"phase"`
-	Target   string          `json:"target"`
-	Address  string          `json:"address"`
-	MaxHops  int             `json:"max-hops"`
-	Count    int             `json:"count"`
-	Interval int             `json:"interval"`
-	Round    int             `json:"round"`
-	Reached  int             `json:"reached"`
-	Elapsed  float64         `json:"elapsed"`
-	Hops     []TracerouteHop `json:"hops"`
-	Error    string          `json:"error"`
+	Session    int             `json:"session"`
+	Phase      string          `json:"phase"`
+	Target     string          `json:"target"`
+	Address    string          `json:"address"`
+	MaxHops    int             `json:"max-hops"`
+	Count      int             `json:"count"`
+	Interval   int             `json:"interval"`
+	Continuous bool            `json:"continuous"`
+	Round      int             `json:"round"`
+	Reached    int             `json:"reached"`
+	Elapsed    float64         `json:"elapsed"`
+	Hops       []TracerouteHop `json:"hops"`
+	Error      string          `json:"error"`
 }
 
 type traceReply struct {
@@ -187,13 +189,14 @@ func newTracerouteProber(addr netip.Addr) (traceProber, string) {
 func runTraceroute(ctx context.Context, session int, params TracerouteParams, notify func(TracerouteState)) TracerouteState {
 	params = normalizeTracerouteParams(params)
 	state := TracerouteState{
-		Session:  session,
-		Phase:    localPingPhaseResolving,
-		Target:   params.Target,
-		MaxHops:  params.MaxHops,
-		Count:    params.Count,
-		Interval: params.Interval,
-		Hops:     []TracerouteHop{},
+		Session:    session,
+		Phase:      localPingPhaseResolving,
+		Target:     params.Target,
+		MaxHops:    params.MaxHops,
+		Count:      params.Count,
+		Interval:   params.Interval,
+		Continuous: params.Continuous,
+		Hops:       []TracerouteHop{},
 	}
 	if notify == nil {
 		notify = func(TracerouteState) {}
@@ -240,7 +243,7 @@ func runTraceroute(ctx context.Context, session int, params TracerouteParams, no
 		defer close(scheduled)
 		interval := time.Duration(params.Interval) * time.Millisecond
 		seq := 0
-		for round := 1; round <= params.Count; round++ {
+		for round := 1; params.Continuous || round <= params.Count; round++ {
 			if round > 1 && !traceSleep(ctx, time.Until(start.Add(time.Duration(round-1)*interval))) {
 				return
 			}

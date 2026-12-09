@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import io.nekohasekai.sagernet.ktx.dp2px
@@ -48,12 +49,42 @@ class TrafficBarChartView @JvmOverloads constructor(
     }
 
     private var slices: List<BarSlice> = emptyList()
+    private var selectedIdx: Int = -1
+    var onBarSelected: ((BarSlice?) -> Unit)? = null
     private val rect = RectF()
     private val radius = dp2px(4).toFloat()
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ColorUtils.setAlphaComponent(primaryColor, 46)
+    }
 
     fun setBars(items: List<BarSlice>) {
         slices = items
+        if (selectedIdx !in items.indices) {
+            selectedIdx = -1
+        }
         invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val items = slices
+        if (items.isEmpty()) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                val padLeft = dp2px(6).toFloat()
+                val padRight = dp2px(6).toFloat()
+                val chartW = (width - padLeft - padRight).coerceAtLeast(1f)
+                val rel = ((event.x - padLeft) / chartW).coerceIn(0f, 0.9999f)
+                val idx = (rel * items.size).toInt().coerceIn(0, items.lastIndex)
+                if (idx != selectedIdx) {
+                    selectedIdx = idx
+                    onBarSelected?.invoke(items[idx])
+                    invalidate()
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -91,7 +122,7 @@ class TrafficBarChartView @JvmOverloads constructor(
             val bottom = padTop + chartH
 
             rect.set(left, padTop, right, bottom)
-            canvas.drawRoundRect(rect, radius, radius, trackPaint)
+            canvas.drawRoundRect(rect, radius, radius, if (idx == selectedIdx) highlightPaint else trackPaint)
 
             val total = item.total
             if (total > 0L) {

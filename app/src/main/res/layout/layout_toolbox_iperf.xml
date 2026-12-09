@@ -107,6 +107,17 @@
                             android:visibility="gone"
                             app:tint="?android:attr/textColorSecondary" />
 
+                        <ImageButton
+                            android:id="@+id/iperfScanBtn"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@null"
+                            android:padding="6dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_action_qrcode"
+                            app:tint="?android:attr/textColorSecondary" />
+
                         <TextView
                             android:id="@+id/iperfPortBadge"
                             android:layout_width="wrap_content"
@@ -233,6 +244,15 @@
                                     android:gravity="center"
                                     android:text="@string/toolbox_iperf_dir_down"
                                     android:textSize="13sp" />
+
+                                <TextView
+                                    android:id="@+id/iperfDirBidir"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="@string/toolbox_iperf_dir_bidir"
+                                    android:textSize="13sp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -285,6 +305,15 @@
                                     android:gravity="center"
                                     android:text="8"
                                     android:textSize="13sp" />
+
+                                <TextView
+                                    android:id="@+id/iperfPCustom"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="✎"
+                                    android:textSize="13sp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -336,6 +365,15 @@
                                     android:layout_weight="1"
                                     android:gravity="center"
                                     android:text="30s"
+                                    android:textSize="13sp" />
+
+                                <TextView
+                                    android:id="@+id/iperfDurCustom"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="✎"
                                     android:textSize="13sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -466,6 +504,25 @@
                         android:padding="12dp"
                         android:text="iperf3 -c 192.168.1.10 -p 5201"
                         android:textSize="13sp" />
+
+                    <ImageView
+                        android:id="@+id/iperfServerQrImage"
+                        android:layout_width="160dp"
+                        android:layout_height="160dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="14dp"
+                        android:contentDescription="@null"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/iperfKeepAwakeHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:text="@string/toolbox_iperf_keep_awake"
+                        android:textAppearance="?attr/textAppearanceCaption"
+                        android:textColor="?android:attr/textColorSecondary" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -690,6 +747,7 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:text="@string/toolbox_iperf_start_client_cta"
+            android:textAllCaps="false"
             android:textSize="15sp"
             app:cornerRadius="26dp" />
     </FrameLayout>

@@ -1,8 +1,10 @@
 package io.nekohasekai.sagernet
 
+import io.nekohasekai.sagernet.utils.SpeedTestHistoryItem
 import io.nekohasekai.sagernet.utils.ToolboxModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -74,5 +76,117 @@ class ToolboxStage4ContractTest {
         assertEquals(1, rsParsed!!.matches.size)
         assertTrue(rsParsed.matches[0].referenced)
         assertEquals("geosite-github", rsParsed.matches[0].name)
+    }
+
+    @Test
+    fun parseSpeedTestExtendedFieldsServersAndHistoryRoundTrip() {
+        val stateRaw = """
+            {
+              "phase":"done",
+              "progress":1.0,
+              "protocol":"h3",
+              "fallback":true,
+              "rpm":420,
+              "streams":8,
+              "duration":10,
+              "download":312.4,
+              "upload":88.2,
+              "latency":18.5,
+              "jitter":2.1,
+              "server":{"host":"speed.cloudflare.com","city":"Tokyo","country":"JP","sponsor":"Cloudflare"}
+            }
+        """.trimIndent()
+        val state = ToolboxModels.parseSpeedTestState(stateRaw)
+        assertNotNull(state)
+        assertEquals("h3", state!!.protocol)
+        assertTrue(state.fallback)
+        assertEquals(420, state.rpm)
+        assertEquals("Tokyo", state.serverCity)
+
+        val serversRaw = """
+            [
+              {"host":"nrt.example.net","name":"Tokyo","cc":"JP","sponsor":"Cloudflare","latency":21.3},
+              {"host":"sin.example.net","name":"Singapore","cc":"SG","sponsor":"Apple","latency":45.0}
+            ]
+        """.trimIndent()
+        val servers = ToolboxModels.parseSpeedTestServers(serversRaw)
+        assertEquals(2, servers.size)
+        assertEquals("Tokyo", servers[0].name)
+        assertEquals("SG", servers[1].cc)
+
+        val history = listOf(
+            SpeedTestHistoryItem(
+                timestamp = 1735000000000L,
+                provider = "cloudflare",
+                direct = false,
+                outbound = "HK-01",
+                serverLabel = "Tokyo",
+                exitIp = "203.0.113.10",
+                protocol = "h2",
+                download = 250.5,
+                upload = 90.2,
+                latency = 20.0,
+                jitter = 1.5,
+                bytes = 104857600L,
+            ),
+        )
+        val encoded = ToolboxModels.serializeSpeedTestHistory(history)
+        val decoded = ToolboxModels.parseSpeedTestHistory(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals("HK-01", decoded[0].outbound)
+        assertEquals(250.5, decoded[0].download, 0.01)
+    }
+
+    @Test
+    fun parseIperfBidirScanTargetAgeAndDnsCompare() {
+        val iperfRaw = """
+            {
+              "role":"client",
+              "phase":"done",
+              "protocol":"tcp",
+              "direction":"bidirectional",
+              "uploadSpeed":450.2,
+              "downloadSpeed":510.8,
+              "uploadBytes":562750000,
+              "downloadBytes":638500000,
+              "peer":"192.168.1.50:5201",
+              "parallel":4
+            }
+        """.trimIndent()
+        val iperfState = ToolboxModels.parseIperfState(iperfRaw)
+        assertNotNull(iperfState)
+        assertEquals("bidirectional", iperfState!!.direction)
+        assertEquals(450.2, iperfState.uploadSpeed, 0.01)
+        assertEquals(510.8, iperfState.downloadSpeed, 0.01)
+
+        val scanUrl = ToolboxModels.parseIperfScanTarget("iperf3://192.168.1.50:5202")
+        assertEquals(Pair("192.168.1.50", 5202), scanUrl)
+        val scanCmd = ToolboxModels.parseIperfScanTarget("iperf3 -c 10.0.0.5 -p 5209")
+        assertEquals(Pair("10.0.0.5", 5209), scanCmd)
+        val scanBare = ToolboxModels.parseIperfScanTarget("192.168.1.88")
+        assertEquals(Pair("192.168.1.88", null), scanBare)
+        assertNull(ToolboxModels.parseIperfScanTarget("   "))
+
+        val ageRaw = """
+            {
+              "public":"age1pq1examplepublickey",
+              "secret":"AGE-SECRET-KEY-PQ-1EXAMPLE",
+              "keyType":"pq"
+            }
+        """.trimIndent()
+        val ageKey = ToolboxModels.parseAgeKeyPair(ageRaw)
+        assertNotNull(ageKey)
+        assertEquals("pq", ageKey!!.keyType)
+        assertEquals("age1pq1examplepublickey", ageKey.publicKey)
+        assertEquals("AGE-SECRET-KEY-PQ-1EXAMPLE", ageKey.secretKey)
+
+        val d1 = ToolboxModels.parseDnsQueryResult(
+            """{"domain":"example.com","type":"A","mode":"system","rcode":"NOERROR","answers":[{"type":"A","name":"example.com","data":"93.184.216.34","ttl":300}]}""",
+        )!!
+        val d2 = ToolboxModels.parseDnsQueryResult(
+            """{"domain":"example.com","type":"A","mode":"custom","server":"https://1.1.1.1/dns-query","rcode":"NOERROR","answers":[{"type":"A","name":"example.com","data":"93.184.216.34","ttl":120}]}""",
+        )!!
+        val report = ToolboxModels.formatDnsCompareReport(listOf(d1, d2))
+        assertTrue(report.contains("93.184.216.34"))
     }
 }

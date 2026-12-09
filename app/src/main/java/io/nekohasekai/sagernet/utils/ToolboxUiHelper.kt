@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,6 +13,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
@@ -19,10 +23,12 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import java.net.Inet4Address
+import java.nio.charset.StandardCharsets
 
 data class LocalNetworkEndpoints(
     val gateway: String?,
     val dnsServers: List<String>,
+    val interfaceName: String? = null,
 )
 
 object ToolboxUiHelper {
@@ -75,19 +81,48 @@ object ToolboxUiHelper {
                 }
             }
 
-            val dns = ArrayList<String>(2)
+            val dnsV4 = ArrayList<String>(2)
+            val dnsV6 = ArrayList<String>(2)
             for (addr in chosenLp.dnsServers) {
                 if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
                 val ip = addr.hostAddress?.substringBefore('%') ?: continue
                 if (ip.startsWith("198.18.") || ip.startsWith("fc00:")) continue
-                if (!dns.contains(ip)) {
-                    dns.add(ip)
-                    if (dns.size >= 2) break
+                if (addr is Inet4Address) {
+                    if (!dnsV4.contains(ip) && dnsV4.size < 2) dnsV4.add(ip)
+                } else {
+                    if (!dnsV6.contains(ip) && dnsV6.size < 2) dnsV6.add(ip)
                 }
             }
+            val dns = (dnsV4 + dnsV6).take(4)
 
-            LocalNetworkEndpoints(gateway = gatewayV4 ?: gatewayV6, dnsServers = dns)
-        }.getOrElse { LocalNetworkEndpoints(null, emptyList()) }
+            LocalNetworkEndpoints(
+                gateway = gatewayV4 ?: gatewayV6,
+                dnsServers = dns,
+                interfaceName = chosenLp.interfaceName?.takeIf { it.isNotBlank() },
+            )
+        }.getOrElse { LocalNetworkEndpoints(null, emptyList(), null) }
+    }
+
+    fun createQrBitmap(content: String, sizePx: Int, fgColor: Int = Color.BLACK, bgColor: Int = Color.WHITE): Bitmap? {
+        return runCatching {
+            val hints = mapOf(
+                EncodeHintType.CHARACTER_SET to StandardCharsets.UTF_8.name(),
+                EncodeHintType.MARGIN to 1,
+            )
+            val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val w = matrix.width
+            val h = matrix.height
+            val pixels = IntArray(w * h)
+            for (y in 0 until h) {
+                val offset = y * w
+                for (x in 0 until w) {
+                    pixels[offset + x] = if (matrix.get(x, y)) fgColor else bgColor
+                }
+            }
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, w, 0, 0, w, h)
+            }
+        }.getOrNull()
     }
 
     fun detectLocalLanIp(context: Context): String? {

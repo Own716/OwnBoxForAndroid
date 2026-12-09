@@ -45,6 +45,15 @@
                     android:textSize="14sp" />
 
                 <TextView
+                    android:id="@+id/tabTraceStandard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/toolbox_trace_mode_standard"
+                    android:textSize="14sp" />
+
+                <TextView
                     android:id="@+id/tabTraceContinuous"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"

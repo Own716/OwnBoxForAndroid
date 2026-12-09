@@ -87,6 +87,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         setupInputControls()
         loadHistory()
         renderHistoryPills()
+        refreshConnectionNotice()
     }
 
     override fun onDestroy() {
@@ -96,9 +97,17 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
 
     override fun onServiceConnected(service: ISagerNetService) {
         serviceRef = service
+        refreshConnectionNotice()
     }
 
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit
+    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+        refreshConnectionNotice()
+    }
+
+    private fun refreshConnectionNotice() {
+        val connected = ToolboxUiHelper.isServiceConnected(serviceRef)
+        binding.disconnectedNotice.isVisible = !connected
+    }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         copyMenuItem = menu.add(0, 1, 0, R.string.toolbox_copy).apply {
@@ -133,8 +142,12 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
 
         binding.modeTrack.background = ToolboxUiHelper.makePillDrawable(surface, dp2px(22).toFloat())
         binding.targetSurface.background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
-        binding.portPill.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 24), dp2px(12).toFloat())
-        binding.portPill.setTextColor(primary)
+        binding.submitBtn.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 28), dp2px(19).toFloat())
+        binding.netProtoTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
+        binding.portBox.background = ToolboxUiHelper.makePillDrawable(
+            ColorUtils.setAlphaComponent(getColorAttr(android.R.attr.textColorPrimary), 14),
+            dp2px(12).toFloat()
+        )
 
         fun applyTab(selected: Boolean, tv: TextView) {
             tv.setTextColor(if (selected) primary else secondary)
@@ -147,8 +160,12 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         }
         applyTab(!dnsMode, binding.tabRoute)
         applyTab(dnsMode, binding.tabDns)
-        binding.portPill.isVisible = !dnsMode
-        binding.portPill.text = "${network.uppercase()} · $port"
+        binding.protoPortCard.isVisible = !dnsMode
+        ToolboxUiHelper.styleSegmentedGroup(
+            listOf(binding.netTcpBtn, binding.netUdpBtn),
+            if (network == "udp") 1 else 0,
+            this,
+        )
 
         binding.tabRoute.setOnClickListener {
             if (dnsMode) {
@@ -186,73 +203,25 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         binding.clearBtn.setOnClickListener {
             binding.targetInput.setText("")
         }
-        binding.portPill.setOnClickListener { showProtocolPortDialog() }
+        binding.submitBtn.setOnClickListener { runTrace() }
+        binding.netTcpBtn.setOnClickListener {
+            network = "tcp"
+            ToolboxUiHelper.styleSegmentedGroup(listOf(binding.netTcpBtn, binding.netUdpBtn), 0, this)
+        }
+        binding.netUdpBtn.setOnClickListener {
+            network = "udp"
+            ToolboxUiHelper.styleSegmentedGroup(listOf(binding.netTcpBtn, binding.netUdpBtn), 1, this)
+        }
+        binding.clearHistoryBtn.setOnClickListener {
+            historyList.clear()
+            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
+            renderHistoryPills()
+        }
         binding.stepsFilterBtn.setOnClickListener {
             matchedOnly = !matchedOnly
             renderActiveResult()
         }
         binding.traceBtn.setOnClickListener { runTrace() }
-    }
-
-    private fun showProtocolPortDialog() {
-        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp2px(20), dp2px(12), dp2px(20), dp2px(4))
-        }
-        var chosenNet = network
-        val netRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp2px(12) }
-        }
-        val tcpBtn = TextView(this)
-        val udpBtn = TextView(this)
-        fun refreshNet() {
-            listOf("tcp" to tcpBtn, "udp" to udpBtn).forEach { (n, tv) ->
-                val active = chosenNet == n
-                tv.text = n.uppercase()
-                tv.gravity = Gravity.CENTER
-                tv.textSize = 14f
-                tv.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                tv.setTextColor(if (active) primary else getColorAttr(android.R.attr.textColorSecondary))
-                tv.background = ToolboxUiHelper.makePillDrawable(
-                    ColorUtils.setAlphaComponent(primary, if (active) 28 else 12),
-                    dp2px(14).toFloat()
-                )
-                tv.setPadding(0, dp2px(10), 0, dp2px(10))
-                tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (n == "tcp") marginEnd = dp2px(8)
-                }
-            }
-        }
-        tcpBtn.setOnClickListener { chosenNet = "tcp"; refreshNet() }
-        udpBtn.setOnClickListener { chosenNet = "udp"; refreshNet() }
-        refreshNet()
-        netRow.addView(tcpBtn)
-        netRow.addView(udpBtn)
-        container.addView(netRow)
-
-        val portEdit = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(port.toString())
-            setSelection(text.length)
-            hint = getString(R.string.toolbox_port_hint)
-        }
-        container.addView(portEdit)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.toolbox_route_trace_proto_port)
-            .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                network = chosenNet
-                port = (portEdit.text?.toString()?.toIntOrNull() ?: 443).coerceIn(1, 65535)
-                setupModeTabs()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun loadHistory() {
@@ -282,7 +251,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun renderHistoryPills() {
         binding.historyRow.removeAllViews()
-        binding.historyScroll.isVisible = historyList.isNotEmpty()
+        binding.historyBar.isVisible = historyList.isNotEmpty()
         if (historyList.isEmpty()) return
         val secondary = getColorAttr(android.R.attr.textColorSecondary)
         val surface = getColorAttr(R.attr.colorSurface)
@@ -322,9 +291,10 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         binding.traceBtn.isEnabled = false
-        binding.traceBtn.setText(R.string.toolbox_conn_testing)
+        binding.traceBtn.setText(R.string.toolbox_testing)
         pushHistory(target)
 
+        port = (binding.portInput.text?.toString()?.toIntOrNull() ?: 443).coerceIn(1, 65535)
         val isDns = dnsMode
         val reqJson = JSONObject().apply {
             put("target", target)

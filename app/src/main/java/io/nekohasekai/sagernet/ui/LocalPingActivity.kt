@@ -177,7 +177,7 @@ class LocalPingActivity : ThemedActivity() {
         val countBtns = listOf(binding.countPreset5, binding.countPreset10, binding.countPreset50, binding.countPresetCustom)
         fun refreshCount() {
             val idx = counts.indexOf(countValue)
-            binding.countPresetCustom.text = if (idx == -1) "$countValue" else getString(R.string.toolbox_custom_short)
+            binding.countPresetCustom.text = if (idx == -1) "$countValue" else "\u270E"
             ToolboxUiHelper.stylePresetRow(countBtns, if (idx >= 0) idx else 3, this)
         }
         counts.forEachIndexed { idx, v ->
@@ -202,7 +202,7 @@ class LocalPingActivity : ThemedActivity() {
         val intervalBtns = listOf(binding.intervalPreset200, binding.intervalPreset500, binding.intervalPreset1000, binding.intervalPresetCustom)
         fun refreshInterval() {
             val idx = intervals.indexOf(intervalValue)
-            binding.intervalPresetCustom.text = if (idx == -1) "${intervalValue}ms" else getString(R.string.toolbox_custom_short)
+            binding.intervalPresetCustom.text = if (idx == -1) "${intervalValue}ms" else "\u270E"
             ToolboxUiHelper.stylePresetRow(intervalBtns, if (idx >= 0) idx else 3, this)
         }
         intervals.forEachIndexed { idx, v ->
@@ -227,7 +227,7 @@ class LocalPingActivity : ThemedActivity() {
         val sizeBtns = listOf(binding.sizePreset32, binding.sizePreset56, binding.sizePreset1472, binding.sizePresetCustom)
         fun refreshSize() {
             val idx = sizes.indexOf(sizeValue)
-            binding.sizePresetCustom.text = if (idx == -1) "${sizeValue}B" else getString(R.string.toolbox_custom_short)
+            binding.sizePresetCustom.text = if (idx == -1) "${sizeValue}B" else "\u270E"
             ToolboxUiHelper.stylePresetRow(sizeBtns, if (idx >= 0) idx else 3, this)
         }
         sizes.forEachIndexed { idx, v ->

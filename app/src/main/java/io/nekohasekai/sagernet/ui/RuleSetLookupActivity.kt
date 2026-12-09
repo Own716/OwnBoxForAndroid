@@ -92,8 +92,10 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit
 
     private fun setupInputControls() {
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val surface = getColorAttr(R.attr.colorSurface)
         binding.searchSurface.background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
+        binding.submitBtn.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 28), dp2px(19).toFloat())
         binding.searchInput.setText("")
         binding.searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -113,6 +115,12 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
         binding.clearBtn.setOnClickListener {
             binding.searchInput.setText("")
         }
+        binding.clearHistoryBtn.setOnClickListener {
+            historyList.clear()
+            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
+            renderHistoryPills()
+        }
+        binding.submitBtn.setOnClickListener { runLookup() }
         binding.lookupBtn.setOnClickListener { runLookup() }
     }
 
@@ -143,7 +151,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun renderHistoryPills() {
         binding.historyRow.removeAllViews()
-        binding.historyScroll.isVisible = historyList.isNotEmpty()
+        binding.historyBar.isVisible = historyList.isNotEmpty()
         if (historyList.isEmpty()) return
         val secondary = getColorAttr(android.R.attr.textColorSecondary)
         val surface = getColorAttr(R.attr.colorSurface)
@@ -197,7 +205,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
         binding.lookupBtn.isEnabled = false
-        binding.lookupBtn.setText(R.string.toolbox_conn_testing)
+        binding.lookupBtn.setText(R.string.toolbox_testing)
         pushHistory(target)
 
         val reqJson = JSONObject().apply {
@@ -228,7 +236,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
         val surface = getColorAttr(R.attr.colorSurface)
 
         val filters = listOf(
-            "all" to getString(R.string.toolbox_conn_filter_all),
+            "all" to getString(R.string.toolbox_filter_all),
             "ref" to getString(R.string.toolbox_ruleset_filter_ref),
             "srs" to "SRS",
             "geosite" to "GeoSite",
@@ -274,6 +282,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
             binding.matchesContainer.addView(MaterialCardView(this).apply {
                 radius = dp2px(16).toFloat()
                 cardElevation = 0f
+                strokeWidth = 0
                 setCardBackgroundColor(getColor(R.color.md3_surface))
                 addView(TextView(context).apply {
                     text = getString(R.string.toolbox_ip_lookup_invalid)
@@ -308,6 +317,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
             binding.matchesContainer.addView(MaterialCardView(this).apply {
                 radius = dp2px(18).toFloat()
                 cardElevation = 0f
+                strokeWidth = 0
                 setCardBackgroundColor(getColor(R.color.md3_surface))
                 addView(TextView(context).apply {
                     text = getString(R.string.toolbox_ruleset_no_matches)
@@ -335,6 +345,7 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
         return MaterialCardView(this).apply {
             radius = dp2px(16).toFloat()
             cardElevation = 0f
+            strokeWidth = 0
             setCardBackgroundColor(getColor(R.color.md3_surface))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

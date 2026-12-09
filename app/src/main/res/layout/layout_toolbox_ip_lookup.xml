@@ -1,104 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/md3_background">
+    android:background="@color/md3_background"
+    android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
+    <include
+        layout="@layout/layout_appbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/md3_background"
-        app:elevation="0dp">
+        android:layout_height="wrap_content" />
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="@color/md3_background" />
-    </com.google.android.material.appbar.AppBarLayout>
-
-    <LinearLayout
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="28dp">
 
-        <androidx.core.widget.NestedScrollView
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="24dp">
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
+            <!-- Borderless Search Pill + Circular Arrow Submit -->
             <LinearLayout
+                android:id="@+id/search_surface"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:minHeight="52dp"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="8dp"
+                android:paddingVertical="4dp">
 
-                <!-- Borderless Soft Search Pill -->
-                <LinearLayout
-                    android:id="@+id/search_surface"
-                    android:layout_width="match_parent"
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_baseline_search_24"
+                    app:tint="?attr/colorPrimary" />
+
+                <EditText
+                    android:id="@+id/query_input"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:gravity="center_vertical"
-                    android:minHeight="52dp"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="4dp">
+                    android:layout_marginHorizontal="10dp"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/toolbox_ip_lookup_hint"
+                    android:imeOptions="actionSearch"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textAppearance="?attr/textAppearanceBody1" />
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_baseline_search_24"
-                        app:tint="?attr/colorPrimary" />
+                <ImageButton
+                    android:id="@+id/clear_btn"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@android:string/cancel"
+                    android:src="@drawable/ic_baseline_cancel_24"
+                    android:visibility="gone"
+                    app:tint="?android:attr/textColorSecondary" />
 
-                    <EditText
-                        android:id="@+id/query_input"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="10dp"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:hint="@string/toolbox_ip_lookup_hint"
-                        android:imeOptions="actionSearch"
-                        android:inputType="textUri"
-                        android:maxLines="1"
-                        android:singleLine="true"
-                        android:textAppearance="?attr/textAppearanceBody1" />
+                <ImageButton
+                    android:id="@+id/search_btn"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:contentDescription="@string/toolbox_ip_lookup_search_btn"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_baseline_arrow_forward_24"
+                    app:tint="?attr/colorPrimary" />
+            </LinearLayout>
 
-                    <ImageButton
-                        android:id="@+id/clear_btn"
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@android:string/cancel"
-                        android:src="@drawable/ic_baseline_cancel_24"
-                        android:visibility="gone"
-                        app:tint="?android:attr/textColorSecondary" />
+            <!-- Search History Bar with Clear Button -->
+            <LinearLayout
+                android:id="@+id/history_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/search_btn"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="64dp"
-                        android:paddingHorizontal="12dp"
-                        android:text="@string/toolbox_ip_lookup_search_btn"
-                        app:cornerRadius="18dp" />
-                </LinearLayout>
-
-                <!-- Search History Pills -->
                 <HorizontalScrollView
-                    android:id="@+id/history_scroll"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:scrollbars="none"
-                    android:visibility="gone">
+                    android:layout_weight="1"
+                    android:scrollbars="none">
 
                     <LinearLayout
                         android:id="@+id/history_row"
@@ -108,74 +104,83 @@
                         android:orientation="horizontal" />
                 </HorizontalScrollView>
 
-                <!-- Error Banner -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/error_card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/md3_surface"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
-
-                    <TextView
-                        android:id="@+id/error_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="14dp"
-                        android:textAppearance="?attr/textAppearanceBody2" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Section Header: My Network vs Query Results -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/section_title"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/toolbox_ip_lookup_mine"
-                        android:textAppearance="?attr/textAppearanceSubtitle2"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <TextView
-                        android:id="@+id/back_to_mine_btn"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:fontFamily="sans-serif-medium"
-                        android:padding="6dp"
-                        android:text="@string/toolbox_ip_lookup_mine"
-                        android:textAppearance="?attr/textAppearanceCaption"
-                        android:textColor="?attr/colorPrimary"
-                        android:visibility="gone" />
-                </LinearLayout>
-
-                <!-- Query Results Container -->
-                <LinearLayout
-                    android:id="@+id/results_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone" />
-
-                <!-- My Network Default View -->
-                <LinearLayout
-                    android:id="@+id/mine_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-
+                <ImageButton
+                    android:id="@+id/clear_history_btn"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/toolbox_speed_history_clear"
+                    android:src="@drawable/ic_baseline_delete_24"
+                    app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
-    </LinearLayout>
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+            <!-- Error Banner -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/error_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/md3_surface"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <TextView
+                    android:id="@+id/error_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="14dp"
+                    android:textAppearance="?attr/textAppearanceBody2" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Section Header: My Network vs Query Results -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/section_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/toolbox_ip_lookup_mine"
+                    android:textAppearance="?attr/textAppearanceSubtitle2"
+                    android:textColor="?android:attr/textColorSecondary" />
+
+                <TextView
+                    android:id="@+id/back_to_mine_btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:fontFamily="sans-serif-medium"
+                    android:padding="6dp"
+                    android:text="@string/toolbox_ip_lookup_mine"
+                    android:textAppearance="?attr/textAppearanceCaption"
+                    android:textColor="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Query Results Container -->
+            <LinearLayout
+                android:id="@+id/results_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <!-- My Network Default View -->
+            <LinearLayout
+                android:id="@+id/mine_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

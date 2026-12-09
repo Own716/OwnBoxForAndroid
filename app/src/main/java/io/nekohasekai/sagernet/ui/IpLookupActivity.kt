@@ -16,26 +16,38 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.ChipGroup
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutToolboxIpLookupBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.utils.IpRiskCheckItem
+import io.nekohasekai.sagernet.utils.IpRiskGroup
 import io.nekohasekai.sagernet.utils.IpRiskReport
 import io.nekohasekai.sagernet.utils.IpRiskSeverity
 import io.nekohasekai.sagernet.utils.LandingIpInfo
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.ToolboxModels
 import io.nekohasekai.sagernet.utils.ToolboxUiHelper
+import io.nekohasekai.sagernet.widget.RiskGradientBarView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -48,7 +60,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
 
-class IpLookupActivity : ThemedActivity() {
+class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
 
     private data class IpCardEntry(
         val label: String,
@@ -63,6 +75,8 @@ class IpLookupActivity : ThemedActivity() {
     )
 
     private lateinit var binding: LayoutToolboxIpLookupBinding
+    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+    private var serviceRef: ISagerNetService? = null
     private val historyKey = "toolbox_ip_lookup_history"
     private val historyList = mutableListOf<String>()
     private var mineJob: Job? = null
@@ -71,7 +85,6 @@ class IpLookupActivity : ThemedActivity() {
     private val currentResults = mutableListOf<IpCardEntry>()
     private var proxyExitEntry = IpCardEntry(label = "")
     private var directExitEntry = IpCardEntry(label = "")
-    private var refreshMenuItem: MenuItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,17 +100,42 @@ class IpLookupActivity : ThemedActivity() {
         }
         toolbar.setNavigationOnClickListener { finish() }
 
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { v, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.updatePadding(bottom = navBars.bottom + dp2px(24))
+            insets
+        }
+
         proxyExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_proxy_exit), loading = true)
         directExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_direct_exit), loading = true)
 
+        connection.connect(this, this)
         setupSearchControls()
         loadHistory()
         renderHistoryPills()
         loadMyNetwork()
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        connection.disconnect(this)
+    }
+
+    override fun onServiceConnected(service: ISagerNetService) {
+        serviceRef = service
+        if (!showingResults) {
+            loadMyNetwork()
+        }
+    }
+
+    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+        if (!showingResults) {
+            loadMyNetwork()
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        refreshMenuItem = menu.add(0, 1, 0, R.string.refresh).apply {
+        menu.add(0, 1, 0, R.string.refresh).apply {
             setIcon(R.drawable.ic_baseline_refresh_24)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
@@ -119,9 +157,8 @@ class IpLookupActivity : ThemedActivity() {
     private fun setupSearchControls() {
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val surface = getColorAttr(R.attr.colorSurface)
-        binding.searchSurface.background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
-        binding.searchBtn.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(primary, 28))
-        binding.searchBtn.setTextColor(primary)
+        binding.searchSurface.background = ToolboxUiHelper.makePillDrawable(surface, dp2px(18).toFloat())
+        binding.searchBtn.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 28), dp2px(19).toFloat())
 
         binding.queryInput.setText("")
         binding.queryInput.addTextChangedListener(object : TextWatcher {
@@ -145,6 +182,11 @@ class IpLookupActivity : ThemedActivity() {
         }
         binding.searchBtn.setOnClickListener {
             startSearch(binding.queryInput.text?.toString().orEmpty())
+        }
+        binding.clearHistoryBtn.setOnClickListener {
+            historyList.clear()
+            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
+            renderHistoryPills()
         }
         binding.backToMineBtn.setOnClickListener {
             binding.queryInput.setText("")
@@ -183,30 +225,37 @@ class IpLookupActivity : ThemedActivity() {
 
     private fun renderHistoryPills() {
         binding.historyRow.removeAllViews()
-        binding.historyScroll.isVisible = historyList.isNotEmpty()
+        binding.historyBar.isVisible = historyList.isNotEmpty()
         if (historyList.isEmpty()) return
         val secondary = getColorAttr(android.R.attr.textColorSecondary)
         val surface = getColorAttr(R.attr.colorSurface)
         historyList.forEach { q ->
-            val tv = TextView(this).apply {
-                text = q
-                textSize = 12f
-                setTextColor(secondary)
-                setPadding(dp2px(12), dp2px(6), dp2px(12), dp2px(6))
-                background = ToolboxUiHelper.makePillDrawable(surface, dp2px(14).toFloat())
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp2px(10), dp2px(6), dp2px(12), dp2px(6))
+                background = ToolboxUiHelper.makePillDrawable(surface, dp2px(16).toFloat())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginEnd = dp2px(8)
-                }
+                ).apply { marginEnd = dp2px(8) }
                 setOnClickListener {
                     binding.queryInput.setText(q)
                     binding.queryInput.setSelection(q.length)
                     startSearch(q)
                 }
             }
-            binding.historyRow.addView(tv)
+            pill.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_baseline_history_24)
+                imageTintList = ColorStateList.valueOf(secondary)
+                layoutParams = LinearLayout.LayoutParams(dp2px(14), dp2px(14)).apply { marginEnd = dp2px(5) }
+            })
+            pill.addView(TextView(this).apply {
+                text = q
+                textSize = 12f
+                setTextColor(secondary)
+            })
+            binding.historyRow.addView(pill)
         }
     }
 
@@ -226,8 +275,9 @@ class IpLookupActivity : ThemedActivity() {
         renderMyNetwork()
 
         mineJob = lifecycleScope.launch {
+            val connected = ToolboxUiHelper.isServiceConnected(serviceRef)
             val proxyDeferred = async(Dispatchers.IO) {
-                if (!DataStore.serviceState.connected) {
+                if (!connected) {
                     IpCardEntry(
                         label = getString(R.string.toolbox_ip_lookup_proxy_exit),
                         error = getString(R.string.toolbox_not_connected_hint),
@@ -278,9 +328,57 @@ class IpLookupActivity : ThemedActivity() {
     private fun renderMyNetwork() {
         if (showingResults) return
         binding.mineContainer.removeAllViews()
-        binding.mineContainer.addView(buildIpCardView(proxyExitEntry, isProxyEntry = true) { loadMyNetwork() })
-        binding.mineContainer.addView(buildIpCardView(directExitEntry, isProxyEntry = false) { loadMyNetwork() })
+        binding.mineContainer.addView(
+            buildIpCardView(
+                entry = proxyExitEntry,
+                isProxyEntry = true,
+                onRetry = { loadMyNetwork() },
+                onRiskToggle = { toggleRiskForMine(isProxy = true) },
+            )
+        )
+        binding.mineContainer.addView(
+            buildIpCardView(
+                entry = directExitEntry,
+                isProxyEntry = false,
+                onRetry = { loadMyNetwork() },
+                onRiskToggle = { toggleRiskForMine(isProxy = false) },
+            )
+        )
         binding.mineContainer.addView(buildLocalNetworkCard())
+    }
+
+    private fun toggleRiskForMine(isProxy: Boolean) {
+        val current = if (isProxy) proxyExitEntry else directExitEntry
+        if (current.riskLoading || current.ip.isEmpty()) return
+        if (current.riskReport != null) {
+            val toggled = current.copy(showRiskExpanded = !current.showRiskExpanded)
+            if (isProxy) proxyExitEntry = toggled else directExitEntry = toggled
+            renderMyNetwork()
+            return
+        }
+        val loadingEntry = current.copy(riskLoading = true, riskError = false, showRiskExpanded = true)
+        if (isProxy) proxyExitEntry = loadingEntry else directExitEntry = loadingEntry
+        renderMyNetwork()
+
+        lifecycleScope.launch {
+            val res = LandingIpManager.queryIpRiskReport(
+                rawIp = current.ip,
+                isCurrentEgress = isProxy,
+                allowDirectFallback = true,
+            )
+            val report = res.getOrNull()
+            val latest = if (isProxy) proxyExitEntry else directExitEntry
+            if (latest.ip == current.ip) {
+                val updated = latest.copy(
+                    riskReport = report,
+                    riskLoading = false,
+                    riskError = report == null,
+                    showRiskExpanded = true,
+                )
+                if (isProxy) proxyExitEntry = updated else directExitEntry = updated
+                renderMyNetwork()
+            }
+        }
     }
 
     private fun startSearch(rawInput: String) {
@@ -351,7 +449,30 @@ class IpLookupActivity : ThemedActivity() {
 
     private fun resolveTargetIps(host: String): List<String> {
         val result = LinkedHashSet<String>()
-        if (DataStore.serviceState.connected) {
+        val svc = serviceRef
+        if (svc != null && ToolboxUiHelper.isServiceConnected(svc)) {
+            for (type in listOf("A", "AAAA")) {
+                val reqJson = JSONObject().apply {
+                    put("domain", host)
+                    put("type", type)
+                    put("mode", "follow")
+                }.toString()
+                val raw = runCatching { svc.queryActiveDnsJson(reqJson) }.getOrDefault("")
+                val obj = runCatching { JSONObject(raw) }.getOrNull()
+                obj?.optJSONArray("answers")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val ans = arr.optJSONObject(i) ?: continue
+                        val data = ans.optString("data").trim()
+                        if (ToolboxModels.isValidIpLiteral(data) &&
+                            ToolboxModels.classifyIpAddress(data) != ToolboxModels.IpAddressClass.BENCHMARK
+                        ) {
+                            result.add(data)
+                        }
+                    }
+                }
+            }
+        }
+        if (result.isEmpty()) {
             for (type in listOf("A", "AAAA")) {
                 val reqJson = JSONObject().apply {
                     put("domain", host)
@@ -387,11 +508,12 @@ class IpLookupActivity : ThemedActivity() {
         binding.resultsContainer.removeAllViews()
         currentResults.forEachIndexed { idx, entry ->
             binding.resultsContainer.addView(
-                buildIpCardView(entry, isProxyEntry = false, onRetry = {
-                    startSearch(binding.queryInput.text?.toString().orEmpty())
-                }, onRiskToggle = {
-                    toggleRiskForResult(idx)
-                })
+                buildIpCardView(
+                    entry = entry,
+                    isProxyEntry = false,
+                    onRetry = { startSearch(binding.queryInput.text?.toString().orEmpty()) },
+                    onRiskToggle = { toggleRiskForResult(idx) },
+                )
             )
         }
     }
@@ -400,27 +522,29 @@ class IpLookupActivity : ThemedActivity() {
         if (idx !in currentResults.indices) return
         val item = currentResults[idx]
         if (item.riskLoading || item.ip.isEmpty()) return
-        if (item.riskReport != null && item.showRiskExpanded) {
-            currentResults[idx] = item.copy(showRiskExpanded = false)
+        if (item.riskReport != null) {
+            currentResults[idx] = item.copy(showRiskExpanded = !item.showRiskExpanded)
             renderSearchResults()
-            return
-        }
-        if (!DataStore.serviceState.connected) {
-            Toast.makeText(this, getString(R.string.toolbox_not_connected_hint), Toast.LENGTH_SHORT).show()
             return
         }
         currentResults[idx] = item.copy(riskLoading = true, riskError = false, showRiskExpanded = true)
         renderSearchResults()
         lifecycleScope.launch {
-            val res = LandingIpManager.queryIpRiskReport(item.ip, isCurrentEgress = false)
-            val report = res.getOrNull()
-            currentResults[idx] = currentResults[idx].copy(
-                riskReport = report,
-                riskLoading = false,
-                riskError = report == null,
-                showRiskExpanded = true,
+            val res = LandingIpManager.queryIpRiskReport(
+                rawIp = item.ip,
+                isCurrentEgress = false,
+                allowDirectFallback = true,
             )
-            renderSearchResults()
+            val report = res.getOrNull()
+            if (idx in currentResults.indices && currentResults[idx].ip == item.ip) {
+                currentResults[idx] = currentResults[idx].copy(
+                    riskReport = report,
+                    riskLoading = false,
+                    riskError = report == null,
+                    showRiskExpanded = true,
+                )
+                renderSearchResults()
+            }
         }
     }
 
@@ -428,6 +552,7 @@ class IpLookupActivity : ThemedActivity() {
         return MaterialCardView(this).apply {
             radius = dp2px(18).toFloat()
             cardElevation = 0f
+            strokeWidth = 0
             setCardBackgroundColor(getColor(R.color.md3_surface))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -464,6 +589,7 @@ class IpLookupActivity : ThemedActivity() {
         val card = MaterialCardView(this).apply {
             radius = dp2px(18).toFloat()
             cardElevation = 0f
+            strokeWidth = 0
             setCardBackgroundColor(getColor(R.color.md3_surface))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -483,7 +609,9 @@ class IpLookupActivity : ThemedActivity() {
         }
         val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp2px(8)
+            }
         }
         if (entry.label.isNotBlank()) {
             titleCol.addView(TextView(this).apply {
@@ -524,29 +652,32 @@ class IpLookupActivity : ThemedActivity() {
         }
         topRow.addView(titleCol)
 
-        if (entry.ip.isNotBlank() && ToolboxModels.classifyIpAddress(entry.ip) == ToolboxModels.IpAddressClass.PUBLIC && onRiskToggle != null) {
-            topRow.addView(TextView(this).apply {
-                text = getString(R.string.toolbox_ip_lookup_risk_btn)
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(primary)
-                background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 24), dp2px(12).toFloat())
-                setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp2px(6) }
+        if (entry.ip.isNotBlank() &&
+            ToolboxModels.classifyIpAddress(entry.ip) == ToolboxModels.IpAddressClass.PUBLIC &&
+            onRiskToggle != null
+        ) {
+            topRow.addView(ImageButton(this).apply {
+                setImageResource(if (entry.showRiskExpanded) R.drawable.ic_baseline_shield_24 else R.drawable.solar_shield_linear)
+                imageTintList = ColorStateList.valueOf(if (entry.showRiskExpanded) primary else secondary)
+                background = ToolboxUiHelper.makePillDrawable(
+                    if (entry.showRiskExpanded) ColorUtils.setAlphaComponent(primary, 24) else Color.TRANSPARENT,
+                    dp2px(16).toFloat()
+                )
+                contentDescription = getString(R.string.toolbox_ip_lookup_risk_btn)
+                layoutParams = LinearLayout.LayoutParams(dp2px(36), dp2px(36)).apply { marginEnd = dp2px(2) }
+                setPadding(dp2px(8), dp2px(8), dp2px(8), dp2px(8))
                 setOnClickListener { onRiskToggle() }
             })
         }
 
         if (entry.ip.isNotBlank()) {
-            topRow.addView(TextView(this).apply {
-                text = getString(R.string.toolbox_copy)
-                textSize = 12f
-                setTextColor(secondary)
-                background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(secondary, 24), dp2px(12).toFloat())
-                setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
+            topRow.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_content_copy)
+                imageTintList = ColorStateList.valueOf(secondary)
+                background = null
+                contentDescription = getString(R.string.toolbox_copy)
+                layoutParams = LinearLayout.LayoutParams(dp2px(36), dp2px(36))
+                setPadding(dp2px(8), dp2px(8), dp2px(8), dp2px(8))
                 setOnClickListener {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("IP", entry.ip))
@@ -594,22 +725,31 @@ class IpLookupActivity : ThemedActivity() {
 
         if (entry.showRiskExpanded) {
             rootCol.addView(View(this).apply {
-                setBackgroundColor(ColorUtils.setAlphaComponent(secondary, 40))
+                setBackgroundColor(ColorUtils.setAlphaComponent(secondary, 36))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp2px(1)
                 ).apply {
-                    topMargin = dp2px(10)
-                    bottomMargin = dp2px(8)
+                    topMargin = dp2px(12)
+                    bottomMargin = dp2px(12)
                 }
             })
             when {
                 entry.riskLoading -> {
-                    rootCol.addView(TextView(this).apply {
-                        text = getString(R.string.toolbox_ip_lookup_risk_loading)
-                        textSize = 13f
-                        setTextColor(secondary)
-                    })
+                    val waitRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(ProgressBar(context).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp2px(16), dp2px(16))
+                        })
+                        addView(TextView(context).apply {
+                            text = getString(R.string.toolbox_ip_lookup_risk_loading)
+                            textSize = 13f
+                            setTextColor(secondary)
+                            setPadding(dp2px(10), 0, 0, 0)
+                        })
+                    }
+                    rootCol.addView(waitRow)
                 }
                 entry.riskError || entry.riskReport == null -> {
                     rootCol.addView(TextView(this).apply {
@@ -619,35 +759,7 @@ class IpLookupActivity : ThemedActivity() {
                     })
                 }
                 else -> {
-                    val risk = entry.riskReport
-                    val riskColor = when (risk.severity) {
-                        IpRiskSeverity.LOW -> Color.parseColor("#10B981")
-                        IpRiskSeverity.MEDIUM -> Color.parseColor("#F59E0B")
-                        IpRiskSeverity.HIGH, IpRiskSeverity.VERY_HIGH -> Color.parseColor("#EF4444")
-                    }
-                    val severityLabel = when (risk.severity) {
-                        IpRiskSeverity.LOW -> "低风险"
-                        IpRiskSeverity.MEDIUM -> "中风险"
-                        IpRiskSeverity.HIGH -> "高风险"
-                        IpRiskSeverity.VERY_HIGH -> "极高风险"
-                    }
-                    rootCol.addView(TextView(this).apply {
-                        text = "${getString(R.string.toolbox_ip_lookup_risk_score)}: ${risk.score} ($severityLabel)"
-                        textSize = 13f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(riskColor)
-                    })
-                    val hitChecks = risk.checks.filter { it.hit != null }.joinToString(" · ") {
-                        "${it.key}: ${if (it.hit == true) "Yes" else "No"}"
-                    }
-                    if (hitChecks.isNotBlank()) {
-                        rootCol.addView(TextView(this).apply {
-                            text = hitChecks
-                            textSize = 12f
-                            setTextColor(secondary)
-                            setPadding(0, dp2px(4), 0, 0)
-                        })
-                    }
+                    appendRiskPanel(rootCol, entry.riskReport, secondary, primaryText)
                 }
             }
         }
@@ -656,17 +768,203 @@ class IpLookupActivity : ThemedActivity() {
         return card
     }
 
+    private fun appendRiskPanel(
+        rootCol: LinearLayout,
+        risk: IpRiskReport,
+        secondary: Int,
+        primaryText: Int,
+    ) {
+        val riskColor = Color.parseColor(risk.severity.colorHex)
+        val severityLabel = when (risk.severity) {
+            IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
+            IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
+            IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
+            IpRiskSeverity.VERY_HIGH -> getString(R.string.toolbox_ip_risk_very_high)
+        }
+
+        // Score label + big number + pill badge
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(TextView(this).apply {
+            text = "${risk.score}"
+            textSize = 26f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(riskColor)
+        })
+        headerRow.addView(TextView(this).apply {
+            text = " / 100"
+            textSize = 13f
+            setTextColor(secondary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        headerRow.addView(TextView(this).apply {
+            text = severityLabel
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(riskColor)
+            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(riskColor, 28), dp2px(10).toFloat())
+            setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
+        })
+        rootCol.addView(headerRow)
+
+        // Gradient bar
+        rootCol.addView(RiskGradientBarView(this).apply {
+            setScore(risk.score, riskColor)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
+                topMargin = dp2px(6)
+            }
+        })
+        val axisRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp2px(10)
+            }
+            addView(TextView(context).apply {
+                text = getString(R.string.toolbox_ip_risk_low)
+                textSize = 11f
+                setTextColor(secondary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(context).apply {
+                text = getString(R.string.toolbox_ip_risk_high)
+                textSize = 11f
+                setTextColor(secondary)
+            })
+        }
+        rootCol.addView(axisRow)
+
+        // Hosting / Proxy status
+        val dcHit = risk.checks.any { it.group == IpRiskGroup.DATACENTER && it.key == "Datacenter" && it.hit == true }
+        val resHit = risk.checks.any { it.group == IpRiskGroup.DATACENTER && it.key == "Residential Proxy" && it.hit == true }
+        rootCol.addView(TextView(this).apply {
+            text = getString(R.string.toolbox_ip_risk_type_section)
+            textSize = 12f
+            setTextColor(secondary)
+        })
+        val badgeText: String
+        val badgeColor: Int
+        when {
+            resHit -> {
+                badgeText = getString(R.string.toolbox_ip_risk_res_proxy)
+                badgeColor = Color.parseColor("#D97706")
+            }
+            dcHit -> {
+                badgeText = getString(R.string.toolbox_ip_risk_datacenter)
+                badgeColor = Color.parseColor("#6366F1")
+            }
+            else -> {
+                badgeText = "\u2713 ${getString(R.string.toolbox_ip_risk_native_ip)}"
+                badgeColor = Color.parseColor("#16A34A")
+            }
+        }
+        rootCol.addView(TextView(this).apply {
+            text = badgeText
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(badgeColor)
+            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(badgeColor, 26), dp2px(12).toFloat())
+            setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp2px(6)
+                bottomMargin = dp2px(10)
+            }
+        })
+
+        // Blacklists & Proxy Types via wrapping ChipGroup
+        val blacklists = risk.checks.filter { it.group == IpRiskGroup.BLACKLIST }
+        if (blacklists.isNotEmpty()) {
+            rootCol.addView(TextView(this).apply {
+                text = getString(R.string.toolbox_ip_risk_blacklist)
+                textSize = 12f
+                setTextColor(secondary)
+            })
+            rootCol.addView(buildCheckBadgeGroup(blacklists, secondary, primaryText))
+        }
+
+        val proxyTypes = risk.checks.filter { it.group == IpRiskGroup.PROXY }
+        if (proxyTypes.isNotEmpty()) {
+            rootCol.addView(TextView(this).apply {
+                text = getString(R.string.toolbox_ip_risk_proxy_type)
+                textSize = 12f
+                setTextColor(secondary)
+            })
+            rootCol.addView(buildCheckBadgeGroup(proxyTypes, secondary, primaryText))
+        }
+
+        if (risk.hostname.isNotBlank()) {
+            rootCol.addView(buildKvLine(getString(R.string.toolbox_ip_risk_hostname), risk.hostname, secondary, primaryText))
+        }
+        if (risk.source.isNotBlank()) {
+            rootCol.addView(TextView(this).apply {
+                text = getString(R.string.toolbox_ip_risk_source, risk.source)
+                textSize = 11f
+                setTextColor(secondary)
+                gravity = Gravity.END
+                setPadding(0, dp2px(8), 0, 0)
+            })
+        }
+    }
+
+    private fun buildCheckBadgeGroup(items: List<IpRiskCheckItem>, secondary: Int, primaryText: Int): View {
+        val group = ChipGroup(this).apply {
+            chipSpacingHorizontal = dp2px(6)
+            chipSpacingVertical = dp2px(6)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp2px(6)
+                bottomMargin = dp2px(10)
+            }
+        }
+        items.forEach { item ->
+            val hit = item.hit
+            val dotColor = when (hit) {
+                true -> Color.parseColor("#EF4444")
+                false -> Color.parseColor("#16A34A")
+                null -> secondary
+            }
+            val bgColor = when (hit) {
+                true -> ColorUtils.setAlphaComponent(dotColor, 24)
+                else -> ColorUtils.setAlphaComponent(primaryText, 12)
+            }
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ToolboxUiHelper.makePillDrawable(bgColor, dp2px(12).toFloat())
+                setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
+            }
+            pill.addView(View(this).apply {
+                background = ToolboxUiHelper.makePillDrawable(dotColor, dp2px(4).toFloat())
+                layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply { marginEnd = dp2px(6) }
+            })
+            pill.addView(TextView(this).apply {
+                text = item.label
+                textSize = 12f
+                setTextColor(if (hit == true) dotColor else primaryText)
+            })
+            group.addView(pill)
+        }
+        return group
+    }
+
     private fun buildLocalNetworkCard(): View {
         val secondary = getColorAttr(android.R.attr.textColorSecondary)
         val primaryText = getColorAttr(android.R.attr.textColorPrimary)
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val endpoints = ToolboxUiHelper.detectLocalNetworkEndpoints(this)
         val lanIp = ToolboxUiHelper.detectLocalLanIp(this).orEmpty()
-        val transportLabel = detectNetworkTypeLabel()
+        val transportLabel = buildString {
+            append(detectNetworkTypeLabel())
+            if (!endpoints.interfaceName.isNullOrBlank()) {
+                append(" · ")
+                append(endpoints.interfaceName)
+            }
+        }
 
         return MaterialCardView(this).apply {
             radius = dp2px(18).toFloat()
             cardElevation = 0f
+            strokeWidth = 0
             setCardBackgroundColor(getColor(R.color.md3_surface))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -691,7 +989,7 @@ class IpLookupActivity : ThemedActivity() {
                     addView(buildKvLine(getString(R.string.toolbox_ip_lookup_gateway), endpoints.gateway, secondary, primaryText))
                 }
                 if (endpoints.dnsServers.isNotEmpty()) {
-                    addView(buildKvLine(getString(R.string.toolbox_ip_lookup_system_dns), endpoints.dnsServers.joinToString(", "), secondary, primaryText))
+                    addView(buildKvLine(getString(R.string.toolbox_ip_lookup_system_dns), endpoints.dnsServers.joinToString("\n"), secondary, primaryText))
                 }
             }
             addView(col)

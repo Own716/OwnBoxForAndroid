@@ -21,9 +21,10 @@ var (
 )
 
 type AgeKeyPairResult struct {
-	Public string `json:"public"`
-	Secret string `json:"secret"`
-	Error  string `json:"error"`
+	Public  string `json:"public"`
+	Secret  string `json:"secret"`
+	KeyType string `json:"keyType,omitempty"`
+	Error   string `json:"error"`
 }
 
 type AgeCryptParams struct {
@@ -55,13 +56,70 @@ type AgeFileCryptResult struct {
 
 // AgeGenerateKey creates a new X25519 Age public/secret key pair.
 func AgeGenerateKey() string {
-	id, err := age.GenerateX25519Identity()
+	return AgeGenerateKeyWithType("x25519")
+}
+
+// AgeGenerateKeyWithType creates a new X25519 or MLKEM768-X25519 Age key pair.
+func AgeGenerateKeyWithType(keyType string) string {
 	res := AgeKeyPairResult{}
-	if err != nil {
-		res.Error = err.Error()
+	normalized := strings.ToLower(strings.TrimSpace(keyType))
+	if normalized == "mlkem768-x25519" || normalized == "pq" || normalized == "hybrid" {
+		id, err := age.GenerateHybridIdentity()
+		res.KeyType = "mlkem768-x25519"
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Public = id.Recipient().String()
+			res.Secret = id.String()
+		}
 	} else {
-		res.Public = id.Recipient().String()
-		res.Secret = id.String()
+		id, err := age.GenerateX25519Identity()
+		res.KeyType = "x25519"
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Public = id.Recipient().String()
+			res.Secret = id.String()
+		}
+	}
+	encoded, _ := json.Marshal(res)
+	return string(encoded)
+}
+
+// AgeDerivePublicKey derives the corresponding Age public key from an X25519 or MLKEM768-X25519 secret key.
+func AgeDerivePublicKey(secretKey string) string {
+	res := AgeKeyPairResult{}
+	trimmed := ""
+	for _, line := range strings.Split(secretKey, "\n") {
+		l := strings.TrimSpace(line)
+		if l != "" && !strings.HasPrefix(l, "#") {
+			trimmed = l
+			break
+		}
+	}
+	if trimmed == "" {
+		res.Error = errAgeNoKeys.Error()
+		encoded, _ := json.Marshal(res)
+		return string(encoded)
+	}
+	if strings.HasPrefix(trimmed, "AGE-SECRET-KEY-PQ-1") {
+		id, err := age.ParseHybridIdentity(trimmed)
+		res.KeyType = "mlkem768-x25519"
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Public = id.Recipient().String()
+			res.Secret = id.String()
+		}
+	} else {
+		id, err := age.ParseX25519Identity(trimmed)
+		res.KeyType = "x25519"
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Public = id.Recipient().String()
+			res.Secret = id.String()
+		}
 	}
 	encoded, _ := json.Marshal(res)
 	return string(encoded)
@@ -70,28 +128,43 @@ func AgeGenerateKey() string {
 func buildAgeRecipients(keys []string, passphrase string) ([]age.Recipient, error) {
 	recipients := make([]age.Recipient, 0, len(keys)+1)
 	for _, raw := range keys {
-		k := strings.TrimSpace(raw)
-		if k == "" {
-			continue
-		}
-		if strings.HasPrefix(k, "age1") {
-			r, err := age.ParseX25519Recipient(k)
-			if err != nil {
-				return nil, err
+		for _, line := range strings.Split(raw, "\n") {
+			k := strings.TrimSpace(line)
+			if k == "" || strings.HasPrefix(k, "#") {
+				continue
 			}
-			recipients = append(recipients, r)
-		} else if strings.HasPrefix(k, "AGE-SECRET-KEY-1") {
-			id, err := age.ParseX25519Identity(k)
-			if err != nil {
-				return nil, err
+			switch {
+			case strings.HasPrefix(k, "age1pq1"):
+				r, err := age.ParseHybridRecipient(k)
+				if err != nil {
+					return nil, err
+				}
+				recipients = append(recipients, r)
+			case strings.HasPrefix(k, "AGE-SECRET-KEY-PQ-1"):
+				id, err := age.ParseHybridIdentity(k)
+				if err != nil {
+					return nil, err
+				}
+				recipients = append(recipients, id.Recipient())
+			case strings.HasPrefix(k, "age1"):
+				r, err := age.ParseX25519Recipient(k)
+				if err != nil {
+					return nil, err
+				}
+				recipients = append(recipients, r)
+			case strings.HasPrefix(k, "AGE-SECRET-KEY-1"):
+				id, err := age.ParseX25519Identity(k)
+				if err != nil {
+					return nil, err
+				}
+				recipients = append(recipients, id.Recipient())
+			default:
+				parsed, err := age.ParseRecipients(strings.NewReader(k))
+				if err != nil {
+					return nil, err
+				}
+				recipients = append(recipients, parsed...)
 			}
-			recipients = append(recipients, id.Recipient())
-		} else {
-			parsed, err := age.ParseRecipients(strings.NewReader(k))
-			if err != nil {
-				return nil, err
-			}
-			recipients = append(recipients, parsed...)
 		}
 	}
 	if passphrase != "" {
@@ -115,11 +188,25 @@ func buildAgeIdentities(keys []string, passphrase string) ([]age.Identity, error
 			if k == "" || strings.HasPrefix(k, "#") {
 				continue
 			}
-			id, err := age.ParseX25519Identity(k)
-			if err != nil {
-				return nil, err
+			if strings.HasPrefix(k, "AGE-SECRET-KEY-PQ-1") {
+				id, err := age.ParseHybridIdentity(k)
+				if err != nil {
+					return nil, err
+				}
+				identities = append(identities, id)
+			} else if strings.HasPrefix(k, "AGE-SECRET-KEY-1") {
+				id, err := age.ParseX25519Identity(k)
+				if err != nil {
+					return nil, err
+				}
+				identities = append(identities, id)
+			} else {
+				parsed, err := age.ParseIdentities(strings.NewReader(k))
+				if err != nil {
+					return nil, err
+				}
+				identities = append(identities, parsed...)
 			}
-			identities = append(identities, id)
 		}
 	}
 	if passphrase != "" {

@@ -4,16 +4,20 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -77,9 +81,37 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
         toolbar.setNavigationOnClickListener { finish() }
 
         connection.connect(this, this)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { v, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.updatePadding(bottom = navBars.bottom + dp2px(28))
+            insets
+        }
+        setupChartControls()
         setupPeriodTrack()
         setupDimensionTabs()
         reloadData()
+    }
+
+    private fun setupChartControls() {
+        val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
+        binding.chartLegendProxy.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 36), dp2px(10).toFloat())
+        binding.chartLegendProxy.setTextColor(primary)
+        binding.chartLegendDirect.background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 18), dp2px(10).toFloat())
+        binding.chartLegendDirect.setTextColor(getColorAttr(android.R.attr.textColorSecondary))
+        binding.trafficBarChart.onBarSelected = { slice ->
+            if (slice == null) {
+                binding.chartSelectedInfo.isVisible = false
+            } else {
+                binding.chartSelectedInfo.isVisible = true
+                binding.chartSelectedInfo.text = getString(
+                    R.string.toolbox_traffic_selected_bar,
+                    slice.label,
+                    ToolboxModels.formatBytes(slice.total),
+                    ToolboxModels.formatBytes(slice.proxyBytes),
+                    ToolboxModels.formatBytes(slice.directBytes),
+                )
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -483,6 +515,7 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
             binding.rankingContainer.addView(MaterialCardView(this).apply {
                 radius = dp2px(18).toFloat()
                 cardElevation = 0f
+                strokeWidth = 0
                 setCardBackgroundColor(getColor(R.color.md3_surface))
                 addView(TextView(context).apply {
                     text = getString(R.string.toolbox_traffic_empty)
@@ -500,6 +533,7 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
             val card = MaterialCardView(this).apply {
                 radius = dp2px(16).toFloat()
                 cardElevation = 0f
+                strokeWidth = 0
                 setCardBackgroundColor(getColor(R.color.md3_surface))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -525,7 +559,9 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
             })
             val titleCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp2px(12)
+                }
             }
             titleCol.addView(TextView(this).apply {
                 text = row.title
@@ -533,6 +569,7 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(primaryText)
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             })
             if (row.subtitle.isNotBlank()) {
                 titleCol.addView(TextView(this).apply {
@@ -540,6 +577,7 @@ class ToolboxTrafficStatsActivity : ThemedActivity(), SagerConnection.Callback {
                     textSize = 11f
                     setTextColor(secondary)
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                 })
             }
             top.addView(titleCol)

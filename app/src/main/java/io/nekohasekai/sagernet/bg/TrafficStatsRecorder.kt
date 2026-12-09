@@ -169,21 +169,25 @@ object TrafficStatsRecorder {
                 pending.hits += hits
             }
         }
+        val localHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).coerceIn(0, 23)
         root.optJSONArray("hourly")?.let { arr ->
+            var pRxSum = 0L
+            var pTxSum = 0L
+            var dRxSum = 0L
+            var dTxSum = 0L
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                val hour = obj.optInt("hour", -1)
-                if (hour !in 0..23) continue
-                val pRx = obj.optLong("proxyRx", 0L).coerceAtLeast(0L)
-                val pTx = obj.optLong("proxyTx", 0L).coerceAtLeast(0L)
-                val dRx = obj.optLong("directRx", 0L).coerceAtLeast(0L)
-                val dTx = obj.optLong("directTx", 0L).coerceAtLeast(0L)
-                if (pRx == 0L && pTx == 0L && dRx == 0L && dTx == 0L) continue
-                val pending = pendingHours.getOrPut(hour) { TrafficStatsDb.HourlyDelta(hour) }
-                pending.proxyRx += pRx
-                pending.proxyTx += pTx
-                pending.directRx += dRx
-                pending.directTx += dTx
+                pRxSum += obj.optLong("proxyRx", 0L).coerceAtLeast(0L)
+                pTxSum += obj.optLong("proxyTx", 0L).coerceAtLeast(0L)
+                dRxSum += obj.optLong("directRx", 0L).coerceAtLeast(0L)
+                dTxSum += obj.optLong("directTx", 0L).coerceAtLeast(0L)
+            }
+            if (pRxSum > 0L || pTxSum > 0L || dRxSum > 0L || dTxSum > 0L) {
+                val pending = pendingHours.getOrPut(localHour) { TrafficStatsDb.HourlyDelta(localHour) }
+                pending.proxyRx += pRxSum
+                pending.proxyTx += pTxSum
+                pending.directRx += dRxSum
+                pending.directTx += dTxSum
             }
         }
     }

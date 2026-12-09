@@ -3,7 +3,7 @@ module libcore
 go 1.26.11
 
 require (
-	filippo.io/age v1.2.1
+	filippo.io/age v1.3.1
 	// 与 Throne 2e7182b9ea99947a409fee30f74df83752ab763c 的测速基线一致。
 	github.com/Mahdi-zarei/speedtest-go v1.7.13-0.20260107171856-79c565dfd83a
 	github.com/enfein/mieru/v3 v3.40.0

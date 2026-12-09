@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
@@ -17,7 +19,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutToolboxAgeBinding
 import io.nekohasekai.sagernet.ktx.dp2px
@@ -34,7 +35,11 @@ import java.io.File
 class AgeToolActivity : ThemedActivity() {
 
     private lateinit var binding: LayoutToolboxAgeBinding
+    private var topTabIndex = 0 // 0=keys, 1=encrypt, 2=decrypt
     private var encryptMode = true
+    private var usePQKey = false
+    private var secretVisibleKeysTab = false
+    private var secretVisibleCryptTab = false
     private var usePassphrase = false
     private var fileMode = false
     private var selectedInputUri: Uri? = null
@@ -47,7 +52,10 @@ class AgeToolActivity : ThemedActivity() {
         if (uri != null) {
             selectedInputUri = uri
             selectedInputName = resolveDisplayName(uri)
+            fileMode = true
             binding.ageSelectedFileText.text = selectedInputName
+            binding.ageTextInput.isVisible = false
+            binding.ageFileInputPanel.isVisible = true
         }
     }
 
@@ -56,6 +64,7 @@ class AgeToolActivity : ThemedActivity() {
         if (outUri == null || src == null || !src.exists()) {
             pendingOutputFile?.delete()
             pendingOutputFile = null
+            binding.ageExecuteBtn.isEnabled = true
             return@registerForActivityResult
         }
         runOnDefaultDispatcher {
@@ -69,6 +78,7 @@ class AgeToolActivity : ThemedActivity() {
             pendingOutputFile = null
             onMainDispatcher {
                 if (isFinishing || isDestroyed) return@onMainDispatcher
+                binding.ageResultCard.isVisible = true
                 if (ok) {
                     showBadge(getString(R.string.toolbox_completed), true)
                     binding.ageOutputText.setTextColor(getColorAttr(android.R.attr.textColorPrimary))
@@ -101,10 +111,16 @@ class AgeToolActivity : ThemedActivity() {
             v.updatePadding(bottom = navBars.bottom + dp2px(16))
             insets
         }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { v, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.updatePadding(bottom = navBars.bottom + dp2px(20))
+            insets
+        }
 
         setupVisualStyles()
         setupTabs()
-        setupActions()
+        setupKeyActions()
+        setupCryptActions()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -125,29 +141,47 @@ class AgeToolActivity : ThemedActivity() {
     private fun setupVisualStyles() {
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
         binding.ageOpTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
+        binding.ageKeyTypeTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
         binding.ageAuthTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.ageTargetTrack.background = ToolboxUiHelper.makeSegmentedTrackDrawable(this)
-        binding.agePickFileRow.background = ToolboxUiHelper.makePillDrawable(
+        binding.ageFileInputPanel.background = ToolboxUiHelper.makePillDrawable(
             ColorUtils.setAlphaComponent(textPrimary, 12),
             dp2px(12).toFloat(),
         )
     }
 
     private fun setupTabs() {
-        val opTabs = listOf(binding.tabAgeEncrypt, binding.tabAgeDecrypt)
+        val opTabs = listOf(binding.tabAgeKeys, binding.tabAgeEncrypt, binding.tabAgeDecrypt)
         fun selectOp(idx: Int) {
-            encryptMode = (idx == 0)
+            topTabIndex = idx
+            encryptMode = (idx == 1)
             ToolboxUiHelper.styleSegmentedGroup(opTabs, idx, this)
-            binding.ageKeyInput.setHint(
-                if (encryptMode) R.string.toolbox_age_key_encrypt_hint else R.string.toolbox_age_key_decrypt_hint,
-            )
-            binding.ageExecuteBtn.setText(
-                if (encryptMode) R.string.toolbox_age_encrypt_cta else R.string.toolbox_age_decrypt_cta,
-            )
+            binding.ageKeysPanel.isVisible = (idx == 0)
+            binding.ageCryptPanel.isVisible = (idx != 0)
+            binding.bottomBar.isVisible = (idx != 0)
+
+            if (idx != 0) {
+                binding.tabAuthKey.setText(if (encryptMode) R.string.toolbox_age_public_label else R.string.toolbox_age_auth_key)
+                binding.ageKeyHeaderLabel.setText(if (encryptMode) R.string.toolbox_age_public_label else R.string.toolbox_age_secret_label)
+                binding.ageKeyInput.setHint(if (encryptMode) R.string.toolbox_age_key_encrypt_hint else R.string.toolbox_age_key_decrypt_hint)
+                binding.agePayloadHeaderLabel.setText(if (encryptMode) R.string.toolbox_age_target_text else R.string.toolbox_age_op_decrypt)
+                binding.ageExecuteBtn.setText(if (encryptMode) R.string.toolbox_age_encrypt_cta else R.string.toolbox_age_decrypt_cta)
+                binding.ageKeyEyeBtn.isVisible = !encryptMode
+                applyCryptKeyMask()
+            }
         }
-        opTabs[0].setOnClickListener { selectOp(0) }
-        opTabs[1].setOnClickListener { selectOp(1) }
+        opTabs.forEachIndexed { idx, tv ->
+            tv.setOnClickListener { selectOp(idx) }
+        }
         selectOp(0)
+
+        val keyTypeTabs = listOf(binding.tabKeyX25519, binding.tabKeyPQ)
+        fun selectKeyType(idx: Int) {
+            usePQKey = (idx == 1)
+            ToolboxUiHelper.styleSegmentedGroup(keyTypeTabs, idx, this)
+        }
+        keyTypeTabs[0].setOnClickListener { selectKeyType(0) }
+        keyTypeTabs[1].setOnClickListener { selectKeyType(1) }
+        selectKeyType(0)
 
         val authTabs = listOf(binding.tabAuthKey, binding.tabAuthPass)
         fun selectAuth(idx: Int) {
@@ -159,33 +193,144 @@ class AgeToolActivity : ThemedActivity() {
         authTabs[0].setOnClickListener { selectAuth(0) }
         authTabs[1].setOnClickListener { selectAuth(1) }
         selectAuth(0)
-
-        val targetTabs = listOf(binding.tabTargetText, binding.tabTargetFile)
-        fun selectTarget(idx: Int) {
-            fileMode = (idx == 1)
-            ToolboxUiHelper.styleSegmentedGroup(targetTabs, idx, this)
-            binding.ageTextInputPanel.isVisible = !fileMode
-            binding.ageFileInputPanel.isVisible = fileMode
-        }
-        targetTabs[0].setOnClickListener { selectTarget(0) }
-        targetTabs[1].setOnClickListener { selectTarget(1) }
-        selectTarget(0)
     }
 
-    private fun setupActions() {
-        binding.ageKeygenBtn.setOnClickListener { generateKeyPair() }
+    private fun applyKeysTabSecretMask() {
+        val sel = binding.keySecretInput.selectionStart
+        binding.keySecretInput.transformationMethod = if (secretVisibleKeysTab) {
+            HideReturnsTransformationMethod.getInstance()
+        } else {
+            PasswordTransformationMethod.getInstance()
+        }
+        binding.keySecretEyeBtn.setImageResource(
+            if (secretVisibleKeysTab) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24
+        )
+        if (sel >= 0) binding.keySecretInput.setSelection(sel.coerceAtMost(binding.keySecretInput.text.length))
+    }
+
+    private fun applyCryptKeyMask() {
+        val showPlain = encryptMode || secretVisibleCryptTab
+        val sel = binding.ageKeyInput.selectionStart
+        binding.ageKeyInput.transformationMethod = if (showPlain) {
+            HideReturnsTransformationMethod.getInstance()
+        } else {
+            PasswordTransformationMethod.getInstance()
+        }
+        binding.ageKeyEyeBtn.setImageResource(
+            if (secretVisibleCryptTab) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24
+        )
+        if (sel >= 0) binding.ageKeyInput.setSelection(sel.coerceAtMost(binding.ageKeyInput.text.length))
+    }
+
+    private fun setupKeyActions() {
+        applyKeysTabSecretMask()
+        binding.keySecretEyeBtn.setOnClickListener {
+            secretVisibleKeysTab = !secretVisibleKeysTab
+            applyKeysTabSecretMask()
+        }
+        binding.keySecretPasteBtn.setOnClickListener {
+            pasteFromClipboard()?.let { binding.keySecretInput.setText(it.trim()) }
+        }
+        binding.keySecretCopyBtn.setOnClickListener {
+            val sec = binding.keySecretInput.text?.toString()?.trim().orEmpty()
+            if (sec.isNotEmpty()) copyToClipboard("AgeSecret", sec)
+        }
+        binding.keyPublicCopyBtn.setOnClickListener {
+            val pub = binding.keyPublicText.text?.toString()?.trim().orEmpty()
+            if (pub.isNotEmpty()) copyToClipboard("AgePublic", pub)
+        }
+
+        binding.ageGenKeyPairBtn.setOnClickListener {
+            val algo = if (usePQKey) "mlkem768-x25519" else "x25519"
+            binding.ageGenKeyPairBtn.isEnabled = false
+            runOnDefaultDispatcher {
+                val kp = ToolboxModels.parseAgeKeyPair(Libcore.ageGenerateKeyWithType(algo))
+                onMainDispatcher {
+                    binding.ageGenKeyPairBtn.isEnabled = true
+                    if (isFinishing || isDestroyed || kp == null || kp.error.isNotBlank()) {
+                        Toast.makeText(this@AgeToolActivity, R.string.toolbox_error_network, Toast.LENGTH_SHORT).show()
+                        return@onMainDispatcher
+                    }
+                    binding.keySecretInput.setText(kp.secretKey)
+                    binding.keyPublicText.text = kp.publicKey
+                }
+            }
+        }
+
+        binding.ageDerivePublicBtn.setOnClickListener {
+            val sec = binding.keySecretInput.text?.toString()?.trim().orEmpty()
+            if (sec.isEmpty()) {
+                Toast.makeText(this, R.string.toolbox_age_missing_key_toast, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            runOnDefaultDispatcher {
+                val kp = ToolboxModels.parseAgeKeyPair(Libcore.ageDerivePublicKey(sec))
+                onMainDispatcher {
+                    if (isFinishing || isDestroyed) return@onMainDispatcher
+                    if (kp == null || kp.error.isNotBlank()) {
+                        Toast.makeText(this@AgeToolActivity, kp?.error ?: getString(R.string.toolbox_error_network), Toast.LENGTH_SHORT).show()
+                    } else {
+                        binding.keyPublicText.text = kp.publicKey
+                        usePQKey = (kp.keyType == "mlkem768-x25519")
+                        ToolboxUiHelper.styleSegmentedGroup(
+                            listOf(binding.tabKeyX25519, binding.tabKeyPQ),
+                            if (usePQKey) 1 else 0,
+                            this@AgeToolActivity,
+                        )
+                    }
+                }
+            }
+        }
+
+        binding.ageApplyEncryptBtn.setOnClickListener {
+            val pub = binding.keyPublicText.text?.toString()?.trim().orEmpty()
+            if (pub.isEmpty()) {
+                Toast.makeText(this, R.string.toolbox_age_missing_key_toast, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            binding.tabAuthKey.performClick()
+            binding.tabAgeEncrypt.performClick()
+            binding.ageKeyInput.setText(pub)
+        }
+
+        binding.ageApplyDecryptBtn.setOnClickListener {
+            val sec = binding.keySecretInput.text?.toString()?.trim().orEmpty()
+            if (sec.isEmpty()) {
+                Toast.makeText(this, R.string.toolbox_age_missing_key_toast, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            binding.tabAuthKey.performClick()
+            binding.tabAgeDecrypt.performClick()
+            binding.ageKeyInput.setText(sec)
+        }
+    }
+
+    private fun setupCryptActions() {
+        binding.ageKeyEyeBtn.setOnClickListener {
+            secretVisibleCryptTab = !secretVisibleCryptTab
+            applyCryptKeyMask()
+        }
         binding.ageKeyPasteBtn.setOnClickListener {
             pasteFromClipboard()?.let { binding.ageKeyInput.setText(it) }
         }
         binding.ageKeyClearBtn.setOnClickListener { binding.ageKeyInput.setText("") }
 
         binding.ageTextPasteBtn.setOnClickListener {
+            clearFileSelection()
             pasteFromClipboard()?.let { binding.ageTextInput.setText(it) }
         }
-        binding.ageTextClearBtn.setOnClickListener { binding.ageTextInput.setText("") }
-
-        binding.agePickFileRow.setOnClickListener {
+        binding.agePickFileBtn.setOnClickListener {
             openFileLauncher.launch(arrayOf("*/*"))
+        }
+        binding.ageTextClearBtn.setOnClickListener {
+            clearFileSelection()
+            binding.ageTextInput.setText("")
+        }
+        binding.ageClearFileBtn.setOnClickListener {
+            clearFileSelection()
+        }
+        binding.ageResultCopyBtn.setOnClickListener {
+            if (outputText.isNotEmpty()) copyToClipboard("AgeResult", outputText)
         }
 
         binding.ageExecuteBtn.setOnClickListener {
@@ -193,30 +338,11 @@ class AgeToolActivity : ThemedActivity() {
         }
     }
 
-    private fun generateKeyPair() {
-        runOnDefaultDispatcher {
-            val kp = ToolboxModels.parseAgeKeyPair(Libcore.ageGenerateKey())
-            onMainDispatcher {
-                if (isFinishing || isDestroyed || kp == null || kp.error.isNotBlank()) {
-                    Toast.makeText(this@AgeToolActivity, R.string.toolbox_error_network, Toast.LENGTH_SHORT).show()
-                    return@onMainDispatcher
-                }
-                val msg = "${getString(R.string.toolbox_age_public_label)}:\n${kp.publicKey}\n\n${getString(R.string.toolbox_age_secret_label)}:\n${kp.secretKey}"
-                MaterialAlertDialogBuilder(this@AgeToolActivity)
-                    .setTitle(R.string.toolbox_age_keygen_title)
-                    .setMessage(msg)
-                    .setPositiveButton(R.string.toolbox_age_fill_key) { _, _ ->
-                        binding.ageKeyInput.setText(if (encryptMode) kp.publicKey else kp.secretKey)
-                    }
-                    .setNeutralButton(R.string.toolbox_age_copy_secret) { _, _ ->
-                        copyToClipboard("AgeSecret", kp.secretKey)
-                    }
-                    .setNegativeButton(R.string.toolbox_age_copy_public) { _, _ ->
-                        copyToClipboard("AgePublic", kp.publicKey)
-                    }
-                    .show()
-            }
-        }
+    private fun clearFileSelection() {
+        fileMode = false
+        selectedInputUri = null
+        binding.ageFileInputPanel.isVisible = false
+        binding.ageTextInput.isVisible = true
     }
 
     private fun buildKeysJson(): Pair<JSONArray, String> {
@@ -257,15 +383,18 @@ class AgeToolActivity : ThemedActivity() {
             onMainDispatcher {
                 if (isFinishing || isDestroyed) return@onMainDispatcher
                 binding.ageExecuteBtn.isEnabled = true
+                binding.ageResultCard.isVisible = true
                 if (res == null || res.error.isNotBlank()) {
                     outputText = ""
                     copyMenuItem?.isVisible = false
+                    binding.ageResultCopyBtn.isVisible = false
                     showBadge(getString(R.string.error_title), false)
                     binding.ageOutputText.setTextColor(Color.parseColor("#D93025"))
                     binding.ageOutputText.text = res?.error ?: getString(R.string.toolbox_error_network)
                 } else {
                     outputText = res.data
                     copyMenuItem?.isVisible = outputText.isNotEmpty()
+                    binding.ageResultCopyBtn.isVisible = outputText.isNotEmpty()
                     showBadge(getString(R.string.toolbox_completed), true)
                     binding.ageOutputText.setTextColor(getColorAttr(android.R.attr.textColorPrimary))
                     binding.ageOutputText.text = outputText
@@ -317,6 +446,7 @@ class AgeToolActivity : ThemedActivity() {
                     outTmp.delete()
                     return@onMainDispatcher
                 }
+                binding.ageResultCard.isVisible = true
                 if (errMsg != null) {
                     outTmp.delete()
                     binding.ageExecuteBtn.isEnabled = true
@@ -345,6 +475,7 @@ class AgeToolActivity : ThemedActivity() {
         onMainDispatcher {
             if (!isFinishing && !isDestroyed) {
                 binding.ageExecuteBtn.isEnabled = true
+                binding.ageResultCard.isVisible = true
                 showBadge(getString(R.string.error_title), false)
                 binding.ageOutputText.text = msg
             }

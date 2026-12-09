@@ -401,6 +401,15 @@ class BaseService {
             runCatching { Libcore.cancelToolboxSpeedTest() }
         }
 
+        override fun listActiveToolboxSpeedTestServersJson(paramsJson: String): String {
+            val box = if (data?.state == State.Connected) data?.proxy?.box else null
+            return if (box != null) {
+                runCatching { box.listToolboxSpeedTestServersJSON(paramsJson) }.getOrDefault("[]")
+            } else {
+                runCatching { Libcore.listToolboxSpeedTestServers(paramsJson) }.getOrDefault("[]")
+            }
+        }
+
         override fun traceActiveRouteJson(paramsJson: String): String {
             val currentData = data ?: return """{"error":"stopped"}"""
             if (currentData.state != State.Connected) return """{"error":"stopped"}"""

@@ -138,6 +138,34 @@ data class SpeedTestStateModel(
     val bytes: Long,
     val samples: List<Double>,
     val error: String,
+    val protocol: String = "h2",
+    val fallback: Boolean = false,
+    val rpm: Int = 0,
+    val streams: Int = 8,
+    val duration: Int = 10,
+)
+
+data class SpeedTestServerModel(
+    val host: String,
+    val name: String,
+    val cc: String,
+    val sponsor: String,
+    val latency: Double,
+)
+
+data class SpeedTestHistoryItem(
+    val timestamp: Long,
+    val provider: String,
+    val direct: Boolean,
+    val outbound: String,
+    val serverLabel: String,
+    val exitIp: String,
+    val protocol: String,
+    val download: Double,
+    val upload: Double,
+    val latency: Double,
+    val jitter: Double,
+    val bytes: Long,
 )
 
 data class IperfIntervalModel(
@@ -164,6 +192,10 @@ data class IperfStateModel(
     val samples: List<Double>,
     val intervals: List<IperfIntervalModel>,
     val error: String,
+    val uploadSpeed: Double = 0.0,
+    val downloadSpeed: Double = 0.0,
+    val uploadBytes: Long = 0L,
+    val downloadBytes: Long = 0L,
 )
 
 data class IperfServerInfoModel(
@@ -177,6 +209,7 @@ data class AgeKeyPairModel(
     val publicKey: String,
     val secretKey: String,
     val error: String,
+    val keyType: String = "x25519",
 )
 
 data class AgeCryptResultModel(
@@ -546,8 +579,150 @@ object ToolboxModels {
                 bytes = obj.optLong("bytes", 0L),
                 samples = samples,
                 error = obj.optString("error", ""),
+                protocol = obj.optString("protocol", "h2"),
+                fallback = obj.optBoolean("fallback", false),
+                rpm = obj.optInt("rpm", 0),
+                streams = obj.optInt("streams", 8),
+                duration = obj.optInt("duration", 10),
             )
         }.getOrNull()
+    }
+
+    fun parseSpeedTestServers(jsonStr: String): List<SpeedTestServerModel> {
+        if (jsonStr.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(jsonStr)
+            val list = ArrayList<SpeedTestServerModel>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val host = o.optString("host", "").trim()
+                if (host.isEmpty()) continue
+                list.add(
+                    SpeedTestServerModel(
+                        host = host,
+                        name = o.optString("name", ""),
+                        cc = o.optString("cc", ""),
+                        sponsor = o.optString("sponsor", ""),
+                        latency = o.optDouble("latency", 0.0),
+                    ),
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    fun parseSpeedTestHistory(rawJson: String): List<SpeedTestHistoryItem> {
+        if (rawJson.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            val list = ArrayList<SpeedTestHistoryItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                list.add(
+                    SpeedTestHistoryItem(
+                        timestamp = o.optLong("ts", 0L),
+                        provider = o.optString("provider", ""),
+                        direct = o.optBoolean("direct", true),
+                        outbound = o.optString("outbound", ""),
+                        serverLabel = o.optString("server", ""),
+                        exitIp = o.optString("exitIp", ""),
+                        protocol = o.optString("protocol", "h2"),
+                        download = o.optDouble("download", 0.0),
+                        upload = o.optDouble("upload", 0.0),
+                        latency = o.optDouble("latency", -1.0),
+                        jitter = o.optDouble("jitter", 0.0),
+                        bytes = o.optLong("bytes", 0L),
+                    ),
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    fun serializeSpeedTestHistory(items: List<SpeedTestHistoryItem>): String {
+        val arr = JSONArray()
+        items.take(30).forEach { it ->
+            arr.put(
+                JSONObject().apply {
+                    put("ts", it.timestamp)
+                    put("provider", it.provider)
+                    put("direct", it.direct)
+                    put("outbound", it.outbound)
+                    put("server", it.serverLabel)
+                    put("exitIp", it.exitIp)
+                    put("protocol", it.protocol)
+                    put("download", it.download)
+                    put("upload", it.upload)
+                    put("latency", it.latency)
+                    put("jitter", it.jitter)
+                    put("bytes", it.bytes)
+                },
+            )
+        }
+        return arr.toString()
+    }
+
+    fun formatDnsCompareReport(results: List<DnsQueryResultModel>): String {
+        if (results.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.appendLine("DNS 对比解析: ${results.first().domain} (${results.first().type})")
+        results.forEach { r ->
+            sb.appendLine()
+            sb.appendLine("── [${r.mode}] ${r.server.ifBlank { "-" }} (${"%.1f".format(r.elapsed)} ms · ${r.rcode.ifBlank { r.error }})")
+            if (r.error.isNotBlank()) {
+                sb.appendLine("  错误: ${r.error}")
+            } else if (r.answers.isEmpty()) {
+                sb.appendLine("  (无应答记录)")
+            } else {
+                r.answers.forEach { ans ->
+                    sb.appendLine("  ${ans.type}  TTL=${ans.ttl}s  ->  ${ans.data}")
+                }
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    fun parseIperfScanTarget(raw: String): Pair<String, Int?>? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        if (text.startsWith("iperf3://", ignoreCase = true) || text.startsWith("iperf://", ignoreCase = true)) {
+            val rest = text.substringAfter("://").substringBefore('/')
+            return splitHostAndPort(rest)
+        }
+        if (text.contains("iperf3") && text.contains("-c")) {
+            val tokens = text.split(Regex("\\s+"))
+            var host: String? = null
+            var port: Int? = null
+            var i = 0
+            while (i < tokens.size) {
+                when (tokens[i]) {
+                    "-c" -> if (i + 1 < tokens.size) { host = tokens[i + 1]; i++ }
+                    "-p" -> if (i + 1 < tokens.size) { port = tokens[i + 1].toIntOrNull()?.takeIf { it in 1..65535 }; i++ }
+                }
+                i++
+            }
+            if (!host.isNullOrBlank()) return host to port
+        }
+        return splitHostAndPort(text)
+    }
+
+    private fun splitHostAndPort(raw: String): Pair<String, Int?>? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        if (t.startsWith("[") && t.contains("]")) {
+            val end = t.indexOf(']')
+            val h = t.substring(1, end).trim()
+            val after = t.substring(end + 1)
+            val p = if (after.startsWith(":")) after.substring(1).toIntOrNull()?.takeIf { it in 1..65535 } else null
+            return if (h.isNotEmpty()) h to p else null
+        }
+        val colonIdx = t.lastIndexOf(':')
+        if (colonIdx > 0 && t.indexOf(':') == colonIdx) {
+            val h = t.substring(0, colonIdx).trim()
+            val p = t.substring(colonIdx + 1).toIntOrNull()?.takeIf { it in 1..65535 }
+            if (h.isNotEmpty()) return h to p
+        }
+        return t to null
     }
 
     fun formatSpeedTestReport(state: SpeedTestStateModel): String {
@@ -615,6 +790,10 @@ object ToolboxModels {
                 samples = samples,
                 intervals = intervals,
                 error = obj.optString("error", ""),
+                uploadSpeed = obj.optDouble("uploadSpeed", 0.0),
+                downloadSpeed = obj.optDouble("downloadSpeed", 0.0),
+                uploadBytes = obj.optLong("uploadBytes", 0L),
+                downloadBytes = obj.optLong("downloadBytes", 0L),
             )
         }.getOrNull()
     }
@@ -652,6 +831,7 @@ object ToolboxModels {
                 publicKey = obj.optString("public", ""),
                 secretKey = obj.optString("secret", ""),
                 error = obj.optString("error", ""),
+                keyType = obj.optString("keyType", "x25519"),
             )
         }.getOrNull()
     }

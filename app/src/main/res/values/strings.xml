@@ -704,7 +704,7 @@
     <string name="stun_test_summary">Detect NAT type, RFC 5780 mapping and filtering behavior, external address, and UDP quality.</string>
     <string name="start">Start</string>
     <string name="stun_attest_loading">This may take a few minutes…</string>
-    <string name="nat_stun_server_hint">Stun server</string>
+    <string name="nat_stun_server_hint">STUN Server</string>
     <string name="nat_result_hint">NAT check result</string>
     <string name="tools_network">Network</string>
     <string name="mtu" translatable="false">MTU</string>
@@ -1899,8 +1899,6 @@
     <string name="toolbox_reply_timeout">Timed out</string>
     <string name="toolbox_reply_unreachable">Unreachable</string>
     <string name="toolbox_reply_error">Error</string>
-    <string name="toolbox_trace_mode_fast">Quick (1 round)</string>
-    <string name="toolbox_trace_mode_continuous">Continuous (10 rounds)</string>
     <string name="toolbox_trace_result_title">Traceroute Path</string>
     <string name="toolbox_trace_empty_hint">Enter a host and start probing to inspect each intermediate hop</string>
     <string name="toolbox_trace_metric_hops">Hops</string>
@@ -2025,24 +2023,8 @@
     <string name="toolbox_ip_lookup_system_dns">System DNS</string>
     <string name="toolbox_ip_lookup_cellular">Cellular</string>
 
-    <string name="toolbox_connectivity">Connectivity Test</string>
-    <string name="toolbox_connectivity_summary">Check AI &amp; streaming reachability and batch-test across proxy nodes</string>
-    <string name="toolbox_conn_available">Available</string>
-    <string name="toolbox_conn_restricted">Restricted</string>
-    <string name="toolbox_conn_unavailable">Unavailable</string>
-    <string name="toolbox_conn_hint">Tap a service card to test current node, or tap Batch to compare across nodes</string>
-    <string name="toolbox_conn_test_all">Test All Services</string>
-    <string name="toolbox_conn_batch_btn">Batch</string>
-    <string name="toolbox_conn_tap_to_test">Tap to test</string>
-    <string name="toolbox_conn_testing">Testing…</string>
-    <string name="toolbox_conn_current_group">Current Group</string>
-    <string name="toolbox_conn_all_nodes">All Nodes</string>
-    <string name="toolbox_conn_no_nodes">No testable nodes available</string>
-    <string name="toolbox_conn_select_scope">Select Node Scope</string>
-    <string name="toolbox_conn_filter_all">All</string>
-    <string name="toolbox_conn_switch_node">Use</string>
-    <string name="toolbox_conn_switched">Switched to %s</string>
-    <string name="toolbox_conn_batch_progress">Tested %1$d / %2$d nodes</string>
+    <string name="toolbox_testing">Testing…</string>
+    <string name="toolbox_filter_all">All</string>
 
     <string name="toolbox_traffic_stats">Traffic Statistics</string>
     <string name="toolbox_traffic_stats_summary">Analyze daily/hourly traffic distribution and domain/app/node/rule rankings</string>
@@ -2095,4 +2077,83 @@
     <string name="toolbox_ruleset_referenced_badge">In Use</string>
     <string name="toolbox_ruleset_entry_count">%d entries</string>
     <string name="toolbox_ruleset_matched_via">Matched via</string>
+
+    <string name="toolbox_trace_mode_fast">Fast</string>
+    <string name="toolbox_trace_mode_standard">Standard</string>
+    <string name="toolbox_trace_mode_continuous">Continuous</string>
+    <string name="toolbox_trace_continuous_badge">Round %d · Live</string>
+
+    <string name="toolbox_dns_compare">Compare Resolvers</string>
+    <string name="toolbox_dns_compare_desc">Resolve simultaneously via rules, system DNS, and custom server to spot divergence</string>
+    <string name="toolbox_dns_follow_unavailable">VPN stopped; “Follow Rules” is unavailable</string>
+    <string name="toolbox_dns_diff_consistent">Resolvers agree on records</string>
+    <string name="toolbox_dns_diff_diverged">Resolution differs across resolvers</string>
+    <string name="toolbox_dns_diff_fakeip">Contains Fake-IP mapping</string>
+    <string name="toolbox_dns_custom_placeholder">Custom DNS (e.g. 9.9.9.9 or https://…)</string>
+
+    <string name="toolbox_nat_outbound_label">Outbound Node</string>
+    <string name="toolbox_nat_route_label">Routing Mode</string>
+    <string name="toolbox_nat_route_follow">Follow Active Proxy</string>
+    <string name="toolbox_nat_route_direct">Direct Probe (Bypass Proxy)</string>
+    <string name="toolbox_nat_route_disconnected">VPN stopped · Direct Probe</string>
+    <string name="toolbox_nat_custom_apply">Use</string>
+
+    <string name="toolbox_speed_node_label">Outbound Node</string>
+    <string name="toolbox_speed_rule_label">Routing Mode</string>
+    <string name="toolbox_speed_server_label">Test Server</string>
+    <string name="toolbox_speed_server_auto">Auto Nearest</string>
+    <string name="toolbox_speed_source_title">Speed Test Source</string>
+    <string name="toolbox_speed_history_title">Test History</string>
+    <string name="toolbox_speed_history_empty">No speed test history yet</string>
+    <string name="toolbox_speed_history_clear">Clear</string>
+    <string name="toolbox_speed_settings_title">Speed Test Settings</string>
+    <string name="toolbox_speed_conn_mode">Connection Mode</string>
+    <string name="toolbox_speed_single_thread">Single Stream</string>
+    <string name="toolbox_speed_multi_thread">Multi Stream</string>
+    <string name="toolbox_speed_protocol">Transport Protocol</string>
+    <string name="toolbox_speed_sys_dns">Use System DNS</string>
+    <string name="toolbox_speed_pick_server">Choose Test Server</string>
+    <string name="toolbox_speed_search_server">Search city or sponsor…</string>
+    <string name="toolbox_speed_step_latency">Latency</string>
+    <string name="toolbox_speed_step_download">Download</string>
+    <string name="toolbox_speed_step_upload">Upload</string>
+    <string name="toolbox_speed_ready">Ready</string>
+    <string name="toolbox_speed_jitter_label">Jitter</string>
+    <string name="toolbox_speed_disclaimer">Results reflect real-time path throughput and public test node load.</string>
+    <string name="toolbox_speed_fallback_note">HTTP/3 unavailable, fell back to HTTP/2</string>
+
+    <string name="toolbox_iperf_dir_bidir">Bidir</string>
+    <string name="toolbox_iperf_keep_awake">Server only runs while this page stays open and keeps the screen awake.</string>
+    <string name="toolbox_iperf_scan_invalid">No valid host or iPerf3 command found in QR code</string>
+    <string name="toolbox_iperf_upload_label">Upload</string>
+    <string name="toolbox_iperf_download_label">Download</string>
+
+    <string name="toolbox_age_tab_keys">Keys</string>
+    <string name="toolbox_age_keytype_x25519">X25519</string>
+    <string name="toolbox_age_keytype_pq">MLKEM768-X25519</string>
+    <string name="toolbox_age_generate_btn">Generate New Key Pair</string>
+    <string name="toolbox_age_derive_btn">Derive from Secret Key</string>
+    <string name="toolbox_age_apply_encrypt">Use in Encrypt</string>
+    <string name="toolbox_age_apply_decrypt">Use in Decrypt</string>
+    <string name="toolbox_age_local_notice">All operations run locally; keys are never uploaded or stored.</string>
+    <string name="toolbox_age_secret_hint">Enter or generate AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_public_hint">Derived or generated age1… public key</string>
+    <string name="toolbox_age_pick_file_btn">File</string>
+
+    <string name="toolbox_ip_risk_blacklist">Blacklist Flags</string>
+    <string name="toolbox_ip_risk_proxy_type">Proxy Types</string>
+    <string name="toolbox_ip_risk_native_ip">Clean Native IP</string>
+    <string name="toolbox_ip_risk_datacenter">Datacenter / Hosting</string>
+    <string name="toolbox_ip_risk_res_proxy">Residential Proxy</string>
+    <string name="toolbox_ip_risk_source">Source %s</string>
+    <string name="toolbox_ip_risk_low">Low Risk</string>
+    <string name="toolbox_ip_risk_medium">Medium Risk</string>
+    <string name="toolbox_ip_risk_high">High Risk</string>
+    <string name="toolbox_ip_risk_very_high">Very High Risk</string>
+    <string name="toolbox_ip_risk_hostname">Hostname</string>
+    <string name="toolbox_ip_risk_type_section">Hosting / Proxy</string>
+
+    <string name="toolbox_route_trace_disconnected">VPN stopped, cannot simulate core routing</string>
+    <string name="toolbox_route_trace_port_label">Port</string>
+    <string name="toolbox_traffic_selected_bar">Selected %1$s · Total %2$s (Proxy %3$s · Direct %4$s)</string>
 </resources>

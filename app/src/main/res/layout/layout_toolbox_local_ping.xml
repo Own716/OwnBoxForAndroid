@@ -625,6 +625,7 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:text="@string/toolbox_ping_start_cta"
+            android:textAllCaps="false"
             android:textSize="15sp"
             app:cornerRadius="26dp" />
     </FrameLayout>

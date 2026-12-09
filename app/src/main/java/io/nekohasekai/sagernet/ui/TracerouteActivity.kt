@@ -43,6 +43,7 @@ class TracerouteActivity : ThemedActivity() {
     private var running = false
     private var lastState: TracerouteStateModel? = null
     private var roundsCount = 1
+    private var continuousMode = false
     private var maxHops = 30
     private var copyMenuItem: MenuItem? = null
 
@@ -116,13 +117,27 @@ class TracerouteActivity : ThemedActivity() {
     }
 
     private fun setupModeAndHops() {
-        val modeTabs = listOf(binding.tabTraceFast, binding.tabTraceContinuous)
+        val modeTabs = listOf(binding.tabTraceFast, binding.tabTraceStandard, binding.tabTraceContinuous)
         fun selectMode(idx: Int) {
-            roundsCount = if (idx == 0) 1 else 10
+            when (idx) {
+                0 -> {
+                    roundsCount = 1
+                    continuousMode = false
+                }
+                1 -> {
+                    roundsCount = 3
+                    continuousMode = false
+                }
+                else -> {
+                    roundsCount = 1
+                    continuousMode = true
+                }
+            }
             ToolboxUiHelper.styleSegmentedGroup(modeTabs, idx, this)
         }
         modeTabs[0].setOnClickListener { if (!running) selectMode(0) }
         modeTabs[1].setOnClickListener { if (!running) selectMode(1) }
+        modeTabs[2].setOnClickListener { if (!running) selectMode(2) }
         selectMode(0)
 
         val hopValues = listOf(15, 30, 64)
@@ -239,7 +254,7 @@ class TracerouteActivity : ThemedActivity() {
         binding.traceStatusText.setText(R.string.toolbox_resolving_target)
         binding.traceStateBadge.setText(R.string.toolbox_probing)
         binding.traceMetricHops.text = "--"
-        binding.traceMetricRound.text = "0/$roundsCount"
+        binding.traceMetricRound.text = if (continuousMode) getString(R.string.toolbox_trace_continuous_badge, 0) else "0/$roundsCount"
         binding.traceMetricElapsed.text = "0.0s"
         setRunningUi(true)
 
@@ -247,6 +262,7 @@ class TracerouteActivity : ThemedActivity() {
             put("target", target)
             put("max-hops", maxHops)
             put("count", roundsCount)
+            put("continuous", continuousMode)
             put("interval", 1000)
         }.toString()
 
@@ -298,7 +314,11 @@ class TracerouteActivity : ThemedActivity() {
             getString(R.string.toolbox_probing)
         }
         binding.traceMetricHops.text = if (state.reached > 0) "${state.reached} 跳" else "${state.hops.size} 跳"
-        binding.traceMetricRound.text = "${state.round}/${state.count}"
+        binding.traceMetricRound.text = if (continuousMode) {
+            getString(R.string.toolbox_trace_continuous_badge, state.round)
+        } else {
+            "${state.round}/${state.count}"
+        }
         binding.traceMetricElapsed.text = "${"%.1f".format(state.elapsed)}s"
 
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)

@@ -18,7 +18,7 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
+        android:paddingTop="10dp"
         android:paddingBottom="16dp">
 
         <LinearLayout
@@ -26,7 +26,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- 1. 加密 / 解密 切换 -->
+            <!-- 1. Top 3-Segment Switcher: Keys / Encrypt / Decrypt -->
             <LinearLayout
                 android:id="@+id/ageOpTrack"
                 android:layout_width="match_parent"
@@ -34,6 +34,15 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:padding="4dp">
+
+                <TextView
+                    android:id="@+id/tabAgeKeys"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/toolbox_age_tab_keys"
+                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/tabAgeEncrypt"
@@ -54,243 +63,432 @@
                     android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- 2. 密钥 / 口令 卡片 -->
-            <com.google.android.material.card.MaterialCardView
+            <!-- PANEL A: KEYS MANAGEMENT -->
+            <LinearLayout
+                android:id="@+id/ageKeysPanel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                android:orientation="vertical">
 
+                <!-- Key Algorithm Switcher -->
                 <LinearLayout
+                    android:id="@+id/ageKeyTypeTrack"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="4dp">
+
+                    <TextView
+                        android:id="@+id/tabKeyX25519"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/toolbox_age_keytype_x25519"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tabKeyPQ"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/toolbox_age_keytype_pq"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Secret Key Card -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="14dp">
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
                     <LinearLayout
-                        android:id="@+id/ageAuthTrack"
-                        android:layout_width="match_parent"
-                        android:layout_height="36dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="3dp">
-
-                        <TextView
-                            android:id="@+id/tabAuthKey"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="@string/toolbox_age_auth_key"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/tabAuthPass"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="@string/toolbox_age_auth_pass"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/ageKeyPanel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
-
-                        <EditText
-                            android:id="@+id/ageKeyInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="@null"
-                            android:fontFamily="monospace"
-                            android:gravity="top"
-                            android:hint="@string/toolbox_age_key_encrypt_hint"
-                            android:inputType="textMultiLine|textNoSuggestions"
-                            android:minLines="2"
-                            android:paddingVertical="6dp"
-                            android:textSize="13sp" />
+                        android:orientation="vertical"
+                        android:padding="14dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="end"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/ageKeygenBtn"
-                                style="@style/Widget.MaterialComponents.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="@string/toolbox_age_keygen"
-                                android:textSize="12.5sp" />
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/toolbox_age_secret_label"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/ageKeyPasteBtn"
-                                style="@style/Widget.MaterialComponents.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="@string/toolbox_paste"
-                                android:textSize="12.5sp" />
+                            <ImageButton
+                                android:id="@+id/keySecretEyeBtn"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_visibility_off_24"
+                                app:tint="?android:attr/textColorSecondary" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/ageKeyClearBtn"
-                                style="@style/Widget.MaterialComponents.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="@string/clear"
-                                android:textSize="12.5sp" />
+                            <ImageButton
+                                android:id="@+id/keySecretPasteBtn"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_content_paste_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <ImageButton
+                                android:id="@+id/keySecretCopyBtn"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_content_copy"
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/agePassPanel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
 
                         <EditText
-                            android:id="@+id/agePassInput"
+                            android:id="@+id/keySecretInput"
                             android:layout_width="match_parent"
-                            android:layout_height="46dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
                             android:background="@null"
-                            android:hint="@string/toolbox_age_pass_hint"
-                            android:inputType="textPassword"
-                            android:maxLines="1"
-                            android:singleLine="true"
-                            android:textSize="14.5sp" />
+                            android:fontFamily="monospace"
+                            android:hint="@string/toolbox_age_secret_hint"
+                            android:inputType="textNoSuggestions"
+                            android:maxLines="4"
+                            android:minHeight="44dp"
+                            android:textSize="13sp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                <!-- Public Key Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
-            <!-- 3. 文本 / 文件 切换 + 输入卡 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/toolbox_age_public_label"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
+
+                            <ImageButton
+                                android:id="@+id/keyPublicCopyBtn"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_content_copy"
+                                app:tint="?attr/colorPrimary" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/keyPublicText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="monospace"
+                            android:hint="@string/toolbox_age_public_hint"
+                            android:minHeight="36dp"
+                            android:textIsSelectable="true"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Generate + Derive Buttons -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/ageGenKeyPairBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/toolbox_age_generate_btn"
+                    android:textAllCaps="false"
+                    app:cornerRadius="24dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/ageDerivePublicBtn"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/toolbox_age_derive_btn"
+                    android:textAllCaps="false"
+                    app:cornerRadius="23dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="14dp">
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/ageApplyEncryptBtn"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/toolbox_age_apply_encrypt"
+                        android:textAllCaps="false" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/ageApplyDecryptBtn"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/toolbox_age_apply_decrypt"
+                        android:textAllCaps="false" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- PANEL B: ENCRYPT / DECRYPT WORKSPACE -->
+            <LinearLayout
+                android:id="@+id/ageCryptPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Auth Method Switcher: Key / Passphrase -->
+                <LinearLayout
+                    android:id="@+id/ageAuthTrack"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="4dp">
+
+                    <TextView
+                        android:id="@+id/tabAuthKey"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/toolbox_age_auth_key"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/tabAuthPass"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/toolbox_age_auth_pass"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
+
+                <!-- Key / Passphrase Input Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
                     <LinearLayout
-                        android:id="@+id/ageTargetTrack"
-                        android:layout_width="match_parent"
-                        android:layout_height="36dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="3dp">
-
-                        <TextView
-                            android:id="@+id/tabTargetText"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="@string/toolbox_age_target_text"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/tabTargetFile"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="@string/toolbox_age_target_file"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/ageTextInputPanel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <LinearLayout
+                            android:id="@+id/ageKeyPanel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/ageKeyHeaderLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/toolbox_age_public_label"
+                                    android:textAppearance="?attr/textAppearanceCaption"
+                                    android:textColor="?android:attr/textColorSecondary" />
+
+                                <ImageButton
+                                    android:id="@+id/ageKeyEyeBtn"
+                                    android:layout_width="30dp"
+                                    android:layout_height="30dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:src="@drawable/ic_baseline_visibility_off_24"
+                                    android:visibility="gone"
+                                    app:tint="?android:attr/textColorSecondary" />
+
+                                <ImageButton
+                                    android:id="@+id/ageKeyPasteBtn"
+                                    android:layout_width="30dp"
+                                    android:layout_height="30dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:src="@drawable/ic_baseline_content_paste_24"
+                                    app:tint="?attr/colorPrimary" />
+
+                                <ImageButton
+                                    android:id="@+id/ageKeyClearBtn"
+                                    android:layout_width="30dp"
+                                    android:layout_height="30dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:src="@drawable/ic_baseline_cancel_24"
+                                    app:tint="?android:attr/textColorSecondary" />
+                            </LinearLayout>
+
+                            <EditText
+                                android:id="@+id/ageKeyInput"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@null"
+                                android:fontFamily="monospace"
+                                android:gravity="top"
+                                android:hint="@string/toolbox_age_key_encrypt_hint"
+                                android:inputType="textMultiLine|textNoSuggestions"
+                                android:maxLines="4"
+                                android:minHeight="48dp"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/agePassPanel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <EditText
+                                android:id="@+id/agePassInput"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@null"
+                                android:hint="@string/toolbox_age_pass_hint"
+                                android:inputType="textPassword"
+                                android:maxLines="1"
+                                android:minHeight="44dp"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Payload Card with Inline Paste & File Picker -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/agePayloadHeaderLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/toolbox_age_target_text"
+                                android:textAppearance="?attr/textAppearanceCaption"
+                                android:textColor="?android:attr/textColorSecondary" />
+
+                            <ImageButton
+                                android:id="@+id/ageTextPasteBtn"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_content_paste_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <ImageButton
+                                android:id="@+id/agePickFileBtn"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_folder_open_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <ImageButton
+                                android:id="@+id/ageTextClearBtn"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_cancel_24"
+                                app:tint="?android:attr/textColorSecondary" />
+                        </LinearLayout>
 
                         <EditText
                             android:id="@+id/ageTextInput"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
                             android:background="@null"
                             android:gravity="top"
                             android:hint="@string/toolbox_age_text_hint"
-                            android:inputType="textMultiLine"
-                            android:minLines="4"
-                            android:paddingVertical="6dp"
-                            android:textSize="14sp" />
+                            android:inputType="textMultiLine|textNoSuggestions"
+                            android:maxLines="8"
+                            android:minHeight="110dp"
+                            android:textSize="13.5sp" />
 
                         <LinearLayout
+                            android:id="@+id/ageFileInputPanel"
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:gravity="end"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/ageTextPasteBtn"
-                                style="@style/Widget.MaterialComponents.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="@string/toolbox_paste"
-                                android:textSize="12.5sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/ageTextClearBtn"
-                                style="@style/Widget.MaterialComponents.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="@string/clear"
-                                android:textSize="12.5sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/ageFileInputPanel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <LinearLayout
-                            android:id="@+id/agePickFileRow"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:clickable="true"
-                            android:focusable="true"
+                            android:layout_height="52dp"
+                            android:layout_marginTop="6dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:padding="12dp">
+                            android:paddingHorizontal="12dp"
+                            android:visibility="gone">
 
                             <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
                                 android:src="@drawable/ic_baseline_folder_open_24"
                                 app:tint="?attr/colorPrimary" />
 
@@ -298,71 +496,114 @@
                                 android:id="@+id/ageSelectedFileText"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="12dp"
+                                android:layout_marginStart="10dp"
                                 android:layout_weight="1"
+                                android:ellipsize="middle"
+                                android:maxLines="1"
                                 android:text="@string/toolbox_age_pick_file_hint"
-                                android:textAppearance="?attr/textAppearanceBody2" />
+                                android:textSize="13.5sp" />
+
+                            <ImageButton
+                                android:id="@+id/ageClearFileBtn"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_baseline_cancel_24"
+                                app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 4. 输出结果卡 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
+                <!-- Result Output Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/ageResultCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/md3_surface"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/toolbox_age_result_title"
+                                android:textAppearance="?attr/textAppearanceSubtitle1" />
+
+                            <TextView
+                                android:id="@+id/ageResultBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:paddingHorizontal="9dp"
+                                android:paddingVertical="3dp"
+                                android:textSize="11.5sp"
+                                android:visibility="gone" />
+
+                            <ImageButton
+                                android:id="@+id/ageResultCopyBtn"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:src="@drawable/ic_content_copy"
+                                android:visibility="gone"
+                                app:tint="?attr/colorPrimary" />
+                        </LinearLayout>
 
                         <TextView
-                            android:id="@+id/ageOutputTitle"
-                            android:layout_width="0dp"
+                            android:id="@+id/ageOutputText"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/toolbox_age_result_title"
-                            android:textAppearance="?attr/textAppearanceSubtitle1" />
-
-                        <TextView
-                            android:id="@+id/ageResultBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:textSize="12sp"
-                            android:visibility="gone" />
+                            android:layout_marginTop="10dp"
+                            android:fontFamily="monospace"
+                            android:lineSpacingExtra="2dp"
+                            android:textAppearance="?attr/textAppearanceBody2"
+                            android:textIsSelectable="true"
+                            android:textSize="12.5sp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/ageOutputText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:fontFamily="monospace"
-                        android:lineSpacingExtra="3dp"
-                        android:text="@string/toolbox_age_empty_hint"
-                        android:textAppearance="?attr/textAppearanceBody2"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textIsSelectable="true" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            <!-- Local Only Security Notice -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_baseline_info_24"
+                    app:tint="?android:attr/textColorSecondary" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/toolbox_age_local_notice"
+                    android:textAppearance="?attr/textAppearanceCaption"
+                    android:textColor="?android:attr/textColorSecondary" />
+            </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
@@ -373,13 +614,15 @@
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
         android:paddingTop="8dp"
-        android:paddingBottom="16dp">
+        android:paddingBottom="16dp"
+        android:visibility="gone">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/ageExecuteBtn"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:text="@string/toolbox_age_encrypt_cta"
+            android:textAllCaps="false"
             android:textSize="15sp"
             app:cornerRadius="26dp" />
     </FrameLayout>

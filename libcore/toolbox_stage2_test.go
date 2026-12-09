@@ -123,6 +123,49 @@ func TestAgeCryptFileRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAgeHybridPQAndDerivePublicKey(t *testing.T) {
+	keyJson := AgeGenerateKeyWithType("mlkem768-x25519")
+	var kp AgeKeyPairResult
+	if err := json.Unmarshal([]byte(keyJson), &kp); err != nil {
+		t.Fatal(err)
+	}
+	if kp.Error != "" || kp.KeyType != "mlkem768-x25519" ||
+		!strings.HasPrefix(kp.Public, "age1pq1") ||
+		!strings.HasPrefix(kp.Secret, "AGE-SECRET-KEY-PQ-1") {
+		t.Fatalf("unexpected PQ key pair: %+v", kp)
+	}
+
+	// Derive public key from secret key (both PQ and X25519)
+	var derivedPQ AgeKeyPairResult
+	_ = json.Unmarshal([]byte(AgeDerivePublicKey(kp.Secret)), &derivedPQ)
+	if derivedPQ.Error != "" || derivedPQ.Public != kp.Public || derivedPQ.KeyType != "mlkem768-x25519" {
+		t.Fatalf("derive PQ public failed: %+v", derivedPQ)
+	}
+
+	var xkp AgeKeyPairResult
+	_ = json.Unmarshal([]byte(AgeGenerateKeyWithType("x25519")), &xkp)
+	var derivedX AgeKeyPairResult
+	_ = json.Unmarshal([]byte(AgeDerivePublicKey(xkp.Secret)), &derivedX)
+	if derivedX.Error != "" || derivedX.Public != xkp.Public || derivedX.KeyType != "x25519" {
+		t.Fatalf("derive X25519 public failed: %+v", derivedX)
+	}
+
+	// Encrypt & decrypt with hybrid PQ key
+	msg := "post-quantum ownbox age test"
+	encReq, _ := json.Marshal(AgeCryptParams{Mode: "encrypt", Data: msg, Keys: []string{kp.Public}})
+	var encRes AgeCryptResult
+	_ = json.Unmarshal([]byte(AgeCrypt(string(encReq))), &encRes)
+	if encRes.Error != "" || !strings.Contains(encRes.Data, "BEGIN AGE ENCRYPTED FILE") {
+		t.Fatalf("PQ encrypt failed: %+v", encRes)
+	}
+	decReq, _ := json.Marshal(AgeCryptParams{Mode: "decrypt", Data: encRes.Data, Keys: []string{kp.Secret}})
+	var decRes AgeCryptResult
+	_ = json.Unmarshal([]byte(AgeCrypt(string(decReq))), &decRes)
+	if decRes.Error != "" || decRes.Data != msg {
+		t.Fatalf("PQ decrypt mismatch: %+v", decRes)
+	}
+}
+
 func TestIperf3LoopbackTCPAndUDP(t *testing.T) {
 	srvInfoJson := StartIperfServer(`{"port":0}`, nil)
 	var info IperfServerInfo
@@ -173,7 +216,26 @@ func TestIperf3LoopbackTCPAndUDP(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 
-	// 3. UDP Upload
+	// 3. TCP Bidirectional
+	reqBidir, _ := json.Marshal(IperfClientParams{
+		Host:      "127.0.0.1",
+		Port:      info.Port,
+		Protocol:  "tcp",
+		Direction: "bidirectional",
+		Parallel:  1,
+		Duration:  1,
+	})
+	var bidirState IperfState
+	if err := json.Unmarshal([]byte(StartIperfClient(string(reqBidir), nil)), &bidirState); err != nil {
+		t.Fatal(err)
+	}
+	if bidirState.Error != "" || bidirState.UploadBytes <= 0 || bidirState.DownloadBytes <= 0 {
+		t.Fatalf("iPerf3 TCP bidirectional failed: %+v", bidirState)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	// 4. UDP Upload
 	if info.UDP {
 		reqUDP, _ := json.Marshal(IperfClientParams{
 			Host:      "127.0.0.1",
@@ -227,6 +289,7 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 		Provider: "cloudflare",
 		Streams:  2,
 		Duration: 3, // normalized minimum 3s
+		Protocol: "h1",
 	}, true, nil)
 	tester.baseURL = ts.URL
 
@@ -239,5 +302,8 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	}
 	if snap.Latency < 0 || snap.Download <= 0 || snap.Upload <= 0 || snap.Bytes <= 0 {
 		t.Fatalf("unexpected loopback speedtest metrics: %+v", snap)
+	}
+	if cc, colo := parseAppleEndpoint("uslax-edge-01.example.com"); cc != "US" || colo != "LAX" {
+		t.Fatalf("parseAppleEndpoint mismatch: %s %s", cc, colo)
 	}
 }
