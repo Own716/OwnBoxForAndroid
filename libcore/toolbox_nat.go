@@ -413,7 +413,7 @@ func (n *natTester) defaultResolve4(ctx context.Context, host string) (netip.Add
 		return ip.Unmap(), nil
 	}
 	if !n.direct && n.box != nil && n.box.Box != nil && n.box.dnsRouter != nil {
-		addrs, err := n.box.dnsRouter.Lookup(ctx, host, adapter.DNSQueryOptions{Strategy: C.DomainStrategyUseIPv4})
+		addrs, err := n.box.dnsRouter.Lookup(ctx, host, adapter.DNSQueryOptions{})
 		if err == nil {
 			for _, a := range addrs {
 				if a.Is4() && !isFakeIPAddr(a) {
