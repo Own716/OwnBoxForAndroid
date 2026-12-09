@@ -350,14 +350,14 @@ func runIperfClient(ctx context.Context, params IperfClientParams, notify func(I
 	default:
 		dir = "upload"
 	}
+	parallel := min(max(params.Parallel, 1), iperfMaxStreams)
+	if params.Parallel <= 0 {
+		parallel = 4
+	}
 	isBidir := dir == "bidirectional"
 	streamTotal := parallel
 	if isBidir {
 		streamTotal = parallel * 2
-	}
-	parallel := min(max(params.Parallel, 1), iperfMaxStreams)
-	if params.Parallel <= 0 {
-		parallel = 4
 	}
 	durSec := min(max(params.Duration, 1), iperfMaxDurationSec)
 	if params.Duration <= 0 {
