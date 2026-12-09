@@ -90,6 +90,32 @@ object ToolboxUiHelper {
         }.getOrElse { LocalNetworkEndpoints(null, emptyList()) }
     }
 
+    fun detectLocalLanIp(context: Context): String? {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return null
+            @Suppress("DEPRECATION")
+            val candidateLps = cm.allNetworks.mapNotNull { net ->
+                val caps = cm.getNetworkCapabilities(net) ?: return@mapNotNull null
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+                val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                cm.getLinkProperties(net)?.let { isWifi to it }
+            }.sortedByDescending { it.first }
+
+            for ((_, lp) in candidateLps) {
+                for (la in lp.linkAddresses) {
+                    val addr = la.address
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && !addr.isAnyLocalAddress) {
+                        val ip = addr.hostAddress ?: continue
+                        if (!ip.startsWith("198.18.")) return ip
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
     fun makePillDrawable(
         fillColor: Int,
         radiusPx: Float,

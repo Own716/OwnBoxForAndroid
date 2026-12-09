@@ -250,7 +250,6 @@ class LocalPingActivity : ThemedActivity() {
     }
 
     private fun setupTargetControls() {
-        binding.pingTarget.setText("1.1.1.1")
         binding.pingClearBtn.isVisible = !binding.pingTarget.text.isNullOrEmpty()
         binding.pingTarget.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

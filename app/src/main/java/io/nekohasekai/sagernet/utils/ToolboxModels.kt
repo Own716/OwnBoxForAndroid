@@ -117,6 +117,78 @@ data class NatTestStateModel(
     val error: String,
 )
 
+data class SpeedTestStateModel(
+    val phase: String,
+    val progress: Double,
+    val provider: String,
+    val direct: Boolean,
+    val outbound: String,
+    val exitIp: String,
+    val serverHost: String,
+    val serverCity: String,
+    val serverCountry: String,
+    val serverSponsor: String,
+    val speed: Double,
+    val latency: Double,
+    val jitter: Double,
+    val download: Double,
+    val upload: Double,
+    val downloadLatency: Double,
+    val uploadLatency: Double,
+    val bytes: Long,
+    val samples: List<Double>,
+    val error: String,
+)
+
+data class IperfIntervalModel(
+    val sec: Int,
+    val speed: Double,
+    val bytes: Long,
+)
+
+data class IperfStateModel(
+    val role: String,
+    val phase: String,
+    val peer: String,
+    val protocol: String,
+    val direction: String,
+    val parallel: Int,
+    val duration: Double,
+    val elapsed: Double,
+    val speed: Double,
+    val avgSpeed: Double,
+    val bytes: Long,
+    val jitterMs: Double,
+    val lostPackets: Long,
+    val packets: Long,
+    val samples: List<Double>,
+    val intervals: List<IperfIntervalModel>,
+    val error: String,
+)
+
+data class IperfServerInfoModel(
+    val port: Int,
+    val running: Boolean,
+    val udp: Boolean,
+    val error: String,
+)
+
+data class AgeKeyPairModel(
+    val publicKey: String,
+    val secretKey: String,
+    val error: String,
+)
+
+data class AgeCryptResultModel(
+    val data: String,
+    val error: String,
+)
+
+data class AgeFileCryptResultModel(
+    val bytes: Long,
+    val error: String,
+)
+
 object ToolboxModels {
 
     private fun parsePingReply(obj: JSONObject?): LocalPingReplyModel? {
@@ -431,5 +503,178 @@ object ToolboxModels {
             sb.appendLine("服务端标识: ${state.software}")
         }
         return sb.toString().trim()
+    }
+
+    fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return "${"%.1f".format(kb)} KB"
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return "${"%.1f".format(mb)} MB"
+        return "${"%.2f".format(mb / 1024.0)} GB"
+    }
+
+    fun parseSpeedTestState(jsonStr: String): SpeedTestStateModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            if (obj.length() == 0) return null
+            val srv = obj.optJSONObject("server")
+            val samplesArr = obj.optJSONArray("samples") ?: JSONArray()
+            val samples = ArrayList<Double>(samplesArr.length())
+            for (i in 0 until samplesArr.length()) {
+                samples.add(samplesArr.optDouble(i, 0.0))
+            }
+            SpeedTestStateModel(
+                phase = obj.optString("phase", ""),
+                progress = obj.optDouble("progress", 0.0),
+                provider = obj.optString("provider", "cloudflare"),
+                direct = obj.optBoolean("direct", true),
+                outbound = obj.optString("outbound", ""),
+                exitIp = obj.optString("exit-ip", ""),
+                serverHost = srv?.optString("host", "") ?: "",
+                serverCity = srv?.optString("city", "") ?: "",
+                serverCountry = srv?.optString("country", "") ?: "",
+                serverSponsor = srv?.optString("sponsor", "") ?: "",
+                speed = obj.optDouble("speed", 0.0),
+                latency = obj.optDouble("latency", -1.0),
+                jitter = obj.optDouble("jitter", 0.0),
+                download = obj.optDouble("download", 0.0),
+                upload = obj.optDouble("upload", 0.0),
+                downloadLatency = obj.optDouble("download-latency", -1.0),
+                uploadLatency = obj.optDouble("upload-latency", -1.0),
+                bytes = obj.optLong("bytes", 0L),
+                samples = samples,
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun formatSpeedTestReport(state: SpeedTestStateModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("网速测试 (${state.provider.uppercase()})")
+        sb.appendLine("路径: ${if (state.direct) "直连 (绕过代理)" else "代理 (${state.outbound.ifBlank { "PROXY" }})"}")
+        if (state.serverSponsor.isNotBlank() || state.serverCity.isNotBlank() || state.serverHost.isNotBlank()) {
+            val srvDesc = listOf(state.serverSponsor, state.serverCity, state.serverCountry, state.serverHost)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            sb.appendLine("测试节点: $srvDesc")
+        }
+        if (state.exitIp.isNotBlank()) sb.appendLine("出口 IP: ${state.exitIp}")
+        sb.appendLine("下载速度: ${"%.2f".format(state.download)} Mbps")
+        sb.appendLine("上传速度: ${"%.2f".format(state.upload)} Mbps")
+        if (state.latency >= 0) {
+            sb.appendLine("空载延迟: ${"%.1f".format(state.latency)} ms · 抖动: ${"%.1f".format(state.jitter)} ms")
+        }
+        if (state.downloadLatency >= 0 || state.uploadLatency >= 0) {
+            val dl = if (state.downloadLatency >= 0) "${"%.1f".format(state.downloadLatency)} ms" else "-"
+            val ul = if (state.uploadLatency >= 0) "${"%.1f".format(state.uploadLatency)} ms" else "-"
+            sb.appendLine("负载延迟: 下载 $dl / 上传 $ul")
+        }
+        sb.appendLine("消耗流量: ${formatBytes(state.bytes)}")
+        return sb.toString().trim()
+    }
+
+    fun parseIperfState(jsonStr: String): IperfStateModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            if (obj.length() == 0) return null
+            val samplesArr = obj.optJSONArray("samples") ?: JSONArray()
+            val samples = ArrayList<Double>(samplesArr.length())
+            for (i in 0 until samplesArr.length()) {
+                samples.add(samplesArr.optDouble(i, 0.0))
+            }
+            val ivArr = obj.optJSONArray("intervals") ?: JSONArray()
+            val intervals = ArrayList<IperfIntervalModel>(ivArr.length())
+            for (i in 0 until ivArr.length()) {
+                val it = ivArr.optJSONObject(i) ?: continue
+                intervals.add(
+                    IperfIntervalModel(
+                        sec = it.optInt("sec", i + 1),
+                        speed = it.optDouble("speed", 0.0),
+                        bytes = it.optLong("bytes", 0L),
+                    ),
+                )
+            }
+            IperfStateModel(
+                role = obj.optString("role", "client"),
+                phase = obj.optString("phase", ""),
+                peer = obj.optString("peer", ""),
+                protocol = obj.optString("protocol", "tcp"),
+                direction = obj.optString("direction", "upload"),
+                parallel = obj.optInt("parallel", 1),
+                duration = obj.optDouble("duration", 10.0),
+                elapsed = obj.optDouble("elapsed", 0.0),
+                speed = obj.optDouble("speed", 0.0),
+                avgSpeed = obj.optDouble("avgSpeed", 0.0),
+                bytes = obj.optLong("bytes", 0L),
+                jitterMs = obj.optDouble("jitter", 0.0),
+                lostPackets = obj.optLong("lost-packets", 0L),
+                packets = obj.optLong("packets", 0L),
+                samples = samples,
+                intervals = intervals,
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseIperfServerInfo(jsonStr: String): IperfServerInfoModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            IperfServerInfoModel(
+                port = obj.optInt("port", 5201),
+                running = obj.optBoolean("running", false),
+                udp = obj.optBoolean("udp", false),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun formatIperfReport(state: IperfStateModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("iPerf3 带宽测试 (${state.role.uppercase()} · ${state.protocol.uppercase()} · ${state.direction})")
+        sb.appendLine("对端地址: ${state.peer} · 并发流: ${state.parallel}")
+        sb.appendLine("平均带宽: ${"%.2f".format(state.avgSpeed)} Mbps · 传输总量: ${formatBytes(state.bytes)}")
+        if (state.protocol == "udp" && state.packets > 0) {
+            val lossPct = state.lostPackets * 100.0 / state.packets
+            sb.appendLine("UDP 抖动: ${"%.2f".format(state.jitterMs)} ms · 丢包: ${state.lostPackets}/${state.packets} (${"%.1f".format(lossPct)}%)")
+        }
+        return sb.toString().trim()
+    }
+
+    fun parseAgeKeyPair(jsonStr: String): AgeKeyPairModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            AgeKeyPairModel(
+                publicKey = obj.optString("public", ""),
+                secretKey = obj.optString("secret", ""),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseAgeCryptResult(jsonStr: String): AgeCryptResultModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            AgeCryptResultModel(
+                data = obj.optString("data", ""),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseAgeFileCryptResult(jsonStr: String): AgeFileCryptResultModel? {
+        if (jsonStr.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            AgeFileCryptResultModel(
+                bytes = obj.optLong("bytes", 0L),
+                error = obj.optString("error", ""),
+            )
+        }.getOrNull()
     }
 }

@@ -137,7 +137,6 @@ class TracerouteActivity : ThemedActivity() {
     }
 
     private fun setupTargetControls() {
-        binding.traceTarget.setText("1.1.1.1")
         binding.traceClearBtn.isVisible = !binding.traceTarget.text.isNullOrEmpty()
         binding.traceTarget.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

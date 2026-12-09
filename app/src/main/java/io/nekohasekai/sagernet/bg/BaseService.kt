@@ -383,6 +383,24 @@ class BaseService {
             runCatching { Libcore.cancelNatTest() }
         }
 
+        override fun startActiveToolboxSpeedTest(paramsJson: String): Boolean {
+            val currentData = data ?: return false
+            if (currentData.state != State.Connected) return false
+            val box = currentData.proxy?.box ?: return false
+            return runCatching { box.startToolboxSpeedTestAsync(paramsJson) }.getOrDefault(false)
+        }
+
+        override fun getActiveToolboxSpeedTestJson(): String {
+            val currentData = data ?: return "{}"
+            if (currentData.state != State.Connected) return "{}"
+            val box = currentData.proxy?.box ?: return "{}"
+            return runCatching { box.getToolboxSpeedTestStateJSON() }.getOrDefault("{}")
+        }
+
+        override fun cancelActiveToolboxSpeedTest() {
+            runCatching { Libcore.cancelToolboxSpeedTest() }
+        }
+
         private var lastPssReadAtMs = 0L
         private var cachedPssBytes = 0L
 

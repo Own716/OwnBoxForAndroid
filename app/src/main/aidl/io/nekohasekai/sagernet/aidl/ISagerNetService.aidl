@@ -36,4 +36,8 @@ interface ISagerNetService {
   String queryActiveDnsJson(String paramsJson);
   String runActiveNatTestJson(String paramsJson);
   oneway void cancelActiveNatTest();
+
+  boolean startActiveToolboxSpeedTest(String paramsJson);
+  String getActiveToolboxSpeedTestJson();
+  oneway void cancelActiveToolboxSpeedTest();
 }

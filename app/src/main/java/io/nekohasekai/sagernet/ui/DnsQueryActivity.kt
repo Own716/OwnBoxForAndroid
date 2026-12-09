@@ -145,8 +145,7 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun setupDomainControls() {
-        binding.dnsDomainInput.setText("example.com")
-        binding.dnsClearBtn.isVisible = true
+        binding.dnsClearBtn.isVisible = !binding.dnsDomainInput.text.isNullOrEmpty()
         binding.dnsDomainInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
