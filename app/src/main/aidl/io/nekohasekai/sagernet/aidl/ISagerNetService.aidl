@@ -41,4 +41,9 @@ interface ISagerNetService {
   String getActiveToolboxSpeedTestJson();
   oneway void cancelActiveToolboxSpeedTest();
   String getPendingToolboxTrafficJson();
+
+  String traceActiveRouteJson(String paramsJson);
+  String traceActiveDnsJson(String paramsJson);
+  String listLocalRuleSetsJson();
+  String lookupRuleSetsJson(String paramsJson);
 }

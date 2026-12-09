@@ -401,6 +401,34 @@ class BaseService {
             runCatching { Libcore.cancelToolboxSpeedTest() }
         }
 
+        override fun traceActiveRouteJson(paramsJson: String): String {
+            val currentData = data ?: return """{"error":"stopped"}"""
+            if (currentData.state != State.Connected) return """{"error":"stopped"}"""
+            val box = currentData.proxy?.box ?: return """{"error":"stopped"}"""
+            return runCatching { box.traceRouteJSON(paramsJson) }
+                .getOrElse { """{"error":"failed"}""" }
+        }
+
+        override fun traceActiveDnsJson(paramsJson: String): String {
+            val currentData = data ?: return """{"error":"stopped"}"""
+            if (currentData.state != State.Connected) return """{"error":"stopped"}"""
+            val box = currentData.proxy?.box ?: return """{"error":"stopped"}"""
+            return runCatching { box.traceDNSJSON(paramsJson) }
+                .getOrElse { """{"error":"failed"}""" }
+        }
+
+        override fun listLocalRuleSetsJson(): String {
+            val box = if (data?.state == State.Connected) data?.proxy?.box else null
+            return runCatching { Libcore.listLocalRuleSetsJSON(box) }
+                .getOrElse { """{"error":"failed"}""" }
+        }
+
+        override fun lookupRuleSetsJson(paramsJson: String): String {
+            val box = if (data?.state == State.Connected) data?.proxy?.box else null
+            return runCatching { Libcore.lookupRuleSetsJSON(box, paramsJson) }
+                .getOrElse { """{"error":"failed"}""" }
+        }
+
         private var lastPssReadAtMs = 0L
         private var cachedPssBytes = 0L
 

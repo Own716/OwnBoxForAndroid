@@ -801,6 +801,252 @@ object ToolboxModels {
             PendingToolboxTrafficModel(day = day, hosts = hosts, rules = rules, hours = hours)
         }.getOrElse { PendingToolboxTrafficModel() }
     }
+
+    fun parseRouteTraceResult(rawJson: String): RouteTraceResultModel? {
+        if (rawJson.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(rawJson)
+            val resolvedIps = mutableListOf<String>()
+            o.optJSONArray("resolvedIps")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { resolvedIps.add(it) }
+                }
+            }
+            val steps = mutableListOf<RouteTraceStepModel>()
+            o.optJSONArray("steps")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val s = arr.optJSONObject(i) ?: continue
+                    steps.add(
+                        RouteTraceStepModel(
+                            index = s.optInt("index", i),
+                            type = s.optString("type", ""),
+                            payload = s.optString("payload", ""),
+                            action = s.optString("action", ""),
+                            outbound = s.optString("outbound", ""),
+                            matched = s.optBoolean("matched", false),
+                            skipped = s.optString("skipped", ""),
+                            durationUs = s.optLong("durationUs", 0L),
+                        )
+                    )
+                }
+            }
+            val chains = mutableListOf<RouteTraceChainModel>()
+            o.optJSONArray("chains")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val c = arr.optJSONObject(i) ?: continue
+                    chains.add(
+                        RouteTraceChainModel(
+                            tag = c.optString("tag", ""),
+                            type = c.optString("type", ""),
+                        )
+                    )
+                }
+            }
+            val matchedObj = o.optJSONObject("matched")?.let { s ->
+                RouteTraceStepModel(
+                    index = s.optInt("index", -1),
+                    type = s.optString("type", ""),
+                    payload = s.optString("payload", ""),
+                    action = s.optString("action", ""),
+                    outbound = s.optString("outbound", ""),
+                    matched = s.optBoolean("matched", false),
+                    skipped = s.optString("skipped", ""),
+                    durationUs = s.optLong("durationUs", 0L),
+                )
+            }
+            RouteTraceResultModel(
+                target = o.optString("target", ""),
+                host = o.optString("host", ""),
+                network = o.optString("network", "tcp"),
+                port = o.optInt("port", 443),
+                dstIp = o.optString("dstIp", ""),
+                resolvedIps = resolvedIps,
+                isFakeIp = o.optBoolean("isFakeIp", false),
+                resolveTimeMs = o.optDouble("resolveTimeMs", 0.0),
+                resolveError = o.optString("resolveError", ""),
+                totalRules = o.optInt("totalRules", 0),
+                checkedRules = o.optInt("checkedRules", 0),
+                truncated = o.optBoolean("truncated", false),
+                steps = steps,
+                matched = matchedObj,
+                finalFallback = o.optBoolean("finalFallback", false),
+                finalOutbound = o.optString("finalOutbound", ""),
+                chains = chains,
+                matchTimeMs = o.optDouble("matchTimeMs", 0.0),
+                error = o.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun formatRouteTraceReport(res: RouteTraceResultModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("路由规则追踪 (${res.network.uppercase()}:${res.port})")
+        sb.appendLine("目标: ${res.target}")
+        if (res.resolvedIps.isNotEmpty()) {
+            sb.appendLine("解析 IP: ${res.resolvedIps.joinToString(", ")}${if (res.isFakeIp) " (Fake-IP)" else ""}")
+        }
+        val matchLine = if (res.matched != null) {
+            "#${res.matched.index + 1} [${res.matched.type}] ${res.matched.payload} -> ${res.finalOutbound}"
+        } else {
+            "默认兜底 (final) -> ${res.finalOutbound}"
+        }
+        sb.appendLine("命中结果: $matchLine")
+        if (res.chains.isNotEmpty()) {
+            sb.appendLine("出站链路: ${res.chains.joinToString(" -> ") { "${it.tag}(${it.type})" }}")
+        }
+        sb.appendLine("检查规则: ${res.checkedRules}/${res.totalRules} · 耗时 ${"%.2f".format(res.matchTimeMs)} ms")
+        return sb.toString().trim()
+    }
+
+    fun parseDnsTraceResult(rawJson: String): DnsTraceResultModel? {
+        if (rawJson.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(rawJson)
+            val resolvedIps = mutableListOf<String>()
+            o.optJSONArray("resolvedIps")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { resolvedIps.add(it) }
+                }
+            }
+            val steps = mutableListOf<DnsTraceStepModel>()
+            o.optJSONArray("steps")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val s = arr.optJSONObject(i) ?: continue
+                    steps.add(
+                        DnsTraceStepModel(
+                            index = s.optInt("index", i),
+                            payload = s.optString("payload", ""),
+                            action = s.optString("action", ""),
+                            server = s.optString("server", ""),
+                            matched = s.optBoolean("matched", false),
+                            skipped = s.optString("skipped", ""),
+                            durationUs = s.optLong("durationUs", 0L),
+                        )
+                    )
+                }
+            }
+            val matchedObj = o.optJSONObject("matched")?.let { s ->
+                DnsTraceStepModel(
+                    index = s.optInt("index", -1),
+                    payload = s.optString("payload", ""),
+                    action = s.optString("action", ""),
+                    server = s.optString("server", ""),
+                    matched = s.optBoolean("matched", false),
+                    skipped = s.optString("skipped", ""),
+                    durationUs = s.optLong("durationUs", 0L),
+                )
+            }
+            DnsTraceResultModel(
+                target = o.optString("target", ""),
+                domain = o.optString("domain", ""),
+                fakeIpEnabled = o.optBoolean("fakeIpEnabled", false),
+                finalServer = o.optString("finalServer", ""),
+                totalRules = o.optInt("totalRules", 0),
+                steps = steps,
+                matched = matchedObj,
+                matchedServer = o.optString("matchedServer", ""),
+                finalFallback = o.optBoolean("finalFallback", false),
+                resolvedIps = resolvedIps,
+                isFakeIp = o.optBoolean("isFakeIp", false),
+                elapsedMs = o.optDouble("elapsedMs", 0.0),
+                resolveError = o.optString("resolveError", ""),
+                error = o.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun formatDnsTraceReport(res: DnsTraceResultModel): String {
+        val sb = StringBuilder()
+        sb.appendLine("DNS 规则追踪: ${res.domain.ifBlank { res.target }}")
+        val ruleLine = if (res.matched != null) {
+            "#${res.matched.index + 1} ${res.matched.payload} -> ${res.matchedServer}"
+        } else {
+            "默认上游 (final) -> ${res.matchedServer}"
+        }
+        sb.appendLine("命中服务器: $ruleLine")
+        if (res.resolvedIps.isNotEmpty()) {
+            sb.appendLine("解析结果: ${res.resolvedIps.joinToString(", ")}${if (res.isFakeIp) " (Fake-IP)" else ""}")
+        }
+        sb.appendLine("耗时: ${"%.2f".format(res.elapsedMs)} ms")
+        return sb.toString().trim()
+    }
+
+    fun parseLocalRuleSetSummary(rawJson: String): LocalRuleSetSummaryModel? {
+        if (rawJson.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(rawJson)
+            val names = mutableListOf<String>()
+            o.optJSONArray("srsNames")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { names.add(it) }
+                }
+            }
+            LocalRuleSetSummaryModel(
+                srsCount = o.optInt("srsCount", 0),
+                geositeCount = o.optInt("geositeCount", 0),
+                geoipReady = o.optBoolean("geoipReady", false),
+                srsNames = names,
+                error = o.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseRuleSetLookupResult(rawJson: String): RuleSetLookupResultModel? {
+        if (rawJson.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(rawJson)
+            val ips = mutableListOf<String>()
+            o.optJSONArray("ips")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { ips.add(it) }
+                }
+            }
+            val matches = mutableListOf<RuleSetMatchModel>()
+            o.optJSONArray("matches")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    matches.add(
+                        RuleSetMatchModel(
+                            kind = m.optString("kind", ""),
+                            name = m.optString("name", ""),
+                            file = m.optString("file", ""),
+                            count = m.optInt("count", 0),
+                            via = m.optString("via", ""),
+                            referenced = m.optBoolean("referenced", false),
+                        )
+                    )
+                }
+            }
+            RuleSetLookupResultModel(
+                target = o.optString("target", ""),
+                host = o.optString("host", ""),
+                ips = ips,
+                matches = matches,
+                elapsedMs = o.optDouble("elapsedMs", 0.0),
+                error = o.optString("error", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun parseRuleSetSampleResult(rawJson: String): RuleSetSampleModel? {
+        if (rawJson.isBlank()) return null
+        return runCatching {
+            val o = JSONObject(rawJson)
+            val samples = mutableListOf<String>()
+            o.optJSONArray("samples")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { samples.add(it) }
+                }
+            }
+            RuleSetSampleModel(
+                kind = o.optString("kind", ""),
+                name = o.optString("name", ""),
+                total = o.optInt("total", 0),
+                samples = samples,
+                error = o.optString("error", ""),
+            )
+        }.getOrNull()
+    }
 }
 
 data class PendingHostTrafficModel(
@@ -834,4 +1080,103 @@ data class PendingToolboxTrafficModel(
     val hosts: List<PendingHostTrafficModel> = emptyList(),
     val rules: List<PendingRuleTrafficModel> = emptyList(),
     val hours: List<PendingHourTrafficModel> = emptyList(),
+)
+
+data class RouteTraceStepModel(
+    val index: Int,
+    val type: String,
+    val payload: String,
+    val action: String,
+    val outbound: String,
+    val matched: Boolean,
+    val skipped: String,
+    val durationUs: Long,
+)
+
+data class RouteTraceChainModel(
+    val tag: String,
+    val type: String,
+)
+
+data class RouteTraceResultModel(
+    val target: String,
+    val host: String,
+    val network: String,
+    val port: Int,
+    val dstIp: String,
+    val resolvedIps: List<String>,
+    val isFakeIp: Boolean,
+    val resolveTimeMs: Double,
+    val resolveError: String,
+    val totalRules: Int,
+    val checkedRules: Int,
+    val truncated: Boolean,
+    val steps: List<RouteTraceStepModel>,
+    val matched: RouteTraceStepModel?,
+    val finalFallback: Boolean,
+    val finalOutbound: String,
+    val chains: List<RouteTraceChainModel>,
+    val matchTimeMs: Double,
+    val error: String,
+)
+
+data class DnsTraceStepModel(
+    val index: Int,
+    val payload: String,
+    val action: String,
+    val server: String,
+    val matched: Boolean,
+    val skipped: String,
+    val durationUs: Long,
+)
+
+data class DnsTraceResultModel(
+    val target: String,
+    val domain: String,
+    val fakeIpEnabled: Boolean,
+    val finalServer: String,
+    val totalRules: Int,
+    val steps: List<DnsTraceStepModel>,
+    val matched: DnsTraceStepModel?,
+    val matchedServer: String,
+    val finalFallback: Boolean,
+    val resolvedIps: List<String>,
+    val isFakeIp: Boolean,
+    val elapsedMs: Double,
+    val resolveError: String,
+    val error: String,
+)
+
+data class LocalRuleSetSummaryModel(
+    val srsCount: Int,
+    val geositeCount: Int,
+    val geoipReady: Boolean,
+    val srsNames: List<String>,
+    val error: String,
+)
+
+data class RuleSetMatchModel(
+    val kind: String,
+    val name: String,
+    val file: String,
+    val count: Int,
+    val via: String,
+    val referenced: Boolean,
+)
+
+data class RuleSetLookupResultModel(
+    val target: String,
+    val host: String,
+    val ips: List<String>,
+    val matches: List<RuleSetMatchModel>,
+    val elapsedMs: Double,
+    val error: String,
+)
+
+data class RuleSetSampleModel(
+    val kind: String,
+    val name: String,
+    val total: Int,
+    val samples: List<String>,
+    val error: String,
 )

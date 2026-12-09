@@ -2057,4 +2057,42 @@
     <string name="toolbox_traffic_tab_rules">Rules</string>
     <string name="toolbox_traffic_hits">%d connections</string>
     <string name="toolbox_traffic_empty">No recorded traffic in this period yet</string>
+
+    <string name="toolbox_route_trace">Rule Match Trace</string>
+    <string name="toolbox_route_trace_summary">Inspect step-by-step routing and DNS rule matching with final outbound chain</string>
+    <string name="toolbox_route_trace_tab_route">Route Trace</string>
+    <string name="toolbox_route_trace_tab_dns">DNS Trace</string>
+    <string name="toolbox_route_trace_hint">Enter target domain, IP or URL…</string>
+    <string name="toolbox_route_trace_proto_port">Protocol &amp; Port</string>
+    <string name="toolbox_route_trace_hero_empty">Enter target and start trace</string>
+    <string name="toolbox_route_trace_hero_sub_empty">Shows which routing rule matches and the resolved outbound chain</string>
+    <string name="toolbox_route_trace_dns_sub_empty">Shows which DNS rule and server resolve the target domain</string>
+    <string name="toolbox_route_trace_steps">Rule Evaluation Steps</string>
+    <string name="toolbox_route_trace_matched_only">Matched Only</string>
+    <string name="toolbox_route_trace_start">Trace Rules</string>
+    <string name="toolbox_route_trace_failed">Trace failed</string>
+    <string name="toolbox_route_trace_final_outbound">Matched Outbound</string>
+    <string name="toolbox_route_trace_matched_rule">Matched Rule</string>
+    <string name="toolbox_route_trace_fallback">Fallback (final)</string>
+    <string name="toolbox_route_trace_chain">Outbound Chain</string>
+    <string name="toolbox_route_trace_resolved">Resolved IPs</string>
+    <string name="toolbox_route_trace_dst_ip">Destination IP</string>
+    <string name="toolbox_route_trace_dns_server">DNS Server</string>
+    <string name="toolbox_route_trace_default_server">Default</string>
+
+    <string name="toolbox_ruleset_lookup">Rule-Set Lookup</string>
+    <string name="toolbox_ruleset_lookup_summary">Search local SRS, GeoSite and GeoIP rule-sets containing a domain or IP</string>
+    <string name="toolbox_ruleset_lookup_hint">Enter domain, IP or URL to match…</string>
+    <string name="toolbox_ruleset_index_loading">Indexing local rule-sets…</string>
+    <string name="toolbox_ruleset_index_sub">Supports local .srs files, GeoSite database and GeoIP country matching</string>
+    <string name="toolbox_ruleset_lookup_btn">Search Rule-Sets</string>
+    <string name="toolbox_ruleset_ready">Ready</string>
+    <string name="toolbox_ruleset_missing">Not installed</string>
+    <string name="toolbox_ruleset_index_stats">Local Index: %1$d SRS · %2$d GeoSite · GeoIP %3$s</string>
+    <string name="toolbox_ruleset_filter_ref">In Use</string>
+    <string name="toolbox_ruleset_elapsed">Completed in %s ms</string>
+    <string name="toolbox_ruleset_no_matches">No matching rule-sets found</string>
+    <string name="toolbox_ruleset_referenced_badge">In Use</string>
+    <string name="toolbox_ruleset_entry_count">%d entries</string>
+    <string name="toolbox_ruleset_matched_via">Matched via</string>
 </resources>

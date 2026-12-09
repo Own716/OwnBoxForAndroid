@@ -38,6 +38,8 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
             binding.iconIpLookup,
             binding.iconConnectivity,
             binding.iconTrafficStats,
+            binding.iconRouteTrace,
+            binding.iconRulesetLookup,
             binding.iconLanSharing,
             binding.iconDnsLeak,
             binding.iconCrashLog,
@@ -84,6 +86,14 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
 
         binding.trafficStatsCard.setOnClickListener {
             startActivity(Intent(requireContext(), ToolboxTrafficStatsActivity::class.java))
+        }
+
+        binding.routeTraceCard.setOnClickListener {
+            startActivity(Intent(requireContext(), RouteTraceActivity::class.java))
+        }
+
+        binding.rulesetLookupCard.setOnClickListener {
+            startActivity(Intent(requireContext(), RuleSetLookupActivity::class.java))
         }
 
         binding.lanSharingCard.setOnClickListener {

@@ -481,6 +481,18 @@
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.RouteTraceActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.RuleSetLookupActivity"
+            android:configChanges="uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"

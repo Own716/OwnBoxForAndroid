@@ -478,6 +478,11 @@ type BoxInstance struct {
 	toolboxRulePending   map[string]*toolboxTrafficCounter
 	toolboxHourlyPending map[int]*toolboxTrafficCounter
 
+	routeOptions   *option.RouteOptions
+	dnsOptions     *option.DNSOptions
+	ruleSetPaths   map[string]string
+	inlineRuleSets map[string]option.PlainRuleSet
+
 	urlTestMu      sync.Mutex
 	urlTestClients map[string]*cachedUrlTestClient
 	urlTestGen     atomic.Uint64
@@ -639,6 +644,41 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	}
 	platformWrapper.diagnosticTag = diagnosticTag
 
+	var (
+		savedRouteOptions   *option.RouteOptions
+		savedDNSOptions     *option.DNSOptions
+		savedRuleSetPaths   map[string]string
+		savedInlineRuleSets map[string]option.PlainRuleSet
+	)
+	if platformLog {
+		savedRouteOptions = options.Route
+		savedDNSOptions = options.DNS
+		if options.Route != nil && len(options.Route.RuleSet) > 0 {
+			savedRuleSetPaths = make(map[string]string, len(options.Route.RuleSet))
+			savedInlineRuleSets = make(map[string]option.PlainRuleSet)
+			for _, rs := range options.Route.RuleSet {
+				for _, tag := range rs.Tag {
+					trimmedTag := strings.TrimSpace(tag)
+					if trimmedTag == "" {
+						continue
+					}
+					switch rs.Type {
+					case constant.RuleSetTypeLocal:
+						if rs.LocalOptions.Path != "" {
+							savedRuleSetPaths[trimmedTag] = rs.LocalOptions.Path
+						}
+					case constant.RuleSetTypeRemote:
+						if rs.RemoteOptions.InitialPath != "" {
+							savedRuleSetPaths[trimmedTag] = rs.RemoteOptions.InitialPath
+						}
+					case constant.RuleSetTypeInline:
+						savedInlineRuleSets[trimmedTag] = rs.InlineOptions
+					}
+				}
+			}
+		}
+	}
+
 	b = &BoxInstance{
 		Box:             instance,
 		cancel:          cancel,
@@ -651,6 +691,10 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		diagnosticID:    diagnosticID,
 		diagnosticTag:   diagnosticTag,
 		isURLTest:       !platformLog,
+		routeOptions:    savedRouteOptions,
+		dnsOptions:      savedDNSOptions,
+		ruleSetPaths:    savedRuleSetPaths,
+		inlineRuleSets:  savedInlineRuleSets,
 	}
 	b.urlTestTrace("create-box", "ok elapsed=%s", time.Since(createStarted))
 

@@ -1979,4 +1979,42 @@
     <string name="toolbox_traffic_tab_rules">规则命中</string>
     <string name="toolbox_traffic_hits">%d 次连接</string>
     <string name="toolbox_traffic_empty">当前时间范围内暂无流量记录</string>
+
+    <string name="toolbox_route_trace">规则匹配追踪</string>
+    <string name="toolbox_route_trace_summary">模拟并逐条追踪当前路由分流与 DNS 规则命中及最终出站链路</string>
+    <string name="toolbox_route_trace_tab_route">路由追踪</string>
+    <string name="toolbox_route_trace_tab_dns">DNS 追踪</string>
+    <string name="toolbox_route_trace_hint">输入目标域名、IP 或网址…</string>
+    <string name="toolbox_route_trace_proto_port">协议与目标端口</string>
+    <string name="toolbox_route_trace_hero_empty">输入目标后点击下方开始追踪</string>
+    <string name="toolbox_route_trace_hero_sub_empty">将按内核实际顺序评估规则，展示命中的规则序号与出站链路</string>
+    <string name="toolbox_route_trace_dns_sub_empty">将评估 DNS 规则顺序，展示命中的上游服务器与解析结果</string>
+    <string name="toolbox_route_trace_steps">规则匹配过程</string>
+    <string name="toolbox_route_trace_matched_only">仅看命中</string>
+    <string name="toolbox_route_trace_start">开始追踪</string>
+    <string name="toolbox_route_trace_failed">追踪失败</string>
+    <string name="toolbox_route_trace_final_outbound">命中出站</string>
+    <string name="toolbox_route_trace_matched_rule">命中规则</string>
+    <string name="toolbox_route_trace_fallback">默认兜底 (final)</string>
+    <string name="toolbox_route_trace_chain">出站链路</string>
+    <string name="toolbox_route_trace_resolved">解析 IP</string>
+    <string name="toolbox_route_trace_dst_ip">目标 IP</string>
+    <string name="toolbox_route_trace_dns_server">命中服务器</string>
+    <string name="toolbox_route_trace_default_server">默认服务器</string>
+
+    <string name="toolbox_ruleset_lookup">规则集速查</string>
+    <string name="toolbox_ruleset_lookup_summary">快速反查本地 SRS 规则集、GeoSite 与 GeoIP 收录归属并标注当前引用</string>
+    <string name="toolbox_ruleset_lookup_hint">输入要反查的域名、IP 或网址…</string>
+    <string name="toolbox_ruleset_index_loading">正在扫描本地规则集索引…</string>
+    <string name="toolbox_ruleset_index_sub">支持扫描本地 .srs 规则集、GeoSite 与 GeoIP 离线库，点按结果可预览条目</string>
+    <string name="toolbox_ruleset_lookup_btn">立即反查</string>
+    <string name="toolbox_ruleset_ready">已就绪</string>
+    <string name="toolbox_ruleset_missing">未安装</string>
+    <string name="toolbox_ruleset_index_stats">本地规则索引：%1$d 个 SRS · %2$d 个 GeoSite · GeoIP %3$s</string>
+    <string name="toolbox_ruleset_filter_ref">当前已引用</string>
+    <string name="toolbox_ruleset_elapsed">检索完成，耗时 %s ms</string>
+    <string name="toolbox_ruleset_no_matches">未检索到包含该目标的本地规则集</string>
+    <string name="toolbox_ruleset_referenced_badge">已引用</string>
+    <string name="toolbox_ruleset_entry_count">共 %d 条规则</string>
+    <string name="toolbox_ruleset_matched_via">命中依据</string>
 </resources>
