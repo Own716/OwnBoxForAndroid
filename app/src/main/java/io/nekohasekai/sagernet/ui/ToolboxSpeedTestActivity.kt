@@ -116,6 +116,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         refreshInfoCard()
         updateStepperUi("")
         updateTileHighlights("")
+        setRunningUi(false)
         binding.speedGaugeView.setState(null, getString(R.string.toolbox_speed_ready), "Mbps", primaryColor(), isSpinning = false, showNeedlePointer = false)
 
         binding.speedNodeRow.setOnClickListener {
@@ -981,7 +982,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             binding.speedStartBtn.text = "■ ${getString(R.string.toolbox_stop)}"
         } else {
             binding.speedStartBtn.backgroundTintList = ColorStateList.valueOf(primary)
-            binding.speedStartBtn.setTextColor(Color.WHITE)
+            val onPrimary = if (ColorUtils.calculateLuminance(primary) > 0.5) Color.BLACK else Color.WHITE
+            binding.speedStartBtn.setTextColor(onPrimary)
             binding.speedStartBtn.setText(R.string.toolbox_speed_start_cta)
         }
         copyMenuItem?.isVisible = (lastState != null)
