@@ -110,7 +110,7 @@ object ToolboxUiHelper {
         val textPrimary = context.getColorAttr(android.R.attr.textColorPrimary)
         return makePillDrawable(
             fillColor = ColorUtils.setAlphaComponent(textPrimary, 16),
-            radiusPx = context.dp2px(14).toFloat(),
+            radiusPx = dp2px(14).toFloat(),
         )
     }
 
@@ -118,7 +118,7 @@ object ToolboxUiHelper {
         val primary = context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
         return makePillDrawable(
             fillColor = ColorUtils.setAlphaComponent(primary, 36),
-            radiusPx = context.dp2px(11).toFloat(),
+            radiusPx = dp2px(11).toFloat(),
         )
     }
 
@@ -155,7 +155,7 @@ object ToolboxUiHelper {
         val activeBg = ColorUtils.setAlphaComponent(primary, 34)
         buttons.forEachIndexed { idx, view ->
             if (idx == selectedIndex) {
-                view.background = makePillDrawable(activeBg, context.dp2px(10).toFloat())
+                view.background = makePillDrawable(activeBg, dp2px(10).toFloat())
                 view.setTextColor(primary)
                 view.setTypeface(null, Typeface.BOLD)
             } else {
@@ -182,8 +182,8 @@ object ToolboxUiHelper {
             this.hint = hint
         }
         val container = FrameLayout(context).apply {
-            val hPad = context.dp2px(22)
-            val vPad = context.dp2px(8)
+            val hPad = dp2px(22)
+            val vPad = dp2px(8)
             setPadding(hPad, vPad, hPad, 0)
             addView(input)
         }

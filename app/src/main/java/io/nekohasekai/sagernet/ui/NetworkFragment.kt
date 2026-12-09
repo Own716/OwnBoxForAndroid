@@ -25,7 +25,7 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
 
         val binding = LayoutNetworkBinding.bind(view)
         val primary = requireContext().getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val badgeRadius = requireContext().dp2px(12).toFloat()
+        val badgeRadius = dp2px(12).toFloat()
 
         listOf(
             binding.iconLocalPing,

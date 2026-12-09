@@ -27,13 +27,13 @@ class LocalPingChartView @JvmOverloads constructor(
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = context.dp2px(1).toFloat()
+        strokeWidth = dp2px(1).toFloat()
         pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
     }
 
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = context.dp2px(2).toFloat()
+        strokeWidth = dp2px(2).toFloat()
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -52,7 +52,7 @@ class LocalPingChartView @JvmOverloads constructor(
     }
 
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = context.dp2px(10).toFloat()
+        textSize = dp2px(10).toFloat()
     }
 
     fun setReplies(replies: List<LocalPingReplyModel>, accent: Int = accentColor) {
@@ -155,6 +155,4 @@ class LocalPingChartView @JvmOverloads constructor(
             }
         }
     }
-
-    private fun dp2px(dp: Int): Int = context.dp2px(dp)
 }
