@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.databinding.LayoutToolboxLocalPingBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.utils.LocalPingReplyModel
 import io.nekohasekai.sagernet.utils.LocalPingStateModel
 import io.nekohasekai.sagernet.utils.ToolboxModels

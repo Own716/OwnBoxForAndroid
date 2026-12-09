@@ -1874,4 +1874,5 @@
     <string name="toolbox_error_resolve">Failed to resolve target address</string>
     <string name="toolbox_error_icmp_denied">ICMP socket permission denied on this device; try TCP or UDP</string>
     <string name="toolbox_error_network">Network probe failed</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
 </resources>

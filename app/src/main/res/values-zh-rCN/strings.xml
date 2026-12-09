@@ -1796,4 +1796,5 @@
     <string name="toolbox_error_resolve">域名解析失败</string>
     <string name="toolbox_error_icmp_denied">当前设备限制了 ICMP 权限，请改用 TCP 或 UDP 模式</string>
     <string name="toolbox_error_network">网络探测失败</string>
+    <string name="copied_to_clipboard">已复制到剪贴板</string>
 </resources>
