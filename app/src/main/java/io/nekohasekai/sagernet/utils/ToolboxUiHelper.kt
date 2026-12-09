@@ -232,7 +232,7 @@ object ToolboxUiHelper {
         }
         val wrapped = DrawableCompat.wrap(raw)
         DrawableCompat.setTint(wrapped, tint)
-        val size = context.dp2px(15)
+        val size = dp2px(15)
         wrapped.setBounds(0, 0, size, size)
         val span = SpannableString(" ")
         span.setSpan(ImageSpan(wrapped, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
