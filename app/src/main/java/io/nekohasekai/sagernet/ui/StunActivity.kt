@@ -256,7 +256,7 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val applyBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+        val applyBtn = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = getString(R.string.toolbox_nat_custom_apply)
             setPadding(dp2px(14), 0, dp2px(14), 0)
             minimumHeight = dp2px(36)

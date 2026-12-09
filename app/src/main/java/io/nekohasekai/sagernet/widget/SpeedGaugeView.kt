@@ -104,7 +104,7 @@ class SpeedGaugeView @JvmOverloads constructor(
                 duration = 220L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener {
-                    animatedFraction = it.animatedValue as Float
+                    this@SpeedGaugeView.animatedFraction = it.animatedValue as Float
                     invalidate()
                 }
                 start()
