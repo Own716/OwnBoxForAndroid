@@ -1,0 +1,112 @@
+package libcore
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type toolboxRegionTransport func(*http.Request) (*http.Response, error)
+
+func (f toolboxRegionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func toolboxRegionResponse(status int, body string) *http.Response {
+	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestToolboxSpeedMainlandSelectsNearestReachableDomesticServer(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "cloudflare", ServerCountry: "CN"}, true, nil)
+	defer tester.close()
+	nearDownloadUnavailable := false
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Host {
+		case "www.speedtest.net":
+			if req.URL.Query().Get("search") == "China" {
+				return toolboxRegionResponse(http.StatusOK, `[
+					{"host":"farther.test","cc":"CN","name":"Kunshan","distance":3000},
+					{"host":"mainland.test","cc":"cn","name":"Urumqi","distance":35},
+					{"host":"https://mainland.test/","cc":"CN"},
+					{"host":"http://no-tls.test","cc":"CN"},
+					{"host":"hong-kong.test","cc":"HK"}]`), nil
+			}
+			return toolboxRegionResponse(http.StatusOK, `[{"host":"nearby.test","cc":"KZ","distance":15}]`), nil
+		case "mainland.test":
+			// A farther domestic server can have a lower RTT.
+			time.Sleep(time.Millisecond)
+			if nearDownloadUnavailable && req.URL.Path != "/latency.txt" {
+				return toolboxRegionResponse(http.StatusServiceUnavailable, ""), nil
+			}
+			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+		case "farther.test":
+			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+		default:
+			t.Errorf("unexpected request to %s", req.URL)
+			return toolboxRegionResponse(http.StatusNotFound, ""), nil
+		}
+	})
+
+	candidates, err := tester.speedtestNetCandidates(context.Background(), "")
+	if err != nil || len(candidates) != 2 || candidates[0].Name != "Urumqi" || candidates[0].Cc != "CN" {
+		t.Fatalf("expected Urumqi ahead of Kunshan and no foreign candidates, got %v (%v)", candidates, err)
+	}
+	tester.probeOnly(context.Background())
+	state := tester.snapshot()
+	if state.Provider != "speedtest" || state.Error != "" || state.Server == nil ||
+		state.Server.Country != "CN" || state.Server.City != "Urumqi" {
+		t.Fatalf("unexpected mainland probe result: %+v", state)
+	}
+	nearDownloadUnavailable = true
+	target, err := tester.prepareTarget(context.Background())
+	if err != nil || target.server.City != "Kunshan" {
+		t.Fatalf("expected the next reachable mainland server, got %v (%v)", target, err)
+	}
+}
+
+func TestToolboxSpeedMainlandDoesNotFallBackAbroad(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{ServerCountry: "CN"}, true, nil)
+	defer tester.close()
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "www.speedtest.net" {
+			t.Errorf("unexpected request to %s", req.URL)
+		}
+		return toolboxRegionResponse(http.StatusOK, `[{"host":"nearby.test","cc":"KZ"}]`), nil
+	})
+	tester.probeOnly(context.Background())
+	if state := tester.snapshot(); state.Error != tbSpeedErrorNoMainland || state.Server != nil {
+		t.Fatalf("unexpected foreign-only discovery result: %+v", state)
+	}
+	tester.params.Server = &ToolboxSpeedServer{Host: "nearby.test", Country: "KZ"}
+	if _, err := tester.prepareTarget(context.Background()); err == nil || err.Error() != tbSpeedErrorNoMainland {
+		t.Fatalf("expected stale manual selection to be rejected, got %v", err)
+	}
+}
+
+func TestToolboxSpeedGlobalDirectAlsoPrefersGeographicDistance(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest"}, true, nil)
+	defer tester.close()
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Host {
+		case "www.speedtest.net":
+			return toolboxRegionResponse(http.StatusOK, `[
+				{"host":"farther.test","cc":"KR","name":"Seoul","distance":950},
+				{"host":"nearer.test","cc":"JP","name":"Tokyo","distance":10}]`), nil
+		case "nearer.test":
+			time.Sleep(time.Millisecond)
+			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+		case "farther.test":
+			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+		default:
+			t.Errorf("unexpected request to %s", req.URL)
+			return toolboxRegionResponse(http.StatusNotFound, ""), nil
+		}
+	})
+	target, err := tester.prepareTarget(context.Background())
+	if err != nil || target.server.City != "Tokyo" {
+		t.Fatalf("expected the geographically nearest server, got %v (%v)", target, err)
+	}
+}

@@ -1,6 +1,7 @@
 package libcore
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -44,6 +45,9 @@ const (
 	tbSpeedErrorRateLimited = "ratelimited"
 	tbSpeedErrorTimeout     = "timeout"
 	tbSpeedErrorCancelled   = "cancelled"
+	tbSpeedErrorNoMainland  = "no-mainland-server"
+
+	tbSpeedMainlandCountry = "CN"
 
 	tbSpeedDownloadBytes = 25_000_000
 	tbSpeedUploadBytes   = 10_000_000
@@ -85,21 +89,23 @@ func getTbSpeedUploadChunk() []byte {
 }
 
 type toolboxSpeedtestNetServer struct {
-	Host    string  `json:"host"`
-	Name    string  `json:"name"`
-	Cc      string  `json:"cc"`
-	Sponsor string  `json:"sponsor"`
-	Latency float64 `json:"latency"`
+	Host     string   `json:"host"`
+	Name     string   `json:"name"`
+	Cc       string   `json:"cc"`
+	Sponsor  string   `json:"sponsor"`
+	Latency  float64  `json:"latency"`
+	Distance *float64 `json:"distance,omitempty"`
 }
 
 type ToolboxSpeedTestParams struct {
-	Provider     string              `json:"provider"`
-	Direct       *bool               `json:"direct,omitempty"`
-	Streams      int                 `json:"streams"`
-	Duration     int                 `json:"duration"`
-	Protocol     string              `json:"protocol"`
-	UseSystemDns bool                `json:"use-system-dns"`
-	Server       *ToolboxSpeedServer `json:"server,omitempty"`
+	Provider      string              `json:"provider"`
+	Direct        *bool               `json:"direct,omitempty"`
+	Streams       int                 `json:"streams"`
+	Duration      int                 `json:"duration"`
+	Protocol      string              `json:"protocol"`
+	UseSystemDns  bool                `json:"use-system-dns"`
+	ServerCountry string              `json:"server-country,omitempty"`
+	Server        *ToolboxSpeedServer `json:"server,omitempty"`
 }
 
 type ToolboxSpeedServer struct {
@@ -293,6 +299,12 @@ func newToolboxSpeedTester(params ToolboxSpeedTestParams, direct bool, box *BoxI
 	if box == nil || box.Box == nil {
 		direct = true
 	}
+	if direct && strings.EqualFold(params.ServerCountry, tbSpeedMainlandCountry) {
+		params.ServerCountry = tbSpeedMainlandCountry
+		params.Provider = "speedtest"
+	} else {
+		params.ServerCountry = ""
+	}
 	outboundName := resolveBoxOutboundDisplay(direct, box)
 	t := &toolboxSpeedTester{
 		params: params,
@@ -453,7 +465,7 @@ func (t *toolboxSpeedTester) newH1H2Client(timeout time.Duration, forceH2 bool, 
 		tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
 	}
 	t.closers = append(t.closers, tr.CloseIdleConnections)
-	return &http.Client{Transport: tr, Timeout: timeout}
+	return t.httpClient(tr, timeout)
 }
 
 func (t *toolboxSpeedTester) newH3Client(timeout time.Duration) *http.Client {
@@ -506,7 +518,16 @@ func (t *toolboxSpeedTester) newH3Client(timeout time.Duration) *http.Client {
 		},
 	}
 	t.closers = append(t.closers, func() { _ = tr.Close() })
-	return &http.Client{Transport: tr, Timeout: timeout}
+	return t.httpClient(tr, timeout)
+}
+
+func (t *toolboxSpeedTester) httpClient(transport http.RoundTripper, timeout time.Duration) *http.Client {
+	client := &http.Client{Transport: transport, Timeout: timeout}
+	if t.params.ServerCountry == tbSpeedMainlandCountry {
+		// A redirect would no longer measure the selected mainland server.
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	return client
 }
 
 func (t *toolboxSpeedTester) close() {
@@ -578,7 +599,11 @@ func (t *toolboxSpeedTester) probeLatencyWithClient(ctx context.Context, client 
 }
 
 func (t *toolboxSpeedTester) fetchSpeedtestNetServers(ctx context.Context, search string) ([]toolboxSpeedtestNetServer, error) {
-	listURL := "https://www.speedtest.net/api/js/servers?engine=js&limit=10&https_functional=true"
+	limit := "10"
+	if t.direct {
+		limit = "20"
+	}
+	listURL := "https://www.speedtest.net/api/js/servers?engine=js&limit=" + limit + "&https_functional=true"
 	if s := strings.TrimSpace(search); s != "" {
 		listURL += "&search=" + url.QueryEscape(s)
 	}
@@ -602,6 +627,73 @@ func (t *toolboxSpeedTester) fetchSpeedtestNetServers(ctx context.Context, searc
 		return nil, errors.New(tbSpeedErrorBlocked)
 	}
 	return servers, nil
+}
+
+func compareSpeedtestDistance(a, b toolboxSpeedtestNetServer) int {
+	aKnown := a.Distance != nil && *a.Distance >= 0
+	bKnown := b.Distance != nil && *b.Distance >= 0
+	switch {
+	case aKnown && bKnown:
+		return cmp.Compare(*a.Distance, *b.Distance)
+	case aKnown:
+		return -1
+	case bKnown:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search string) ([]toolboxSpeedtestNetServer, error) {
+	if t.params.ServerCountry != tbSpeedMainlandCountry {
+		servers, err := t.fetchSpeedtestNetServers(ctx, search)
+		if t.direct {
+			slices.SortStableFunc(servers, compareSpeedtestDistance)
+			servers = servers[:min(len(servers), 10)]
+		}
+		return servers, err
+	}
+
+	queries := []string{strings.TrimSpace(search)}
+	if queries[0] == "" {
+		// The closest list can contain only neighboring countries along the border.
+		queries = append(queries, "China")
+	}
+	// Bound discovery so the metadata probe also has time to check candidate latency.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	results := make([][]toolboxSpeedtestNetServer, len(queries))
+	var wg sync.WaitGroup
+	for i, query := range queries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i], _ = t.fetchSpeedtestNetServers(ctx, query)
+		}()
+	}
+	wg.Wait()
+
+	var servers []toolboxSpeedtestNetServer
+	seen := make(map[string]bool)
+	for _, group := range results {
+		for _, server := range group {
+			if !strings.EqualFold(server.Cc, tbSpeedMainlandCountry) {
+				continue
+			}
+			base := speedtestBaseURL(server.Host)
+			if !strings.HasPrefix(base, "https://") || seen[base] {
+				continue
+			}
+			server.Cc = tbSpeedMainlandCountry
+			seen[base] = true
+			servers = append(servers, server)
+		}
+	}
+	if len(servers) == 0 && search == "" {
+		return nil, errors.New(tbSpeedErrorNoMainland)
+	}
+	slices.SortStableFunc(servers, compareSpeedtestDistance)
+	return servers[:min(len(servers), 10)], nil
 }
 
 func speedtestBaseURL(host string) string {
@@ -653,14 +745,12 @@ func (t *toolboxSpeedTester) selectHealthySpeedtestServer(ctx context.Context, s
 		return toolboxSpeedtestNetServer{}, false
 	}
 	slices.SortStableFunc(candidates, func(a, b toolboxSpeedtestNetServer) int {
-		switch {
-		case a.Latency < b.Latency:
-			return -1
-		case a.Latency > b.Latency:
-			return 1
-		default:
-			return 0
+		if t.direct {
+			if distance := compareSpeedtestDistance(a, b); distance != 0 {
+				return distance
+			}
 		}
+		return cmp.Compare(a.Latency, b.Latency)
 	})
 	limit := min(len(candidates), 5)
 	for i := 0; i < limit; i++ {
@@ -670,6 +760,9 @@ func (t *toolboxSpeedTester) selectHealthySpeedtestServer(ctx context.Context, s
 		if t.probeSpeedtestDownloadURL(ctx, speedtestBaseURL(candidates[i].Host)) {
 			return candidates[i], true
 		}
+	}
+	if t.direct {
+		return toolboxSpeedtestNetServer{}, false
 	}
 	return candidates[0], true
 }
@@ -752,7 +845,15 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 
 	case "speedtest":
 		if sel := t.params.Server; sel != nil && strings.TrimSpace(sel.Host) != "" {
+			country := strings.TrimSpace(sel.Country)
+			if country == "" {
+				country = strings.TrimSpace(sel.Cc)
+			}
 			base := speedtestBaseURL(sel.Host)
+			if t.params.ServerCountry == tbSpeedMainlandCountry &&
+				(!strings.EqualFold(country, tbSpeedMainlandCountry) || !strings.HasPrefix(base, "https://")) {
+				return nil, errors.New(tbSpeedErrorNoMainland)
+			}
 			_, _, code, err := t.probeLatencyWithClient(ctx, t.client, base+"/latency.txt")
 			if err != nil {
 				return nil, err
@@ -763,10 +864,6 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			city := strings.TrimSpace(sel.City)
 			if city == "" {
 				city = strings.TrimSpace(sel.Name)
-			}
-			country := strings.TrimSpace(sel.Country)
-			if country == "" {
-				country = strings.TrimSpace(sel.Cc)
 			}
 			return &tbSpeedTarget{
 				latencyURL:          base + "/latency.txt",
@@ -782,13 +879,16 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			}, nil
 		}
 
-		servers, err := t.fetchSpeedtestNetServers(ctx, "")
+		servers, err := t.speedtestNetCandidates(ctx, "")
 		if err != nil {
 			return nil, err
 		}
 		t.probeSpeedtestNetServers(ctx, servers)
 		s, ok := t.selectHealthySpeedtestServer(ctx, servers)
 		if !ok {
+			if t.params.ServerCountry == tbSpeedMainlandCountry {
+				return nil, errors.New(tbSpeedErrorNoMainland)
+			}
 			return nil, errors.New(tbSpeedErrorUnavailable)
 		}
 		base := speedtestBaseURL(s.Host)
@@ -1412,8 +1512,8 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 		code := tbSpeedErrorUnavailable
 		if errors.Is(ctx.Err(), context.Canceled) {
 			code = tbSpeedErrorCancelled
-		} else if err.Error() == tbSpeedErrorBlocked {
-			code = tbSpeedErrorBlocked
+		} else if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland {
+			code = err.Error()
 		}
 		t.update(func(s *ToolboxSpeedTestState) {
 			s.Phase = tbSpeedPhaseDone
@@ -1432,7 +1532,7 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 	}
 
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry == "" {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	t.update(func(s *ToolboxSpeedTestState) {
@@ -1551,8 +1651,8 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 	target, err := t.prepareTarget(ctx)
 	if err != nil {
 		code := tbSpeedErrorUnavailable
-		if err.Error() == tbSpeedErrorBlocked {
-			code = tbSpeedErrorBlocked
+		if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland {
+			code = err.Error()
 		}
 		t.update(func(s *ToolboxSpeedTestState) {
 			s.Phase = tbSpeedPhaseDone
@@ -1561,7 +1661,7 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 		return
 	}
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry == "" {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	if target.server != nil && target.server.City == "" && t.params.Provider == "cloudflare" && target.latencyURL != "" {
@@ -1695,9 +1795,10 @@ func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 }
 
 type toolboxSpeedServersParams struct {
-	Search       string `json:"search"`
-	Direct       *bool  `json:"direct,omitempty"`
-	UseSystemDns bool   `json:"use-system-dns"`
+	Search        string `json:"search"`
+	Direct        *bool  `json:"direct,omitempty"`
+	UseSystemDns  bool   `json:"use-system-dns"`
+	ServerCountry string `json:"server-country,omitempty"`
 }
 
 func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
@@ -1711,19 +1812,28 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 		direct = true
 	}
 	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
-		Provider:     "speedtest",
-		UseSystemDns: params.UseSystemDns,
+		Provider:      "speedtest",
+		UseSystemDns:  params.UseSystemDns,
+		ServerCountry: params.ServerCountry,
 	}, direct, box)
 	defer tester.close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	servers, err := tester.fetchSpeedtestNetServers(ctx, params.Search)
+	servers, err := tester.speedtestNetCandidates(ctx, params.Search)
 	if err != nil {
 		return "[]"
 	}
 	tester.probeSpeedtestNetServers(ctx, servers)
+	if tester.direct {
+		servers = slices.DeleteFunc(servers, func(server toolboxSpeedtestNetServer) bool { return server.Latency <= 0 })
+	}
 	slices.SortStableFunc(servers, func(a, b toolboxSpeedtestNetServer) int {
+		if tester.direct {
+			if distance := compareSpeedtestDistance(a, b); distance != 0 {
+				return distance
+			}
+		}
 		switch {
 		case a.Latency == b.Latency:
 			return 0
