@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -63,6 +64,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     companion object {
         private const val HISTORY_KEY = "toolbox_speedtest_history"
+        private const val DIRECT_REGION_KEY = "toolbox_speedtest_direct_region"
         private const val MAX_HISTORY_ITEMS = 50
         private const val MENU_SOURCE = 101
         private const val MENU_HISTORY = 102
@@ -73,11 +75,27 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         private val DONE_GREEN = Color.parseColor("#1E8E3E")
     }
 
+    private enum class DirectRegion(val label: Int) {
+        AUTO(R.string.toolbox_speed_region_auto),
+        MAINLAND(R.string.toolbox_speed_region_mainland),
+        GLOBAL(R.string.toolbox_speed_region_global),
+    }
+
     private lateinit var binding: LayoutToolboxSpeedtestBinding
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
     private var running = false
     private var historyRecordedForRun = false
     private var wantDirect = false
+    private var directRegion = DirectRegion.AUTO
+    private val mainlandNetwork by lazy {
+        val phone = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        val country = runCatching { phone?.networkCountryIso }.getOrNull().orEmpty().ifBlank {
+            runCatching { phone?.simCountryIso }.getOrNull().orEmpty()
+        }
+        val locale = Locale.getDefault()
+        country.ifBlank { locale.country }.equals("CN", ignoreCase = true) ||
+            (country.isBlank() && locale.country.isBlank() && locale.language == "zh" && locale.script == "Hans")
+    }
     private var provider = "cloudflare"
     private var protocol = "h1"
     private var streams = 8
@@ -96,6 +114,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         super.onCreate(savedInstanceState)
         binding = LayoutToolboxSpeedtestBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        val regionPreference = DataStore.profileCacheStore.getString(DIRECT_REGION_KEY)
+        directRegion = DirectRegion.entries.firstOrNull { it.name == regionPreference } ?: DirectRegion.AUTO
 
         val toolbar = findViewById<Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
@@ -131,7 +151,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             if (!running) showSettingsSheet()
         }
         binding.speedServerRow.setOnClickListener {
-            if (!running && provider == "speedtest") {
+            if (!running && effectiveProvider(usesProxy()) == "speedtest") {
                 showServerPickerDialog()
             }
         }
@@ -277,6 +297,48 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         return listOf(flag, text).filter { it.isNotBlank() }.joinToString(" ")
     }
 
+    private fun usesProxy(svc: ISagerNetService? = connection.service): Boolean =
+        !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+
+    private fun mainlandDirect(useProxy: Boolean): Boolean = !useProxy && when (directRegion) {
+        DirectRegion.AUTO -> mainlandNetwork
+        DirectRegion.MAINLAND -> true
+        DirectRegion.GLOBAL -> false
+    }
+
+    private fun effectiveProvider(useProxy: Boolean): String = if (useProxy) provider else "speedtest"
+
+    private fun activeServer(useProxy: Boolean): SpeedTestServerModel? = selectedServer?.takeIf {
+        effectiveProvider(useProxy) == "speedtest" && (!mainlandDirect(useProxy) || it.cc.equals("CN", ignoreCase = true))
+    }
+
+    private fun speedTestParams(useProxy: Boolean): String = JSONObject().apply {
+        put("provider", effectiveProvider(useProxy))
+        put("direct", !useProxy)
+        put("streams", streams)
+        put("duration", duration)
+        put("protocol", protocol)
+        put("use-system-dns", useSystemDns)
+        if (mainlandDirect(useProxy)) put("server-country", "CN")
+        activeServer(useProxy)?.let { server ->
+            put("server", JSONObject().apply {
+                put("host", server.host)
+                put("city", server.name)
+                put("country", server.cc)
+                put("sponsor", server.sponsor)
+            })
+        }
+    }.toString()
+
+    private fun updateServerControl() {
+        val canPickServer = effectiveProvider(usesProxy()) == "speedtest"
+        binding.speedServerChevron.isVisible = canPickServer
+        binding.speedServerRow.isEnabled = canPickServer && !running
+        binding.speedServerRow.isClickable = canPickServer && !running
+        binding.speedServerRow.isFocusable = canPickServer && !running
+        binding.speedServerRow.alpha = if (canPickServer && running) 0.5f else 1f
+    }
+
     private fun refreshInfoCard() {
         val svc = connection.service
         val connected = ToolboxUiHelper.isServiceConnected(svc)
@@ -291,23 +353,21 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             connected -> getString(R.string.toolbox_nat_route_follow)
             else -> getString(R.string.toolbox_nat_route_disconnected)
         }
+        val useProxy = usesProxy(svc)
+        val server = activeServer(useProxy)
         binding.speedServerText.text = when {
-            provider == "speedtest" && selectedServer != null -> {
-                val srv = selectedServer!!
-                val flag = ToolboxModels.countryCodeToFlag(srv.cc)
-                val info = listOf(srv.cc, srv.name, srv.sponsor).filter { it.isNotBlank() }.joinToString(" · ")
-                listOf(flag, info).filter { it.isNotBlank() }.joinToString(" ").ifBlank { srv.host }
+            server != null -> {
+                val flag = ToolboxModels.countryCodeToFlag(server.cc)
+                val info = listOf(server.cc, server.name, server.sponsor).filter { it.isNotBlank() }.joinToString(" · ")
+                listOf(flag, info).filter { it.isNotBlank() }.joinToString(" ").ifBlank { server.host }
             }
             !probedServerText.isNullOrBlank() -> probedServerText!!
             probingMetadata -> getString(R.string.toolbox_speed_probing)
-            else -> getString(R.string.toolbox_speed_server_auto)
+            else -> getString(if (mainlandDirect(useProxy)) R.string.toolbox_speed_region_mainland else R.string.toolbox_speed_server_auto)
         }
-        val canPickServer = (provider == "speedtest")
-        binding.speedServerChevron.isVisible = canPickServer
-        binding.speedServerRow.isClickable = canPickServer
-        binding.speedServerRow.isFocusable = canPickServer
+        updateServerControl()
 
-        binding.speedSourceBadge.text = providerDisplayName(provider)
+        binding.speedSourceBadge.text = providerDisplayName(effectiveProvider(useProxy))
         val streamText = if (streams <= 1) getString(R.string.toolbox_speed_single_thread) else "${streams}x"
         val dnsTag = if (useSystemDns) " · System DNS" else ""
         val dirDuration = getString(R.string.toolbox_speed_duration_per_dir, duration)
@@ -315,32 +375,14 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun probeTargetMetadata() {
+        if (running) return
         val svc = connection.service
-        val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+        val useProxy = usesProxy(svc)
         val mySeq = ++probeSeq
         probingMetadata = true
         refreshInfoCard()
 
-        val paramsJson = JSONObject().apply {
-            put("provider", provider)
-            put("direct", !useProxy)
-            put("use-system-dns", useSystemDns)
-            if (provider == "speedtest") {
-                selectedServer?.let { srv ->
-                    put(
-                        "server",
-                        JSONObject().apply {
-                            put("host", srv.host)
-                            put("name", srv.name)
-                            put("city", srv.name)
-                            put("cc", srv.cc)
-                            put("country", srv.cc)
-                            put("sponsor", srv.sponsor)
-                        },
-                    )
-                }
-            }
-        }.toString()
+        val paramsJson = speedTestParams(useProxy)
 
         runOnDefaultDispatcher {
             val raw = runCatching {
@@ -352,9 +394,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             onMainDispatcher {
                 if (isFinishing || isDestroyed || mySeq != probeSeq) return@onMainDispatcher
                 probingMetadata = false
-                if (formatted.isNotBlank()) {
-                    probedServerText = formatted
-                }
+                probedServerText = formatted.takeIf { it.isNotBlank() }
+                    ?: if (parsed?.error == "no-mainland-server") getString(R.string.toolbox_speed_mainland_unavailable) else null
                 if (parsed != null && !running && !parsed.direct && parsed.outbound.isNotBlank() && parsed.outbound != "DIRECT") {
                     binding.speedNodeText.text = parsed.outbound
                 }
@@ -404,6 +445,10 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun showSourceDialog() {
+        if (!usesProxy()) {
+            showSettingsSheet()
+            return
+        }
         val keys = arrayOf("cloudflare", "apple", "speedtest")
         val labels = arrayOf("Cloudflare", "Apple CDN", "Speedtest")
         val checked = keys.indexOf(provider).coerceAtLeast(0)
@@ -436,20 +481,17 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             setPadding(pad, pad, pad, pad + dp2px(8))
         }
 
-        fun addSectionTitle(resId: Int) {
-            root.addView(
-                TextView(this).apply {
-                    setText(resId)
-                    textSize = 13f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(textSec)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = dp2px(14); bottomMargin = dp2px(8) }
-                },
-            )
-        }
+        fun addSectionTitle(resId: Int): TextView =
+            TextView(this).apply {
+                setText(resId)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textSec)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp2px(14); bottomMargin = dp2px(8) }
+            }.also { root.addView(it) }
 
         fun buildSegmentedRow(labels: List<String>, selectedIdx: Int, onSelect: (Int) -> Unit) {
             val track = LinearLayout(this).apply {
@@ -488,6 +530,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         )
 
         addSectionTitle(R.string.toolbox_speed_rule_label)
+        var updateServerSection = {}
         buildSegmentedRow(
             listOf(getString(R.string.toolbox_nat_route_follow), getString(R.string.toolbox_direct_bypass_vpn)),
             if (wantDirect) 1 else 0,
@@ -495,23 +538,31 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             wantDirect = (idx == 1)
             probedServerText = null
             probeTargetMetadata()
+            updateServerSection()
         }
 
-        if (provider == "speedtest") {
-            addSectionTitle(R.string.toolbox_speed_server_label)
+        addSectionTitle(R.string.toolbox_speed_direct_region)
+        buildSegmentedRow(DirectRegion.entries.map { getString(it.label) }, directRegion.ordinal) { index ->
+            directRegion = DirectRegion.entries[index]
+            DataStore.profileCacheStore.putString(DIRECT_REGION_KEY, directRegion.name)
+            probedServerText = null
+            probeTargetMetadata()
+            updateServerSection()
+        }
+
+        run {
+            val serverTitle = addSectionTitle(R.string.toolbox_speed_server_label)
+            val serverLabel = TextView(this).apply {
+                textSize = 14f
+                setTextColor(textPri)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
             val serverRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(textPri, 12), dp2px(12).toFloat())
                 setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
-                val tv = TextView(this@ToolboxSpeedTestActivity).apply {
-                    text = selectedServer?.let { listOf(it.sponsor, it.name).filter { s -> s.isNotBlank() }.joinToString(" · ") }
-                        ?: getString(R.string.toolbox_speed_server_auto)
-                    textSize = 14f
-                    setTextColor(textPri)
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                addView(tv)
+                addView(serverLabel)
                 addView(
                     TextView(this@ToolboxSpeedTestActivity).apply {
                         text = "›"
@@ -525,6 +576,16 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 }
             }
             root.addView(serverRow)
+            updateServerSection = {
+                val useProxy = usesProxy()
+                val visible = effectiveProvider(useProxy) == "speedtest"
+                serverTitle.isVisible = visible
+                serverRow.isVisible = visible
+                serverLabel.text = activeServer(useProxy)?.let {
+                    listOf(it.sponsor, it.name).filter(String::isNotBlank).joinToString(" · ")
+                } ?: getString(R.string.toolbox_speed_server_auto)
+            }
+            updateServerSection()
         }
 
         addSectionTitle(R.string.toolbox_speed_conn_mode)
@@ -661,13 +722,16 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         container.addView(scroll)
 
         var allServers: List<SpeedTestServerModel> = emptyList()
+        var completedQuery: String? = null
         var isFetching = true
         var fetchSeq = 0
         lateinit var fetchServers: (String) -> Unit
 
         fun renderList(filter: String) {
             listLayout.removeAllViews()
-            val autoSelected = (selectedServer == null)
+            val useProxy = usesProxy()
+            val selected = activeServer(useProxy)
+            val autoSelected = selected == null
             val autoRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -706,7 +770,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             listLayout.addView(autoRow)
 
             val q = filter.trim().lowercase(Locale.ROOT)
-            val filtered = if (q.isEmpty()) {
+            val filtered = if (q.isEmpty() || q == completedQuery) {
                 allServers
             } else {
                 allServers.filter {
@@ -717,7 +781,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 }
             }
             for (srv in filtered) {
-                val isSelected = selectedServer?.host == srv.host
+                val isSelected = selected?.host == srv.host
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -773,14 +837,14 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 listLayout.addView(row)
             }
 
-            if (!isFetching && allServers.isEmpty()) {
+            if (!isFetching && filtered.isEmpty()) {
                 val emptyBox = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(dp2px(12), dp2px(22), dp2px(12), dp2px(12))
                     addView(
                         TextView(this@ToolboxSpeedTestActivity).apply {
-                            setText(R.string.toolbox_speed_server_empty)
+                            setText(if (mainlandDirect(useProxy)) R.string.toolbox_speed_mainland_unavailable else R.string.toolbox_speed_server_empty)
                             textSize = 13f
                             gravity = Gravity.CENTER
                             setTextColor(textSec)
@@ -814,12 +878,13 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             renderList(query)
 
             val svc = connection.service
-            val useProxy = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+            val useProxy = usesProxy(svc)
             val paramsJson = JSONObject().apply {
                 put("provider", "speedtest")
                 put("search", query.trim())
                 put("direct", !useProxy)
                 put("use-system-dns", useSystemDns)
+                if (mainlandDirect(useProxy)) put("server-country", "CN")
             }.toString()
 
             runOnDefaultDispatcher {
@@ -833,6 +898,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     isFetching = false
                     progress.isVisible = false
                     allServers = parsed
+                    completedQuery = query.trim().lowercase(Locale.ROOT)
                     renderList(searchInput.text?.toString().orEmpty())
                 }
             }
@@ -964,7 +1030,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val srvLabel = formatServerDisplay(state).ifBlank { state.serverHost }
         val entry = SpeedTestHistoryItem(
             timestamp = System.currentTimeMillis(),
-            provider = provider,
+            provider = state.provider.ifBlank { effectiveProvider(!state.direct) },
             direct = state.direct,
             outbound = state.outbound,
             serverLabel = srvLabel,
@@ -1000,17 +1066,14 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedSourceBadge.isEnabled = !isRunning
         binding.speedSourceBadge.isClickable = !isRunning
         binding.speedSourceBadge.alpha = controlsAlpha
-        val canPickServer = (provider == "speedtest") && !isRunning
-        binding.speedServerRow.isEnabled = canPickServer
-        binding.speedServerRow.isClickable = canPickServer
-        binding.speedServerRow.alpha = if (provider == "speedtest" && isRunning) 0.5f else 1f
+        updateServerControl()
         invalidateOptionsMenu()
         copyMenuItem?.isVisible = (lastState != null)
     }
 
     private fun startSpeedTest() {
         val svc = connection.service
-        val useProxyInBg = !wantDirect && ToolboxUiHelper.isServiceConnected(svc)
+        val useProxyInBg = usesProxy(svc)
         val primary = primaryColor()
 
         activeJob?.cancel()
@@ -1035,29 +1098,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedDualChart.setSeries(emptyList(), emptyList(), primary, UPLOAD_COLOR)
         setRunningUi(true)
 
-        val paramsJson = JSONObject().apply {
-            put("provider", provider)
-            put("direct", !useProxyInBg)
-            put("streams", streams)
-            put("duration", duration)
-            put("protocol", protocol)
-            put("use-system-dns", useSystemDns)
-            if (provider == "speedtest") {
-                selectedServer?.let { srv ->
-                    put(
-                        "server",
-                        JSONObject().apply {
-                            put("host", srv.host)
-                            put("name", srv.name)
-                            put("city", srv.name)
-                            put("cc", srv.cc)
-                            put("country", srv.cc)
-                            put("sponsor", srv.sponsor)
-                        },
-                    )
-                }
-            }
-        }.toString()
+        val paramsJson = speedTestParams(useProxyInBg)
 
         activeJob = runOnDefaultDispatcher {
             if (useProxyInBg) {
@@ -1176,6 +1217,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 binding.speedPhaseNotice.text = when (state.error) {
                     "ratelimited" -> getString(R.string.toolbox_speed_error_ratelimited)
                     "blocked" -> getString(R.string.toolbox_speed_error_blocked)
+                    "no-mainland-server" -> getString(R.string.toolbox_speed_mainland_unavailable)
                     else -> getString(R.string.toolbox_error_network)
                 }
                 binding.speedPhaseNotice.isVisible = true
@@ -1250,7 +1292,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
         probedServerText = null
         refreshInfoCard()
-        if (state == BaseService.State.Connected) {
+        if (state == BaseService.State.Connected || state == BaseService.State.Stopped) {
             probeTargetMetadata()
         }
     }
