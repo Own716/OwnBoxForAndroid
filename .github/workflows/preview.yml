@@ -303,6 +303,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.PRE_VERSION }}
+          target_commitish: ${{ github.sha }}
           name: OwnBox v${{ env.PRE_VERSION }}
           body_path: RELEASE_NOTES.md
           files: |
