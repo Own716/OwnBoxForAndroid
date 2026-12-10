@@ -645,6 +645,7 @@ func compareSpeedtestDistance(a, b toolboxSpeedtestNetServer) int {
 }
 
 func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search string) ([]toolboxSpeedtestNetServer, error) {
+	search = normalizeSpeedtestCitySearch(search)
 	if t.params.ServerCountry != tbSpeedMainlandCountry {
 		servers, err := t.fetchSpeedtestNetServers(ctx, search)
 		if t.direct {
@@ -663,16 +664,20 @@ func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	results := make([][]toolboxSpeedtestNetServer, len(queries))
+	failures := make([]error, len(queries))
 	var wg sync.WaitGroup
 	for i, query := range queries {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], _ = t.fetchSpeedtestNetServers(ctx, query)
+			results[i], failures[i] = t.fetchSpeedtestNetServers(ctx, query)
 		}()
 	}
 	wg.Wait()
 
+	if !slices.Contains(failures, nil) {
+		return nil, failures[0]
+	}
 	var servers []toolboxSpeedtestNetServer
 	seen := make(map[string]bool)
 	for _, group := range results {
@@ -694,6 +699,17 @@ func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search 
 	}
 	slices.SortStableFunc(servers, compareSpeedtestDistance)
 	return servers[:min(len(servers), 10)], nil
+}
+
+func normalizeSpeedtestCitySearch(search string) string {
+	switch strings.TrimSpace(search) {
+	case "乌鲁木齐", "乌鲁木齐市", "烏魯木齊", "烏魯木齊市":
+		return "Urumqi"
+	case "昌吉", "昌吉市", "昌吉州":
+		return "Changji"
+	default:
+		return strings.TrimSpace(search)
+	}
 }
 
 func speedtestBaseURL(host string) string {
@@ -1799,6 +1815,22 @@ type toolboxSpeedServersParams struct {
 	Direct        *bool  `json:"direct,omitempty"`
 	UseSystemDns  bool   `json:"use-system-dns"`
 	ServerCountry string `json:"server-country,omitempty"`
+	WithStatus    bool   `json:"with-status,omitempty"`
+}
+
+func encodeSpeedtestServerList(servers []toolboxSpeedtestNetServer, status string, withStatus bool) string {
+	if servers == nil {
+		servers = []toolboxSpeedtestNetServer{}
+	}
+	var result any = servers
+	if withStatus {
+		result = struct {
+			Servers []toolboxSpeedtestNetServer `json:"servers"`
+			Status  string                      `json:"status"`
+		}{Servers: servers, Status: status}
+	}
+	data, _ := json.Marshal(result)
+	return string(data)
 }
 
 func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
@@ -1822,8 +1854,16 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 	defer cancel()
 	servers, err := tester.speedtestNetCandidates(ctx, params.Search)
 	if err != nil {
-		return "[]"
+		status := "unavailable"
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			status = "timeout"
+		case err.Error() == tbSpeedErrorNoMainland:
+			status = "unreachable"
+		}
+		return encodeSpeedtestServerList(nil, status, params.WithStatus)
 	}
+	hadCandidates := len(servers) > 0
 	tester.probeSpeedtestNetServers(ctx, servers)
 	if tester.direct {
 		servers = slices.DeleteFunc(servers, func(server toolboxSpeedtestNetServer) bool { return server.Latency <= 0 })
@@ -1847,8 +1887,11 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 			return 1
 		}
 	})
-	data, _ := json.Marshal(servers)
-	return string(data)
+	status := "ok"
+	if hadCandidates && len(servers) == 0 {
+		status = "unreachable"
+	}
+	return encodeSpeedtestServerList(servers, status, params.WithStatus)
 }
 
 // ListToolboxSpeedTestServers fetches and latency-probes public Speedtest servers directly.
