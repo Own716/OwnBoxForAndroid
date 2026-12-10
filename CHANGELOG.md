@@ -1,5 +1,14 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.57-preview
+
+- **全主题高对比度按钮修复、安全审查全面加固及界面与多语言细节优化**：
+  - **统一修复亮色与深色主题按钮对比度**：补齐 Amber、Cyan、Grey、LightBlue、LightGreen、Lime、Orange、Yellow 等浅/亮色主题的 `colorOnPrimary` / `colorOnPrimarySurface` 定义，并在网速测试、本地 Ping、路由追踪、NAT 检测、iPerf3、Age 密钥工具及自定义图标等页面统一按按钮主色实际亮度动态切换黑/白文字颜色，彻底消除文字与背景同色不可读问题；
+  - **备份与 WebDAV 安全加固**：导出配置时自动过滤 WebDAV 账密、代理密码及 `clashApiSecret` 等敏感凭据；公网 WebDAV 强制要求 HTTPS（仅局域网与回环地址允许 HTTP），禁止 URL 内嵌凭据，限制备份与压缩包大小及条目数量防范 Zip 炸弹，并从系统云备份规则中排除敏感数据库；
+  - **订阅解析、WebView 面板与组件权限加固**：为 Clash/YAML 订阅解析启用 SnakeYAML 2.x 深度、别名、递归键与体积限制，加固 WireGuard 导入边界校验；收紧 Dashboard 面板 URL 校验以拦截 `javascript:`/`file:`/`content:`/`data:`/`vbscript:`/`intent:` 等危险协议；收紧桌面小组件广播接收器权限，防止外部应用越权触发代理开关；
+  - **局域网共享、Age 密钥、日志与更新链路安全强化**：开启局域网共享前强化鉴权提示避免无密码暴露端口；Age 私钥默认遮罩显示并在复制时标记为敏感剪贴板内容；导出日志前对 Token、密码与密钥字段自动脱敏；检查更新严格校验 Release 链接归属官方仓库；清理自定义图标与规则资源导入的路径校验及临时缓存，同步收紧 Go 内核 HTTP 与测速探测处理；
+  - **UI 排版打磨与双语补全**：优化侧边栏代理模式卡片、节点列表、局域网共享及各网络工具页布局与控件对齐，补全 DNS 泄漏检测、网络诊断与配置页的中英文国际化文案。
+
 # OwnBox for Android v26.12.1.56-preview
 
 - **修复暗黑与高亮度主题下网速测试「开始测速」按钮文字与背景同色看不见的问题**：
