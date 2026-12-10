@@ -152,15 +152,23 @@ internal object NodeTopologyPopup {
             isEnabled = false
             exitCard.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         }
+        var supportsSpecificProbe: Boolean? = null
         fun probeState() = state().copy(monitored = false)
-        fun probeAllowed(s: ConnectionState) = s.connected && s.binder != null && s.selected == profileId && s.current == profileId
+        fun probeAllowed(s: ConnectionState) = supportsSpecificProbe == true &&
+            s.connected && s.binder != null && s.selected == profileId && s.current == profileId
         var lastProbeState: ConnectionState? = null
         var probeInFlight = false
         fun resetProbe(current: ConnectionState) {
             val allowed = probeAllowed(current)
             probe.visibility = if (allowed) View.VISIBLE else View.GONE
             probe.isEnabled = allowed && !probeInFlight
-            exitResult.setText(if (allowed) R.string.node_topology_exit_ready else R.string.node_topology_exit_connect_first)
+            exitResult.setText(when {
+                !current.connected -> R.string.node_topology_exit_connect_first
+                supportsSpecificProbe == null -> R.string.node_topology_loading
+                supportsSpecificProbe == false -> R.string.node_topology_exit_no_exact_route
+                allowed -> R.string.node_topology_exit_ready
+                else -> R.string.node_topology_exit_connect_first
+            })
         }
         lastProbeState = probeState()
         resetProbe(probeState())
@@ -292,8 +300,8 @@ internal object NodeTopologyPopup {
         val unnamed = activity.getString(R.string.node_topology_unnamed)
         val unavailable = activity.getString(R.string.node_topology_unmapped)
         scope.launch {
-            val configuration: List<DisplayHop>? = withContext(Dispatchers.IO) {
-                runCatching<List<DisplayHop>?> {
+            val result: Pair<List<DisplayHop>, Boolean>? = withContext(Dispatchers.IO) {
+                runCatching<Pair<List<DisplayHop>, Boolean>?> {
                     val root = SagerDatabase.proxyDao.getById(profileId) ?: return@runCatching null
                     val group = SagerDatabase.groupDao.getById(root.groupId)
                     val strategy = root.type == ProxyEntity.TYPE_BALANCER
@@ -303,7 +311,8 @@ internal object NodeTopologyPopup {
                     val hops = NodeTopology.configured(root.topologyNode(), front ?: 0L, landing ?: 0L) { id ->
                         nodes.getOrPut(id) { SagerDatabase.proxyDao.getById(id) }?.topologyNode()
                     }
-                    buildList<DisplayHop> {
+                    val supported = root.type !in setOf(ProxyEntity.TYPE_BALANCER, ProxyEntity.TYPE_CONFIG, ProxyEntity.TYPE_NEKO)
+                    val preview = buildList<DisplayHop> {
                         add(DisplayHop(activity.getString(R.string.node_topology_device), null))
                         hops.forEachIndexed { index, hop ->
                             val title = when (hop.origin) {
@@ -342,8 +351,12 @@ internal object NodeTopologyPopup {
                             }
                         }
                     }
+                    preview to supported
                 }.getOrNull()
             }
+            val configuration = result?.first
+            supportsSpecificProbe = result?.second ?: false
+            resetProbe(probeState())
             configuredCard.removeAllViews()
             if (configuration == null) {
                 paragraph(configuredCard, R.string.node_topology_config_unavailable)

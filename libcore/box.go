@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"libcore/device"
+	"libcore/protocol/autoselect"
 	"libcore/protocol/juicity"
 	"libcore/protocol/loadbalance"
 	"libcore/protocol/mieru"
@@ -1088,6 +1089,8 @@ type activeConnectionItem struct {
 	StartMs       int64    `json:"startMs"`
 	ClosedMs      int64    `json:"closedMs"`
 	Active        bool     `json:"active"`
+	StrategyGroup string   `json:"strategyGroup,omitempty"`
+	StrategyMember string  `json:"strategyMember,omitempty"`
 }
 
 func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeConnectionItem {
@@ -1183,7 +1186,14 @@ func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeC
 		closedMs = m.ClosedAt.UnixMilli()
 	}
 
+	var strategyGroup, strategyMember string
+	if active {
+		strategyGroup, strategyMember = autoselect.TopologyMemberTags(m.ID)
+	}
+
 	return activeConnectionItem{
+		StrategyGroup: strategyGroup,
+		StrategyMember: strategyMember,
 		ID:            m.ID.String(),
 		Network:       network,
 		Protocol:      strings.TrimSpace(m.Metadata.Protocol),

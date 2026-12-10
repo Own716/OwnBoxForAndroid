@@ -400,7 +400,14 @@ class BaseService {
                     val item = active?.optJSONObject(index) ?: return@mapNotNull null
                     if (!item.optBoolean("active", false)) return@mapNotNull null
                     val chain = item.optJSONArray("chains") ?: return@mapNotNull null
-                    (0 until minOf(chain.length(), 24)).map { chain.optString(it) }.filter { it.isNotBlank() }
+                    val tags = (0 until minOf(chain.length(), 23)).map { chain.optString(it) }.filter { it.isNotBlank() }
+                    val measuredGroup = item.optString("strategyGroup")
+                    val measuredMember = item.optString("strategyMember")
+                    // Native measurement is keyed by this exact connection UUID. Keep
+                    // it only when the group was also on the router's recorded chain.
+                    if (measuredGroup in tags && measuredMember.isNotBlank() && measuredMember !in tags) {
+                        tags + measuredMember
+                    } else tags
                 }
                 val summary = NodeTopology.summarize(profileId, traces.asSequence(), owners)
                 val rows = JSONArray()

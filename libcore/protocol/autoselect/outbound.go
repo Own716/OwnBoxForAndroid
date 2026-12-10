@@ -661,6 +661,7 @@ func (g *AutoSelect) promoteOnTrafficSuccess(tag string) {
 }
 
 func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteHost string) net.Conn {
+	recordTopologyMember(ctx, g.Tag(), tag)
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
@@ -689,6 +690,7 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 }
 
 func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketConn, tag, siteHost string) net.PacketConn {
+	recordTopologyMember(ctx, g.Tag(), tag)
 	g.promoteOnDialSuccess(tag)
 	nodeTag := tag
 	destHost := siteHost
@@ -1118,6 +1120,7 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 }
 
 func (g *AutoSelect) NewConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	ctx, onClose = bindTopologyFlow(ctx, conn, g.Tag(), onClose)
 	ctx = interrupt.ContextWithIsExternalConnection(ctx, true)
 	if g.connection != nil {
 		g.connection.NewConnection(ctx, g, conn, metadata, onClose)
@@ -1127,6 +1130,7 @@ func (g *AutoSelect) NewConnection(ctx context.Context, conn net.Conn, metadata 
 }
 
 func (g *AutoSelect) NewPacketConnection(ctx context.Context, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	ctx, onClose = bindTopologyFlow(ctx, conn, g.Tag(), onClose)
 	ctx = interrupt.ContextWithIsExternalConnection(ctx, true)
 	if g.connection != nil {
 		g.connection.NewPacketConnection(ctx, g, conn, metadata, onClose)
