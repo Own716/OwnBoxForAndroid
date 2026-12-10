@@ -2095,6 +2095,11 @@
     <string name="toolbox_speed_history_empty">No speed test history yet</string>
     <string name="toolbox_speed_history_clear">Clear</string>
     <string name="toolbox_speed_settings_title">Speed Test Settings</string>
+    <string name="toolbox_speed_direct_region">Direct test region</string>
+    <string name="toolbox_speed_region_auto">Automatic</string>
+    <string name="toolbox_speed_region_mainland">Mainland China</string>
+    <string name="toolbox_speed_region_global">Global</string>
+    <string name="toolbox_speed_mainland_unavailable">No reachable mainland China test server. Try again or change the direct test region.</string>
     <string name="toolbox_speed_conn_mode">Connection Mode</string>
     <string name="toolbox_speed_single_thread">Single Stream</string>
     <string name="toolbox_speed_multi_thread">Multi Stream</string>
@@ -2203,8 +2208,8 @@
     <string name="dns_leak_fakeip_proxy_na">Fake-IP Status: Proxy-only mode has no TUN (Fake-IP unused)</string>
     <string name="dns_leak_fakeip_not_running">Fake-IP Status: Service stopped (disabled)</string>
     <string name="dns_leak_fakeip_disabled">Fake-IP Status: Disabled (not configured)</string>
-    <string name="dns_leak_fakeip_verified">Fake-IP Status: Enabled &amp; Verified (%1$s → %2$s)</string>
-    <string name="dns_leak_fakeip_unverified">Fake-IP Status: Enabled, probe did not hit Fake-IP (%1$s → %2$s)</string>
+    <string name="dns_leak_fakeip_verified">Fake-IP Status: Enabled &amp; Verified (%1$s)</string>
+    <string name="dns_leak_fakeip_unverified">Fake-IP Status: Enabled, probe did not hit Fake-IP (%1$s)</string>
     <string name="dns_leak_egress_label">Proxy Egress IP: %1$s</string>
     <string name="dns_leak_egress_unavailable">Timeout / Unavailable</string>
     <string name="dns_leak_proxy_dns_label">Proxy DNS Resolver: %1$s</string>

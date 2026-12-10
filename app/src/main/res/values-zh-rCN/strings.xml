@@ -2017,6 +2017,11 @@
     <string name="toolbox_speed_history_empty">暂无测速历史记录</string>
     <string name="toolbox_speed_history_clear">清空</string>
     <string name="toolbox_speed_settings_title">测速设置</string>
+    <string name="toolbox_speed_direct_region">直连测速地区</string>
+    <string name="toolbox_speed_region_auto">自动</string>
+    <string name="toolbox_speed_region_mainland">中国大陆</string>
+    <string name="toolbox_speed_region_global">全球</string>
+    <string name="toolbox_speed_mainland_unavailable">暂无可用的中国大陆测速服务器。请重试或调整直连测速地区。</string>
     <string name="toolbox_speed_conn_mode">连接方式</string>
     <string name="toolbox_speed_single_thread">单线程</string>
     <string name="toolbox_speed_multi_thread">多线程</string>
@@ -2125,8 +2130,8 @@
     <string name="dns_leak_fakeip_proxy_na">Fake-IP 状态：仅代理模式无 TUN 虚拟网卡，不使用 Fake-IP</string>
     <string name="dns_leak_fakeip_not_running">Fake-IP 状态：代理未启动，未启用</string>
     <string name="dns_leak_fakeip_disabled">Fake-IP 状态：未开启（配置已关闭）</string>
-    <string name="dns_leak_fakeip_verified">Fake-IP 状态：已开启并验证生效（%1$s → %2$s）</string>
-    <string name="dns_leak_fakeip_unverified">Fake-IP 状态：已开启（探测未命中 Fake-IP：%1$s → %2$s）</string>
+    <string name="dns_leak_fakeip_verified">Fake-IP 状态：已开启并验证生效（%1$s）</string>
+    <string name="dns_leak_fakeip_unverified">Fake-IP 状态：已开启（探测未命中 Fake-IP：%1$s）</string>
     <string name="dns_leak_egress_label">代理出口 IP：%1$s</string>
     <string name="dns_leak_egress_unavailable">获取超时或不可达</string>
     <string name="dns_leak_proxy_dns_label">代理出口 DNS：%1$s</string>
