@@ -1,0 +1,389 @@
+package io.nekohasekai.sagernet.ui
+
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.format.DateFormat
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.AppCompatButton
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.core.view.children
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.color.MaterialColors
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.utils.NodeTopology
+import io.nekohasekai.sagernet.utils.NodeTopology.Kind
+import io.nekohasekai.sagernet.utils.NodeTopology.Origin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.util.Date
+import kotlin.math.roundToInt
+
+internal object NodeTopologyPopup {
+    private const val OVERLAY_TAG = "ownbox:node-topology-popup"
+
+    private fun ProxyEntity.topologyNode() = NodeTopology.Node(
+        id = id,
+        kind = when (type) {
+            ProxyEntity.TYPE_CHAIN -> Kind.CHAIN
+            ProxyEntity.TYPE_BALANCER -> Kind.STRATEGY
+            ProxyEntity.TYPE_CONFIG, ProxyEntity.TYPE_NEKO -> Kind.OPAQUE
+            else -> Kind.ENDPOINT
+        },
+        children = chainBean?.proxies.orEmpty(),
+    )
+
+    private fun ProxyEntity.topologyName(): String {
+        val bean = requireBean()
+        return NodeTopology.safeName(displayName(), bean.serverAddress)
+    }
+
+    private data class DisplayHop(val role: String, val detail: String?)
+
+    private data class ConnectionState(
+        val binder: ISagerNetService?,
+        val selected: Long,
+        val current: Long,
+        val connected: Boolean,
+        val monitored: Boolean,
+    )
+
+    fun show(activity: MainActivity, profileId: Long) {
+        if (profileId <= 0 || activity.isFinishing || activity.isDestroyed) return
+        val host = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
+        if (host.findViewWithTag<View>(OVERLAY_TAG) != null) return
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
+        fun state() = ConnectionState(
+            activity.connection.service, DataStore.selectedProxy, DataStore.currentProfile,
+            DataStore.serviceState.connected, DataStore.enableConnectionsMonitor,
+        )
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), 0, dp(15), dp(8))
+        }
+        var scrollHeightLimit = Int.MAX_VALUE
+        val scroll = object : NestedScrollView(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val limit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
+                    scrollHeightLimit
+                } else minOf(scrollHeightLimit, View.MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val accent = MaterialColors.getColor(body, com.google.android.material.R.attr.colorPrimary)
+        val appSurface = MaterialColors.getColor(body, com.google.android.material.R.attr.colorSurface)
+        val darkSurface = ColorUtils.calculateLuminance(appSurface) < 0.25
+        // Pure-black themes need their own raised modal surface, not another black layer.
+        val surface = if (darkSurface) Color.rgb(38, 44, 55) else appSurface
+        val border = if (darkSurface) Color.rgb(111, 128, 150)
+            else ColorUtils.setAlphaComponent(Color.BLACK, 35)
+        val primaryText = MaterialColors.getColor(body, com.google.android.material.R.attr.colorOnSurface)
+        val secondaryText = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primaryText, 185), surface)
+        val panelTint = ColorUtils.blendARGB(surface, primaryText, if (darkSurface) 0.08f else 0.065f)
+        val accentText = if (ColorUtils.calculateContrast(accent, panelTint) >= 4.5) accent else primaryText
+
+        fun heading(label: Int) = TextView(activity).apply {
+            setText(label)
+            setTextColor(primaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(8), 0, dp(3))
+            ViewCompat.setAccessibilityHeading(this, true)
+            body.addView(this)
+        }
+        fun section() = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = GradientDrawable().apply { setColor(panelTint); cornerRadius = dp(12).toFloat() }
+            body.addView(this)
+        }
+        fun paragraph(container: LinearLayout, label: Int, size: Float = 13f) = TextView(activity).apply {
+            if (label != 0) setText(label)
+            setTextColor(secondaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setLineSpacing(dp(1).toFloat(), 1f)
+            container.addView(this)
+        }
+        heading(R.string.node_topology_configured)
+        val configuredCard = section()
+        paragraph(configuredCard, R.string.node_topology_loading)
+        paragraph(body, R.string.node_topology_hidden_note, 11f).apply { setPadding(0, dp(4), 0, 0) }
+        heading(R.string.node_topology_observed)
+        val observed = paragraph(section(), R.string.node_topology_loading)
+        heading(R.string.node_topology_public_exit)
+        paragraph(section(), R.string.node_topology_exit_unavailable)
+
+        // A modal surface inside the current window. No nested platform popup/dialog window.
+        val overlay = FrameLayout(activity).apply {
+            tag = OVERLAY_TAG
+            setBackgroundColor(if (darkSurface) 0x99000000.toInt() else 0x59000000)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        fun close() {
+            host.removeView(overlay)
+        }
+        overlay.setOnClickListener { close() }
+
+        val title = TextView(activity).apply {
+            setText(R.string.node_topology_title)
+            textSize = 18f
+            setTextColor(primaryText)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            ViewCompat.setAccessibilityHeading(this, true)
+        }
+        val confirm = AppCompatButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(android.R.string.ok)
+            setTextColor(accentText)
+            isAllCaps = false
+            setOnClickListener { close() }
+        }
+        val corner = dp(18).toFloat()
+        val maxDialogHeight = minOf(
+            dp(448),
+            ((host.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels) * 0.64f).toInt(),
+        )
+        val dialogWidth = minOf(
+            dp(300),
+            ((host.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels) * 0.72f).toInt(),
+        )
+        val sheet = object : LinearLayout(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val width = minOf(dialogWidth, View.MeasureSpec.getSize(widthMeasureSpec))
+                val heightLimit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
+                    maxDialogHeight
+                } else minOf(maxDialogHeight, View.MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(heightLimit, View.MeasureSpec.AT_MOST),
+                )
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusableInTouchMode = true
+            background = GradientDrawable().apply {
+                setColor(surface)
+                cornerRadius = corner
+                setStroke(dp(1), border)
+            }
+            elevation = dp(12).toFloat()
+            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+            val footerHeight = dp(48)
+            scrollHeightLimit = (maxDialogHeight - dp(48) - footerHeight - dp(1)).coerceAtLeast(dp(40))
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(View(activity).apply {
+                setBackgroundColor(ColorUtils.setAlphaComponent(primaryText, 30))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            addView(confirm, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, footerHeight))
+        }
+        ViewCompat.setAccessibilityPaneTitle(sheet, activity.getString(R.string.node_topology_title))
+        overlay.addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        ViewCompat.setOnApplyWindowInsetsListener(overlay) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.updatePadding(left = bars.left + dp(18), top = bars.top + dp(12), right = bars.right + dp(18), bottom = bars.bottom + dp(12))
+            insets
+        }
+
+        val backgroundViews = host.children.associateWith { it.importantForAccessibility }
+        val previousFocus = activity.currentFocus
+        val back = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = close()
+        }
+        overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                scope.cancel()
+                back.remove()
+                backgroundViews.forEach { (child, importance) -> child.importantForAccessibility = importance }
+                previousFocus?.takeIf { it.isAttachedToWindow }?.requestFocus()
+            }
+        })
+        backgroundViews.keys.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        host.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        activity.onBackPressedDispatcher.addCallback(activity, back)
+        ViewCompat.requestApplyInsets(overlay)
+        sheet.requestFocus()
+
+        val unnamed = activity.getString(R.string.node_topology_unnamed)
+        val unavailable = activity.getString(R.string.node_topology_unmapped)
+        scope.launch {
+            val configuration: List<DisplayHop>? = withContext(Dispatchers.IO) {
+                runCatching<List<DisplayHop>?> {
+                    val root = SagerDatabase.proxyDao.getById(profileId) ?: return@runCatching null
+                    val group = SagerDatabase.groupDao.getById(root.groupId)
+                    val strategy = root.type == ProxyEntity.TYPE_BALANCER
+                    val front = if (strategy) root.balancerBean?.frontProxy else group?.frontProxy
+                    val landing = if (strategy) root.balancerBean?.landingProxy else group?.landingProxy
+                    val nodes = mutableMapOf<Long, ProxyEntity?>(root.id to root)
+                    val hops = NodeTopology.configured(root.topologyNode(), front ?: 0L, landing ?: 0L) { id ->
+                        nodes.getOrPut(id) { SagerDatabase.proxyDao.getById(id) }?.topologyNode()
+                    }
+                    buildList<DisplayHop> {
+                        add(DisplayHop(activity.getString(R.string.node_topology_device), null))
+                        hops.forEachIndexed { index, hop ->
+                            val title = when (hop.origin) {
+                                Origin.GROUP_FRONT -> if (strategy) R.string.node_topology_strategy_front else R.string.node_topology_front
+                                Origin.GROUP_LANDING -> if (strategy) R.string.node_topology_strategy_landing else R.string.node_topology_landing
+                                Origin.MISSING -> R.string.node_topology_missing
+                                Origin.CYCLE -> R.string.node_topology_cycle
+                                Origin.TRUNCATED -> R.string.node_topology_truncated
+                                Origin.CONFIGURED -> when {
+                                    hop.kind == Kind.STRATEGY -> R.string.node_topology_strategy
+                                    hop.kind == Kind.OPAQUE -> R.string.node_topology_opaque
+                                    hops.size == 1 -> R.string.node_topology_single
+                                    index == 0 -> R.string.node_topology_entry
+                                    index == hops.lastIndex -> R.string.node_topology_terminal
+                                    else -> R.string.node_topology_relay
+                                }
+                            }
+                            val name = hop.id?.let { nodes[it]?.topologyName()?.ifBlank { unnamed } }
+                            val role = activity.getString(title)
+                            val detail = if (name != null) {
+                                val qualifier = when {
+                                    hop.kind == Kind.STRATEGY && hop.origin != Origin.CONFIGURED ->
+                                        activity.getString(R.string.node_topology_strategy)
+                                    hop.kind == Kind.OPAQUE && hop.origin != Origin.CONFIGURED ->
+                                        activity.getString(R.string.node_topology_opaque)
+                                    else -> ""
+                                }
+                                if (qualifier.isEmpty()) name else "$name ($qualifier)"
+                            } else if (hop.origin == Origin.GROUP_FRONT || hop.origin == Origin.GROUP_LANDING) {
+                                activity.getString(R.string.node_topology_missing)
+                            } else null
+                            add(DisplayHop(role, detail))
+                        }
+                    }
+                }.getOrNull()
+            }
+            configuredCard.removeAllViews()
+            if (configuration == null) {
+                paragraph(configuredCard, R.string.node_topology_config_unavailable)
+            } else configuration.forEach { hop ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(2), 0, dp(2))
+                }
+                val rail = object : View(activity) {
+                    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        val x = width / 2f
+                        val y = dp(10).toFloat()
+                        val first = hop === configuration.first()
+                        val last = hop === configuration.last()
+                        paint.color = ColorUtils.blendARGB(surface, accentText, 0.30f)
+                        paint.strokeWidth = dp(2).toFloat()
+                        if (!first) canvas.drawLine(x, 0f, x, y, paint)
+                        if (!last) canvas.drawLine(x, y, x, height + dp(4).toFloat(), paint)
+                        paint.color = accentText
+                        canvas.drawCircle(x, y, dp(if (first || last) 4 else 3).toFloat(), paint)
+                    }
+                }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                row.setPadding(0, 0, 0, 0)
+                row.addView(rail, LinearLayout.LayoutParams(dp(19), ViewGroup.LayoutParams.MATCH_PARENT))
+                val labels = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(2), 0, dp(5)) }
+                row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                paragraph(labels, 0, if (hop.detail == null) 13f else 11f).apply {
+                    text = hop.role
+                    setTextColor(if (hop.detail == null) primaryText else accentText)
+                }
+                hop.detail?.let {
+                    paragraph(labels, 0, 14f).apply {
+                        text = it
+                        setTextColor(primaryText)
+                        setTypeface(typeface, Typeface.BOLD)
+                    }
+                }
+                configuredCard.addView(row)
+            }
+        }
+        scope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                observed.setText(R.string.node_topology_loading)
+                var lastState: ConnectionState? = null
+                while (isActive) {
+                    val start = state()
+                    when {
+                        !start.connected -> observed.setText(R.string.node_topology_not_connected)
+                        !start.monitored -> observed.setText(R.string.node_topology_monitor_off)
+                        start.binder == null -> observed.setText(R.string.node_topology_read_unavailable)
+                        else -> {
+                            if (start != lastState) observed.setText(R.string.node_topology_loading)
+                            val rows = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val payload = start.binder.getNodeTopologyConnectionsJson(profileId)
+                                    if (payload.isBlank()) return@runCatching null
+                                    val routes = JSONArray(payload)
+                                    val names = mutableMapOf<Long, String>()
+                                    (0 until routes.length()).mapNotNull { i ->
+                                        val route = routes.optJSONArray(i) ?: return@mapNotNull null
+                                        if (route.length() == 0) return@mapNotNull null
+                                        (0 until route.length()).joinToString(" · ") { j ->
+                                            val id = route.optLong(j, 0)
+                                            if (id <= 0) unavailable else names.getOrPut(id) {
+                                                SagerDatabase.proxyDao.getById(id)?.let { node ->
+                                                    val text = node.topologyName().ifBlank { unnamed }
+                                                    if (node.type == ProxyEntity.TYPE_BALANCER) {
+                                                        activity.getString(R.string.node_topology_strategy) + " · " + text
+                                                    } else text
+                                                } ?: unavailable
+                                            }
+                                        }
+                                    }
+                                }.getOrNull()
+                            }
+                            if (state() == start) {
+                                observed.text = when {
+                                    rows == null -> activity.getString(R.string.node_topology_read_unavailable)
+                                    rows.isEmpty() -> activity.getString(R.string.node_topology_no_connection)
+                                    else -> buildString {
+                                        appendLine(activity.getString(
+                                            R.string.node_topology_observed_note,
+                                            DateFormat.getTimeFormat(activity).format(Date()),
+                                        ))
+                                        rows.forEachIndexed { index, row ->
+                                            if (index > 0) appendLine()
+                                            append(activity.getString(R.string.node_topology_connection_number, index + 1, row))
+                                        }
+                                    }
+                                }
+                            } else observed.setText(R.string.node_topology_loading)
+                        }
+                    }
+                    lastState = start
+                    delay(2000)
+                }
+            }
+        }
+    }
+}

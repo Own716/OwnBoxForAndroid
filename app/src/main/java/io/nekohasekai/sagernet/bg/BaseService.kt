@@ -24,6 +24,9 @@ import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
+import io.nekohasekai.sagernet.utils.NodeTopology
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -340,6 +343,44 @@ class BaseService {
             if (currentData.state != State.Connected) return ""
             val box = currentData.proxy?.box ?: return ""
             return runCatching { box.getConnectionsJSON() }.getOrDefault("")
+        }
+
+        override fun getNodeTopologyConnectionsJson(profileId: Long): String {
+            val current = data ?: return ""
+            if (current.state != State.Connected || !DataStore.enableConnectionsMonitor) return ""
+            val proxy = current.proxy?.takeIf { it.isInitialized() } ?: return ""
+            val currentProfileId = proxy.profile.id
+            val config = proxy.config
+            val box = proxy.box
+            return runCatching {
+                val native = box.getConnectionsJSON().takeIf { it.isNotBlank() } ?: return ""
+                val active = JSONObject(native).optJSONArray("connections") ?: return ""
+                val owners = mutableMapOf<String, MutableSet<Long>>()
+                fun record(id: Long, tag: String) {
+                    if (id > 0 && tag.isNotBlank() && tag !in setOf("direct", "block", "bypass", "proxy")) {
+                        owners.getOrPut(tag) { mutableSetOf() }.add(id)
+                    }
+                }
+                config.profileTagMap.forEach { (id, tag) -> record(id, tag) }
+                config.balancerTagMap.forEach { (id, tag) -> record(id, tag) }
+                config.outboundTagProfileMap.forEach { (tag, id) -> record(id, tag) }
+                val routes = JSONArray()
+                for (index in 0 until active.length()) {
+                    if (routes.length() >= 12) break
+                    val item = active.optJSONObject(index) ?: continue
+                    if (!item.optBoolean("active", false)) continue
+                    val chain = item.optJSONArray("chains") ?: continue
+                    val tags = (0 until minOf(chain.length(), 24)).map { chain.optString(it) }
+                    val matched = NodeTopology.observed(profileId, tags, owners) ?: continue
+                    val route = JSONArray()
+                    matched.forEach { route.put(it ?: JSONObject.NULL) }
+                    routes.put(route)
+                }
+                if (current.proxy !== proxy || current.state != State.Connected ||
+                    proxy.profile.id != currentProfileId || proxy.box !== box
+                ) return ""
+                routes.toString()
+            }.getOrDefault("")
         }
 
         override fun closeActiveConnection(id: String): Boolean {

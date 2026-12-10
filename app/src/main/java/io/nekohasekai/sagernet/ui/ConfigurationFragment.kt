@@ -7002,17 +7002,43 @@ class ConfigurationFragment @JvmOverloads constructor(
                     styleDangerMenuItem(popup.menu, R.id.action_delete, isDark)
                 }
 
-                popup.setOnMenuItemClickListener(this)
+                val topologyProfileId = proxyEntity.id
+                var menuDismissed = false
+                var openTopology = false
+                fun showTopologyAfterMenu() {
+                    if (!menuDismissed || !openTopology) return
+                    openTopology = false
+                    val host = activity as? MainActivity ?: return
+                    // Wait until both menu implementations release their popup window.
+                    host.window.decorView.post {
+                        if (isAdded && activity === host) {
+                            NodeTopologyPopup.show(host, topologyProfileId)
+                        }
+                    }
+                }
+
+                val itemListener = PopupMenu.OnMenuItemClickListener { item ->
+                    if (item.itemId == R.id.action_node_topology) {
+                        openTopology = true
+                        showTopologyAfterMenu()
+                        true
+                    } else {
+                        onMenuItemClick(item)
+                    }
+                }
+                popup.setOnMenuItemClickListener(itemListener)
                 moe.matsuri.nb4a.ui.MenuScrimHelper.showPopupMenuWithScrim(
                     popup = popup,
                     activity = activity,
                     anchor = effectiveAnchor,
                     gravity = gravity,
-                    onItemSelected = this,
+                    onItemSelected = itemListener,
                 ) {
                     if (activeNodePopupMenu === popup) {
                         activeNodePopupMenu = null
                     }
+                    menuDismissed = true
+                    showTopologyAfterMenu()
                 }
             }
 
