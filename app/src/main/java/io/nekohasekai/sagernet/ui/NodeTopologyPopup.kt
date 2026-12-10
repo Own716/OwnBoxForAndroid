@@ -421,7 +421,7 @@ internal object NodeTopologyPopup {
                                     (concrete.ifEmpty { listOf(unavailable) }.joinToString(" · ")) to count
                                 }
                                 val groups = root.optJSONObject("strategies")
-                                val strategies = strategyIds.mapNotNull strategy@{ id ->
+                                val strategies = strategyIds.asSequence().mapNotNull strategy@{ id ->
                                     val g = groups?.optJSONObject(id.toString()) ?: return@strategy null
                                     val members = g.getJSONArray("members")
                                     val membersText = (0 until members.length()).mapNotNull member@{ i ->
