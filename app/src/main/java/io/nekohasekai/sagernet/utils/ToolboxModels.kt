@@ -155,6 +155,7 @@ data class SpeedTestServerModel(
     val cc: String,
     val sponsor: String,
     val latency: Double,
+    val distanceKm: Double? = null,
 )
 
 data class SpeedTestHistoryItem(
@@ -630,6 +631,7 @@ object ToolboxModels {
                         cc = o.optString("cc", ""),
                         sponsor = o.optString("sponsor", ""),
                         latency = o.optDouble("latency", 0.0),
+                        distanceKm = o.optDouble("distance", Double.NaN).takeIf { it.isFinite() && it >= 0.0 },
                     ),
                 )
             }

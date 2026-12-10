@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -13,6 +14,41 @@ type toolboxRegionTransport func(*http.Request) (*http.Response, error)
 
 func (f toolboxRegionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
+}
+
+func TestToolboxSpeedSearchUsesLocalCityAlias(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest", ServerCountry: "CN"}, true, nil)
+	defer tester.close()
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if search := req.URL.Query().Get("search"); search != "Urumqi" {
+			t.Errorf("expected directory search for Urumqi, got %q", search)
+		}
+		return toolboxRegionResponse(http.StatusOK, `[
+			{"host":"urumqi.test","name":"Urumqi","cc":"CN","distance":35},
+			{"host":"foreign.test","name":"Abroad","cc":"KZ","distance":10}]`), nil
+	})
+
+	servers, err := tester.speedtestNetCandidates(context.Background(), " 乌鲁木齐市 ")
+	if err != nil || len(servers) != 1 || servers[0].Name != "Urumqi" {
+		t.Fatalf("expected the local mainland result, got %v (%v)", servers, err)
+	}
+}
+
+func TestToolboxSpeedServerListPreservesLegacyShape(t *testing.T) {
+	legacy := encodeSpeedtestServerList(nil, "timeout", false)
+	if legacy != "[]" {
+		t.Fatalf("expected the legacy empty array, got %q", legacy)
+	}
+	var result struct {
+		Status  string                      `json:"status"`
+		Servers []toolboxSpeedtestNetServer `json:"servers"`
+	}
+	if err := json.Unmarshal([]byte(encodeSpeedtestServerList(nil, "timeout", true)), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "timeout" || result.Servers == nil || len(result.Servers) != 0 {
+		t.Fatalf("expected timeout with an empty server array, got %+v", result)
+	}
 }
 
 func toolboxRegionResponse(status int, body string) *http.Response {
