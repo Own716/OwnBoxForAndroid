@@ -2276,5 +2276,18 @@
     <string name="node_topology_no_connection">No matching active connection.</string>
     <string name="node_topology_read_unavailable">Could not read live traffic.</string>
     <string name="node_topology_observed_note">Read at %1$s · Outbound records, not physical hops.</string>
-    <string name="node_topology_connection_number">Connection %1$d: %2$s</string>
+    <string name="node_topology_exit_connect_first">Connect this node to test its exit.</string>
+    <string name="node_topology_exit_test">Test exit IP</string>
+    <string name="node_topology_exit_ready">Not measured. Runs one Cloudflare lookup through this node.</string>
+    <string name="node_topology_exit_running">Testing through this node…</string>
+    <string name="node_topology_exit_no_exact_route">An exact outbound could not be verified for this profile.</string>
+    <string name="node_topology_exit_busy">A test is already running. Try again shortly.</string>
+    <string name="node_topology_exit_failed">No verified result. No fallback route was used.</string>
+    <string name="node_topology_exit_measured">%1$s · Tested at %2$s</string>
+    <string name="node_topology_route_count">%1$s · %2$d active</string>
+    <string name="node_topology_routes_omitted">%1$d more active connections not shown</string>
+    <string name="node_topology_strategy_unavailable">No specific member recorded</string>
+    <string name="node_topology_strategy_selected">Current selection: %1$s (not observed traffic)</string>
+    <string name="node_topology_strategy_multi">Per-connection selection. No member verified yet.</string>
+    <string name="node_topology_strategy_unknown_count">%1$d active connections without a verified member</string>
 </resources>

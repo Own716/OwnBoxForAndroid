@@ -71,4 +71,25 @@ class NodeTopologyTest {
         val label = NodeTopology.safeName("A sub.example.test 198.51.100.10 2001:db8::9 vless://secret@example.test", null)
         confidential.forEach { assertFalse(label.contains(it)) }
     }
+    @Test fun repeatedTrafficAggregatesWithoutJoiningDifferentOutbounds() {
+        val own = mapOf("a" to setOf(1L), "x" to setOf(2L), "y" to setOf(2L))
+        val rows = NodeTopology.summarize(1L,
+            sequenceOf(listOf("a", "x"), listOf("a", "x"), listOf("a", "y"), listOf("y")), own)
+        assertEquals(3, rows.total)
+        assertEquals(listOf(2, 1), rows.rows.map { it.count })
+        val many = NodeTopology.summarize(1L, (0..19).asSequence().map { listOf("a", "unknown-$it") }, own)
+        assertEquals(20, many.total)
+        assertEquals(12, many.rows.size)
+    }
+
+    @Test fun policyMemberRequiresTheExactGroupAndUnambiguousMemberInTheSameFlow() {
+        val owners = mapOf("group" to setOf(9L), "a" to setOf(1L), "b" to setOf(2L), "shared" to setOf(1L, 2L))
+        val members = setOf("a", "b", "shared")
+        assertEquals(1L, NodeTopology.strategyMember("group", listOf("group", "a"), members, owners))
+        assertEquals(2L, NodeTopology.strategyMember("group", listOf("b", "group"), members, owners))
+        assertNull(NodeTopology.strategyMember("group", listOf("a"), members, owners))
+        assertNull(NodeTopology.strategyMember("group", listOf("group"), members, owners))
+        assertNull(NodeTopology.strategyMember("group", listOf("group", "a", "b"), members, owners))
+        assertNull(NodeTopology.strategyMember("group", listOf("group", "shared"), members, owners))
+    }
 }

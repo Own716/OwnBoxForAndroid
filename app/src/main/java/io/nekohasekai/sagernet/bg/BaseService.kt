@@ -17,6 +17,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.*
 import androidx.core.app.NotificationManagerCompat
@@ -345,16 +346,47 @@ class BaseService {
             return runCatching { box.getConnectionsJSON() }.getOrDefault("")
         }
 
-        override fun getNodeTopologyConnectionsJson(profileId: Long): String {
+        private val topologyProbeRunning = java.util.concurrent.atomic.AtomicBoolean()
+
+        override fun probeNodeTopologyExitIp(profileId: Long): String {
+            val current = data ?: return "inactive"
+            if (current.state != State.Connected || DataStore.selectedProxy != profileId) return "inactive"
+            val proxy = current.proxy?.takeIf { it.isInitialized() && it.profile.id == profileId } ?: return "inactive"
+            val config = proxy.config
+            val tag = config.profileTagMap[profileId] ?: return "unavailable"
+            if (tag.isBlank() || tag in setOf("proxy", "direct", "block", "bypass") ||
+                proxy.profile.type in setOf(ProxyEntity.TYPE_BALANCER, ProxyEntity.TYPE_CONFIG, ProxyEntity.TYPE_NEKO) ||
+                config.profileTagMap.count { it.value == tag } != 1 ||
+                config.outboundTagProfileMap[tag]?.let { it != profileId } == true
+            ) return "unavailable"
+            val box = proxy.box
+            if (!topologyProbeRunning.compareAndSet(false, true)) return "busy"
+            return try {
+                val ip = box.probeTopologyExitIP(tag)
+                if (data !== current || current.proxy !== proxy || current.state != State.Connected ||
+                    proxy.profile.id != profileId || DataStore.selectedProxy != profileId || proxy.box !== box
+                ) return "inactive"
+                ip.takeIf { it.isNotBlank() } ?: "failed"
+            } catch (_: Exception) {
+                "failed"
+            } finally {
+                topologyProbeRunning.set(false)
+            }
+        }
+
+        override fun getNodeTopologyConnectionsJson(profileId: Long, strategyIds: LongArray): String {
             val current = data ?: return ""
-            if (current.state != State.Connected || !DataStore.enableConnectionsMonitor) return ""
+            if (current.state != State.Connected) return ""
             val proxy = current.proxy?.takeIf { it.isInitialized() } ?: return ""
             val currentProfileId = proxy.profile.id
             val config = proxy.config
             val box = proxy.box
             return runCatching {
-                val native = box.getConnectionsJSON().takeIf { it.isNotBlank() } ?: return ""
-                val active = JSONObject(native).optJSONArray("connections") ?: return ""
+                val monitor = DataStore.enableConnectionsMonitor
+                val active = if (monitor) {
+                    box.getConnectionsJSON().takeIf { it.isNotBlank() }
+                        ?.let { JSONObject(it).optJSONArray("connections") }
+                } else null
                 val owners = mutableMapOf<String, MutableSet<Long>>()
                 fun record(id: Long, tag: String) {
                     if (id > 0 && tag.isNotBlank() && tag !in setOf("direct", "block", "bypass", "proxy")) {
@@ -364,22 +396,64 @@ class BaseService {
                 config.profileTagMap.forEach { (id, tag) -> record(id, tag) }
                 config.balancerTagMap.forEach { (id, tag) -> record(id, tag) }
                 config.outboundTagProfileMap.forEach { (tag, id) -> record(id, tag) }
-                val routes = JSONArray()
-                for (index in 0 until active.length()) {
-                    if (routes.length() >= 12) break
-                    val item = active.optJSONObject(index) ?: continue
-                    if (!item.optBoolean("active", false)) continue
-                    val chain = item.optJSONArray("chains") ?: continue
-                    val tags = (0 until minOf(chain.length(), 24)).map { chain.optString(it) }
-                    val matched = NodeTopology.observed(profileId, tags, owners) ?: continue
-                    val route = JSONArray()
-                    matched.forEach { route.put(it ?: JSONObject.NULL) }
-                    routes.put(route)
+                val traces = (0 until (active?.length() ?: 0)).mapNotNull { index ->
+                    val item = active?.optJSONObject(index) ?: return@mapNotNull null
+                    if (!item.optBoolean("active", false)) return@mapNotNull null
+                    val chain = item.optJSONArray("chains") ?: return@mapNotNull null
+                    (0 until minOf(chain.length(), 24)).map { chain.optString(it) }.filter { it.isNotBlank() }
+                }
+                val summary = NodeTopology.summarize(profileId, traces.asSequence(), owners)
+                val rows = JSONArray()
+                summary.rows.forEach { row ->
+                    val ids = JSONArray()
+                    row.path.forEach { ids.put(it ?: JSONObject.NULL) }
+                    rows.put(JSONObject().put("count", row.count).put("ids", ids))
+                }
+                val strategies = JSONObject()
+                for (id in strategyIds.distinct().take(6)) {
+                    val tag = config.balancerTagMap[id] ?: continue
+                    if (owners[tag]?.singleOrNull() != id) continue
+                    // For a different profile, do not show this group's preferred
+                    // member unless a trace actually puts it on the viewed route.
+                    val relevant = traces.filter { path ->
+                        tag in path && (id == profileId || NodeTopology.observed(profileId, path, owners) != null)
+                    }
+                    if (id != currentProfileId && profileId != currentProfileId && relevant.isEmpty()) continue
+                    val snap = box.getGroupSnapshotJSON(tag).takeIf { it.isNotBlank() }?.let { JSONObject(it) } ?: continue
+                    if (snap.optString("groupTag") != tag) continue
+                    val members = snap.optJSONArray("members") ?: continue
+                    val allowed = (0 until members.length()).mapNotNull { members.optJSONObject(it)?.optString("tag") }
+                        .filter { it.isNotBlank() }.toSet()
+                    val counts = linkedMapOf<Long, Int>()
+                    var unknown = 0
+                    for (path in relevant) {
+                        val member = NodeTopology.strategyMember(tag, path, allowed, owners)
+                        if (member == null || member in config.balancerTagMap) unknown++
+                        else counts[member] = (counts[member] ?: 0) + 1
+                    }
+                    val activeTag = snap.optString("activeTag")
+                    val pin = snap.optString("pinnedTag")
+                    val singleChoice = (!snap.optBoolean("balanceEnabled") &&
+                        snap.optString("strategyType") in setOf("autoselect", "leastPing")) ||
+                        (pin.isNotBlank() && pin == activeTag)
+                    val chosen = if (singleChoice && activeTag in allowed) {
+                        owners[activeTag]?.singleOrNull()?.takeUnless { it in config.balancerTagMap }
+                    } else null
+                    strategies.put(id.toString(), JSONObject()
+                        .put("chosen", chosen ?: JSONObject.NULL)
+                        .put("multi", !singleChoice)
+                        .put("unknown", unknown)
+                        .put("members", JSONArray().apply {
+                            counts.entries.take(12).forEach { (member, count) ->
+                                put(JSONObject().put("id", member).put("count", count))
+                            }
+                        }))
                 }
                 if (current.proxy !== proxy || current.state != State.Connected ||
-                    proxy.profile.id != currentProfileId || proxy.box !== box
+                    proxy.profile.id != currentProfileId || proxy.box !== box || monitor != DataStore.enableConnectionsMonitor
                 ) return ""
-                routes.toString()
+                JSONObject().put("rows", rows).put("total", summary.total)
+                    .put("hasTrafficData", active != null).put("strategies", strategies).toString()
             }.getOrDefault("")
         }
 

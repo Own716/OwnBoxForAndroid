@@ -49,5 +49,6 @@ interface ISagerNetService {
   String listLocalRuleSetsJson();
   String lookupRuleSetsJson(String paramsJson);
 
-  String getNodeTopologyConnectionsJson(long profileId);
+  String getNodeTopologyConnectionsJson(long profileId, in long[] strategyIds);
+  String probeNodeTopologyExitIp(long profileId);
 }

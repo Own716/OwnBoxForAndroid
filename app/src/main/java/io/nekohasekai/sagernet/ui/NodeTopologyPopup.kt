@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -61,7 +61,13 @@ internal object NodeTopologyPopup {
         return NodeTopology.safeName(displayName(), bean.serverAddress)
     }
 
-    private data class DisplayHop(val role: String, val detail: String?)
+    private data class DisplayHop(val role: String, val detail: String?, val strategyId: Long? = null)
+    private data class LiveDisplay(
+        val rows: List<Pair<String, Int>>,
+        val total: Int,
+        val hasTrafficData: Boolean,
+        val strategies: Map<Long, String>,
+    )
 
     private data class ConnectionState(
         val binder: ISagerNetService?,
@@ -137,7 +143,55 @@ internal object NodeTopologyPopup {
         heading(R.string.node_topology_observed)
         val observed = paragraph(section(), R.string.node_topology_loading)
         heading(R.string.node_topology_public_exit)
-        paragraph(section(), R.string.node_topology_exit_unavailable)
+        val exitCard = section()
+        val exitResult = paragraph(exitCard, R.string.node_topology_exit_connect_first)
+        val probe = AppCompatButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.node_topology_exit_test)
+            setTextColor(accentText)
+            isAllCaps = false
+            isEnabled = false
+            exitCard.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }
+        fun probeState() = state().copy(monitored = false)
+        fun probeAllowed(s: ConnectionState) = s.connected && s.binder != null && s.selected == profileId && s.current == profileId
+        var lastProbeState: ConnectionState? = null
+        var probeInFlight = false
+        fun resetProbe(current: ConnectionState) {
+            val allowed = probeAllowed(current)
+            probe.visibility = if (allowed) View.VISIBLE else View.GONE
+            probe.isEnabled = allowed && !probeInFlight
+            exitResult.setText(if (allowed) R.string.node_topology_exit_ready else R.string.node_topology_exit_connect_first)
+        }
+        lastProbeState = probeState()
+        resetProbe(probeState())
+        probe.setOnClickListener {
+            val start = probeState()
+            val service = start.binder ?: return@setOnClickListener
+            if (probeInFlight || !probeAllowed(start)) return@setOnClickListener
+            probeInFlight = true
+            probe.isEnabled = false
+            exitResult.setText(R.string.node_topology_exit_running)
+            scope.launch {
+                val answer = withContext(Dispatchers.IO) {
+                    runCatching { service.probeNodeTopologyExitIp(profileId) }.getOrDefault("failed")
+                }
+                val current = probeState()
+                probeInFlight = false
+                if (current != start) {
+                    resetProbe(current)
+                    return@launch
+                }
+                exitResult.text = when (answer) {
+                    "inactive" -> activity.getString(R.string.node_topology_exit_connect_first)
+                    "unavailable" -> activity.getString(R.string.node_topology_exit_no_exact_route)
+                    "busy" -> activity.getString(R.string.node_topology_exit_busy)
+                    "failed", "" -> activity.getString(R.string.node_topology_exit_failed)
+                    else -> activity.getString(R.string.node_topology_exit_measured, answer, DateFormat.getTimeFormat(activity).format(Date()))
+                }
+                probe.isEnabled = probeAllowed(current)
+            }
+        }
+        val strategyLabels = linkedMapOf<Long, MutableList<TextView>>()
 
         // A modal surface inside the current window. No nested platform popup/dialog window.
         val overlay = FrameLayout(activity).apply {
@@ -281,7 +335,11 @@ internal object NodeTopologyPopup {
                             } else if (hop.origin == Origin.GROUP_FRONT || hop.origin == Origin.GROUP_LANDING) {
                                 activity.getString(R.string.node_topology_missing)
                             } else null
-                            add(DisplayHop(role, detail))
+                            if (hop.kind == Kind.STRATEGY && hop.id != null) {
+                                add(DisplayHop(role, activity.getString(R.string.node_topology_strategy_unavailable), hop.id))
+                            } else {
+                                add(DisplayHop(role, detail))
+                            }
                         }
                     }
                 }.getOrNull()
@@ -322,6 +380,7 @@ internal object NodeTopologyPopup {
                         text = it
                         setTextColor(primaryText)
                         setTypeface(typeface, Typeface.BOLD)
+                        hop.strategyId?.let { id -> strategyLabels.getOrPut(id) { mutableListOf() }.add(this) }
                     }
                 }
                 configuredCard.addView(row)
@@ -330,57 +389,102 @@ internal object NodeTopologyPopup {
         scope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 observed.setText(R.string.node_topology_loading)
-                var lastState: ConnectionState? = null
                 while (isActive) {
                     val start = state()
-                    when {
-                        !start.connected -> observed.setText(R.string.node_topology_not_connected)
-                        !start.monitored -> observed.setText(R.string.node_topology_monitor_off)
-                        start.binder == null -> observed.setText(R.string.node_topology_read_unavailable)
-                        else -> {
-                            if (start != lastState) observed.setText(R.string.node_topology_loading)
-                            val rows = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val payload = start.binder.getNodeTopologyConnectionsJson(profileId)
-                                    if (payload.isBlank()) return@runCatching null
-                                    val routes = JSONArray(payload)
-                                    val names = mutableMapOf<Long, String>()
-                                    (0 until routes.length()).mapNotNull { i ->
-                                        val route = routes.optJSONArray(i) ?: return@mapNotNull null
-                                        if (route.length() == 0) return@mapNotNull null
-                                        (0 until route.length()).joinToString(" · ") { j ->
-                                            val id = route.optLong(j, 0)
-                                            if (id <= 0) unavailable else names.getOrPut(id) {
-                                                SagerDatabase.proxyDao.getById(id)?.let { node ->
-                                                    val text = node.topologyName().ifBlank { unnamed }
-                                                    if (node.type == ProxyEntity.TYPE_BALANCER) {
-                                                        activity.getString(R.string.node_topology_strategy) + " · " + text
-                                                    } else text
-                                                } ?: unavailable
+                    val forProbe = start.copy(monitored = false)
+                    if (forProbe != lastProbeState) {
+                        lastProbeState = forProbe
+                        resetProbe(forProbe)
+                    }
+                    val strategyIds = strategyLabels.keys.take(6).toLongArray()
+                    val binder = start.binder
+                    val live = if (start.connected && binder != null && (start.monitored || strategyIds.isNotEmpty())) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val payload = binder.getNodeTopologyConnectionsJson(profileId, strategyIds)
+                                if (payload.isBlank()) return@runCatching null
+                                val root = JSONObject(payload)
+                                val names = mutableMapOf<Long, String>()
+                                fun memberName(id: Long): String = if (id <= 0) unavailable else names.getOrPut(id) {
+                                    val p = SagerDatabase.proxyDao.getById(id)
+                                    if (p == null || p.type == ProxyEntity.TYPE_BALANCER) unavailable
+                                    else p.topologyName().ifBlank { unnamed }
+                                }
+                                val routes = root.getJSONArray("rows")
+                                val rows = (0 until routes.length()).mapNotNull { i ->
+                                    val row = routes.optJSONObject(i) ?: return@mapNotNull null
+                                    val ids = row.optJSONArray("ids") ?: return@mapNotNull null
+                                    val count = row.optInt("count")
+                                    if (count <= 0) return@mapNotNull null
+                                    val named = (0 until ids.length()).map { j -> memberName(ids.optLong(j, 0L)) }
+                                    val concrete = named.filter { it != unavailable }
+                                    (concrete.ifEmpty { listOf(unavailable) }.joinToString(" · ")) to count
+                                }
+                                val groups = root.optJSONObject("strategies")
+                                val strategies = strategyIds.mapNotNull strategy@{ id ->
+                                    val g = groups?.optJSONObject(id.toString()) ?: return@strategy null
+                                    val members = g.getJSONArray("members")
+                                    val membersText = (0 until members.length()).mapNotNull member@{ i ->
+                                        val m = members.optJSONObject(i) ?: return@member null
+                                        val member = memberName(m.optLong("id"))
+                                        if (member == unavailable) return@member null
+                                        activity.getString(R.string.node_topology_route_count, member, m.optInt("count"))
+                                    }
+                                    val unknown = g.optInt("unknown")
+                                    val chosen = memberName(g.optLong("chosen"))
+                                    id to when {
+                                        membersText.isNotEmpty() -> (membersText + if (unknown > 0) {
+                                            listOf(activity.getString(R.string.node_topology_strategy_unknown_count, unknown))
+                                        } else emptyList()).joinToString("\n")
+                                        chosen != unavailable -> buildString {
+                                            append(activity.getString(R.string.node_topology_strategy_selected, chosen))
+                                            if (unknown > 0) {
+                                                appendLine()
+                                                append(activity.getString(R.string.node_topology_strategy_unknown_count, unknown))
                                             }
                                         }
+                                        unknown > 0 -> activity.getString(R.string.node_topology_strategy_unknown_count, unknown)
+                                        g.optBoolean("multi") -> activity.getString(R.string.node_topology_strategy_multi)
+                                        else -> activity.getString(R.string.node_topology_strategy_unavailable)
                                     }
-                                }.getOrNull()
-                            }
-                            if (state() == start) {
-                                observed.text = when {
-                                    rows == null -> activity.getString(R.string.node_topology_read_unavailable)
-                                    rows.isEmpty() -> activity.getString(R.string.node_topology_no_connection)
-                                    else -> buildString {
-                                        appendLine(activity.getString(
-                                            R.string.node_topology_observed_note,
-                                            DateFormat.getTimeFormat(activity).format(Date()),
-                                        ))
-                                        rows.forEachIndexed { index, row ->
-                                            if (index > 0) appendLine()
-                                            append(activity.getString(R.string.node_topology_connection_number, index + 1, row))
-                                        }
-                                    }
-                                }
-                            } else observed.setText(R.string.node_topology_loading)
+                                }.toMap()
+                                LiveDisplay(rows, root.getInt("total"), root.getBoolean("hasTrafficData"), strategies)
+                            }.getOrNull()
                         }
+                    } else null
+                    if (state() == start) {
+                        strategyLabels.forEach { (id, views) ->
+                            val text = live?.strategies?.get(id) ?: activity.getString(
+                                if (!start.connected) R.string.node_topology_not_connected
+                                else R.string.node_topology_strategy_unavailable
+                            )
+                            views.forEach { it.text = text }
+                        }
+                        observed.text = when {
+                            !start.connected -> activity.getString(R.string.node_topology_not_connected)
+                            !start.monitored -> activity.getString(R.string.node_topology_monitor_off)
+                            live == null || !live.hasTrafficData -> activity.getString(R.string.node_topology_read_unavailable)
+                            live.rows.isEmpty() -> activity.getString(R.string.node_topology_no_connection)
+                            else -> buildString {
+                                appendLine(activity.getString(
+                                    R.string.node_topology_observed_note,
+                                    DateFormat.getTimeFormat(activity).format(Date()),
+                                ))
+                                live.rows.forEachIndexed { index, (name, count) ->
+                                    if (index > 0) appendLine()
+                                    append(activity.getString(R.string.node_topology_route_count, name, count))
+                                }
+                                val omitted = live.total - live.rows.sumOf { it.second }
+                                if (omitted > 0) {
+                                    appendLine()
+                                    append(activity.getString(R.string.node_topology_routes_omitted, omitted))
+                                }
+                            }
+                        }
+                    } else {
+                        observed.setText(R.string.node_topology_loading)
+                        strategyLabels.values.flatten().forEach { it.setText(R.string.node_topology_loading) }
                     }
-                    lastState = start
                     delay(2000)
                 }
             }

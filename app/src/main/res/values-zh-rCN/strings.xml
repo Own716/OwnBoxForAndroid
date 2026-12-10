@@ -2198,5 +2198,18 @@
     <string name="node_topology_no_connection">暂无匹配的活跃连接。</string>
     <string name="node_topology_read_unavailable">暂时无法读取实时连接。</string>
     <string name="node_topology_observed_note">读取于 %1$s · 出站记录，不代表物理跳数。</string>
-    <string name="node_topology_connection_number">连接 %1$d：%2$s</string>
+    <string name="node_topology_exit_connect_first">连接此节点后可测出口。</string>
+    <string name="node_topology_exit_test">测出口 IP</string>
+    <string name="node_topology_exit_ready">尚未测量。点击后经此节点向 Cloudflare 查询一次。</string>
+    <string name="node_topology_exit_running">正在经此节点测量…</string>
+    <string name="node_topology_exit_no_exact_route">无法确认此配置对应唯一出站，未测量。</string>
+    <string name="node_topology_exit_busy">已有查询在进行，请稍后重试。</string>
+    <string name="node_topology_exit_failed">未测到可验证的出口，没有改走其他线路。</string>
+    <string name="node_topology_exit_measured">%1$s · 测于 %2$s</string>
+    <string name="node_topology_route_count">%1$s · %2$d 条活跃连接</string>
+    <string name="node_topology_routes_omitted">另有 %1$d 条活跃连接未展示</string>
+    <string name="node_topology_strategy_unavailable">未记录到具体成员</string>
+    <string name="node_topology_strategy_selected">当前选中：%1$s（不代表有流量）</string>
+    <string name="node_topology_strategy_multi">按连接选路，暂无可确认的成员。</string>
+    <string name="node_topology_strategy_unknown_count">%1$d 条活跃连接未能确认具体成员</string>
 </resources>

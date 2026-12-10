@@ -69,6 +69,33 @@ internal object NodeTopology {
         return visible.takeIf { profileId in it }
     }
 
+    /**
+     * Only a connection that explicitly names both this policy and one of its tagged
+     * members can establish actual use. A default or current preference is not traffic.
+     */
+    fun strategyMember(groupTag: String, tags: List<String>, memberTags: Set<String>, owners: Map<String, Set<Long>>): Long? {
+        if (groupTag.isBlank() || groupTag !in tags) return null
+        val member = tags.asSequence().filter { it != groupTag && it in memberTags }.distinct().singleOrNull()
+            ?: return null
+        return owners[member]?.singleOrNull()
+    }
+
+    data class ObservedRow(val path: List<Long?>, val count: Int)
+    data class ObservedSummary(val rows: List<ObservedRow>, val total: Int)
+
+    fun summarize(profileId: Long, connections: Sequence<List<String>>, owners: Map<String, Set<Long>>): ObservedSummary {
+        val rows = linkedMapOf<List<String>, ObservedRow>()
+        var total = 0
+        for (tags in connections) {
+            val match = observed(profileId, tags, owners) ?: continue
+            total++
+            val previous = rows[tags]
+            if (previous != null) rows[tags] = previous.copy(count = previous.count + 1)
+            else if (rows.size < 12) rows[tags] = ObservedRow(match, 1)
+        }
+        return ObservedSummary(rows.values.toList(), total)
+    }
+
     // An imported name can itself contain a URL, hostname or raw address.
     private val credentialUri = Regex("""(?i)[^\s,;<>]+:[^\s,;<>]+@[^\s,;<>]+""")
     private val addressOrLink = Regex(
