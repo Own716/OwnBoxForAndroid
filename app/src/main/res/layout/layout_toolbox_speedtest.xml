@@ -44,6 +44,7 @@
                         android:id="@+id/speedNodeRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -84,6 +85,7 @@
                         android:id="@+id/speedRuleRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="8dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -125,6 +127,7 @@
                         android:id="@+id/speedServerRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="8dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -182,6 +185,7 @@
                             android:id="@+id/speedSourceBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                             android:fontFamily="sans-serif-medium"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="4dp"
@@ -637,6 +641,16 @@
                         android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/speedCopyResult"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="48dp"
+                android:text="@string/toolbox_speed_copy_result"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/speedDisclaimer"
