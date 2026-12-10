@@ -30,6 +30,7 @@
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginBottom="6dp"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
         <!-- 智能分流 -->
@@ -38,6 +39,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:minHeight="42dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_active"
             android:clickable="true"
@@ -70,16 +72,13 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <View
-            android:layout_width="8dp"
-            android:layout_height="match_parent" />
-
         <!-- 全局模式 -->
         <LinearLayout
             android:id="@+id/btn_mode_global"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:minHeight="42dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_inactive"
             android:clickable="true"

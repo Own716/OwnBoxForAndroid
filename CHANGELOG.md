@@ -1,5 +1,10 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.58-preview
+
+- **修复侧边栏「代理模式」卡片纵向异常拉满整个抽屉导致下方菜单被顶出屏幕的问题**：
+  - 移除 `layout_drawer_proxy_mode.xml` 中位于 `wrap_content` 横向容器内的 `match_parent` 空 `View` 占位间隔，改用左右按钮外边距实现 8dp 间距，避免在 `ScrollView(fillViewport="true")` 测量下触发 `View.getDefaultSize` 将「智能分流」「全局模式」拉伸占满整个侧边栏高度，同时保留双行折行与等高对齐。
+
 # OwnBox for Android v26.12.1.57-preview
 
 - **全主题高对比度按钮修复、安全审查全面加固及界面与多语言细节优化**：
