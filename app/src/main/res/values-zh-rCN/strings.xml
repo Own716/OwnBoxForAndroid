@@ -2221,11 +2221,7 @@
     <string name="diagnostics_clear_logs_title">清空日志？</string>
     <string name="diagnostics_clear_logs_message">当前日志将被删除，清空后无法撤销。</string>
     <string name="toolbox_history_cleared">已清空历史记录</string>
-    <string name="toolbox_speed_city_title">中国大陆直连测速位置</string>
-    <string name="toolbox_speed_city_auto">按出口 IP 估算</string>
-    <string name="toolbox_speed_city_changji">昌吉</string>
-    <string name="toolbox_speed_city_urumqi">乌鲁木齐</string>
-    <string name="toolbox_speed_city_help">自动模式根据直连出口 IP 估算位置。选中城市后，以市中心计算距离并搜索附近测点。可用测点取决于测速目录。</string>
+    <string name="toolbox_speed_location_help">自动选服优先使用手机的大致位置，无法定位时根据当前直连出口 IP 估算，并在所选地区内优先测试距离最近的可用测点。</string>
     <string name="toolbox_speed_apple_auto">Apple CDN · 由 Apple 分配测点</string>
     <string name="toolbox_speed_selection_waiting">请连接代理或选择直连</string>
     <string name="toolbox_speed_confirm_direct">当前代理未连接。要使用当前网络直连测速一次吗？</string>

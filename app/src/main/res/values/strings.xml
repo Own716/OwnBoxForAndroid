@@ -2299,11 +2299,7 @@
     <string name="diagnostics_clear_logs_title">Clear logs?</string>
     <string name="diagnostics_clear_logs_message">The current logs will be deleted. This cannot be undone.</string>
     <string name="toolbox_history_cleared">History cleared</string>
-    <string name="toolbox_speed_city_title">Mainland direct test location</string>
-    <string name="toolbox_speed_city_auto">Estimate by IP</string>
-    <string name="toolbox_speed_city_changji">Changji</string>
-    <string name="toolbox_speed_city_urumqi">Urumqi</string>
-    <string name="toolbox_speed_city_help">Automatic location is estimated from the direct connection IP. Pick a city to use its center for distance and search for nearby servers. Availability depends on the directory.</string>
+    <string name="toolbox_speed_location_help">Automatic Speedtest selection uses your device’s approximate location when allowed, or estimates it from your direct connection IP. It checks the closest available servers in the selected region.</string>
     <string name="toolbox_speed_apple_auto">Apple CDN · server assigned by Apple</string>
     <string name="toolbox_speed_selection_waiting">Waiting for proxy or direct route selection</string>
     <string name="toolbox_speed_confirm_direct">The proxy is offline. Continue with a one-time direct test on the current network?</string>

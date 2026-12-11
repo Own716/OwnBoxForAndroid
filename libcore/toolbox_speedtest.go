@@ -110,7 +110,7 @@ type ToolboxSpeedTestParams struct {
 	Protocol      string              `json:"protocol"`
 	UseSystemDns  bool                `json:"use-system-dns"`
 	ServerCountry string              `json:"server-country,omitempty"`
-	ServerCity    string              `json:"server-city,omitempty"`
+	Origin        *toolboxSpeedOrigin `json:"origin,omitempty"`
 	RequestID     string              `json:"request-id,omitempty"`
 	Server        *ToolboxSpeedServer `json:"server,omitempty"`
 }
@@ -652,124 +652,166 @@ func compareSpeedtestDistance(a, b toolboxSpeedtestNetServer) int {
 	}
 }
 
-func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search string) ([]toolboxSpeedtestNetServer, error) {
-	search = normalizeSpeedtestCitySearch(search)
-	if t.params.ServerCountry != tbSpeedMainlandCountry {
-		servers, err := t.fetchSpeedtestNetServers(ctx, search)
-		if t.direct {
-			slices.SortStableFunc(servers, compareSpeedtestDistance)
-			servers = servers[:min(len(servers), 10)]
-		}
-		return servers, err
-	}
+type toolboxSpeedOrigin struct {
+	Latitude  *float64 `json:"latitude,omitempty"`
+	Longitude *float64 `json:"longitude,omitempty"`
+	City      string   `json:"city,omitempty"`
+	Region    string   `json:"region,omitempty"`
+}
 
-	queries := []string{strings.TrimSpace(search)}
-	if queries[0] == "" {
+func validSpeedtestCoordinates(lat, lon float64) bool {
+	return math.Abs(lat) <= 90 && math.Abs(lon) <= 180 && (lat != 0 || lon != 0)
+}
+
+func (o toolboxSpeedOrigin) hasCoordinates() bool {
+	return o.Latitude != nil && o.Longitude != nil && validSpeedtestCoordinates(*o.Latitude, *o.Longitude)
+}
+
+func (t *toolboxSpeedTester) speedtestIPOrigin(ctx context.Context) toolboxSpeedOrigin {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	info, err := queryIpInfoDirect(ctx, t.client, "")
+	if err != nil {
+		return toolboxSpeedOrigin{}
+	}
+	origin := toolboxSpeedOrigin{City: info.City, Region: info.Region}
+	a, b, ok := strings.Cut(info.Coordinates, ",")
+	if ok {
+		lat, latErr := strconv.ParseFloat(strings.TrimSpace(a), 64)
+		lon, lonErr := strconv.ParseFloat(strings.TrimSpace(b), 64)
+		if latErr == nil && lonErr == nil && validSpeedtestCoordinates(lat, lon) {
+			origin.Latitude, origin.Longitude = &lat, &lon
+		}
+	}
+	return origin
+}
+
+func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search string, aliases ...string) ([]toolboxSpeedtestNetServer, error) {
+	search = strings.TrimSpace(search)
+	mainland := t.params.ServerCountry == tbSpeedMainlandCountry
+	queries := []string{search}
+	for _, alias := range aliases {
+		if search != "" && strings.TrimSpace(alias) != "" {
+			queries = append(queries, alias)
+		}
+	}
+	if mainland && search == "" {
 		// The closest list can contain only neighboring countries along the border.
 		queries = append(queries, "China")
-		if origin := normalizeSpeedtestCitySearch(t.params.ServerCity); origin != "" {
-			queries = append(queries, origin)
-			if origin == "Changji" || origin == "Urumqi" {
-				queries = append(queries, "Urumqi", "Xinjiang")
-			}
-		}
+	}
+	var origin toolboxSpeedOrigin
+	if t.direct && t.params.Origin != nil {
+		origin = *t.params.Origin
+	}
+
+	// Allow time for candidate latency and download preflight after discovery.
+	if t.direct {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	type directoryResult struct {
+		servers []toolboxSpeedtestNetServer
+		err     error
 	}
 	seenQueries := make(map[string]bool)
-	queries = slices.DeleteFunc(queries, func(query string) bool {
-		if seenQueries[query] {
-			return true
-		}
-		seenQueries[query] = true
-		return false
-	})
-	// Bound discovery so the metadata probe also has time to check candidate latency.
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	results := make([][]toolboxSpeedtestNetServer, len(queries))
-	failures := make([]error, len(queries))
+	results := make([]directoryResult, len(queries)+2)
 	var wg sync.WaitGroup
-	for i, query := range queries {
+	requestCount := 0
+	fetch := func(query string) {
+		key := strings.ToLower(strings.TrimSpace(query))
+		if seenQueries[key] {
+			return
+		}
+		seenQueries[key] = true
+		index := requestCount
+		requestCount++
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], failures[i] = t.fetchSpeedtestNetServers(ctx, query)
+			results[index].servers, results[index].err = t.fetchSpeedtestNetServers(ctx, query)
 		}()
+	}
+	for _, query := range queries {
+		fetch(query)
+	}
+
+	if t.direct {
+		if !origin.hasCoordinates() || (search == "" && origin.City == "" && origin.Region == "") {
+			ipOrigin := t.speedtestIPOrigin(ctx)
+			if !origin.hasCoordinates() {
+				origin = ipOrigin
+			} else {
+				origin.City, origin.Region = ipOrigin.City, ipOrigin.Region
+			}
+		}
+		if search == "" {
+			for _, query := range []string{origin.City, origin.Region} {
+				if strings.TrimSpace(query) != "" {
+					fetch(query)
+				}
+			}
+		}
 	}
 	wg.Wait()
 
-	if !slices.Contains(failures, nil) {
-		return nil, failures[0]
-	}
 	var servers []toolboxSpeedtestNetServer
-	seen := make(map[string]bool)
-	for _, group := range results {
-		for _, server := range group {
-			if !strings.EqualFold(server.Cc, tbSpeedMainlandCountry) {
-				continue
+	var directoryErr error
+	succeeded := false
+	seen := make(map[string]int)
+	for _, result := range results[:requestCount] {
+		if result.err != nil {
+			if directoryErr == nil || errors.Is(result.err, context.DeadlineExceeded) {
+				directoryErr = result.err
 			}
+			continue
+		}
+		succeeded = true
+		for _, server := range result.servers {
 			base := speedtestBaseURL(server.Host)
-			if !strings.HasPrefix(base, "https://") || seen[base] {
-				continue
+			if mainland {
+				if !strings.EqualFold(server.Cc, tbSpeedMainlandCountry) || !strings.HasPrefix(base, "https://") {
+					continue
+				}
+				server.Cc = tbSpeedMainlandCountry
 			}
-			server.Cc = tbSpeedMainlandCountry
-			if lat, lon, manual := speedtestCityCenter(t.params.ServerCity); manual {
+			if origin.hasCoordinates() {
 				if slat, slon, ok := speedtestCoordinates(server); ok {
-					distance := speedtestDistanceKm(lat, lon, slat, slon)
+					distance := speedtestDistanceKm(*origin.Latitude, *origin.Longitude, slat, slon)
 					server.Distance = &distance
 				} else {
+					// The catalog's distance uses its own estimate of the client location.
 					server.Distance = nil
 				}
 			}
-			seen[base] = true
+			if index, exists := seen[base]; exists {
+				if t.direct && compareSpeedtestDistance(server, servers[index]) < 0 {
+					servers[index] = server
+				}
+				continue
+			}
+			seen[base] = len(servers)
 			servers = append(servers, server)
 		}
 	}
-	if len(servers) == 0 && search == "" {
+	if !succeeded {
+		return nil, directoryErr
+	}
+	if mainland && len(servers) == 0 && search == "" {
 		return nil, errors.New(tbSpeedErrorNoMainland)
 	}
-	slices.SortStableFunc(servers, compareSpeedtestDistance)
-	return servers[:min(len(servers), 10)], nil
-}
-
-func normalizeSpeedtestCitySearch(search string) string {
-	switch strings.TrimSpace(search) {
-	case "乌鲁木齐", "乌鲁木齐市", "烏魯木齊", "烏魯木齊市":
-		return "Urumqi"
-	case "昌吉", "昌吉市", "昌吉州":
-		return "Changji"
-	case "新疆", "新疆维吾尔自治区":
-		return "Xinjiang"
-	case "石河子", "石河子市":
-		return "Shihezi"
-	case "吐鲁番", "吐鲁番市":
-		return "Turpan"
-	default:
-		return strings.TrimSpace(search)
+	if t.direct {
+		slices.SortStableFunc(servers, compareSpeedtestDistance)
+		return servers[:min(len(servers), 10)], nil
 	}
-}
-
-func speedtestCityCenter(name string) (float64, float64, bool) {
-	switch strings.ToLower(normalizeSpeedtestCitySearch(name)) {
-	case "changji":
-		return 44.0159, 87.3041, true
-	case "urumqi", "urumchi", "ürümqi", "wulumuqi":
-		return 43.8256, 87.6168, true
-	case "shihezi":
-		return 44.3023, 86.0369, true
-	case "turpan":
-		return 42.9513, 89.1895, true
-	default:
-		return 0, 0, false
-	}
+	return servers, nil
 }
 
 func speedtestCoordinates(server toolboxSpeedtestNetServer) (float64, float64, bool) {
 	lat, latErr := strconv.ParseFloat(strings.Trim(string(server.Latitude), `"`), 64)
 	lon, lonErr := strconv.ParseFloat(strings.Trim(string(server.Longitude), `"`), 64)
-	if latErr == nil && lonErr == nil && math.Abs(lat) <= 90 && math.Abs(lon) <= 180 && (lat != 0 || lon != 0) {
-		return lat, lon, true
-	}
-	return speedtestCityCenter(server.Name)
+	return lat, lon, latErr == nil && lonErr == nil && validSpeedtestCoordinates(lat, lon)
 }
 
 func speedtestDistanceKm(lat1, lon1, lat2, lon2 float64) float64 {
@@ -1898,13 +1940,14 @@ func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 }
 
 type toolboxSpeedServersParams struct {
-	Search        string `json:"search"`
-	Direct        *bool  `json:"direct,omitempty"`
-	UseSystemDns  bool   `json:"use-system-dns"`
-	ServerCountry string `json:"server-country,omitempty"`
-	WithStatus    bool   `json:"with-status,omitempty"`
-	ServerCity    string `json:"server-city,omitempty"`
-	RequestID     string `json:"request-id,omitempty"`
+	Search        string              `json:"search"`
+	SearchAlias   string              `json:"search-alias,omitempty"`
+	Direct        *bool               `json:"direct,omitempty"`
+	UseSystemDns  bool                `json:"use-system-dns"`
+	ServerCountry string              `json:"server-country,omitempty"`
+	WithStatus    bool                `json:"with-status,omitempty"`
+	Origin        *toolboxSpeedOrigin `json:"origin,omitempty"`
+	RequestID     string              `json:"request-id,omitempty"`
 }
 
 func encodeSpeedtestServerList(servers []toolboxSpeedtestNetServer, status string, withStatus bool) string {
@@ -1948,13 +1991,13 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 		Provider:      "speedtest",
 		UseSystemDns:  params.UseSystemDns,
 		ServerCountry: params.ServerCountry,
-		ServerCity:    params.ServerCity,
+		Origin:        params.Origin,
 	}, direct, box)
 	defer tester.close()
 
 	ctx, cancel := beginToolboxRequest(params.RequestID, 15*time.Second)
 	defer cancel()
-	servers, err := tester.speedtestNetCandidates(ctx, params.Search)
+	servers, err := tester.speedtestNetCandidates(ctx, params.Search, params.SearchAlias)
 	if err != nil {
 		status := "unavailable"
 		switch {

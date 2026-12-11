@@ -20,6 +20,7 @@ type toolboxIPDetailResult struct {
 	CountryCode string `json:"countryCode"`
 	Region      string `json:"region"`
 	City        string `json:"city"`
+	Coordinates string `json:"-"`
 	ISP         string `json:"isp"`
 	Org         string `json:"org"`
 	ASN         string `json:"asn"`
@@ -229,6 +230,7 @@ func queryIpInfoDirect(ctx context.Context, client *http.Client, targetIP string
 		Country string `json:"country"`
 		Region  string `json:"region"`
 		City    string `json:"city"`
+		Loc     string `json:"loc"`
 		Org     string `json:"org"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -252,6 +254,7 @@ func queryIpInfoDirect(ctx context.Context, client *http.Client, targetIP string
 		CountryCode: cc,
 		Region:      strings.TrimSpace(raw.Region),
 		City:        strings.TrimSpace(raw.City),
+		Coordinates: strings.TrimSpace(raw.Loc),
 		ISP:         orgName,
 		Org:         orgName,
 		ASN:         asn,
@@ -394,7 +397,9 @@ func LookupIPDetailDirectJSON(ip string, timeoutMs int32) string {
 	res, err := raceDirectIPQueries(timeout, []func(context.Context) (*toolboxIPDetailResult, error){
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpApiDirect(ctx, client, clean) },
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpSbDirect(ctx, client, clean) },
-		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpInfoDirect(ctx, client, clean) },
+		func(ctx context.Context) (*toolboxIPDetailResult, error) {
+			return queryIpInfoDirect(ctx, client, clean)
+		},
 	})
 	if err != nil {
 		return marshalIPDetailError(err)

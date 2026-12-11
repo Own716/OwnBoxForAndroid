@@ -1,14 +1,23 @@
 package io.nekohasekai.sagernet.ui
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.icu.text.Transliterator
+import android.location.Address
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.telephony.TelephonyManager
@@ -28,8 +37,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.location.LocationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -62,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import libcore.Libcore
 import libcore.ToolboxCallback
@@ -70,6 +83,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.resume
 
 class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
@@ -77,7 +91,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         private const val HISTORY_KEY = "toolbox_speedtest_history"
         private const val DIRECT_SERVER_KEY = "toolbox_speedtest_direct_server"
         private const val PROXY_SERVER_KEY = "toolbox_speedtest_proxy_server"
-        private const val DIRECT_CITY_KEY = "toolbox_speedtest_direct_city"
+        private const val LEGACY_DIRECT_CITY_KEY = "toolbox_speedtest_direct_city"
+        private const val LOCATION_ASKED_KEY = "toolbox_speedtest_location_asked"
+        private const val PENDING_DIRECT_START = "pending_direct_speedtest_start"
         private const val DIRECT_REGION_KEY = "toolbox_speedtest_direct_region"
         private const val DIRECT_SOURCE_KEY = "toolbox_speedtest_direct_source"
         private const val PROXY_SOURCE_KEY = "toolbox_speedtest_proxy_source"
@@ -100,12 +116,6 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         GLOBAL(R.string.toolbox_speed_region_global),
     }
 
-    private enum class DirectCity(val directoryName: String, val label: Int) {
-        AUTO("", R.string.toolbox_speed_city_auto),
-        CHANGJI("Changji", R.string.toolbox_speed_city_changji),
-        URUMQI("Urumqi", R.string.toolbox_speed_city_urumqi),
-    }
-
     private data class DirectoryRequest(val service: ISagerNetService?, val id: String = UUID.randomUUID().toString()) {
         fun cancel() {
             val binder = service
@@ -120,21 +130,21 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var historyRecordedForRun = false
     private var wantDirect = false
     private var directRegion = DirectRegion.AUTO
-    private var directCity = DirectCity.AUTO
     private var metadataRequest: DirectoryRequest? = null
+    private var metadataJob: Job? = null
     private var serverPicker: BottomSheetDialog? = null
     private var offlineStartDialog: androidx.appcompat.app.AlertDialog? = null
     private var nextServer: SpeedTestServerModel? = null
     private var nextServerResolvedAt = 0L
     private var runPinned = false
     private var closing = false
-    private val mainlandNetwork by lazy {
+    private val mainlandNetwork: Boolean get() {
         val phone = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
         val country = runCatching { phone?.networkCountryIso }.getOrNull().orEmpty().ifBlank {
             runCatching { phone?.simCountryIso }.getOrNull().orEmpty()
         }
         val locale = Locale.getDefault()
-        country.ifBlank { locale.country }.equals("CN", ignoreCase = true) ||
+        return country.ifBlank { locale.country }.equals("CN", ignoreCase = true) ||
             (country.isBlank() && locale.country.isBlank() && locale.language == "zh" && locale.script == "Hans")
     }
     private var directSource = "auto"
@@ -152,6 +162,12 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var lastState: SpeedTestStateModel? = null
     private var cancelling = false
     private var runProxyService: ISagerNetService? = null
+    private var directStartAfterPermission: Boolean? = null
+    private val requestSpeedLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        val allowOfflineDirect = directStartAfterPermission
+        directStartAfterPermission = null
+        if (!closing && allowOfflineDirect != null) startSpeedTest(allowOfflineDirect)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,8 +175,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         setContentView(binding.root)
         val regionPreference = DataStore.profileCacheStore.getString(DIRECT_REGION_KEY)
         directRegion = DirectRegion.entries.firstOrNull { it.name == regionPreference } ?: DirectRegion.AUTO
-        val savedCity = DataStore.profileCacheStore.getString(DIRECT_CITY_KEY)
-        directCity = DirectCity.entries.firstOrNull { it.name == savedCity } ?: DirectCity.AUTO
+        if (DataStore.profileCacheStore.getString(LEGACY_DIRECT_CITY_KEY) != null) {
+            DataStore.profileCacheStore.remove(LEGACY_DIRECT_CITY_KEY)
+        }
+        directStartAfterPermission = savedInstanceState?.takeIf { it.containsKey(PENDING_DIRECT_START) }
+            ?.getBoolean(PENDING_DIRECT_START)
         for (useProxy in listOf(false, true)) {
             val stored = DataStore.profileCacheStore.getString(serverPreferenceKey(useProxy)).orEmpty()
             ToolboxModels.parseSpeedTestServers("[$stored]").firstOrNull()?.let { selectedServers[useProxy] = it }
@@ -221,6 +240,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
         connection.connect(this, this)
         probeTargetMetadata()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        directStartAfterPermission?.let { outState.putBoolean(PENDING_DIRECT_START, it) }
     }
 
     private fun primaryColor(): Int = getColorAttr(com.google.android.material.R.attr.colorPrimary)
@@ -389,7 +413,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         useProxy: Boolean,
         server: SpeedTestServerModel? = activeServer(useProxy),
         requestId: String? = null,
-    ): String = JSONObject().apply {
+    ): JSONObject = JSONObject().apply {
         put("provider", effectiveProvider(useProxy))
         put("direct", !useProxy)
         put("streams", streams)
@@ -399,7 +423,6 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         if (requestId != null) put("request-id", requestId)
         if (mainlandDirect(useProxy)) {
             put("server-country", "CN")
-            put("server-city", directCity.directoryName)
         }
         server?.let {
             put("server", JSONObject().apply {
@@ -410,7 +433,94 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 server.distanceKm?.let { put("distance", it) }
             })
         }
-    }.toString()
+    }
+
+    private fun hasSpeedLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private suspend fun currentSpeedLocation(): Location? {
+        if (!hasSpeedLocationPermission()) return null
+        val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val provider = runCatching {
+            listOf("fused", LocationManager.NETWORK_PROVIDER).firstOrNull {
+                it in manager.allProviders && manager.isProviderEnabled(it)
+            }
+        }.getOrNull() ?: return null
+        return withTimeoutOrNull(2_500L) {
+            suspendCancellableCoroutine { continuation ->
+                val signal = androidx.core.os.CancellationSignal()
+                continuation.invokeOnCancellation { signal.cancel() }
+                try {
+                    LocationManagerCompat.getCurrentLocation(
+                        manager, provider, signal, ContextCompat.getMainExecutor(this@ToolboxSpeedTestActivity),
+                    ) { continuation.resume(it) }
+                } catch (_: IllegalArgumentException) {
+                    continuation.resume(null)
+                } catch (_: SecurityException) {
+                    continuation.resume(null)
+                }
+            }
+        }
+    }
+
+    private suspend fun speedLocationAddress(location: Location): Address? {
+        if (Build.VERSION.SDK_INT < 33 || !Geocoder.isPresent()) return null
+        return withTimeoutOrNull(1_200L) {
+            suspendCancellableCoroutine { continuation ->
+                try {
+                    Geocoder(this@ToolboxSpeedTestActivity, Locale.ENGLISH).getFromLocation(
+                        location.latitude, location.longitude, 1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) {
+                                continuation.resume(addresses.firstOrNull())
+                            }
+                            override fun onError(errorMessage: String?) {
+                                continuation.resume(null)
+                            }
+                        },
+                    )
+                } catch (_: IllegalArgumentException) {
+                    continuation.resume(null)
+                } catch (_: SecurityException) {
+                    continuation.resume(null)
+                }
+            }
+        }
+    }
+
+    private suspend fun addCurrentSpeedLocation(params: JSONObject, region: DirectRegion) {
+        if (!params.optBoolean("direct") || params.optString("provider") != "speedtest" || params.has("server")) return
+        val location = currentSpeedLocation() ?: return
+        val address = if (region == DirectRegion.AUTO || params.optString("search").isBlank()) {
+            speedLocationAddress(location)
+        } else {
+            null
+        }
+        params.put("origin", JSONObject().apply {
+            put("latitude", location.latitude)
+            put("longitude", location.longitude)
+            put("city", address?.locality ?: address?.subAdminArea)
+            put("region", address?.adminArea)
+        })
+        if (region == DirectRegion.AUTO) {
+            val country = address?.countryCode
+            if ("CN".equals(country, ignoreCase = true)) params.put("server-country", "CN")
+            else if (!country.isNullOrBlank()) params.remove("server-country")
+        }
+    }
+
+    private fun directorySearchAlias(search: String): String? {
+        val city = search.trim().removeSuffix("市")
+        val hasHan = city.any { it in '\u3400'..'\u9fff' }
+        if (Build.VERSION.SDK_INT < 29 || !hasHan) return null
+        return runCatching {
+            Transliterator.getInstance("Han-Latin; NFD; [:Nonspacing Mark:] Remove; NFC")
+                .transliterate(city).replace(" ", "")
+        }.getOrNull()?.takeIf { it != search && it.isNotBlank() }
+    }
 
     private fun updateServerControl() {
         val canPickServer = (wantDirect || usesProxy()) && effectiveProvider(usesProxy()) == "speedtest"
@@ -472,6 +582,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun probeTargetMetadata() {
         if (closing || running || cancelling) return
+        metadataJob?.cancel()
         metadataRequest?.cancel()
         metadataRequest = null
         val mySeq = ++probeSeq
@@ -489,8 +600,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         probingMetadata = true
         refreshInfoCard()
 
-        val paramsJson = speedTestParams(useProxy, requestId = request.id)
-        lifecycleScope.launch {
+        val params = speedTestParams(useProxy, requestId = request.id)
+        val region = directRegion
+        metadataJob = lifecycleScope.launch {
+            addCurrentSpeedLocation(params, region)
+            val paramsJson = params.toString()
             val raw = withContext(Dispatchers.IO) {
                 runCatching {
                     if (request.service != null) request.service.probeActiveToolboxSpeedTestJson(paramsJson)
@@ -510,7 +624,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                 nextServerResolvedAt = SystemClock.elapsedRealtime()
             }
             probedServerText = when {
-                formatted.isNotBlank() && mainlandDirect(useProxy) && (parsed?.serverDistanceKm ?: 0.0) >= 500.0 ->
+                formatted.isNotBlank() && !useProxy && (parsed?.serverDistanceKm ?: 0.0) >= 500.0 ->
                     getString(R.string.toolbox_speed_distant_candidate, formatted)
                 formatted.isNotBlank() -> getString(R.string.toolbox_speed_automatic_value, formatted)
                 parsed?.error == "no-mainland-server" -> getString(R.string.toolbox_speed_mainland_unavailable)
@@ -637,7 +751,6 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun showSettingsSheet() {
         var region = directRegion
-        var city = directCity
         var streamCount = streams
         var seconds = duration
         var transport = protocol
@@ -693,12 +806,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             region = DirectRegion.entries[index]
         }
 
-        addSectionTitle(R.string.toolbox_speed_city_title)
-        buildSegmentedRow(DirectCity.entries.map { getString(it.label) }, city.ordinal) { index ->
-            city = DirectCity.entries[index]
-        }
         root.addView(TextView(this).apply {
-            setText(R.string.toolbox_speed_city_help)
+            setText(R.string.toolbox_speed_location_help)
             setTextColor(textSec)
             textSize = 12f
             setPadding(0, dp2px(6), 0, 0)
@@ -743,10 +852,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             .setView(scroll)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.toolbox_speed_apply) { _, _ ->
-                if (directRegion != region || directCity != city) pinServer(false, null)
+                if (directRegion != region) pinServer(false, null)
                 directRegion = region
-                directCity = city
-                DataStore.profileCacheStore.putString(DIRECT_CITY_KEY, city.name)
                 streams = streamCount
                 duration = seconds
                 protocol = transport
@@ -862,6 +969,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         var fetchSeq = 0
         var listStatus = "ok"
         var listRequest: DirectoryRequest? = null
+        var listJob: Job? = null
         var searchDelay: Job? = null
         lateinit var fetchServers: (String) -> Unit
 
@@ -1034,6 +1142,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         fetchServers = { query ->
             searchDelay?.cancel()
             searchDelay = null
+            listJob?.cancel()
             listRequest?.cancel()
             val request = DirectoryRequest(pickerSvc?.takeIf { useProxy })
             listRequest = request
@@ -1043,20 +1152,17 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             progress.isVisible = true
             renderList(query)
 
-            val paramsJson = JSONObject().apply {
-                put("provider", "speedtest")
-                put("search", query.trim())
-                put("direct", !useProxy)
+            val search = query.trim()
+            val region = directRegion
+            val params = speedTestParams(useProxy, server = null, requestId = request.id).apply {
+                put("search", search)
                 put("with-status", true)
-                put("request-id", request.id)
-                put("use-system-dns", useSystemDns)
-                if (mainlandDirect(useProxy)) {
-                    put("server-country", "CN")
-                    put("server-city", directCity.directoryName)
-                }
-            }.toString()
+            }
 
-            lifecycleScope.launch(Dispatchers.IO) {
+            listJob = lifecycleScope.launch(Dispatchers.IO) {
+                directorySearchAlias(search)?.let { params.put("search-alias", it) }
+                addCurrentSpeedLocation(params, region)
+                val paramsJson = params.toString()
                 val raw = runCatching {
                     if (request.service != null) request.service.listActiveToolboxSpeedTestServersJson(paramsJson)
                     else Libcore.listToolboxSpeedTestServers(paramsJson)
@@ -1074,7 +1180,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
                     isFetching = false
                     progress.isVisible = false
                     if (parsed.isNotEmpty()) {
-                        val regionLabel = if (mainlandDirect(useProxy)) {
+                        val regionLabel = if (params.optString("server-country") == "CN") {
                             getString(R.string.toolbox_speed_region_mainland)
                         } else getString(R.string.toolbox_speed_region_global)
                         directorySummary.text = getString(
@@ -1096,6 +1202,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString().orEmpty()
+                listJob?.cancel()
                 listRequest?.cancel()
                 listRequest = null
                 fetchSeq++
@@ -1127,6 +1234,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         dialog.setContentView(container)
         dialog.setOnDismissListener {
             searchDelay?.cancel()
+            listJob?.cancel()
             listRequest?.cancel()
             listRequest = null
             fetchSeq++
@@ -1305,14 +1413,28 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
         val pinned = activeServer(useProxyInBg)
-        val freshCandidate = nextServer?.takeIf {
-            SystemClock.elapsedRealtime() - nextServerResolvedAt < 45_000 && effectiveProvider(useProxyInBg) == "speedtest"
+        if (!useProxyInBg && pinned == null && effectiveProvider(false) == "speedtest" &&
+            !hasSpeedLocationPermission() && !DataStore.profileCacheStore.getBoolean(LOCATION_ASKED_KEY, false)
+        ) {
+            DataStore.profileCacheStore.putBoolean(LOCATION_ASKED_KEY, true)
+            directStartAfterPermission = allowOfflineDirect
+            requestSpeedLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            return
         }
-        val paramsJson = speedTestParams(useProxyInBg, server = pinned ?: freshCandidate)
+        if (directStartAfterPermission != null) return
+        val freshCandidate = nextServer?.takeIf {
+            useProxyInBg && SystemClock.elapsedRealtime() - nextServerResolvedAt < 45_000 &&
+                effectiveProvider(useProxyInBg) == "speedtest"
+        }
+        val params = speedTestParams(useProxyInBg, server = pinned ?: freshCandidate)
+        val region = directRegion
         runPinned = pinned != null
         if (!useProxyInBg) {
             binding.speedNodeText.setText(R.string.direct)
             binding.speedRuleText.setText(R.string.toolbox_direct_bypass_vpn)
+            if (pinned == null && params.optString("provider") == "speedtest") {
+                binding.speedServerText.setText(R.string.toolbox_speed_probing)
+            }
         }
         binding.speedSourceBadge.text = providerDisplayName(effectiveProvider(useProxyInBg))
         runProxyService = svc?.takeIf { useProxyInBg }
@@ -1321,6 +1443,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         activeJob?.cancel()
         val mySeq = ++runSeq
         probeSeq++
+        metadataJob?.cancel()
         metadataRequest?.cancel()
         metadataRequest = null
         probingMetadata = false
@@ -1346,6 +1469,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val deadline = SystemClock.elapsedRealtime() + (duration * 2L + 50L) * 1000L
 
         activeJob = runOnDefaultDispatcher {
+            addCurrentSpeedLocation(params, region)
+            if (!isActive) return@runOnDefaultDispatcher
+            val paramsJson = params.toString()
             if (useProxyInBg) {
                 val service = checkNotNull(svc)
                 val started = synchronized(proxyStartLock) {
@@ -1636,6 +1762,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         closing = true
         offlineStartDialog?.dismiss()
         serverPicker?.dismiss()
+        metadataJob?.cancel()
         metadataRequest?.cancel()
         metadataRequest = null
         val shouldCancel = running
