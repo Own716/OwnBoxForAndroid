@@ -108,8 +108,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private data class DirectoryRequest(val service: ISagerNetService?, val id: String = UUID.randomUUID().toString()) {
         fun cancel() {
-            if (service == null) Libcore.cancelToolboxRequest(id)
-            else runCatching { service.cancelToolboxRequest(id) }
+            val binder = service
+            if (binder == null) Libcore.cancelToolboxRequest(id)
+            else runCatching { binder.cancelToolboxRequest(id) }
         }
     }
 
