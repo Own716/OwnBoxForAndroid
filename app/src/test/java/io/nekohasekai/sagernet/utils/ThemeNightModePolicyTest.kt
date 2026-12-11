@@ -141,13 +141,18 @@ class ThemeNightModePolicyTest {
             val styleEnd = themesXml.indexOf("</style>", styleStart)
             assertTrue("$styleName must close cleanly", styleEnd > styleStart)
             val styleBlock = themesXml.substring(styleStart, styleEnd)
+            val expectedOnPrimary = if (styleName.endsWith(".Grey")) {
+                "@color/color_grey_theme_on_primary"
+            } else {
+                "@color/black"
+            }
             assertTrue(
-                "$styleName must set colorOnPrimary to @color/black",
-                styleBlock.contains("<item name=\"colorOnPrimary\">@color/black</item>"),
+                "$styleName must use a readable colorOnPrimary",
+                styleBlock.contains("<item name=\"colorOnPrimary\">$expectedOnPrimary</item>"),
             )
             assertTrue(
-                "$styleName must set colorOnPrimarySurface to @color/black",
-                styleBlock.contains("<item name=\"colorOnPrimarySurface\">@color/black</item>") ||
+                "$styleName must use a readable colorOnPrimarySurface",
+                styleBlock.contains("<item name=\"colorOnPrimarySurface\">$expectedOnPrimary</item>") ||
                     styleName.contains("Yellow"),
             )
         }
@@ -181,3 +186,4 @@ class ThemeNightModePolicyTest {
         )
     }
 }
+
