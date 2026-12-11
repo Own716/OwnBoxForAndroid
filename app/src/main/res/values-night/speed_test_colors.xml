@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="speed_accent">#A7D1FF</color>
+    <color name="speed_upload">#E0B6F0</color>
+    <color name="speed_success">#97D5AC</color>
+    <color name="speed_error">#FFB4B8</color>
+    <color name="speed_card_outline">#1AFFFFFF</color>
+</resources>

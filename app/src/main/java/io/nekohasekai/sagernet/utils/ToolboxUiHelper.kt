@@ -298,20 +298,16 @@ object ToolboxUiHelper {
         idleBgColor: Int,
         idleText: CharSequence,
         stopText: CharSequence,
+        runningBgColor: Int = 0xFFC62828.toInt(),
+        idleForeground: Int = resolveHighContrastForeground(idleBgColor),
+        runningForeground: Int = resolveHighContrastForeground(runningBgColor),
     ) {
-        val stopRed = Color.parseColor("#C62828")
-        if (isRunning) {
-            button.backgroundTintList = ColorStateList.valueOf(stopRed)
-            button.setTextColor(Color.WHITE)
-            button.iconTint = ColorStateList.valueOf(Color.WHITE)
-            button.text = stopText
-        } else {
-            val fg = resolveHighContrastForeground(idleBgColor)
-            button.backgroundTintList = ColorStateList.valueOf(idleBgColor)
-            button.setTextColor(fg)
-            button.iconTint = ColorStateList.valueOf(fg)
-            button.text = idleText
-        }
+        val fill = if (isRunning) runningBgColor else idleBgColor
+        val foreground = if (isRunning) runningForeground else idleForeground
+        button.backgroundTintList = ColorStateList.valueOf(fill)
+        button.setTextColor(foreground)
+        button.iconTint = ColorStateList.valueOf(foreground)
+        button.text = if (isRunning) stopText else idleText
     }
 
     fun styleSegmentedGroup(buttons: List<TextView>, selectedIndex: Int, context: Context) {

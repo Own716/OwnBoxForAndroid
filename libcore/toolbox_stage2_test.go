@@ -337,6 +337,35 @@ func TestToolboxSpeedTestAgainstLoopbackHTTP(t *testing.T) {
 	}
 }
 
+func TestToolboxSpeedRejectsUnacknowledgedUpload(t *testing.T) {
+	chunk := bytes.Repeat([]byte("X"), 256*1024)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latency":
+			w.WriteHeader(http.StatusNoContent)
+		case "/download":
+			_, _ = w.Write(chunk)
+		case "/upload":
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Duration: 3, Streams: 1}, true, nil)
+	tester.baseURL = server.URL
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	tester.run(ctx)
+
+	result := tester.snapshot()
+	if result.Error != tbSpeedUploadIncomplete || result.Download <= 0 || result.Upload != 0 {
+		t.Fatalf("rejected upload must not count as a successful result: %+v", result)
+	}
+}
+
 func TestToolboxSpeedProbeDoesNotPolluteGlobalState(t *testing.T) {
 	sentinel := ToolboxSpeedTestState{
 		Serial:   999,
@@ -553,5 +582,93 @@ func TestToolboxSpeedtestAutoPickSkipsBrokenDownloadServer(t *testing.T) {
 	picked, ok := tester.selectHealthySpeedtestServer(context.Background(), servers)
 	if !ok || picked.Host != healthy.URL {
 		t.Fatalf("expected healthy server %s, got ok=%v picked=%+v", healthy.URL, ok, picked)
+	}
+}
+
+func TestMainlandSpeedtestCandidatesUseNearbyLocationAndCarrier(t *testing.T) {
+	const kunshan = `{"host":"kunshan.invalid","name":"Kunshan","cc":"CN","sponsor":"China Mobile","distance":0,"lat":31.38,"lon":120.98}`
+	cases := []struct {
+		name      string
+		geo       string
+		manual    string
+		query     string
+		nearby    string
+		wantFirst string
+	}{
+		{
+			name:  "Beijing with Unicom",
+			geo:   `{"ip":"192.0.2.1","country_code":"CN","city":"北京市","latitude":39.9042,"longitude":116.4074,"isp":"China Unicom"}`,
+			query: "Beijing",
+			nearby: `{"host":"mobile.invalid","name":"Beijing","cc":"CN","sponsor":"China Mobile","lat":39.905,"lon":116.4074},
+				{"host":"unicom.invalid","name":"Beijing","cc":"CN","sponsor":"中国联通","lat":39.92,"lon":116.4074}`,
+			wantFirst: "unicom.invalid",
+		},
+		{
+			name:      "Changji when nearest available is Urumqi",
+			geo:       `{"ip":"192.0.2.1","country_code":"CN","city":"昌吉市","region":"Xinjiang","latitude":44.016,"longitude":87.304}`,
+			query:     "Urumqi",
+			nearby:    `{"host":"urumqi.invalid","name":"乌鲁木齐","cc":"CN","sponsor":"China Telecom"}`,
+			wantFirst: "urumqi.invalid",
+		},
+		{
+			name:      "Manual Beijing takes precedence over IP location",
+			geo:       `{"ip":"192.0.2.1","country_code":"CN","city":"Kunshan","latitude":31.38,"longitude":120.98}`,
+			manual:    "北京",
+			query:     "Beijing",
+			nearby:    `{"host":"beijing.invalid","name":"Beijing","cc":"CN","sponsor":"China Mobile"}`,
+			wantFirst: "beijing.invalid",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
+				Provider: "speedtest", ServerCountry: "auto", ServerCity: tc.manual,
+			}, true, nil)
+			defer tester.close()
+			tester.client = &http.Client{Transport: toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+				body := "[]"
+				switch {
+				case req.URL.Hostname() == "api-ipv4.ip.sb":
+					body = tc.geo
+				case req.URL.Query().Get("search") == tc.query:
+					body = "[" + tc.nearby + "]"
+				case req.URL.Query().Get("search") == "", req.URL.Query().Get("search") == "China":
+					body = "[" + kunshan + "]"
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			servers, err := tester.speedtestNetCandidates(context.Background(), "")
+			if err != nil || len(servers) < 2 || servers[0].Host != tc.wantFirst {
+				t.Fatalf("incorrect nearby priority: %+v, %v", servers, err)
+			}
+			if servers[len(servers)-1].Distance == nil || *servers[len(servers)-1].Distance < 500 {
+				t.Fatalf("directory distance was not recomputed for Kunshan: %+v", servers)
+			}
+		})
+	}
+}
+
+func TestMainlandSpeedtestWithoutLocationFallsBackToMeasuredLatency(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest", ServerCountry: "CN"}, true, nil)
+	defer tester.close()
+	tester.client = &http.Client{Transport: toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Hostname() {
+		case "api-ipv4.ip.sb":
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+		case "www.speedtest.net":
+			body := `[{"host":"kunshan.invalid","cc":"CN","distance":0},{"host":"beijing.invalid","cc":"CN","distance":1200}]`
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		default:
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", 4096)))}, nil
+		}
+	})}
+	servers, err := tester.speedtestNetCandidates(context.Background(), "")
+	if err != nil || len(servers) != 2 || servers[0].Distance != nil || servers[1].Distance != nil {
+		t.Fatalf("unverified directory distances leaked into fallback: %+v, %v", servers, err)
+	}
+	servers[0].Latency, servers[1].Latency = 90, 12
+	picked, ok := tester.selectHealthySpeedtestServer(context.Background(), servers)
+	if !ok || picked.Host != "beijing.invalid" {
+		t.Fatalf("expected fastest reachable server, got %+v", picked)
 	}
 }

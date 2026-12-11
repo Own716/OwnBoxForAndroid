@@ -2,156 +2,199 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutNetworkBinding
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
-import io.nekohasekai.sagernet.ktx.onMainDispatcher
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.utils.BackupHelper
 import io.nekohasekai.sagernet.utils.DnsLeakTester
-import io.nekohasekai.sagernet.utils.ToolboxUiHelper
-import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.utils.SendLog
 
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
+    private var moreExpanded = false
 
     override fun name0() = app.getString(R.string.tools_network)
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("moreToolsExpanded", moreExpanded)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
         val binding = LayoutNetworkBinding.bind(view)
-        val primary = requireContext().getColorAttr(com.google.android.material.R.attr.colorPrimary)
-        val badgeRadius = dp2px(12).toFloat()
+        val context = requireContext()
+        val foreground = context.getColorAttr(com.google.android.material.R.attr.colorOnSurface)
+        val secondary = context.getColorAttr(com.google.android.material.R.attr.colorOnSurfaceVariant)
 
-        listOf(
-            binding.iconLocalPing,
-            binding.iconTraceroute,
-            binding.iconDnsQuery,
-            binding.iconStun,
-            binding.iconSpeedTest,
-            binding.iconIperf,
-            binding.iconAgeTool,
-            binding.iconIpLookup,
-            binding.iconRouteTrace,
-            binding.iconRulesetLookup,
-            binding.iconLanSharing,
-            binding.iconDnsLeak,
-            binding.iconCrashLog,
-            binding.iconLocalBackup,
-        ).forEach { badge ->
-            badge.background = ToolboxUiHelper.makeIconBadgeDrawable(primary, badgeRadius)
+        fun divider(parent: LinearLayout) {
+            parent.addView(View(context).apply {
+                setBackgroundColor(ColorUtils.setAlphaComponent(foreground, 24))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp2px(1)).apply {
+                marginStart = dp2px(52)
+                marginEnd = dp2px(14)
+            })
         }
 
-        binding.localPingCard.setOnClickListener {
-            startActivity(Intent(requireContext(), LocalPingActivity::class.java))
+        fun row(
+            parent: LinearLayout,
+            @StringRes label: Int,
+            @DrawableRes icon: Int,
+            index: Int = -1,
+            onClick: ((View) -> Unit)? = null,
+        ): ImageView {
+            val item = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp2px(55)
+                setPaddingRelative(dp2px(16), dp2px(8), dp2px(14), dp2px(8))
+                val selectable = TypedValue()
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)
+                setBackgroundResource(selectable.resourceId)
+                isFocusable = true
+                onClick?.let { setOnClickListener(it) }
+            }
+            item.addView(ImageView(context).apply {
+                setImageResource(icon)
+                setColorFilter(secondary)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp2px(22), dp2px(22)))
+            item.addView(TextView(context).apply {
+                setText(label)
+                TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_MaterialComponents_Subtitle1)
+                setTextColor(foreground)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp2px(14)
+                marginEnd = dp2px(8)
+            })
+            val indicator = ImageView(context).apply {
+                setImageResource(R.drawable.ic_chevron_right_24)
+                setColorFilter(secondary)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            item.addView(indicator, LinearLayout.LayoutParams(dp2px(20), dp2px(20)))
+            parent.addView(item, index)
+            return indicator
         }
 
-        binding.tracerouteCard.setOnClickListener {
-            startActivity(Intent(requireContext(), TracerouteActivity::class.java))
+        fun tool(parent: LinearLayout, @StringRes label: Int, @DrawableRes icon: Int, activity: Class<*>) {
+            if (parent === binding.advancedTools || parent.childCount > 0) divider(parent)
+            row(parent, label, icon) { startActivity(Intent(context, activity)) }
         }
 
-        binding.dnsQueryCard.setOnClickListener {
-            startActivity(Intent(requireContext(), DnsQueryActivity::class.java))
+        tool(binding.commonTools, R.string.toolbox_speed_test, R.drawable.ic_baseline_speed_24, ToolboxSpeedTestActivity::class.java)
+        tool(binding.commonTools, R.string.toolbox_local_ping, R.drawable.ic_baseline_show_chart_24, LocalPingActivity::class.java)
+        tool(binding.commonTools, R.string.toolbox_dns_query, R.drawable.ic_action_dns, DnsQueryActivity::class.java)
+
+        val advanced = binding.advancedTools
+        tool(advanced, R.string.toolbox_ip_lookup, R.drawable.ic_baseline_search_24, IpLookupActivity::class.java)
+        tool(advanced, R.string.toolbox_traceroute, R.drawable.ic_baseline_multiline_chart_24, TracerouteActivity::class.java)
+        tool(advanced, R.string.stun_test, R.drawable.ic_baseline_nat_24, StunActivity::class.java)
+        tool(advanced, R.string.toolbox_iperf, R.drawable.ic_baseline_compare_arrows_24, IperfActivity::class.java)
+        tool(advanced, R.string.toolbox_route_trace, R.drawable.ic_baseline_add_road_24, RouteTraceActivity::class.java)
+        tool(advanced, R.string.toolbox_ruleset_lookup, R.drawable.ic_baseline_rule_folder_24, RuleSetLookupActivity::class.java)
+        tool(advanced, R.string.lan_sharing, R.drawable.ic_social_share, LanSharingActivity::class.java)
+        tool(advanced, R.string.toolbox_age_tool, R.drawable.ic_baseline_lock_24, AgeToolActivity::class.java)
+
+        divider(advanced)
+        val dnsReport = TextView(context).apply {
+            TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_MaterialComponents_Body2)
+            setTextColor(foreground)
+            setTextIsSelectable(true)
+            setPaddingRelative(dp2px(16), 0, dp2px(16), dp2px(12))
+            isVisible = false
+            ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
         }
-
-        binding.stunCard.setOnClickListener {
-            startActivity(Intent(requireContext(), StunActivity::class.java))
-        }
-
-        binding.speedTestCard.setOnClickListener {
-            startActivity(Intent(requireContext(), ToolboxSpeedTestActivity::class.java))
-        }
-
-        binding.iperfCard.setOnClickListener {
-            startActivity(Intent(requireContext(), IperfActivity::class.java))
-        }
-
-        binding.ageToolCard.setOnClickListener {
-            startActivity(Intent(requireContext(), AgeToolActivity::class.java))
-        }
-
-        binding.ipLookupCard.setOnClickListener {
-            startActivity(Intent(requireContext(), IpLookupActivity::class.java))
-        }
-
-        binding.routeTraceCard.setOnClickListener {
-            startActivity(Intent(requireContext(), RouteTraceActivity::class.java))
-        }
-
-        binding.rulesetLookupCard.setOnClickListener {
-            startActivity(Intent(requireContext(), RuleSetLookupActivity::class.java))
-        }
-
-        binding.lanSharingCard.setOnClickListener {
-            startActivity(Intent(requireContext(), LanSharingActivity::class.java))
-        }
-
-        binding.dnsLeakTest.setOnClickListener {
-            binding.dnsLeakResult.visibility = View.VISIBLE
-            binding.dnsLeakResult.text = getString(R.string.testing_dns)
-            binding.dnsLeakTest.isEnabled = false
-
-            runOnDefaultDispatcher {
-                val reportText = try {
-                    DnsLeakTester.formatReport(requireContext(), DnsLeakTester.runFullCheck())
-                } catch (e: Exception) {
-                    getString(R.string.dns_leak_failed_format, e.message ?: e.javaClass.simpleName)
-                }
-
-                onMainDispatcher {
-                    if (!isAdded || getView() == null) return@onMainDispatcher
-                    binding.dnsLeakResult.text = reportText
-                    binding.dnsLeakTest.isEnabled = true
+        row(advanced, R.string.tools_dns_leak, R.drawable.ic_baseline_security_24) { item ->
+            dnsReport.isVisible = true
+            dnsReport.setText(R.string.testing_dns)
+            item.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    dnsReport.text = DnsLeakTester.formatReport(context, DnsLeakTester.runFullCheck())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    dnsReport.text = getString(R.string.dns_leak_failed_format, error.message ?: error.javaClass.simpleName)
+                } finally {
+                    item.isEnabled = true
                 }
             }
         }
+        advanced.addView(dnsReport)
 
-        binding.exportCrashLogCard.setOnClickListener {
-            val context = requireContext()
-            binding.exportCrashLogCard.isEnabled = false
+        divider(advanced)
+        row(advanced, R.string.export_crash_log, R.drawable.ic_baseline_bug_report_24) { item ->
+            item.isEnabled = false
             val progress = Snackbar.make(view, R.string.diagnostics_log_exporting, Snackbar.LENGTH_INDEFINITE)
             val job = viewLifecycleOwner.lifecycleScope.launch {
                 try {
                     SendLog.sendLog(context, "OWN_Diagnostics")
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Logs.w(e)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Logs.w(error)
                     Snackbar.make(view, R.string.diagnostics_log_export_failed, Snackbar.LENGTH_LONG).show()
                 } finally {
                     progress.dismiss()
-                    binding.exportCrashLogCard.isEnabled = true
+                    item.isEnabled = true
                 }
             }
             progress.setAction(android.R.string.cancel) { job.cancel() }.show()
         }
 
-        binding.localBackupCard.setOnClickListener {
-            runOnDefaultDispatcher {
-                val success = BackupHelper.autoBackupLocal()
-                onMainDispatcher {
-                    if (!isAdded || getView() == null) return@onMainDispatcher
-                    val message = if (success) {
-                        getString(R.string.backup_local_success)
-                    } else {
-                        getString(R.string.backup_local_failed)
-                    }
-                    val hostActivity = activity as? MainActivity
-                    if (hostActivity != null) {
-                        hostActivity.snackbar(message).setDuration(Snackbar.LENGTH_SHORT).show()
-                    } else {
-                        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
-                    }
+        divider(advanced)
+        row(advanced, R.string.auto_backup_local, R.drawable.baseline_save_24) { item ->
+            item.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val success = withContext(Dispatchers.IO) { BackupHelper.autoBackupLocal() }
+                    val message = if (success) R.string.backup_local_success else R.string.backup_local_failed
+                    val snackbar = (activity as? MainActivity)?.snackbar(message)
+                        ?: Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT)
+                    snackbar.setDuration(Snackbar.LENGTH_SHORT).show()
+                } finally {
+                    item.isEnabled = true
                 }
             }
         }
+
+        moreExpanded = savedInstanceState?.getBoolean("moreToolsExpanded") ?: moreExpanded
+        fun updateMore(indicator: ImageView) {
+            advanced.isVisible = moreExpanded
+            indicator.setImageResource(
+                if (moreExpanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24
+            )
+            ViewCompat.setStateDescription(indicator.parent as View, getString(
+                if (moreExpanded) R.string.details_expanded else R.string.details_collapsed
+            ))
+        }
+        val indicator = row(binding.moreTools, R.string.toolbox_more_tools, R.drawable.ic_more_horiz, index = 0)
+        (indicator.parent as View).setOnClickListener {
+            moreExpanded = !moreExpanded
+            updateMore(indicator)
+        }
+        updateMore(indicator)
     }
 }

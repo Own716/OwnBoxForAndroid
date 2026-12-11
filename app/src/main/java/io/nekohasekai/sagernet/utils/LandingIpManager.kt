@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
 import android.content.Intent
+import com.google.common.net.InetAddresses
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
@@ -272,7 +273,7 @@ object LandingIpManager {
         }
     }
 
-    suspend fun lookupIpGeo(rawIp: String): ConnectionIpGeo? {
+    suspend fun lookupIpGeo(rawIp: String, allowDirectLookup: Boolean = false): ConnectionIpGeo? {
         val cleanIp = rawIp.trim().removePrefix("[").removeSuffix("]").substringBefore("%").trim()
         if (cleanIp.isEmpty() || !cleanIp.isIpAddress()) return null
         if (isPrivateOrLocalIp(cleanIp)) {
@@ -283,15 +284,29 @@ object LandingIpManager {
         return withContext(Dispatchers.IO) {
             val startTime = System.currentTimeMillis()
             val ua = USER_AGENT
-            val info = withTimeoutOrNull(4500L) {
-                fetchFromIpApiCom(cleanIp, "", ua, startTime)
-                    ?: fetchFromIpLocate(cleanIp, "", ua, startTime)
-                    ?: fetchFromGeoJs(cleanIp, "", ua, startTime)
-            } ?: return@withContext null
+            val address = runCatching { InetAddresses.forString(cleanIp) }.getOrNull()
+                ?: return@withContext null
+            fun verified(info: LandingIpInfo?): LandingIpInfo? {
+                return info?.takeIf {
+                    runCatching { InetAddresses.forString(it.ip) }.getOrNull() == address
+                }
+            }
+            val info = if (allowDirectLookup && !DataStore.serviceState.connected) {
+                verified(queryIpBasicDetail(cleanIp, allowDirectFallback = true).getOrNull())
+            } else withTimeoutOrNull(4500L) {
+                raceFirstNonNull(
+                    listOf(
+                        0L to { verified(fetchFromIpLocate(cleanIp, "", ua, startTime)) },
+                        200L to { verified(fetchFromGeoJs(cleanIp, "", ua, startTime)) },
+                        450L to { verified(fetchFromIpApiCom(cleanIp, "", ua, startTime)) },
+                    )
+                )
+            }
+            if (info == null) return@withContext null
 
             val location = buildString {
                 if (info.countryFlag.isNotBlank()) append(info.countryFlag).append(' ')
-                val locText = listOf(info.city, info.country)
+                val locText = listOf(info.city, info.region, info.country)
                     .filter { it.isNotBlank() }
                     .distinct()
                     .joinToString(", ")
@@ -302,7 +317,7 @@ object LandingIpManager {
                 ip = cleanIp,
                 asn = info.asn,
                 location = location,
-                org = info.org.ifBlank { info.isp },
+                org = info.isp.ifBlank { info.org },
                 isPrivate = false,
                 source = info.source,
                 queryTimestamp = info.queryTimestamp,

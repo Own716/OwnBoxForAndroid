@@ -26,6 +26,8 @@ type toolboxIPDetailResult struct {
 	Source      string `json:"source"`
 	LatencyMs   int64  `json:"latencyMs"`
 	Error       string `json:"error,omitempty"`
+	latitude    *float64
+	longitude   *float64
 }
 
 func newProtectedHTTPClientWithFamily(timeout time.Duration, ipv4Only bool) *http.Client {
@@ -123,15 +125,17 @@ func queryIpSbDirect(ctx context.Context, client *http.Client, targetIP string) 
 		return nil, err
 	}
 	var raw struct {
-		IP           string `json:"ip"`
-		Country      string `json:"country"`
-		CountryCode  string `json:"country_code"`
-		Region       string `json:"region"`
-		City         string `json:"city"`
-		ISP          string `json:"isp"`
-		Organization string `json:"organization"`
-		ASN          int64  `json:"asn"`
-		ASNOrg       string `json:"asn_organization"`
+		Latitude     *float64 `json:"latitude"`
+		Longitude    *float64 `json:"longitude"`
+		IP           string   `json:"ip"`
+		Country      string   `json:"country"`
+		CountryCode  string   `json:"country_code"`
+		Region       string   `json:"region"`
+		City         string   `json:"city"`
+		ISP          string   `json:"isp"`
+		Organization string   `json:"organization"`
+		ASN          int64    `json:"asn"`
+		ASNOrg       string   `json:"asn_organization"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, err
@@ -154,6 +158,8 @@ func queryIpSbDirect(ctx context.Context, client *http.Client, targetIP string) 
 		Org:         org,
 		ASN:         asn,
 		Source:      "ip.sb",
+		latitude:    raw.Latitude,
+		longitude:   raw.Longitude,
 		LatencyMs:   max(1, time.Since(started).Milliseconds()),
 	}, nil
 }
@@ -394,7 +400,9 @@ func LookupIPDetailDirectJSON(ip string, timeoutMs int32) string {
 	res, err := raceDirectIPQueries(timeout, []func(context.Context) (*toolboxIPDetailResult, error){
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpApiDirect(ctx, client, clean) },
 		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpSbDirect(ctx, client, clean) },
-		func(ctx context.Context) (*toolboxIPDetailResult, error) { return queryIpInfoDirect(ctx, client, clean) },
+		func(ctx context.Context) (*toolboxIPDetailResult, error) {
+			return queryIpInfoDirect(ctx, client, clean)
+		},
 	})
 	if err != nil {
 		return marshalIPDetailError(err)

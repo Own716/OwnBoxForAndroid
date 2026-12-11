@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 // ToolboxCallback streams real-time JSON state updates to Android UI.
@@ -101,6 +103,15 @@ func toolboxParseTarget(raw string) (string, netip.Addr, bool) {
 		}
 	}
 
+	// Keep existing ASCII host syntax (including local underscore names).
+	// DNS and route matching both need the ASCII form for international names.
+	if strings.IndexFunc(text, func(r rune) bool { return r > 127 }) >= 0 {
+		ascii, err := idna.Lookup.ToASCII(text)
+		if err != nil {
+			return "", netip.Addr{}, false
+		}
+		text = ascii
+	}
 	text = strings.TrimSuffix(strings.TrimSpace(text), ".")
 	if text == "" || len(text) > 253 {
 		return "", netip.Addr{}, false

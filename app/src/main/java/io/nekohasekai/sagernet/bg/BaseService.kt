@@ -403,6 +403,7 @@ class BaseService {
                 val traces = (0 until (active?.length() ?: 0)).mapNotNull { index ->
                     val item = active?.optJSONObject(index) ?: return@mapNotNull null
                     if (!item.optBoolean("active", false)) return@mapNotNull null
+                    if (item.optLong("upload") <= 0 && item.optLong("download") <= 0) return@mapNotNull null
                     val chain = item.optJSONArray("chains") ?: return@mapNotNull null
                     val tags = (0 until minOf(chain.length(), 23)).map { chain.optString(it) }.filter { it.isNotBlank() }
                     val measuredGroup = item.optString("strategyGroup")
@@ -460,7 +461,7 @@ class BaseService {
                             }
                         }))
                 }
-                if (current.proxy !== proxy || current.state != State.Connected ||
+                if (data !== current || current.proxy !== proxy || current.state != State.Connected ||
                     proxy.profile.id != currentProfileId || proxy.box !== box || monitor != DataStore.enableConnectionsMonitor
                 ) return ""
                 JSONObject().put("rows", rows).put("total", summary.total)

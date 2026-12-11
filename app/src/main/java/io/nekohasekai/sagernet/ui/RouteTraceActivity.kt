@@ -57,6 +57,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
     private var network = "tcp"
     private var port = 443
     private var matchedOnly = false
+    private var tracingMode: Boolean? = null
     private var lastRouteResult: RouteTraceResultModel? = null
     private var lastDnsResult: DnsTraceResultModel? = null
     private var copyMenuItem: MenuItem? = null
@@ -288,6 +289,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun runTrace() {
+        if (tracingMode != null) return
         val target = binding.targetInput.text?.toString()?.trim().orEmpty()
         if (target.isEmpty()) {
             Toast.makeText(this, R.string.toolbox_route_trace_hint, Toast.LENGTH_SHORT).show()
@@ -314,23 +316,39 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             put("port", port)
         }.toString()
 
+        tracingMode = isDns
+        renderActiveResult()
         lifecycleScope.launch {
             val raw = withContext(Dispatchers.IO) {
                 if (isDns) {
-                    runCatching { svc.traceActiveDnsJson(reqJson) }.getOrDefault("")
+                    runCatching { svc.traceActiveDnsJson(reqJson) }.getOrDefault("""{"error":"failed"}""")
                 } else {
-                    runCatching { svc.traceActiveRouteJson(reqJson) }.getOrDefault("")
+                    runCatching { svc.traceActiveRouteJson(reqJson) }.getOrDefault("""{"error":"failed"}""")
                 }
             }
+            tracingMode = null
             binding.submitBtn.isEnabled = true
             binding.submitBtn.alpha = 1f
 
             if (isDns) {
-                lastDnsResult = ToolboxModels.parseDnsTraceResult(raw)
+                lastDnsResult = ToolboxModels.parseDnsTraceResult(raw.ifBlank { """{"error":"failed"}""" })
             } else {
-                lastRouteResult = ToolboxModels.parseRouteTraceResult(raw)
+                lastRouteResult = ToolboxModels.parseRouteTraceResult(raw.ifBlank { """{"error":"failed"}""" })
             }
             renderActiveResult()
+        }
+    }
+
+    private fun traceError(error: String): String = when (error) {
+        "invalid" -> getString(if (dnsMode) R.string.toolbox_route_trace_invalid_dns else R.string.toolbox_route_trace_invalid_route)
+        "stopped" -> getString(R.string.toolbox_not_connected_hint)
+        "failed" -> getString(R.string.toolbox_route_trace_request_failed)
+        else -> error
+    }
+
+    private fun addAsciiName(host: String, color: Int) {
+        if (host.split('.').any { it.startsWith("xn--") }) {
+            addDetailText(getString(R.string.toolbox_route_trace_ascii, host), color)
         }
     }
 
@@ -340,6 +358,14 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         val primaryText = getColorAttr(android.R.attr.textColorPrimary)
         binding.heroDetailsContainer.removeAllViews()
         binding.stepsContainer.removeAllViews()
+        if (tracingMode == dnsMode) {
+            copyMenuItem?.isVisible = false
+            binding.heroLabel.setText(R.string.toolbox_route_trace_working)
+            binding.heroSub.text = binding.targetInput.text
+            binding.heroDetailsContainer.isVisible = false
+            binding.stepsHeaderRow.isVisible = false
+            return
+        }
 
         if (!dnsMode) {
             val res = lastRouteResult
@@ -354,7 +380,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             copyMenuItem?.isVisible = res.error.isBlank()
             if (res.error.isNotBlank()) {
                 binding.heroLabel.setText(R.string.toolbox_route_trace_failed)
-                binding.heroSub.text = res.error
+                binding.heroSub.text = traceError(res.error)
                 binding.heroDetailsContainer.isVisible = false
                 binding.stepsHeaderRow.isVisible = false
                 return
@@ -368,6 +394,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             }
 
             binding.heroDetailsContainer.isVisible = true
+            addAsciiName(res.host, secondary)
             if (res.chains.isNotEmpty()) {
                 addDetailText(
                     "${getString(R.string.toolbox_route_trace_chain)}: ${res.chains.joinToString(" → ") { "${it.tag} (${it.type})" }}",
@@ -420,7 +447,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             copyMenuItem?.isVisible = res.error.isBlank()
             if (res.error.isNotBlank()) {
                 binding.heroLabel.setText(R.string.toolbox_route_trace_failed)
-                binding.heroSub.text = res.error
+                binding.heroSub.text = traceError(res.error)
                 binding.heroDetailsContainer.isVisible = false
                 binding.stepsHeaderRow.isVisible = false
                 return
@@ -434,6 +461,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             }
 
             binding.heroDetailsContainer.isVisible = true
+            addAsciiName(res.domain, secondary)
             if (res.resolvedIps.isNotEmpty()) {
                 val fakeTag = if (res.isFakeIp) " [Fake-IP]" else ""
                 addDetailText("${getString(R.string.toolbox_route_trace_resolved)}: ${res.resolvedIps.joinToString(", ")}$fakeTag", primary)

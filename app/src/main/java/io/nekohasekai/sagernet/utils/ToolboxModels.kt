@@ -148,6 +148,7 @@ data class SpeedTestStateModel(
     val uploadSamples: List<Double> = emptyList(),
     val serial: Long = 0L,
     val serverDistanceKm: Double? = null,
+    val requestId: String = "",
 )
 
 data class SpeedTestServerModel(
@@ -596,7 +597,7 @@ object ToolboxModels {
                 serverSponsor = srv?.optString("sponsor", "") ?: "",
                 speed = obj.optDouble("speed", 0.0),
                 latency = obj.optDouble("latency", -1.0),
-                jitter = obj.optDouble("jitter", 0.0),
+                jitter = obj.optDouble("jitter", -1.0),
                 download = obj.optDouble("download", 0.0),
                 upload = obj.optDouble("upload", 0.0),
                 downloadLatency = obj.optDouble("download-latency", -1.0),
@@ -613,6 +614,7 @@ object ToolboxModels {
                 downloadSamples = dlSamples,
                 uploadSamples = ulSamples,
                 serial = obj.optLong("serial", 0L),
+                requestId = obj.optString("request-id"),
                 serverDistanceKm = srv?.optDouble("distance", Double.NaN)?.takeIf { it.isFinite() && it >= 0 },
             )
         }.getOrNull()
@@ -769,7 +771,8 @@ object ToolboxModels {
         }
         if (state.exitIp.isNotBlank()) sb.appendLine("出口 IP: ${state.exitIp}")
         sb.appendLine("下载速度: ${"%.2f".format(state.download)} Mbps")
-        sb.appendLine("上传速度: ${"%.2f".format(state.upload)} Mbps")
+        val upload = if (state.upload > 0) "${"%.2f".format(state.upload)} Mbps" else "—"
+        sb.appendLine("上传速度: $upload")
         if (state.latency >= 0) {
             sb.appendLine("空载延迟: ${"%.1f".format(state.latency)} ms · 抖动: ${"%.1f".format(state.jitter)} ms")
         }

@@ -13,6 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipChildren="false"
         android:clipToPadding="false"
         android:fillViewport="true">
 
@@ -20,36 +21,36 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:paddingHorizontal="16dp"
             android:paddingTop="12dp"
             android:paddingBottom="24dp">
 
-            <!-- 1. 顶部路由与服务器信息卡 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/speedInfoCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
+                app:cardCornerRadius="26dp"
+                app:cardElevation="4dp"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp">
 
                     <LinearLayout
                         android:id="@+id/speedNodeRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
+                        android:minHeight="36dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
+                        android:paddingEnd="24dp"
                         android:paddingVertical="3dp">
 
                         <ImageView
@@ -60,9 +61,10 @@
                             app:tint="?android:attr/textColorSecondary" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
+                            android:layout_weight="0.42"
                             android:text="@string/toolbox_speed_node_label"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -71,22 +73,28 @@
                             android:id="@+id/speedNodeText"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
-                            android:gravity="end"
+                            android:gravity="start"
                             android:maxLines="2"
-                            android:text="--"
                             android:textAppearance="?attr/textAppearanceBody2" />
                     </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="25dp"
+                        android:background="@color/speed_card_outline"
+                        android:importantForAccessibility="no" />
 
                     <LinearLayout
                         android:id="@+id/speedRuleRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="1dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -102,9 +110,10 @@
                             app:tint="?android:attr/textColorSecondary" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
+                            android:layout_weight="0.42"
                             android:text="@string/toolbox_speed_rule_label"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -113,22 +122,35 @@
                             android:id="@+id/speedRuleText"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
-                            android:gravity="end"
+                            android:gravity="start"
                             android:maxLines="2"
-                            android:text="--"
                             android:textAppearance="?attr/textAppearanceBody2" />
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginStart="6dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_baseline_compare_arrows_24"
+                            app:tint="?android:attr/textColorSecondary" />
                     </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="25dp"
+                        android:background="@color/speed_card_outline"
+                        android:importantForAccessibility="no" />
 
                     <LinearLayout
                         android:id="@+id/speedServerRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="1dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -144,9 +166,10 @@
                             app:tint="?android:attr/textColorSecondary" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
+                            android:layout_weight="0.42"
                             android:text="@string/toolbox_speed_server_label"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?android:attr/textColorSecondary" />
@@ -155,67 +178,35 @@
                             android:id="@+id/speedServerText"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
-                            android:gravity="end"
+                            android:gravity="start"
                             android:maxLines="2"
                             android:text="@string/toolbox_speed_server_auto"
                             android:textAppearance="?attr/textAppearanceBody2" />
 
                         <ImageView
                             android:id="@+id/speedServerChevron"
-                            android:layout_width="16dp"
+                            android:layout_width="18dp"
                             android:layout_height="16dp"
-                            android:layout_marginStart="4dp"
+                            android:layout_marginStart="6dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_chevron_right_24"
                             app:tint="?android:attr/textColorSecondary" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/speedSourceBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:text="Cloudflare"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/speedConfigBadge"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:gravity="end"
-                            android:maxLines="1"
-                            android:text="TCP · 8x · 10s"
-                            android:textAppearance="?attr/textAppearanceCaption"
-                            android:textColor="?android:attr/textColorSecondary" />
-                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 2. 主仪表盘 + 步进条 + 按钮 + 2x2 指标卡 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
                 app:cardBackgroundColor="@color/md3_surface"
-                app:cardCornerRadius="22dp"
-                app:cardElevation="0dp"
+                android:layout_marginTop="12dp"
+                app:cardCornerRadius="26dp"
+                app:cardElevation="4dp"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -224,12 +215,43 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <io.nekohasekai.sagernet.widget.SpeedGaugeView
-                        android:id="@+id/speedGaugeView"
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="214dp" />
+                        android:layout_height="312dp">
 
-                    <!-- 简洁水平圆点步进指示 -->
+                        <io.nekohasekai.sagernet.widget.SpeedGaugeView
+                            android:id="@+id/speedGaugeView"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            android:id="@+id/speedGaugeStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|center_horizontal"
+                            android:layout_marginTop="164dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:maxWidth="166dp"
+                            android:maxLines="2"
+                            android:text="@string/toolbox_speed_ready"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="13sp" />
+                    </FrameLayout>
+
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
+                        android:id="@+id/speedProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:importantForAccessibility="no"
+                        android:max="1000"
+                        android:visibility="gone"
+                        app:trackCornerRadius="2dp"
+                        app:trackThickness="4dp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -251,10 +273,10 @@
                             android:textSize="12sp" />
 
                         <View
-                            android:layout_width="20dp"
-                            android:layout_height="1.5dp"
+                            android:layout_width="18dp"
+                            android:layout_height="1dp"
                             android:layout_marginHorizontal="8dp"
-                            android:background="#28000000" />
+                            android:background="@color/speed_card_outline" />
 
                         <View
                             android:id="@+id/stepDownloadDot"
@@ -270,10 +292,10 @@
                             android:textSize="12sp" />
 
                         <View
-                            android:layout_width="20dp"
-                            android:layout_height="1.5dp"
+                            android:layout_width="18dp"
+                            android:layout_height="1dp"
                             android:layout_marginHorizontal="8dp"
-                            android:background="#28000000" />
+                            android:background="@color/speed_card_outline" />
 
                         <View
                             android:id="@+id/stepUploadDot"
@@ -295,7 +317,9 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center"
-                        android:text="@string/toolbox_speed_ready"
+                        android:accessibilityLiveRegion="polite"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
                         android:textAppearance="?attr/textAppearanceCaption"
                         android:textColor="?android:attr/textColorSecondary"
                         android:visibility="gone" />
@@ -303,25 +327,30 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/speedStartBtn"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginHorizontal="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
+                        android:insetTop="1dp"
+                        android:insetBottom="1dp"
+                        android:layout_marginTop="8dp"
                         android:text="@string/toolbox_speed_start_cta"
                         android:textAllCaps="false"
                         android:textSize="15sp"
-                        app:cornerRadius="23dp"
-                        app:elevation="0dp" />
+                        app:cornerRadius="26dp"
+                        app:iconGravity="textStart"
+                        app:iconSize="20dp" />
 
-                    <!-- 2x2 指标瓷贴 (内嵌在主卡片内，统一紧凑层次) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:id="@+id/tileDownload"
                             android:layout_width="0dp"
-                            android:layout_height="78dp"
+                            android:layout_height="match_parent"
+                            android:minHeight="60dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
@@ -331,8 +360,8 @@
 
                             <FrameLayout
                                 android:id="@+id/dlIconBg"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp">
+                                android:layout_width="28dp"
+                                android:layout_height="28dp">
 
                                 <ImageView
                                     android:id="@+id/dlIconImg"
@@ -383,7 +412,8 @@
                         <LinearLayout
                             android:id="@+id/tileUpload"
                             android:layout_width="0dp"
-                            android:layout_height="78dp"
+                            android:layout_height="match_parent"
+                            android:minHeight="60dp"
                             android:layout_marginStart="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
@@ -393,8 +423,8 @@
 
                             <FrameLayout
                                 android:id="@+id/ulIconBg"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp">
+                                android:layout_width="28dp"
+                                android:layout_height="28dp">
 
                                 <ImageView
                                     android:id="@+id/ulIconImg"
@@ -452,7 +482,8 @@
                         <LinearLayout
                             android:id="@+id/tileLatency"
                             android:layout_width="0dp"
-                            android:layout_height="78dp"
+                            android:layout_height="match_parent"
+                            android:minHeight="60dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
@@ -462,8 +493,8 @@
 
                             <FrameLayout
                                 android:id="@+id/latIconBg"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp">
+                                android:layout_width="28dp"
+                                android:layout_height="28dp">
 
                                 <ImageView
                                     android:id="@+id/latIconImg"
@@ -484,7 +515,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="@string/toolbox_speed_step_latency"
+                                    android:text="@string/toolbox_speed_idle_latency"
                                     android:textAppearance="?attr/textAppearanceCaption"
                                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -514,7 +545,8 @@
                         <LinearLayout
                             android:id="@+id/tileJitter"
                             android:layout_width="0dp"
-                            android:layout_height="78dp"
+                            android:layout_height="match_parent"
+                            android:minHeight="60dp"
                             android:layout_marginStart="5dp"
                             android:layout_weight="1"
                             android:gravity="center_vertical"
@@ -524,8 +556,8 @@
 
                             <FrameLayout
                                 android:id="@+id/jitIconBg"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp">
+                                android:layout_width="28dp"
+                                android:layout_height="28dp">
 
                                 <ImageView
                                     android:id="@+id/jitIconImg"
@@ -568,13 +600,16 @@
 
             <!-- 3. 实时速率双曲线卡片 -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/speedChartCard"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 app:cardBackgroundColor="@color/md3_surface"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                app:strokeColor="@color/speed_card_outline"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -593,6 +628,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:accessibilityHeading="true"
                             android:text="@string/toolbox_speed_realtime"
                             android:textAppearance="?attr/textAppearanceSubtitle1" />
 
@@ -650,17 +686,45 @@
                 android:layout_marginTop="12dp"
                 android:minHeight="48dp"
                 android:text="@string/toolbox_speed_copy_result"
-                android:visibility="gone" />
+                android:textAllCaps="false"
+                android:visibility="gone"
+                app:cornerRadius="24dp"
+                app:icon="@drawable/ic_content_copy"
+                app:iconGravity="textStart" />
+
+            <TextView
+                android:id="@+id/speedSourceBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="4dp"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/speedConfigBadge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:paddingHorizontal="5dp"
+                android:textAppearance="?attr/textAppearanceCaption"
+                android:textColor="?android:attr/textColorSecondary" />
 
             <TextView
                 android:id="@+id/speedDisclaimer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
+                android:layout_marginTop="10dp"
+                android:paddingHorizontal="5dp"
+                android:drawableStart="@drawable/ic_baseline_info_24"
+                android:drawablePadding="9dp"
+                android:drawableTint="@color/speed_upload"
                 android:text="@string/toolbox_speed_disclaimer"
                 android:textAppearance="?attr/textAppearanceCaption"
-                android:textColor="?android:attr/textColorSecondary" />
+                android:textColor="@color/speed_upload" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

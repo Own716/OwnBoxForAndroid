@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ThemeOverlay.OwnBox.Speed.Sheet" parent="ThemeOverlay.SagerNet.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.OwnBox.Speed.Sheet</item>
+    </style>
+    <style name="Widget.OwnBox.Speed.Sheet" parent="Widget.SagerNet.BottomSheet">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.OwnBox.Speed.Sheet</item>
+        <item name="backgroundTint">@color/md3_surface</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.OwnBox.Speed.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">30dp</item>
+        <item name="cornerSizeTopRight">30dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="ThemeOverlay.OwnBox.Speed.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.OwnBox.Speed.Dialog</item>
+        <item name="backgroundInsetStart">28dp</item>
+        <item name="backgroundInsetEnd">28dp</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.OwnBox.Speed.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">26dp</item>
+    </style>
+</resources>

@@ -20,6 +20,9 @@ func TestToolboxSpeedSearchUsesLocalCityAlias(t *testing.T) {
 	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest", ServerCountry: "CN"}, true, nil)
 	defer tester.close()
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api-ipv4.ip.sb" {
+			return toolboxRegionResponse(http.StatusServiceUnavailable, ""), nil
+		}
 		if search := req.URL.Query().Get("search"); search != "Urumqi" {
 			t.Errorf("expected directory search for Urumqi, got %q", search)
 		}
@@ -31,6 +34,32 @@ func TestToolboxSpeedSearchUsesLocalCityAlias(t *testing.T) {
 	servers, err := tester.speedtestNetCandidates(context.Background(), " 乌鲁木齐市 ")
 	if err != nil || len(servers) != 1 || servers[0].Name != "Urumqi" {
 		t.Fatalf("expected the local mainland result, got %v (%v)", servers, err)
+	}
+}
+
+func TestToolboxSpeedNearbyCitySearchExcludesDistantAndForeignServers(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest", ServerCountry: "auto"}, true, nil)
+	defer tester.close()
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Query().Get("search") {
+		case "Urumqi", "Xinjiang":
+			return toolboxRegionResponse(http.StatusOK, `[
+				{"host":"urumqi.test","cc":"CN","name":"Urumqi","distance":0},
+				{"host":"foreign.test","cc":"KZ","name":"Abroad","lat":44.1,"lon":87.3}]`), nil
+		case "China":
+			return toolboxRegionResponse(http.StatusOK, `[{"host":"kunshan.test","cc":"CN","lat":31.38,"lon":120.98,"distance":0}]`), nil
+		default:
+			return toolboxRegionResponse(http.StatusOK, "[]"), nil
+		}
+	})
+
+	servers := tester.nearbySpeedtestSearch(context.Background(), "昌吉")
+	if len(servers) != 1 || servers[0].Host != "urumqi.test" ||
+		servers[0].Distance == nil || *servers[0].Distance < 25 || *servers[0].Distance > 60 {
+		t.Fatalf("expected only Urumqi with distance from Changji, got %+v", servers)
+	}
+	if servers = tester.nearbySpeedtestSearch(context.Background(), "Beijing"); len(servers) != 0 {
+		t.Fatalf("distant server should not become a search suggestion: %+v", servers)
 	}
 }
 
@@ -61,10 +90,12 @@ func TestToolboxSpeedMainlandSelectsNearestReachableDomesticServer(t *testing.T)
 	nearDownloadUnavailable := false
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Host {
+		case "api-ipv4.ip.sb":
+			return toolboxRegionResponse(http.StatusOK, `{"ip":"192.0.2.1","country_code":"CN","city":"Urumqi","latitude":43.83,"longitude":87.62}`), nil
 		case "www.speedtest.net":
 			if req.URL.Query().Get("search") == "China" {
 				return toolboxRegionResponse(http.StatusOK, `[
-					{"host":"farther.test","cc":"CN","name":"Kunshan","distance":3000},
+					{"host":"farther.test","cc":"CN","name":"Kunshan","lat":31.38,"lon":120.98,"distance":3000},
 					{"host":"mainland.test","cc":"cn","name":"Urumqi","distance":35},
 					{"host":"https://mainland.test/","cc":"CN"},
 					{"host":"http://no-tls.test","cc":"CN"},
@@ -107,6 +138,9 @@ func TestToolboxSpeedMainlandDoesNotFallBackAbroad(t *testing.T) {
 	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{ServerCountry: "CN"}, true, nil)
 	defer tester.close()
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api-ipv4.ip.sb" {
+			return toolboxRegionResponse(http.StatusServiceUnavailable, ""), nil
+		}
 		if req.URL.Host != "www.speedtest.net" {
 			t.Errorf("unexpected request to %s", req.URL)
 		}
@@ -127,10 +161,12 @@ func TestToolboxSpeedGlobalDirectAlsoPrefersGeographicDistance(t *testing.T) {
 	defer tester.close()
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Host {
+		case "api-ipv4.ip.sb":
+			return toolboxRegionResponse(http.StatusOK, `{"ip":"192.0.2.1","country_code":"JP","city":"Tokyo","latitude":35.68,"longitude":139.69}`), nil
 		case "www.speedtest.net":
 			return toolboxRegionResponse(http.StatusOK, `[
-				{"host":"farther.test","cc":"KR","name":"Seoul","distance":950},
-				{"host":"nearer.test","cc":"JP","name":"Tokyo","distance":10}]`), nil
+				{"host":"farther.test","cc":"KR","name":"Seoul","lat":37.57,"lon":126.98,"distance":10},
+				{"host":"nearer.test","cc":"JP","name":"Tokyo","lat":35.69,"lon":139.70,"distance":950}]`), nil
 		case "nearer.test":
 			time.Sleep(time.Millisecond)
 			return toolboxRegionResponse(http.StatusOK, strings.Repeat("\x01", 4096)), nil
@@ -164,6 +200,9 @@ func TestToolboxSpeedExplicitChangjiOverridesDirectoryDistance(t *testing.T) {
 	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{ServerCountry: "CN", ServerCity: "Changji"}, true, nil)
 	defer tester.close()
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api-ipv4.ip.sb" {
+			return toolboxRegionResponse(http.StatusServiceUnavailable, ""), nil
+		}
 		if req.URL.Query().Get("search") == "Urumqi" {
 			return toolboxRegionResponse(http.StatusOK, `[{"host":"urumqi.test","name":"Urumqi","cc":"CN","distance":3000}]`), nil
 		}

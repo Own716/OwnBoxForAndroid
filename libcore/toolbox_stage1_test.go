@@ -28,6 +28,10 @@ func TestToolboxParseTarget(t *testing.T) {
 		{"[::ffff:8.8.8.8]:443", "8.8.8.8", "8.8.8.8", true},
 		{"[2001:4860:4860::8888]:53", "2001:4860:4860::8888", "2001:4860:4860::8888", true},
 		{"dns.google.", "dns.google", "", true},
+		{"https://例子。测试:8443/path", "xn--fsqu00a.xn--0zwm56d", "", true},
+		{"例子.测试.", "xn--fsqu00a.xn--0zwm56d", "", true},
+		{"例子..测试", "", "", false},
+		{"local_service", "local_service", "", true},
 		{"bad host/name", "bad host", "", false},
 		{"   ", "", "", false},
 	}
