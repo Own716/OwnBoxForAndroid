@@ -725,7 +725,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
         private fun renderBasicInfo(size: Long) {
             val secondaryColor = itemView.context.getColorAttr(android.R.attr.textColorSecondary)
-            groupUser.text = "· 本地配置"
+            groupUser.setText(R.string.group_local_configuration)
             groupUser.setTextColor(secondaryColor)
             groupTrafficProgress.isGone = true
             groupStatus.text = if (size == 0L) {

@@ -45,6 +45,8 @@ data class ConnectionIpGeo(
     val location: String,
     val org: String,
     val isPrivate: Boolean,
+    val source: String = "",
+    val queryTimestamp: Long = 0L,
 )
 
 enum class IpRiskLevel(val label: String, val colorHex: String) {
@@ -302,6 +304,8 @@ object LandingIpManager {
                 location = location,
                 org = info.org.ifBlank { info.isp },
                 isPrivate = false,
+                source = info.source,
+                queryTimestamp = info.queryTimestamp,
             )
             if (ipGeoCache.size > 256) {
                 ipGeoCache.clear()

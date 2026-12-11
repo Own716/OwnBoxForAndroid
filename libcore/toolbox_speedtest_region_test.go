@@ -77,9 +77,9 @@ func TestToolboxSpeedMainlandSelectsNearestReachableDomesticServer(t *testing.T)
 			if nearDownloadUnavailable && req.URL.Path != "/latency.txt" {
 				return toolboxRegionResponse(http.StatusServiceUnavailable, ""), nil
 			}
-			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+			return toolboxRegionResponse(http.StatusOK, strings.Repeat("\x01", 4096)), nil
 		case "farther.test":
-			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+			return toolboxRegionResponse(http.StatusOK, strings.Repeat("\x01", 4096)), nil
 		default:
 			t.Errorf("unexpected request to %s", req.URL)
 			return toolboxRegionResponse(http.StatusNotFound, ""), nil
@@ -133,9 +133,9 @@ func TestToolboxSpeedGlobalDirectAlsoPrefersGeographicDistance(t *testing.T) {
 				{"host":"nearer.test","cc":"JP","name":"Tokyo","distance":10}]`), nil
 		case "nearer.test":
 			time.Sleep(time.Millisecond)
-			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+			return toolboxRegionResponse(http.StatusOK, strings.Repeat("\x01", 4096)), nil
 		case "farther.test":
-			return toolboxRegionResponse(http.StatusOK, "ok"), nil
+			return toolboxRegionResponse(http.StatusOK, strings.Repeat("\x01", 4096)), nil
 		default:
 			t.Errorf("unexpected request to %s", req.URL)
 			return toolboxRegionResponse(http.StatusNotFound, ""), nil
@@ -144,5 +144,59 @@ func TestToolboxSpeedGlobalDirectAlsoPrefersGeographicDistance(t *testing.T) {
 	target, err := tester.prepareTarget(context.Background())
 	if err != nil || target.server.City != "Tokyo" {
 		t.Fatalf("expected the geographically nearest server, got %v (%v)", target, err)
+	}
+}
+
+func TestToolboxSpeedDownloadRejectsEmptyAndHTML(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest"}, true, nil)
+	defer tester.close()
+	for _, body := range []string{"", "<html>" + strings.Repeat(" ", 4096), strings.Repeat("\x00", 4095)} {
+		tester.client.Transport = toolboxRegionTransport(func(*http.Request) (*http.Response, error) {
+			return toolboxRegionResponse(http.StatusOK, body), nil
+		})
+		if tester.probeSpeedtestDownloadURL(context.Background(), "https://example.test") {
+			t.Fatalf("accepted an invalid download body of length %d", len(body))
+		}
+	}
+}
+
+func TestToolboxSpeedExplicitChangjiOverridesDirectoryDistance(t *testing.T) {
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{ServerCountry: "CN", ServerCity: "Changji"}, true, nil)
+	defer tester.close()
+	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Query().Get("search") == "Urumqi" {
+			return toolboxRegionResponse(http.StatusOK, `[{"host":"urumqi.test","name":"Urumqi","cc":"CN","distance":3000}]`), nil
+		}
+		return toolboxRegionResponse(http.StatusOK, `[
+			{"host":"kunshan.test","name":"Kunshan","cc":"CN","lat":"31.39","lon":"120.98","distance":1},
+			{"host":"kz.test","name":"Almaty","cc":"KZ","lat":43.24,"lon":76.89,"distance":0}]`), nil
+	})
+	servers, err := tester.speedtestNetCandidates(context.Background(), "")
+	if err != nil || len(servers) != 2 || servers[0].Name != "Urumqi" ||
+		servers[0].Distance == nil || *servers[0].Distance > 65 {
+		t.Fatalf("expected local Urumqi first, got %v (%v)", servers, err)
+	}
+}
+
+func TestToolboxRequestsCancelOnlyMatchingID(t *testing.T) {
+	const first = "d8205af9-a04f-45b9-84ce-636214b7bbf7"
+	const second = "84df5801-d99d-4daa-90ec-66c83fe47dc9"
+	one, finishOne := beginToolboxRequest(first, time.Second)
+	defer finishOne()
+	two, finishTwo := beginToolboxRequest(second, time.Second)
+	defer finishTwo()
+	CancelToolboxRequest(first)
+	if one.Err() != context.Canceled || two.Err() != nil {
+		t.Fatalf("wrong cancellation state: %v, %v", one.Err(), two.Err())
+	}
+}
+
+func TestToolboxRequestCanBeCancelledBeforeRegistration(t *testing.T) {
+	const id = "48681a51-3741-4b5f-974f-6c8c067ab293"
+	CancelToolboxRequest(id)
+	ctx, finish := beginToolboxRequest(id, time.Second)
+	defer finish()
+	if ctx.Err() != context.Canceled {
+		t.Fatalf("early cancellation was lost: %v", ctx.Err())
 	}
 }

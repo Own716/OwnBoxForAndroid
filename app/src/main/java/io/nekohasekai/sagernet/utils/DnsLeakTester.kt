@@ -168,22 +168,28 @@ object DnsLeakTester {
         proxyEgressLoc: String?,
         proxyDns: DnsResolverInfo?,
         systemDns: DnsResolverInfo?,
+        requireSystemDns: Boolean = false,
     ): LeakVerdict {
         if (!serviceRunning) return LeakVerdict.DIRECT_NOT_RUNNING
-        val resolvers = listOfNotNull(systemDns, proxyDns)
-        if (resolvers.isEmpty()) return LeakVerdict.INCONCLUSIVE
-
-        val egressIsChina = proxyEgressLoc.equals("CN", ignoreCase = true)
-        val systemLeaked = systemDns != null && isDomesticChinaDns(systemDns.geo)
-        val proxyDnsIsChina = proxyDns != null && isDomesticChinaDns(proxyDns.geo)
-
-        if (!egressIsChina && (systemLeaked || proxyDnsIsChina)) {
-            return LeakVerdict.LEAK_RISK
+        val country = proxyEgressLoc?.trim().orEmpty()
+        if (!country.matches(Regex("[A-Za-z]{2}")) || country.equals("XX", true) || country.equals("ZZ", true)) {
+            return LeakVerdict.INCONCLUSIVE
         }
-        if (egressIsChina && systemLeaked && proxyDns != null && !proxyDnsIsChina) {
-            return LeakVerdict.LEAK_RISK
-        }
+
+        val proxyGeo = proxyDns?.geo?.takeIf(::hasResolverLocation)
+        val systemGeo = systemDns?.geo?.takeIf(::hasResolverLocation)
+        val egressIsChina = country.equals("CN", ignoreCase = true)
+        val systemIsChina = systemGeo?.let(::isDomesticChinaDns) == true
+        val proxyIsChina = proxyGeo?.let(::isDomesticChinaDns) == true
+        if (!egressIsChina && (systemIsChina || proxyIsChina)) return LeakVerdict.LEAK_RISK
+        if (egressIsChina && systemIsChina && proxyGeo != null && !proxyIsChina) return LeakVerdict.LEAK_RISK
+        if (proxyGeo == null || (requireSystemDns && systemGeo == null)) return LeakVerdict.INCONCLUSIVE
         return LeakVerdict.SAFE
+    }
+
+    private fun hasResolverLocation(geo: String): Boolean {
+        val location = geo.substringBefore(" - ").trim().lowercase()
+        return location.any(Char::isLetter) && location !in setOf("unknown", "n/a", "na", "xx", "zz", "未知")
     }
 
     fun modeDisplayName(serviceMode: String): String = when (serviceMode) {
@@ -240,10 +246,10 @@ object DnsLeakTester {
 
         sb.append("- 检测结论: ")
         when (report.verdict) {
-            LeakVerdict.SAFE -> sb.append("未发现 DNS 泄漏（DNS 解析与代理出口链路正常）")
+            LeakVerdict.SAFE -> sb.append("在取得的样本中未发现明显 DNS 泄漏")
             LeakVerdict.LEAK_RISK -> sb.append("存在 DNS 泄漏风险！部分 DNS 请求仍由中国大陆服务器解析。建议检查「DNS 设置 -> 远程 DNS」是否误填了 local 或国内 DNS，并在手机系统设置中关闭国内「私人 DNS」。")
             LeakVerdict.DIRECT_NOT_RUNNING -> sb.append("当前代理未运行，以上为本机直连网络结果，请先启动代理后再检测。")
-            LeakVerdict.INCONCLUSIVE -> sb.append("探测超时或网络不可达，无法确认 DNS 归属，请检查节点连通性后重试。")
+            LeakVerdict.INCONCLUSIVE -> sb.append("检测样本不足，暂无法判断是否存在 DNS 泄漏。")
         }
         return sb.toString().trim()
     }
@@ -338,6 +344,7 @@ object DnsLeakTester {
             proxyEgressLoc = egress?.second,
             proxyDns = proxyDns,
             systemDns = systemDns,
+            requireSystemDns = serviceMode == Key.MODE_VPN,
         )
 
         DnsLeakReport(

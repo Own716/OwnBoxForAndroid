@@ -13,8 +13,10 @@ import io.nekohasekai.sagernet.utils.CrashHandler
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.io.IOException
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.seconds
 
 object SendLog {
     private const val MAX_NEKO_LOG_EXPORT_BYTES = 2L * 1024 * 1024
@@ -43,58 +45,68 @@ object SendLog {
             .replace(Regex("""AGE-SECRET-KEY-1[0-9A-Z]+"""), "[REDACTED_AGE_SECRET_KEY]")
     }
 
-    // Create full log and send
-    fun sendLog(context: Context, title: String) {
-        val safeTitle = sanitizeFilenamePrefix(title)
-        val logFile = File.createTempFile(
-            "${safeTitle}_",
-            ".log",
-            File(app.cacheDir, "log").also { it.mkdirs() }
-        )
-
-        var report = CrashHandler.buildReportHeader()
-        report += "Logcat: \n\n"
-        logFile.writeText(redactLogText(report))
-
-        var proc: Process? = null
+    suspend fun sendLog(context: Context, title: String) {
+        var pendingFile: File? = null
         try {
-            proc = Runtime.getRuntime().exec(arrayOf("logcat", "-d"))
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0
-            proc.inputStream.use { inp ->
-                while (total < MAX_LOGCAT_EXPORT_BYTES) {
-                    val r = inp.read(buf, 0, minOf(buf.size, MAX_LOGCAT_EXPORT_BYTES - total))
-                    if (r <= 0) break
-                    out.write(buf, 0, r)
-                    total += r
+            val logFile = runInterruptible(Dispatchers.IO) {
+                val directory = File(app.cacheDir, "log").also { it.mkdirs() }
+                val file = File.createTempFile("${sanitizeFilenamePrefix(title)}_", ".log", directory)
+                pendingFile = file
+                file.bufferedWriter().use { writer ->
+                    writer.appendLine(redactLogText(CrashHandler.buildReportHeader()))
+                    writer.appendLine("Logcat:")
+                    try {
+                        writer.appendLine(redactLogText(readLogcat()))
+                    } catch (e: java.io.IOException) {
+                        Logs.w(e)
+                        writer.appendLine("Export logcat error: " + redactLogText(CrashHandler.formatThrowable(e)))
+                    }
+                    writer.appendLine(redactLogText(getNekoLog(MAX_NEKO_LOG_EXPORT_BYTES).toString(Charsets.UTF_8)))
+                }
+                file
+            }
+            context.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/x-log")
+                        .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .putExtra(
+                            Intent.EXTRA_STREAM, FileProvider.getUriForFile(
+                                context, BuildConfig.APPLICATION_ID + ".cache", logFile,
+                            ),
+                        ),
+                    context.getString(R.string.abc_shareactionprovider_share_with),
+                ),
+            )
+            pendingFile = null
+        } finally {
+            pendingFile?.delete()
+        }
+    }
+
+    private fun readLogcat(): String {
+        val process = ProcessBuilder("logcat", "-d").redirectErrorStream(true).start()
+        try {
+            val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            process.inputStream.use { input ->
+                while (!deadline.hasPassedNow() && output.size() < MAX_LOGCAT_EXPORT_BYTES) {
+                    val available = input.available()
+                    if (available == 0) {
+                        if (runCatching { process.exitValue() }.isSuccess) break
+                        Thread.sleep(25)
+                        continue
+                    }
+                    val count = input.read(buffer, 0, minOf(buffer.size, available, MAX_LOGCAT_EXPORT_BYTES - output.size()))
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
                 }
             }
-            proc.waitFor(5, TimeUnit.SECONDS)
-            logFile.appendText(redactLogText(out.toString(Charsets.UTF_8.name())))
-            logFile.appendText("\n")
-        } catch (e: Exception) {
-            Logs.w(e)
-            logFile.appendText("Export logcat error: " + redactLogText(CrashHandler.formatThrowable(e)))
+            return output.toString(Charsets.UTF_8.name()) +
+                if (deadline.hasPassedNow()) "\n[Logcat capture timed out]" else ""
         } finally {
-            runCatching { proc?.destroy() }
+            process.destroy()
         }
-
-        logFile.appendText("\n")
-        val nekoTail = getNekoLog(MAX_NEKO_LOG_EXPORT_BYTES).toString(Charsets.UTF_8)
-        logFile.appendText(redactLogText(nekoTail))
-
-        context.startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("text/x-log")
-                    .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    .putExtra(
-                        Intent.EXTRA_STREAM, FileProvider.getUriForFile(
-                            context, BuildConfig.APPLICATION_ID + ".cache", logFile
-                        )
-                    ), context.getString(R.string.abc_shareactionprovider_share_with)
-            )
-        )
     }
 
     // Get log bytes from neko.log
@@ -116,7 +128,16 @@ object SendLog {
                         remaining -= skipped
                     }
                 }
-                stream.readBytes()
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var remaining = minOf(effectiveMax, MAX_NEKO_LOG_EXPORT_BYTES)
+                while (remaining > 0) {
+                    val count = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (count < 0) break
+                    out.write(buffer, 0, count)
+                    remaining -= count
+                }
+                out.toByteArray()
             }
         } catch (e: Exception) {
             e.stackTraceToString().toByteArray()

@@ -12,6 +12,7 @@ import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ImageSpan
+import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -20,6 +21,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.DrawableCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -29,7 +31,9 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import org.json.JSONArray
 import java.net.Inet4Address
+import java.util.Locale
 import java.nio.charset.StandardCharsets
 
 data class LocalNetworkEndpoints(
@@ -39,6 +43,34 @@ data class LocalNetworkEndpoints(
 )
 
 object ToolboxUiHelper {
+
+    fun clearHistoryWithUndo(
+        anchor: View,
+        key: String,
+        limit: Int,
+        ignoreCase: Boolean = false,
+        refresh: () -> Unit,
+    ) {
+        val store = DataStore.profileCacheStore
+        fun read(): List<String> = runCatching {
+            val array = JSONArray(store.getString(key).orEmpty())
+            List(array.length()) { array.optString(it).trim() }.filter(String::isNotEmpty)
+        }.getOrDefault(emptyList())
+        val cleared = read()
+        if (cleared.isEmpty()) return
+        store.putString(key, "[]")
+        refresh()
+        Snackbar.make(anchor, R.string.toolbox_history_cleared, Snackbar.LENGTH_LONG)
+            .setAction(R.string.undo) {
+                val restored = (read() + cleared)
+                    .distinctBy { if (ignoreCase) it.lowercase(Locale.ROOT) else it }
+                    .take(limit)
+                store.putString(key, JSONArray(restored).toString())
+                refresh()
+            }
+            .show()
+    }
+
 
     fun isServiceConnected(service: ISagerNetService?): Boolean {
         if (service != null) {

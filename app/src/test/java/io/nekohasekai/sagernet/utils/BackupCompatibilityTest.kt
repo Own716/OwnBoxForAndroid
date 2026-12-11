@@ -154,21 +154,37 @@ class BackupCompatibilityTest {
     }
 
     @Test
-    fun webdavServerUrlValidationRejectsRemoteCleartextAndAllowsHttpsOrPrivate() {
+    fun restoreKeepsLocalCredentialsAndIgnoresLegacyBackupCredentials() {
+        val local = KeyValuePair(Key.WEBDAV_PASSWORD).apply { put("local") }
+        val result = BackupCodec.settingsForRestore(
+            current = listOf(local),
+            incoming = listOf(
+                KeyValuePair(Key.WEBDAV_PASSWORD).apply { put("legacy") },
+                KeyValuePair(Key.MIXED_PASSWORD).apply { put("legacy-proxy") },
+                KeyValuePair(Key.MTU).apply { put("1400") },
+            ),
+        ).associateBy { it.key }
+        assertEquals("local", result.getValue(Key.WEBDAV_PASSWORD).string)
+        assertEquals("1400", result.getValue(Key.MTU).string)
+        assertEquals(null, result[Key.MIXED_PASSWORD])
+    }
+
+    @Test
+    fun webdavServerUrlValidationAllowsCleartextOnlyOnConfiguredLoopback() {
         assertEquals(
             "https://dav.example.com/dav",
             io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("https://dav.example.com/dav/").toString(),
         )
         assertEquals(
-            "http://192.168.1.50:8080/dav",
-            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://192.168.1.50:8080/dav").toString(),
+            "http://127.0.0.1:8080/dav",
+            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://127.0.0.1:8080/dav").toString(),
         )
         var rejected = false
         try {
-            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://dav.example.com/dav")
+            io.nekohasekai.sagernet.ui.WebdavBackupPaths.validateServerUrl("http://192.168.1.50:8080/dav")
         } catch (_: IllegalArgumentException) {
             rejected = true
         }
-        assertTrue("Public http:// WebDAV server must be rejected", rejected)
+        assertTrue("LAN http:// WebDAV server must be rejected", rejected)
     }
 }

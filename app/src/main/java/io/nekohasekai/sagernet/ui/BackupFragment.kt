@@ -60,24 +60,7 @@ internal object WebdavBackupPaths {
     fun normalizeBackupPath(configuredPath: String?): String =
         configuredPath?.trim('/')?.takeIf { it.isNotEmpty() } ?: DEFAULT_PATH
 
-    fun isPrivateOrLoopbackHost(host: String): Boolean {
-        val h = host.trim('[', ']').lowercase(Locale.ROOT)
-        if (h == "localhost" || h == "127.0.0.1" || h == "::1" || h.endsWith(".local")) {
-            return true
-        }
-        val parts = h.split('.')
-        if (parts.size == 4) {
-            val a = parts[0].toIntOrNull() ?: return false
-            val b = parts[1].toIntOrNull() ?: return false
-            val c = parts[2].toIntOrNull() ?: return false
-            val d = parts[3].toIntOrNull() ?: return false
-            if (a !in 0..255 || b !in 0..255 || c !in 0..255 || d !in 0..255) return false
-            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
-        }
-        return false
-    }
-
-    fun validateServerUrl(rawServer: String, httpsErrorMessage: String = "WebDAV requires HTTPS for non-private servers"): HttpUrl {
+    fun validateServerUrl(rawServer: String, httpsErrorMessage: String = "WebDAV requires HTTPS except on localhost or 127.0.0.1"): HttpUrl {
         val trimmed = rawServer.trim().trimEnd('/')
         if (trimmed.isEmpty()) {
             throw IllegalArgumentException("Server URL is empty")
@@ -90,7 +73,7 @@ internal object WebdavBackupPaths {
         when (httpUrl.scheme.lowercase(Locale.ROOT)) {
             "https" -> Unit
             "http" -> {
-                if (!isPrivateOrLoopbackHost(httpUrl.host)) {
+                if (httpUrl.host !in setOf("localhost", "127.0.0.1")) {
                     throw IllegalArgumentException(httpsErrorMessage)
                 }
             }
@@ -1007,8 +990,13 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
         if (decodedSettings != null) {
             PublicDatabase.instance.runInTransaction {
-                PublicDatabase.kvPairDao.reset()
-                PublicDatabase.kvPairDao.insert(decodedSettings)
+                val dao = PublicDatabase.kvPairDao
+                val settings = io.nekohasekai.sagernet.utils.BackupCodec.settingsForRestore(
+                    current = dao.all(),
+                    incoming = decodedSettings,
+                )
+                dao.reset()
+                dao.insert(settings)
             }
         }
     }

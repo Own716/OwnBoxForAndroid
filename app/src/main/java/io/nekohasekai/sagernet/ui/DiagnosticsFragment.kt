@@ -7,7 +7,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
@@ -23,7 +25,10 @@ import io.nekohasekai.sagernet.utils.ServiceStatusItem
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.widget.LandingIpBottomSheet
 import io.nekohasekai.sagernet.widget.PinnedDiagnosticsBottomSheet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
@@ -138,12 +143,28 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         }
 
         // Initial Load: Only test the 3 pinned services!
-        loadIpOverview()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastProfile: Long? = null
+                while (isActive) {
+                    val profile = activeProfileId()
+                    if (profile != lastProfile) {
+                        lastProfile = profile
+                        loadIpOverview()
+                    }
+                    delay(1000)
+                }
+            }
+        }
         startTestPinnedServices(DataStore.getPinnedDiagnostics())
     }
 
+    private fun activeProfileId(): Long = DataStore.currentProfile.takeIf {
+        DataStore.serviceState.connected && it == DataStore.selectedProxy
+    } ?: 0L
+
     private fun loadIpOverview() {
-        val cached = LandingIpManager.getCachedInfo()
+        val cached = LandingIpManager.getCachedInfo(expectedProfileId = activeProfileId())
         if (cached != null) {
             bindIpInfo(cached)
         } else {
@@ -152,7 +173,9 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
     }
 
     private fun refreshIpOverview(force: Boolean) {
-        if (!DataStore.serviceState.connected) {
+        ipOverviewJob?.cancel()
+        val profileId = activeProfileId()
+        if (profileId <= 0L) {
             tvOverviewFlag.text = "🌐"
             tvOverviewSummary.text = getString(R.string.diagnostics_not_connected)
             return
@@ -161,17 +184,20 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         tvOverviewFlag.text = "🌐"
         tvOverviewSummary.text = getString(R.string.landing_ip_querying)
 
-        ipOverviewJob?.cancel()
         ipOverviewJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val result = LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = force)
+                val result = LandingIpManager.queryLandingIp(profileId, forceRefresh = force)
+                if (activeProfileId() != profileId) return@launch
                 result.onSuccess { info ->
                     bindIpInfo(info)
                 }.onFailure { err ->
                     tvOverviewFlag.text = "⚠️"
                     tvOverviewSummary.text = err.message ?: "无法获取当前出口 IP"
                 }
-            } catch (_: Throwable) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (activeProfileId() != profileId) return@launch
                 tvOverviewFlag.text = "⚠️"
                 tvOverviewSummary.text = "出口 IP 查询失败"
             }
@@ -186,7 +212,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
     }
 
     private fun showFullIpDetails() {
-        val cached = LandingIpManager.getCachedInfo()
+        val cached = LandingIpManager.getCachedInfo(expectedProfileId = activeProfileId())
         val act = activity ?: return
         if (cached != null) {
             LandingIpBottomSheet.show(act, cached) {

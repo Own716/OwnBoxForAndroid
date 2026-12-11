@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutNetworkBinding
@@ -14,6 +15,9 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.utils.BackupHelper
 import io.nekohasekai.sagernet.utils.DnsLeakTester
 import io.nekohasekai.sagernet.utils.ToolboxUiHelper
+import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.utils.SendLog
 
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
@@ -111,7 +115,23 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         }
 
         binding.exportCrashLogCard.setOnClickListener {
-            SendLog.sendLog(requireContext(), "OWN_Diagnostics")
+            val context = requireContext()
+            binding.exportCrashLogCard.isEnabled = false
+            val progress = Snackbar.make(view, R.string.diagnostics_log_exporting, Snackbar.LENGTH_INDEFINITE)
+            val job = viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    SendLog.sendLog(context, "OWN_Diagnostics")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logs.w(e)
+                    Snackbar.make(view, R.string.diagnostics_log_export_failed, Snackbar.LENGTH_LONG).show()
+                } finally {
+                    progress.dismiss()
+                    binding.exportCrashLogCard.isEnabled = true
+                }
+            }
+            progress.setAction(android.R.string.cancel) { job.cancel() }.show()
         }
 
         binding.localBackupCard.setOnClickListener {

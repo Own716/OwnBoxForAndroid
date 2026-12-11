@@ -147,6 +147,7 @@ data class SpeedTestStateModel(
     val downloadSamples: List<Double> = emptyList(),
     val uploadSamples: List<Double> = emptyList(),
     val serial: Long = 0L,
+    val serverDistanceKm: Double? = null,
 )
 
 data class SpeedTestServerModel(
@@ -156,6 +157,7 @@ data class SpeedTestServerModel(
     val sponsor: String,
     val latency: Double,
     val distanceKm: Double? = null,
+    val ready: Boolean? = null,
 )
 
 data class SpeedTestHistoryItem(
@@ -611,6 +613,7 @@ object ToolboxModels {
                 downloadSamples = dlSamples,
                 uploadSamples = ulSamples,
                 serial = obj.optLong("serial", 0L),
+                serverDistanceKm = srv?.optDouble("distance", Double.NaN)?.takeIf { it.isFinite() && it >= 0 },
             )
         }.getOrNull()
     }
@@ -632,6 +635,7 @@ object ToolboxModels {
                         sponsor = o.optString("sponsor", ""),
                         latency = o.optDouble("latency", 0.0),
                         distanceKm = o.optDouble("distance", Double.NaN).takeIf { it.isFinite() && it >= 0.0 },
+                        ready = if (o.has("ready")) o.optBoolean("ready") else null,
                     ),
                 )
             }

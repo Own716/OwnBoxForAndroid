@@ -89,8 +89,9 @@ class TracerouteActivity : ThemedActivity() {
             if (running) stopTraceroute() else startTraceroute()
         }
         binding.traceClearHistoryBtn.setOnClickListener {
-            DataStore.profileCacheStore.putString(HISTORY_KEY, "[]")
-            populateQuickTargets()
+            ToolboxUiHelper.clearHistoryWithUndo(binding.root, HISTORY_KEY, MAX_HISTORY, ignoreCase = true) {
+                populateQuickTargets()
+            }
         }
     }
 

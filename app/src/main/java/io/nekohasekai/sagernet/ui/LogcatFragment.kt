@@ -13,6 +13,13 @@ import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutLogcatBinding
 import io.nekohasekai.sagernet.ktx.*
@@ -85,27 +92,53 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_clear_logcat -> {
-                runOnDefaultDispatcher {
-                    try {
-                        Libcore.nekoLogClear()
-                        Runtime.getRuntime().exec("/system/bin/logcat -c")
-                    } catch (e: Exception) {
-                        onMainDispatcher {
-                            snackbar(e.readableMessage).show()
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.diagnostics_clear_logs_title)
+                    .setMessage(R.string.diagnostics_clear_logs_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.clear) { _, _ ->
+                        item.isEnabled = false
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            try {
+                                val cleared = withTimeoutOrNull(5000) {
+                                    runInterruptible(Dispatchers.IO) {
+                                        Libcore.nekoLogClear()
+                                        val process = ProcessBuilder("/system/bin/logcat", "-c").start()
+                                        try {
+                                            process.waitFor() == 0
+                                        } finally {
+                                            process.destroy()
+                                        }
+                                    }
+                                }
+                                if (cleared != true) error("Could not clear Android logcat")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                snackbar(e.readableMessage).show()
+                            } finally {
+                                item.isEnabled = true
+                            }
+                            reloadSession()
                         }
-                        return@runOnDefaultDispatcher
                     }
-                    onMainDispatcher {
-                        binding.textview.text = ""
-                    }
-                }
-
+                    .show()
             }
 
             R.id.action_send_logcat -> {
                 val context = requireContext()
-                runOnDefaultDispatcher {
-                    SendLog.sendLog(context, "OWN")
+                item.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        SendLog.sendLog(context, "OWN")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                        snackbar(getString(R.string.diagnostics_log_export_failed)).show()
+                    } finally {
+                        item.isEnabled = true
+                    }
                 }
             }
 

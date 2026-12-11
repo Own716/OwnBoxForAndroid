@@ -111,8 +111,9 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
 
         binding.dnsSubmitBtn.setOnClickListener { executeQuery() }
         binding.dnsClearHistoryBtn.setOnClickListener {
-            DataStore.profileCacheStore.putString(HISTORY_KEY, "[]")
-            populateQuickDomains()
+            ToolboxUiHelper.clearHistoryWithUndo(binding.root, HISTORY_KEY, MAX_HISTORY, ignoreCase = true) {
+                populateQuickDomains()
+            }
         }
         binding.dnsCompareSwitch.setOnCheckedChangeListener { _, checked ->
             binding.dnsCustomPanel.isVisible = checked || (mode == "custom")

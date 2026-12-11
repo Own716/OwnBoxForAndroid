@@ -150,9 +150,10 @@ class RuleSetLookupActivity : ThemedActivity(), SagerConnection.Callback {
             binding.searchInput.setText("")
         }
         binding.clearHistoryBtn.setOnClickListener {
-            historyList.clear()
-            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
-            renderHistoryPills()
+            ToolboxUiHelper.clearHistoryWithUndo(binding.root, historyKey, 10) {
+                loadHistory()
+                renderHistoryPills()
+            }
         }
         binding.submitBtn.setOnClickListener { runLookup() }
     }

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -89,12 +91,15 @@ func getTbSpeedUploadChunk() []byte {
 }
 
 type toolboxSpeedtestNetServer struct {
-	Host     string   `json:"host"`
-	Name     string   `json:"name"`
-	Cc       string   `json:"cc"`
-	Sponsor  string   `json:"sponsor"`
-	Latency  float64  `json:"latency"`
-	Distance *float64 `json:"distance,omitempty"`
+	Host      string          `json:"host"`
+	Name      string          `json:"name"`
+	Cc        string          `json:"cc"`
+	Sponsor   string          `json:"sponsor"`
+	Latency   float64         `json:"latency"`
+	Distance  *float64        `json:"distance,omitempty"`
+	Latitude  json.RawMessage `json:"lat,omitempty"`
+	Longitude json.RawMessage `json:"lon,omitempty"`
+	Ready     *bool           `json:"ready,omitempty"`
 }
 
 type ToolboxSpeedTestParams struct {
@@ -105,17 +110,20 @@ type ToolboxSpeedTestParams struct {
 	Protocol      string              `json:"protocol"`
 	UseSystemDns  bool                `json:"use-system-dns"`
 	ServerCountry string              `json:"server-country,omitempty"`
+	ServerCity    string              `json:"server-city,omitempty"`
+	RequestID     string              `json:"request-id,omitempty"`
 	Server        *ToolboxSpeedServer `json:"server,omitempty"`
 }
 
 type ToolboxSpeedServer struct {
-	Host    string `json:"host"`
-	Name    string `json:"name,omitempty"`
-	Cc      string `json:"cc,omitempty"`
-	Country string `json:"country"`
-	City    string `json:"city"`
-	Colo    string `json:"colo"`
-	Sponsor string `json:"sponsor"`
+	Host     string   `json:"host"`
+	Name     string   `json:"name,omitempty"`
+	Cc       string   `json:"cc,omitempty"`
+	Country  string   `json:"country"`
+	City     string   `json:"city"`
+	Colo     string   `json:"colo"`
+	Sponsor  string   `json:"sponsor"`
+	Distance *float64 `json:"distance,omitempty"`
 }
 
 type ToolboxSpeedTestState struct {
@@ -659,7 +667,21 @@ func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search 
 	if queries[0] == "" {
 		// The closest list can contain only neighboring countries along the border.
 		queries = append(queries, "China")
+		if origin := normalizeSpeedtestCitySearch(t.params.ServerCity); origin != "" {
+			queries = append(queries, origin)
+			if origin == "Changji" || origin == "Urumqi" {
+				queries = append(queries, "Urumqi", "Xinjiang")
+			}
+		}
 	}
+	seenQueries := make(map[string]bool)
+	queries = slices.DeleteFunc(queries, func(query string) bool {
+		if seenQueries[query] {
+			return true
+		}
+		seenQueries[query] = true
+		return false
+	})
 	// Bound discovery so the metadata probe also has time to check candidate latency.
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -690,6 +712,14 @@ func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search 
 				continue
 			}
 			server.Cc = tbSpeedMainlandCountry
+			if lat, lon, manual := speedtestCityCenter(t.params.ServerCity); manual {
+				if slat, slon, ok := speedtestCoordinates(server); ok {
+					distance := speedtestDistanceKm(lat, lon, slat, slon)
+					server.Distance = &distance
+				} else {
+					server.Distance = nil
+				}
+			}
 			seen[base] = true
 			servers = append(servers, server)
 		}
@@ -707,9 +737,46 @@ func normalizeSpeedtestCitySearch(search string) string {
 		return "Urumqi"
 	case "昌吉", "昌吉市", "昌吉州":
 		return "Changji"
+	case "新疆", "新疆维吾尔自治区":
+		return "Xinjiang"
+	case "石河子", "石河子市":
+		return "Shihezi"
+	case "吐鲁番", "吐鲁番市":
+		return "Turpan"
 	default:
 		return strings.TrimSpace(search)
 	}
+}
+
+func speedtestCityCenter(name string) (float64, float64, bool) {
+	switch strings.ToLower(normalizeSpeedtestCitySearch(name)) {
+	case "changji":
+		return 44.0159, 87.3041, true
+	case "urumqi", "urumchi", "ürümqi", "wulumuqi":
+		return 43.8256, 87.6168, true
+	case "shihezi":
+		return 44.3023, 86.0369, true
+	case "turpan":
+		return 42.9513, 89.1895, true
+	default:
+		return 0, 0, false
+	}
+}
+
+func speedtestCoordinates(server toolboxSpeedtestNetServer) (float64, float64, bool) {
+	lat, latErr := strconv.ParseFloat(strings.Trim(string(server.Latitude), `"`), 64)
+	lon, lonErr := strconv.ParseFloat(strings.Trim(string(server.Longitude), `"`), 64)
+	if latErr == nil && lonErr == nil && math.Abs(lat) <= 90 && math.Abs(lon) <= 180 && (lat != 0 || lon != 0) {
+		return lat, lon, true
+	}
+	return speedtestCityCenter(server.Name)
+}
+
+func speedtestDistanceKm(lat1, lon1, lat2, lon2 float64) float64 {
+	const rad = math.Pi / 180
+	a := math.Pow(math.Sin((lat2-lat1)*rad/2), 2) +
+		math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Pow(math.Sin((lon2-lon1)*rad/2), 2)
+	return 6371 * 2 * math.Asin(math.Sqrt(min(1, a)))
 }
 
 func speedtestBaseURL(host string) string {
@@ -738,14 +805,21 @@ func (t *toolboxSpeedTester) probeSpeedtestDownloadURL(ctx context.Context, base
 			cancel()
 			continue
 		}
-		if resp.StatusCode == http.StatusOK {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-			_ = resp.Body.Close()
-			cancel()
-			return true
+		statusOK := resp.StatusCode == http.StatusOK
+		if statusOK {
+			contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+			body := make([]byte, 4096)
+			_, readErr := io.ReadFull(resp.Body, body)
+			detected := http.DetectContentType(body)
+			statusOK = readErr == nil && contentType != "text/html" &&
+				!strings.Contains(contentType, "json") && !strings.Contains(contentType, "xml") &&
+				detected != "text/html; charset=utf-8" && detected != "text/xml; charset=utf-8"
 		}
 		_ = resp.Body.Close()
 		cancel()
+		if statusOK {
+			return true
+		}
 	}
 	return false
 }
@@ -768,19 +842,30 @@ func (t *toolboxSpeedTester) selectHealthySpeedtestServer(ctx context.Context, s
 		}
 		return cmp.Compare(a.Latency, b.Latency)
 	})
-	limit := min(len(candidates), 5)
-	for i := 0; i < limit; i++ {
-		if ctx.Err() != nil {
-			break
-		}
-		if t.probeSpeedtestDownloadURL(ctx, speedtestBaseURL(candidates[i].Host)) {
-			return candidates[i], true
+	t.probeSpeedtestServerDownloads(ctx, candidates[:min(len(candidates), 10)])
+	for _, candidate := range candidates {
+		if candidate.Ready != nil && *candidate.Ready {
+			return candidate, true
 		}
 	}
 	if t.direct {
 		return toolboxSpeedtestNetServer{}, false
 	}
 	return candidates[0], true
+}
+
+func (t *toolboxSpeedTester) probeSpeedtestServerDownloads(ctx context.Context, servers []toolboxSpeedtestNetServer) {
+	var wg sync.WaitGroup
+	for i := range servers {
+		wg.Add(1)
+		go func(server *toolboxSpeedtestNetServer) {
+			defer wg.Done()
+			ready := server.Latency > 0 && ctx.Err() == nil &&
+				t.probeSpeedtestDownloadURL(ctx, speedtestBaseURL(server.Host))
+			server.Ready = &ready
+		}(&servers[i])
+	}
+	wg.Wait()
 }
 
 func (t *toolboxSpeedTester) probeSpeedtestNetServers(ctx context.Context, servers []toolboxSpeedtestNetServer) {
@@ -874,7 +959,7 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			if err != nil {
 				return nil, err
 			}
-			if code != http.StatusOK {
+			if code != http.StatusOK || (t.direct && !t.probeSpeedtestDownloadURL(ctx, base)) {
 				return nil, errors.New(tbSpeedErrorBlocked)
 			}
 			city := strings.TrimSpace(sel.City)
@@ -887,10 +972,11 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 				downloadFallbackURL: base + "/random4000x4000.jpg",
 				uploadURL:           base + "/upload",
 				server: &ToolboxSpeedServer{
-					Host:    sel.Host,
-					Country: strings.ToUpper(country),
-					City:    city,
-					Sponsor: sel.Sponsor,
+					Host:     sel.Host,
+					Country:  strings.ToUpper(country),
+					City:     city,
+					Sponsor:  sel.Sponsor,
+					Distance: sel.Distance,
 				},
 			}, nil
 		}
@@ -914,10 +1000,11 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 			downloadFallbackURL: base + "/random4000x4000.jpg",
 			uploadURL:           base + "/upload",
 			server: &ToolboxSpeedServer{
-				Host:    s.Host,
-				Country: strings.ToUpper(s.Cc),
-				City:    s.Name,
-				Sponsor: s.Sponsor,
+				Host:     s.Host,
+				Country:  strings.ToUpper(s.Cc),
+				City:     s.Name,
+				Sponsor:  s.Sponsor,
+				Distance: s.Distance,
 			},
 		}, nil
 
@@ -1786,7 +1873,7 @@ func (b *BoxInstance) GetToolboxSpeedTestStateJSON() string {
 func ProbeToolboxSpeedTest(paramsJson string) string {
 	var params ToolboxSpeedTestParams
 	_ = json.Unmarshal([]byte(paramsJson), &params)
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := beginToolboxRequest(params.RequestID, 12*time.Second)
 	defer cancel()
 	tester := newToolboxSpeedTester(params, true, nil)
 	tester.probeOnly(ctx)
@@ -1802,7 +1889,7 @@ func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 	if params.Direct != nil {
 		direct = *params.Direct
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := beginToolboxRequest(params.RequestID, 12*time.Second)
 	defer cancel()
 	tester := newToolboxSpeedTester(params, direct, b)
 	tester.probeOnly(ctx)
@@ -1816,6 +1903,8 @@ type toolboxSpeedServersParams struct {
 	UseSystemDns  bool   `json:"use-system-dns"`
 	ServerCountry string `json:"server-country,omitempty"`
 	WithStatus    bool   `json:"with-status,omitempty"`
+	ServerCity    string `json:"server-city,omitempty"`
+	RequestID     string `json:"request-id,omitempty"`
 }
 
 func encodeSpeedtestServerList(servers []toolboxSpeedtestNetServer, status string, withStatus bool) string {
@@ -1827,10 +1916,22 @@ func encodeSpeedtestServerList(servers []toolboxSpeedtestNetServer, status strin
 		result = struct {
 			Servers []toolboxSpeedtestNetServer `json:"servers"`
 			Status  string                      `json:"status"`
-		}{Servers: servers, Status: status}
+			Count   int                         `json:"count"`
+			Usable  int                         `json:"usable"`
+		}{Servers: servers, Status: status, Count: len(servers), Usable: len(servers) - countUnavailableServers(servers)}
 	}
 	data, _ := json.Marshal(result)
 	return string(data)
+}
+
+func countUnavailableServers(servers []toolboxSpeedtestNetServer) int {
+	count := 0
+	for _, server := range servers {
+		if server.Ready != nil && !*server.Ready {
+			count++
+		}
+	}
+	return count
 }
 
 func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
@@ -1840,17 +1941,18 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 	if params.Direct != nil {
 		direct = *params.Direct
 	}
-	if box == nil || box.Box == nil {
-		direct = true
+	if !direct && (box == nil || box.Box == nil) {
+		return encodeSpeedtestServerList(nil, "route-lost", params.WithStatus)
 	}
 	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{
 		Provider:      "speedtest",
 		UseSystemDns:  params.UseSystemDns,
 		ServerCountry: params.ServerCountry,
+		ServerCity:    params.ServerCity,
 	}, direct, box)
 	defer tester.close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := beginToolboxRequest(params.RequestID, 15*time.Second)
 	defer cancel()
 	servers, err := tester.speedtestNetCandidates(ctx, params.Search)
 	if err != nil {
@@ -1859,14 +1961,18 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 		case errors.Is(err, context.DeadlineExceeded):
 			status = "timeout"
 		case err.Error() == tbSpeedErrorNoMainland:
-			status = "unreachable"
+			status = "no-mainland"
 		}
 		return encodeSpeedtestServerList(nil, status, params.WithStatus)
 	}
-	hadCandidates := len(servers) > 0
 	tester.probeSpeedtestNetServers(ctx, servers)
 	if tester.direct {
-		servers = slices.DeleteFunc(servers, func(server toolboxSpeedtestNetServer) bool { return server.Latency <= 0 })
+		tester.probeSpeedtestServerDownloads(ctx, servers)
+		if !params.WithStatus {
+			servers = slices.DeleteFunc(servers, func(server toolboxSpeedtestNetServer) bool {
+				return server.Ready == nil || !*server.Ready
+			})
+		}
 	}
 	slices.SortStableFunc(servers, func(a, b toolboxSpeedtestNetServer) int {
 		if tester.direct {
@@ -1888,7 +1994,7 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 		}
 	})
 	status := "ok"
-	if hadCandidates && len(servers) == 0 {
+	if len(servers) > 0 && countUnavailableServers(servers) == len(servers) {
 		status = "unreachable"
 	}
 	return encodeSpeedtestServerList(servers, status, params.WithStatus)

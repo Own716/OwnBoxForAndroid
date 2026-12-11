@@ -23,6 +23,10 @@ object BackupCodec {
         return pairs.filterNot { it.key in SENSITIVE_SETTING_KEYS }
     }
 
+    internal fun settingsForRestore(current: List<KeyValuePair>, incoming: List<KeyValuePair>): List<KeyValuePair> {
+        return filterExportableSettings(incoming) + current.filter { it.key in SENSITIVE_SETTING_KEYS }
+    }
+
     fun resolveProfilesKey(obj: JSONObject): String? = when {
         obj.has("profiles") -> "profiles"
         obj.has("proxies") -> "proxies"

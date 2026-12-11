@@ -348,7 +348,11 @@ class BaseService {
 
         private val topologyProbeRunning = java.util.concurrent.atomic.AtomicBoolean()
 
-        override fun probeNodeTopologyExitIp(profileId: Long): String {
+        override fun probeNodeTopologyExitIp(profileId: Long): String = probeNodeTopology(profileId, null)
+
+        override fun probeNodeTopologyJson(profileId: Long, id: String): String = probeNodeTopology(profileId, id)
+
+        private fun probeNodeTopology(profileId: Long, id: String?): String {
             val current = data ?: return "inactive"
             if (current.state != State.Connected || DataStore.selectedProxy != profileId) return "inactive"
             val proxy = current.proxy?.takeIf { it.isInitialized() && it.profile.id == profileId } ?: return "inactive"
@@ -362,11 +366,11 @@ class BaseService {
             val box = proxy.box
             if (!topologyProbeRunning.compareAndSet(false, true)) return "busy"
             return try {
-                val ip = box.probeTopologyExitIP(tag)
+                val answer = if (id == null) box.probeTopologyExitIP(tag) else box.probeTopologyExitJSON(tag, id)
                 if (data !== current || current.proxy !== proxy || current.state != State.Connected ||
                     proxy.profile.id != profileId || DataStore.selectedProxy != profileId || proxy.box !== box
                 ) return "inactive"
-                ip.takeIf { it.isNotBlank() } ?: "failed"
+                answer.takeIf { it.isNotBlank() } ?: "failed"
             } catch (_: Exception) {
                 "failed"
             } finally {
@@ -528,7 +532,7 @@ class BaseService {
             return if (box != null) {
                 runCatching { box.probeToolboxSpeedTestJSON(paramsJson) }.getOrDefault("{}")
             } else {
-                runCatching { Libcore.probeToolboxSpeedTest(paramsJson) }.getOrDefault("{}")
+                """{"error":"route-lost"}"""
             }
         }
 
@@ -537,8 +541,12 @@ class BaseService {
             return if (box != null) {
                 runCatching { box.listToolboxSpeedTestServersJSON(paramsJson) }.getOrDefault("[]")
             } else {
-                runCatching { Libcore.listToolboxSpeedTestServers(paramsJson) }.getOrDefault("[]")
+                """{"status":"route-lost","servers":[]}"""
             }
+        }
+
+        override fun cancelToolboxRequest(id: String) {
+            Libcore.cancelToolboxRequest(id)
         }
 
         override fun traceActiveRouteJson(paramsJson: String): String {

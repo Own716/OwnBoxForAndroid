@@ -184,9 +184,10 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             startSearch(binding.queryInput.text?.toString().orEmpty())
         }
         binding.clearHistoryBtn.setOnClickListener {
-            historyList.clear()
-            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
-            renderHistoryPills()
+            ToolboxUiHelper.clearHistoryWithUndo(binding.root, historyKey, 10) {
+                loadHistory()
+                renderHistoryPills()
+            }
         }
         binding.backToMineBtn.setOnClickListener {
             binding.queryInput.setText("")

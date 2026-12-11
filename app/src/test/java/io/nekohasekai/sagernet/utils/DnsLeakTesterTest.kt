@@ -148,6 +148,16 @@ class DnsLeakTesterTest {
     }
 
     @Test
+    fun evaluateLeakVerdict_requiresClassifiableSamples() {
+        val singapore = DnsResolverInfo("172.217.32.158", "Singapore - Google LLC")
+        val unknown = DnsResolverInfo("172.217.32.159", "Unknown")
+        assertEquals(LeakVerdict.INCONCLUSIVE, DnsLeakTester.evaluateLeakVerdict(true, null, singapore, null))
+        assertEquals(LeakVerdict.INCONCLUSIVE, DnsLeakTester.evaluateLeakVerdict(true, "SG", null, singapore))
+        assertEquals(LeakVerdict.INCONCLUSIVE, DnsLeakTester.evaluateLeakVerdict(true, "SG", singapore, unknown, true))
+        assertEquals(LeakVerdict.SAFE, DnsLeakTester.evaluateLeakVerdict(true, "SG", singapore, null, false))
+    }
+
+    @Test
     fun formatReport_explainsModesClearlyWithoutEmojis() {
         val proxyReportText = DnsLeakTester.formatReport(
             DnsLeakReport(

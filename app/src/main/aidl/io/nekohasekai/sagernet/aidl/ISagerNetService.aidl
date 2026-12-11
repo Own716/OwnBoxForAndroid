@@ -51,4 +51,6 @@ interface ISagerNetService {
 
   String getNodeTopologyConnectionsJson(long profileId, in long[] strategyIds);
   String probeNodeTopologyExitIp(long profileId);
+  oneway void cancelToolboxRequest(String id);
+  String probeNodeTopologyJson(long profileId, String id);
 }

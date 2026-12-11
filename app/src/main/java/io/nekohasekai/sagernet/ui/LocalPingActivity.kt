@@ -381,6 +381,16 @@ class LocalPingActivity : ThemedActivity() {
 
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
+        listOf(
+            binding.tabIcmp, binding.tabTcp, binding.tabUdp,
+            binding.pingTarget, binding.pingClearBtn, binding.pingPortBadge,
+            binding.countPreset5, binding.countPreset10, binding.countPreset50, binding.countPresetCustom,
+            binding.intervalPreset200, binding.intervalPreset500, binding.intervalPreset1000, binding.intervalPresetCustom,
+            binding.sizePreset32, binding.sizePreset56, binding.sizePreset1472, binding.sizePresetCustom,
+        ).forEach { it.isEnabled = !isRunning }
+        for (index in 0 until binding.pingQuickTargetsContainer.childCount) {
+            binding.pingQuickTargetsContainer.getChildAt(index).isEnabled = !isRunning
+        }
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         ToolboxUiHelper.styleActionButton(
             binding.pingStartBtn,

@@ -215,9 +215,10 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
             ToolboxUiHelper.styleSegmentedGroup(listOf(binding.netTcpBtn, binding.netUdpBtn), 1, this)
         }
         binding.clearHistoryBtn.setOnClickListener {
-            historyList.clear()
-            runCatching { DataStore.profileCacheStore.putString(historyKey, "[]") }
-            renderHistoryPills()
+            ToolboxUiHelper.clearHistoryWithUndo(binding.root, historyKey, 10) {
+                loadHistory()
+                renderHistoryPills()
+            }
         }
         binding.stepsFilterBtn.setOnClickListener {
             matchedOnly = !matchedOnly
