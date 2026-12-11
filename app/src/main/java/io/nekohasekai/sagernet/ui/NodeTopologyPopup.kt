@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.widget.AppCompatButton
@@ -30,6 +31,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.unwrapIPV6Host
 import io.nekohasekai.sagernet.ktx.wrapIPV6Host
@@ -38,7 +40,13 @@ import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.NodeTopology
 import io.nekohasekai.sagernet.utils.NodeTopology.Kind
 import io.nekohasekai.sagernet.utils.NodeTopology.Origin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +56,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import libcore.Libcore
+import moe.matsuri.nb4a.net.LocalResolverImpl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
@@ -75,20 +84,25 @@ internal object NodeTopologyPopup {
 
     private data class DisplayHop(val role: String, val detail: String?, val strategyId: Long? = null)
     private data class ConfiguredEntry(val host: String, val port: Int)
-    private data class Configuration(val hops: List<DisplayHop>, val supportsProbe: Boolean, val entry: ConfiguredEntry?)
+    private data class Configuration(
+        val name: String,
+        val hops: List<DisplayHop>,
+        val supportsProbe: Boolean,
+        val entry: ConfiguredEntry?,
+    )
     private data class Address(val ip: String, val port: Int = 0) {
-        fun label(showIp: Boolean): String {
+        fun label(masked: Boolean = false): String {
             val ipv6 = ip.contains(':')
-            val visible = if (showIp) ip else if (ipv6) "••••:••••" else "•••.•••.•••.•••"
-            val endpoint = when {
-                port <= 0 -> visible
-                ipv6 -> "[$visible]:$port"
-                else -> "$visible:$port"
+            val value = if (!masked) ip else if (ipv6) "••••:••••" else "•••.•••.•••.•••"
+            return when {
+                port <= 0 -> value
+                ipv6 -> "[$value]:$port"
+                else -> "$value:$port"
             }
-            return "$endpoint · ${if (ipv6) "IPv6" else "IPv4"}"
         }
     }
-    private data class MeasuredExit(val address: Address, val entry: Address?, val time: Long)
+    private data class MeasuredExit(val address: Address, val entry: Address?, val time: Long, val isolated: Boolean)
+    private data class ResultRow(val label: TextView, val address: TextView, val detail: TextView)
     private data class LiveDisplay(
         val rows: List<Pair<String, Int>>,
         val total: Int,
@@ -104,6 +118,37 @@ internal object NodeTopologyPopup {
         val monitored: Boolean,
     )
 
+    private suspend fun probeIsolatedExit(profileId: Long, requestId: String): String {
+        try {
+            val profile = SagerDatabase.proxyDao.getById(profileId) ?: return "unavailable"
+            val built = buildConfig(profile, forTest = true)
+            val tag = built.profileTagMap[profileId]?.takeIf {
+                it.isNotBlank() && it !in setOf("proxy", "direct", "block", "bypass")
+            } ?: return "unavailable"
+            val options = JSONObject(built.config)
+            // A temporary probe must not start listeners, external plugins, or shared services.
+            if (built.externalIndex.any { it.chain.isNotEmpty() } ||
+                (options.optJSONArray("inbounds")?.length() ?: 0) > 0 ||
+                (options.optJSONArray("services")?.length() ?: 0) > 0 ||
+                (options.optJSONObject("experimental")?.length() ?: 0) > 0
+            ) return "unavailable"
+
+            currentCoroutineContext().ensureActive()
+            val isolated = Libcore.newTestSingBoxInstance(built.config, LocalResolverImpl)
+            try {
+                isolated.start()
+                currentCoroutineContext().ensureActive()
+                return isolated.probeTopologyExitJSON(tag, requestId)
+            } finally {
+                runCatching { isolated.close() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return "failed"
+        }
+    }
+
     fun show(activity: MainActivity, profileId: Long) {
         if (profileId <= 0 || activity.isFinishing || activity.isDestroyed) return
         val host = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
@@ -116,7 +161,7 @@ internal object NodeTopologyPopup {
         )
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), 0, dp(15), dp(8))
+            setPadding(dp(20), 0, dp(20), dp(16))
         }
         var scrollHeightLimit = Int.MAX_VALUE
         val scroll = object : NestedScrollView(activity) {
@@ -133,9 +178,7 @@ internal object NodeTopologyPopup {
         val appSurface = MaterialColors.getColor(body, com.google.android.material.R.attr.colorSurface)
         val darkSurface = ColorUtils.calculateLuminance(appSurface) < 0.25
         // Pure-black themes need their own raised modal surface, not another black layer.
-        val surface = if (darkSurface) Color.rgb(38, 44, 55) else appSurface
-        val border = if (darkSurface) Color.rgb(111, 128, 150)
-            else ColorUtils.setAlphaComponent(Color.BLACK, 35)
+        val surface = if (darkSurface) ColorUtils.blendARGB(appSurface, Color.WHITE, 0.10f) else appSurface
         val primaryText = MaterialColors.getColor(body, com.google.android.material.R.attr.colorOnSurface)
         val secondaryText = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primaryText, 185), surface)
         val panelTint = ColorUtils.blendARGB(surface, primaryText, if (darkSurface) 0.08f else 0.065f)
@@ -146,14 +189,14 @@ internal object NodeTopologyPopup {
             setTextColor(primaryText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(8), 0, dp(3))
+            setPadding(0, dp(16), 0, dp(7))
             ViewCompat.setAccessibilityHeading(this, true)
             body.addView(this)
         }
         fun section() = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            background = GradientDrawable().apply { setColor(panelTint); cornerRadius = dp(12).toFloat() }
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply { setColor(panelTint); cornerRadius = dp(16).toFloat() }
             body.addView(this)
         }
         fun paragraph(container: LinearLayout, label: Int, size: Float = 13f) = TextView(activity).apply {
@@ -163,210 +206,285 @@ internal object NodeTopologyPopup {
             setLineSpacing(dp(1).toFloat(), 1f)
             container.addView(this)
         }
+        val progressRow = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(3), 0, dp(9))
+            body.addView(this)
+        }
+        val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleSmall).apply {
+            progressRow.addView(this, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val progressText = paragraph(progressRow, R.string.node_topology_loading, 12f).apply {
+            ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        }
+
+        val resultCard = section()
+        fun resultRow(label: Int, divider: Boolean = true): ResultRow {
+            if (divider) {
+                resultCard.addView(View(activity).apply {
+                    setBackgroundColor(ColorUtils.setAlphaComponent(primaryText, 28))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(8))
+                resultCard.addView(this)
+            }
+            val heading = paragraph(row, label, 12f).apply {
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(accentText)
+            }
+            val address = paragraph(row, 0, 15f).apply {
+                setTextColor(primaryText)
+                setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
+                setPadding(0, dp(3), 0, 0)
+            }
+            val detail = paragraph(row, 0, 12f).apply { setPadding(0, dp(3), 0, 0) }
+            return ResultRow(heading, address, detail)
+        }
+
+        val entryRow = resultRow(R.string.node_topology_first_hop, divider = false)
+        val exitRow = resultRow(R.string.node_topology_node_exit)
+        val deviceRow = resultRow(R.string.node_topology_device_exit_title)
         heading(R.string.node_topology_configured)
         val configuredCard = section()
         paragraph(configuredCard, R.string.node_topology_loading)
-        paragraph(body, R.string.node_topology_hidden_note, 11f).apply { setPadding(0, dp(4), 0, 0) }
+        paragraph(body, R.string.node_topology_hidden_note, 11f).apply { setPadding(0, dp(5), 0, 0) }
         heading(R.string.node_topology_observed)
         val observed = paragraph(section(), R.string.node_topology_loading)
-        heading(R.string.node_topology_public_exit)
-        val exitCard = section()
-        val entryResult = paragraph(exitCard, R.string.node_topology_entry_unknown)
-        val exitResult = paragraph(exitCard, R.string.node_topology_exit_connect_first)
-        val deviceResult = paragraph(exitCard, R.string.node_topology_device_exit_idle)
-        val statusText = paragraph(exitCard, 0, 11f)
-        val actions = section()
-        fun action(label: Int) = AppCompatButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
-            setText(label)
+
+        val nodeName = TextView(activity).apply {
+            textSize = 13f
+            setTextColor(secondaryText)
+            visibility = View.GONE
+        }
+        val copy = AppCompatButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.node_topology_copy_masked)
             setTextColor(accentText)
             isAllCaps = false
             minimumHeight = dp(48)
-            actions.addView(this, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ))
         }
-        val probe = action(R.string.node_topology_exit_test)
-        val deviceProbe = action(R.string.node_topology_device_exit_test)
-        val geoProbe = action(R.string.node_topology_geo_query)
-        val cancel = action(android.R.string.cancel)
-        val reveal = action(R.string.node_topology_reveal_addresses)
-        val copy = action(R.string.node_topology_copy_masked)
-        var supportsSpecificProbe: Boolean? = null
-        var configuredEntry: ConfiguredEntry? = null
+        var configuration: Configuration? = null
+        var configurationLoaded = false
         var exit: MeasuredExit? = null
         var deviceIp: Address? = null
         var deviceTime = 0L
         var candidates: List<Address> = emptyList()
         var geo: Map<String, ConnectionIpGeo> = emptyMap()
-        var showAddresses = false
-        var status = 0
+        var exitStatus = R.string.node_topology_loading
+        var nodePending = true
+        var devicePending = true
+        var geoPending = false
         var queryJob: Job? = null
         var cancelNative: (() -> Unit)? = null
 
         fun probeState() = state().copy(monitored = false)
-        fun probeAllowed(s: ConnectionState) = supportsSpecificProbe == true &&
-            s.connected && s.binder != null && s.selected == profileId && s.current == profileId
-        var lastProbeState = probeState()
+        var lastProbeState: ConnectionState? = null
         fun timeText(millis: Long) = DateFormat.getTimeFormat(activity).format(Date(millis))
-        fun addressLabel(address: Address, show: Boolean): String {
-            val info = geo[address.ip]
-            val details = if (info == null || info.isPrivate) "" else
-                listOf(info.location, info.org, info.asn).filter { it.isNotBlank() }.joinToString(" · ") +
-                    "\n" + activity.getString(R.string.node_topology_geo_source, info.source, timeText(info.queryTimestamp))
-            return listOf(address.label(show), details).filter(String::isNotBlank).joinToString("\n")
+        fun geoLabel(address: Address?): String = address?.let { geo[it.ip] }?.let { info ->
+            listOf(info.location, info.org, info.asn).filter(String::isNotBlank).joinToString(" · ")
+        }.orEmpty()
+        fun display(row: ResultRow, value: String?, detail: String) {
+            row.address.text = value
+            row.address.visibility = if (value.isNullOrBlank()) View.GONE else View.VISIBLE
+            row.detail.text = detail
+            row.detail.visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
         }
-
-        fun renderResults(current: ConnectionState = probeState()) {
+        fun renderResults() {
             val measured = exit
-            val measuredEntry = measured?.entry
-            val configured = configuredEntry
-            entryResult.text = when {
-                measuredEntry != null -> activity.getString(R.string.node_topology_entry_measured, addressLabel(measuredEntry, showAddresses))
-                candidates.isNotEmpty() -> activity.getString(
-                    R.string.node_topology_entry_candidates, candidates.joinToString("\n") { it.label(showAddresses) },
-                )
-                configured != null -> activity.getString(R.string.node_topology_entry_configured,
-                    if (showAddresses) "${configured.host.wrapIPV6Host()}:${configured.port}" else "••••:${configured.port}")
-                else -> activity.getString(R.string.node_topology_entry_unknown)
-            }
-            exitResult.text = if (measured != null) {
-                activity.getString(R.string.node_topology_exit_measured, addressLabel(measured.address, showAddresses), timeText(measured.time))
-            } else activity.getString(when {
-                !current.connected -> R.string.node_topology_exit_connect_first
-                supportsSpecificProbe == null -> R.string.node_topology_loading
-                supportsSpecificProbe == false -> R.string.node_topology_exit_no_exact_route
-                probeAllowed(current) -> R.string.node_topology_exit_ready
-                else -> R.string.node_topology_exit_connect_first
+            val peer = measured?.entry
+            val configured = configuration?.entry
+            val local = deviceIp
+            val working = !configurationLoaded || queryJob != null
+            progressRow.visibility = if (working) View.VISIBLE else View.GONE
+            progress.visibility = if (working) View.VISIBLE else View.GONE
+            progressText.setText(if (geoPending) R.string.node_topology_locating else R.string.node_topology_querying)
+            entryRow.label.setText(when {
+                peer != null -> R.string.node_topology_first_hop
+                candidates.isNotEmpty() -> R.string.node_topology_dns_candidates
+                configured != null -> R.string.node_topology_entry
+                else -> R.string.node_topology_first_hop
             })
-            deviceResult.text = deviceIp?.let {
-                activity.getString(R.string.node_topology_device_exit_value, addressLabel(it, showAddresses), timeText(deviceTime))
-            } ?: activity.getString(R.string.node_topology_device_exit_idle)
-
-            val idle = queryJob == null
-            val hasAddresses = measured != null || deviceIp != null || configured != null
-            probe.visibility = if (probeAllowed(current)) View.VISIBLE else View.GONE
-            probe.isEnabled = idle
-            deviceProbe.isEnabled = idle
-            geoProbe.visibility = if (measured != null || deviceIp != null) View.VISIBLE else View.GONE
-            geoProbe.isEnabled = idle
-            cancel.visibility = if (idle) View.GONE else View.VISIBLE
-            reveal.visibility = if (hasAddresses) View.VISIBLE else View.GONE
-            reveal.setText(if (showAddresses) R.string.node_topology_hide_addresses else R.string.node_topology_reveal_addresses)
-            copy.visibility = if (hasAddresses) View.VISIBLE else View.GONE
-            statusText.visibility = if (status == 0) View.GONE else View.VISIBLE
-            if (status != 0) statusText.setText(status)
+            when {
+                peer != null -> display(entryRow, peer.label(), geoLabel(peer))
+                candidates.isNotEmpty() -> display(
+                    entryRow,
+                    candidates.joinToString("\n") { it.label() },
+                    geoLabel(candidates.singleOrNull()),
+                )
+                configured != null -> display(
+                    entryRow,
+                    "${configured.host.wrapIPV6Host()}:${configured.port}",
+                    if (nodePending) activity.getString(R.string.node_topology_loading) else "",
+                )
+                else -> display(entryRow, null, activity.getString(
+                    if (nodePending) R.string.node_topology_loading else R.string.node_topology_entry_unknown,
+                ))
+            }
+            display(
+                exitRow,
+                measured?.address?.label(),
+                if (measured != null) listOf(
+                    geoLabel(measured.address),
+                    activity.getString(
+                        if (measured.isolated) R.string.node_topology_isolated_time else R.string.node_topology_measured_time,
+                        timeText(measured.time),
+                    ),
+                ).filter(String::isNotBlank).joinToString("\n") else activity.getString(exitStatus),
+            )
+            display(
+                deviceRow,
+                local?.label(),
+                if (local != null) listOf(
+                    geoLabel(local), activity.getString(R.string.node_topology_measured_time, timeText(deviceTime)),
+                ).filter(String::isNotBlank).joinToString("\n") else activity.getString(
+                    if (devicePending) R.string.node_topology_loading else R.string.node_topology_device_unavailable,
+                ),
+            )
+            copy.isEnabled = measured != null || local != null || candidates.isNotEmpty()
         }
 
-        fun cancelQuery(message: Int = 0) {
+        fun cancelQuery() {
             cancelNative?.invoke()
             cancelNative = null
             val currentJob = queryJob
             queryJob = null
             currentJob?.cancel()
-            status = message
         }
 
-        fun query(start: ConnectionState, cancelCall: (() -> Unit)? = null, block: suspend () -> Unit) {
-            if (queryJob != null) return
-            cancelNative = cancelCall
-            status = R.string.node_topology_exit_running
+        fun startLookup() {
+            if (!configurationLoaded || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+            val start = probeState()
+            if (start == lastProbeState) return
+            cancelQuery()
+            lastProbeState = start
+            exit = null
+            deviceIp = null
+            candidates = emptyList()
+            geo = emptyMap()
+            nodePending = true
+            devicePending = true
+            geoPending = false
+            val config = configuration
+            val service = start.binder
+            val eligible = start.connected && start.selected == profileId && start.current == profileId && service != null
+            val probeExit = config?.supportsProbe == true
+            exitStatus = if (probeExit) R.string.node_topology_loading else R.string.node_topology_exit_no_exact_route
+            val exitRequest = UUID.randomUUID().toString()
+            val dnsRequest = UUID.randomUUID().toString()
+            val deviceRequest = UUID.randomUUID().toString()
+            cancelNative = {
+                if (probeExit) {
+                    if (eligible) runCatching { service?.cancelToolboxRequest(exitRequest) }
+                    else runCatching { Libcore.cancelToolboxRequest(exitRequest) }
+                }
+                runCatching { Libcore.cancelToolboxRequest(dnsRequest) }
+                runCatching { Libcore.cancelToolboxRequest(deviceRequest) }
+            }
             queryJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
-                    block()
+                    coroutineScope {
+                        launch device@{
+                            val ip = withContext(Dispatchers.IO) {
+                                runCatching { Libcore.probeTopologyDeviceIP(deviceRequest) }.getOrDefault("")
+                            }
+                            if (probeState() != start) return@device
+                            deviceIp = ip.takeIf(String::isIpAddress)?.let { Address(it) }
+                            deviceTime = System.currentTimeMillis()
+                            devicePending = false
+                            renderResults()
+                        }
+                        launch node@{
+                            if (probeExit) {
+                                val answer = withContext(Dispatchers.IO) {
+                                    if (eligible && service != null) {
+                                        runCatching { service.probeNodeTopologyJson(profileId, exitRequest) }.getOrDefault("failed")
+                                    } else {
+                                        probeIsolatedExit(profileId, exitRequest)
+                                    }
+                                }
+                                if (probeState() != start) return@node
+                                val result = runCatching { JSONObject(answer) }.getOrNull()
+                                val address = result?.optString("ip").orEmpty().takeIf(String::isIpAddress)?.let { Address(it) }
+                                val entryIp = result?.optString("entry-ip").orEmpty().takeIf(String::isIpAddress)
+                                val port = result?.optInt("entry-port") ?: 0
+                                val peer = entryIp?.let { Address(it, port) }
+                                exit = address?.let { MeasuredExit(it, peer, System.currentTimeMillis(), isolated = !eligible) }
+                                exitStatus = when (answer) {
+                                    "inactive" -> R.string.node_topology_exit_connect_first
+                                    "unavailable" -> R.string.node_topology_exit_no_exact_route
+                                    "busy" -> R.string.node_topology_exit_busy
+                                    else -> R.string.node_topology_exit_failed
+                                }
+                                renderResults()
+                            }
+                            val configured = config?.entry
+                            if (exit?.entry == null && configured != null) {
+                                val addresses = withContext(Dispatchers.IO) {
+                                    if (configured.host.isIpAddress()) listOf(configured.host) else runCatching {
+                                        val array = JSONArray(Libcore.resolveTopologyEntryCandidates(dnsRequest, configured.host))
+                                        List(array.length()) { array.optString(it) }.filter(String::isIpAddress).distinct()
+                                    }.getOrDefault(emptyList())
+                                }
+                                if (probeState() != start) return@node
+                                candidates = addresses.map { Address(it, configured.port) }
+                            }
+                            nodePending = false
+                            renderResults()
+                        }
+                    }
+                    if (probeState() != start) return@launch
+                    val addresses = listOfNotNull(exit?.entry ?: candidates.singleOrNull(), exit?.address, deviceIp)
+                        .map { it.ip }.distinct()
+                    if (addresses.isNotEmpty()) {
+                        geoPending = true
+                        renderResults()
+                        val found = coroutineScope {
+                            addresses.map { ip ->
+                                async {
+                                    try {
+                                        LandingIpManager.lookupIpGeo(ip)?.let { ip to it }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                            }.awaitAll().filterNotNull().toMap()
+                        }
+                        if (probeState() == start) geo = found
+                    }
                 } finally {
                     if (queryJob === coroutineContext[Job]) {
                         cancelNative = null
                         queryJob = null
-                        if (probeState() == start) renderResults(start)
+                        geoPending = false
+                        renderResults()
                     }
                 }
             }
-            renderResults(start)
+            renderResults()
             queryJob?.start()
         }
 
-        probe.setOnClickListener {
-            val start = probeState()
-            val service = start.binder ?: return@setOnClickListener
-            if (!probeAllowed(start)) return@setOnClickListener
-            val id = UUID.randomUUID().toString()
-            val dnsId = UUID.randomUUID().toString()
-            query(start, {
-                runCatching { service.cancelToolboxRequest(id) }
-                Libcore.cancelToolboxRequest(dnsId)
-            }) {
-                val answer = withContext(Dispatchers.IO) {
-                    runCatching { service.probeNodeTopologyJson(profileId, id) }.getOrDefault("failed")
-                }
-                if (probeState() != start) return@query
-                val result = runCatching { JSONObject(answer) }.getOrNull()
-                val exitIp = result?.optString("ip").orEmpty()
-                val entryIp = result?.optString("entry-ip").orEmpty()
-                val peer = entryIp.takeIf(String::isIpAddress)?.let { Address(it, result?.optInt("entry-port") ?: 0) }
-                exit = exitIp.takeIf(String::isIpAddress)?.let { MeasuredExit(Address(it), peer, System.currentTimeMillis()) }
-                candidates = emptyList()
-                status = if (exit != null) 0 else when (answer) {
-                    "inactive" -> R.string.node_topology_exit_connect_first
-                    "unavailable" -> R.string.node_topology_exit_no_exact_route
-                    "busy" -> R.string.node_topology_exit_busy
-                    else -> R.string.node_topology_exit_failed
-                }
-                val configured = configuredEntry ?: return@query
-                if (peer == null && exit != null) {
-                    val candidateIps = withContext(Dispatchers.IO) {
-                        if (configured.host.isIpAddress()) listOf(configured.host) else runCatching {
-                            val values = JSONArray(Libcore.resolveTopologyEntryCandidates(dnsId, configured.host))
-                            List(values.length()) { values.optString(it) }.filter(String::isIpAddress).distinct()
-                        }.getOrDefault(emptyList())
-                    }
-                    if (probeState() == start) candidates = candidateIps.map { Address(it, configured.port) }
-                }
-            }
-        }
-        deviceProbe.setOnClickListener {
-            val start = probeState()
-            val id = UUID.randomUUID().toString()
-            query(start, { Libcore.cancelToolboxRequest(id) }) {
-                val ip = withContext(Dispatchers.IO) { runCatching { Libcore.probeTopologyDeviceIP(id) }.getOrDefault("") }
-                if (probeState() != start) return@query
-                deviceIp = ip.takeIf(String::isIpAddress)?.let { Address(it) }
-                deviceTime = System.currentTimeMillis()
-                status = if (deviceIp == null) R.string.node_topology_exit_failed else 0
-            }
-        }
-        geoProbe.setOnClickListener {
-            val start = probeState()
-            val addresses = listOfNotNull(exit?.entry, exit?.address, deviceIp).map { it.ip }.distinct()
-            query(start) {
-                val results = addresses.mapNotNull { ip -> LandingIpManager.lookupIpGeo(ip)?.let { ip to it } }.toMap()
-                if (probeState() != start) return@query
-                geo = results
-                status = if (results.size < addresses.size) R.string.node_topology_geo_incomplete else 0
-            }
-        }
-        cancel.setOnClickListener {
-            cancelQuery(R.string.toolbox_cancelled)
-            renderResults()
-        }
-        reveal.setOnClickListener {
-            showAddresses = !showAddresses
-            renderResults()
-        }
         copy.setOnClickListener {
             val summary = buildList {
                 add(activity.getString(R.string.node_topology_title))
-                exit?.entry?.let { add(activity.getString(R.string.node_topology_entry_measured, it.label(false))) }
-                exit?.let { add(activity.getString(R.string.node_topology_exit_measured, it.address.label(false), timeText(it.time))) }
-                deviceIp?.let { add(activity.getString(R.string.node_topology_device_exit_value, it.label(false), timeText(deviceTime))) }
+                exit?.entry?.let { add(activity.getString(R.string.node_topology_entry_measured, it.label(masked = true))) }
+                exit?.let {
+                    add(activity.getString(R.string.node_topology_exit_measured, it.address.label(masked = true), timeText(it.time)))
+                }
+                deviceIp?.let {
+                    add(activity.getString(R.string.node_topology_device_exit_value, it.label(masked = true), timeText(deviceTime)))
+                }
                 if (candidates.isNotEmpty()) add(activity.getString(
-                    R.string.node_topology_entry_candidates, candidates.joinToString("\n") { it.label(false) },
+                    R.string.node_topology_entry_candidates, candidates.joinToString("\n") { it.label(masked = true) },
                 ))
-                if (size == 1) add(activity.getString(R.string.node_topology_entry_unknown))
             }.joinToString("\n")
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.node_topology_title), summary))
-            status = R.string.copied_to_clipboard
-            renderResults()
         }
         renderResults()
         val strategyLabels = linkedMapOf<Long, MutableList<TextView>>()
@@ -384,40 +502,42 @@ internal object NodeTopologyPopup {
         }
         overlay.setOnClickListener { close() }
 
-        val title = TextView(activity).apply {
-            setText(R.string.node_topology_title)
-            textSize = 18f
-            setTextColor(primaryText)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            ViewCompat.setAccessibilityHeading(this, true)
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(10))
+            addView(TextView(activity).apply {
+                setText(R.string.node_topology_title)
+                textSize = 22f
+                setTextColor(primaryText)
+                setTypeface(typeface, Typeface.BOLD)
+                ViewCompat.setAccessibilityHeading(this, true)
+            })
+            addView(nodeName, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(3) })
         }
         val confirm = AppCompatButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
-            setText(android.R.string.ok)
+            setText(R.string.node_topology_close)
             setTextColor(accentText)
             isAllCaps = false
+            minimumHeight = dp(48)
             setOnClickListener { close() }
         }
-        val corner = dp(18).toFloat()
-        val maxDialogHeight = minOf(
-            dp(448),
-            ((host.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels) * 0.64f).toInt(),
-        )
-        val dialogWidth = minOf(
-            dp(300),
-            ((host.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels) * 0.72f).toInt(),
-        )
+        val footer = LinearLayout(activity).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(9), 0, dp(9), dp(5))
+            addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(confirm, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         val sheet = object : LinearLayout(activity) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val width = minOf(dialogWidth, View.MeasureSpec.getSize(widthMeasureSpec))
-                val heightLimit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
-                    maxDialogHeight
-                } else minOf(maxDialogHeight, View.MeasureSpec.getSize(heightMeasureSpec))
-                super.onMeasure(
-                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(heightLimit, View.MeasureSpec.AT_MOST),
-                )
+                val width = minOf(dp(440), View.MeasureSpec.getSize(widthMeasureSpec))
+                val height = minOf(dp(680), (View.MeasureSpec.getSize(heightMeasureSpec) * 0.90f).toInt())
+                val exactWidth = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+                val unconstrained = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                header.measure(exactWidth, unconstrained)
+                footer.measure(exactWidth, unconstrained)
+                scrollHeightLimit = (height - header.measuredHeight - footer.measuredHeight - dp(1)).coerceAtLeast(0)
+                super.onMeasure(exactWidth, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -425,19 +545,16 @@ internal object NodeTopologyPopup {
             isFocusableInTouchMode = true
             background = GradientDrawable().apply {
                 setColor(surface)
-                cornerRadius = corner
-                setStroke(dp(1), border)
+                cornerRadius = dp(24).toFloat()
             }
             elevation = dp(12).toFloat()
-            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-            val footerHeight = dp(48)
-            scrollHeightLimit = (maxDialogHeight - dp(48) - footerHeight - dp(1)).coerceAtLeast(dp(40))
+            addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(View(activity).apply {
-                setBackgroundColor(ColorUtils.setAlphaComponent(primaryText, 30))
+                setBackgroundColor(ColorUtils.setAlphaComponent(primaryText, 26))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-            addView(confirm, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, footerHeight))
+            addView(footer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         ViewCompat.setAccessibilityPaneTitle(sheet, activity.getString(R.string.node_topology_title))
         overlay.addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -528,17 +645,18 @@ internal object NodeTopologyPopup {
                         val port = it.serverPort ?: 0
                         if (host.isNotEmpty() && port in 1..65535) ConfiguredEntry(host, port) else null
                     }
-                    Configuration(preview, supported, configured)
+                    Configuration(root.topologyName().ifBlank { unnamed }, preview, supported, configured)
                 }.getOrNull()
             }
-            val configuration = result?.hops
-            supportsSpecificProbe = result?.supportsProbe ?: false
-            configuredEntry = result?.entry
-            renderResults()
+            configuration = result
+            configurationLoaded = true
+            nodeName.text = result?.name
+            nodeName.visibility = if (result == null) View.GONE else View.VISIBLE
+            val configuredHops = result?.hops
             configuredCard.removeAllViews()
-            if (configuration == null) {
+            if (configuredHops == null) {
                 paragraph(configuredCard, R.string.node_topology_config_unavailable)
-            } else configuration.forEach { hop ->
+            } else configuredHops.forEach { hop ->
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     setPadding(0, dp(2), 0, dp(2))
@@ -548,8 +666,8 @@ internal object NodeTopologyPopup {
                     override fun onDraw(canvas: android.graphics.Canvas) {
                         val x = width / 2f
                         val y = dp(10).toFloat()
-                        val first = hop === configuration.first()
-                        val last = hop === configuration.last()
+                        val first = hop === configuredHops.first()
+                        val last = hop === configuredHops.last()
                         paint.color = ColorUtils.blendARGB(surface, accentText, 0.30f)
                         paint.strokeWidth = dp(2).toFloat()
                         if (!first) canvas.drawLine(x, 0f, x, y, paint)
@@ -576,6 +694,8 @@ internal object NodeTopologyPopup {
                 }
                 configuredCard.addView(row)
             }
+            startLookup()
+            renderResults()
         }
         scope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -589,15 +709,9 @@ internal object NodeTopologyPopup {
                     val start = state()
                     val forProbe = start.copy(monitored = false)
                     if (forProbe != lastProbeState) {
-                        lastProbeState = forProbe
-                        cancelQuery()
-                        exit = null
-                        candidates = emptyList()
-                        geo = emptyMap()
-                        showAddresses = false
                         lastPayload = null
                         lastParsed = null
-                        renderResults(forProbe)
+                        startLookup()
                     }
                     val strategyIds = strategyLabels.keys.take(6).toLongArray()
                     val binder = start.binder

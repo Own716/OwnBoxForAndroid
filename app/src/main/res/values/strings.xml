@@ -2327,4 +2327,14 @@
     <string name="toolbox_speed_web_source">SpeedTest.cn (opens browser)</string>
     <string name="toolbox_speed_web_unavailable">Could not open the browser.</string>
     <string name="toolbox_speed_apple_region_required">Apple CDN · switch direct region to Global</string>
+    <string name="node_topology_querying">Looking up routes and addresses…</string>
+    <string name="node_topology_locating">Looking up IP locations…</string>
+    <string name="node_topology_first_hop">Measured first hop</string>
+    <string name="node_topology_dns_candidates">Entry DNS candidates</string>
+    <string name="node_topology_node_exit">Node exit IP</string>
+    <string name="node_topology_device_exit_title">Device public IP</string>
+    <string name="node_topology_measured_time">Measured at %1$s</string>
+    <string name="node_topology_isolated_time">Separate probe · %1$s</string>
+    <string name="node_topology_device_unavailable">Public IP could not be measured.</string>
+    <string name="node_topology_close">Close</string>
 </resources>

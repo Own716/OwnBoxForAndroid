@@ -2249,4 +2249,14 @@
     <string name="toolbox_speed_web_source">测速网 SpeedTest.cn（浏览器打开）</string>
     <string name="toolbox_speed_web_unavailable">无法打开浏览器。</string>
     <string name="toolbox_speed_apple_region_required">Apple CDN · 需将直连范围切换为全球</string>
+    <string name="node_topology_querying">正在查询链路与地址…</string>
+    <string name="node_topology_locating">正在查询 IP 归属…</string>
+    <string name="node_topology_first_hop">实测首跳</string>
+    <string name="node_topology_dns_candidates">入口 DNS 解析候选</string>
+    <string name="node_topology_node_exit">节点出口 IP</string>
+    <string name="node_topology_device_exit_title">本机公网 IP</string>
+    <string name="node_topology_measured_time">测于 %1$s</string>
+    <string name="node_topology_isolated_time">独立探测 · %1$s</string>
+    <string name="node_topology_device_unavailable">未测到本机公网 IP。</string>
+    <string name="node_topology_close">关闭</string>
 </resources>
