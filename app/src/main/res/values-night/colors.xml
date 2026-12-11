@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 深色模式下反转极简灰主题的强调色，避免深灰控件融入深色背景。 -->
+    <color name="color_grey_theme_primary">#BDBDBD</color>
+    <color name="color_grey_theme_primary_dark">#757575</color>
+    <color name="color_grey_theme_accent">#BDBDBD</color>
+    <color name="color_grey_theme_on_primary">#212121</color>
+
     <color name="fab_color_progress">@color/material_light_white</color>
     <color name="preference_simple_menu_background">#303030</color>
     <color name="spinner_dropdown_bg">#2D2F33</color>

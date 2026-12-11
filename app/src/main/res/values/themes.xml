@@ -650,14 +650,15 @@
     </style>
 
     <style name="Theme.SagerNet.Grey" parent="Theme.SagerNet">
-        <item name="colorPrimary">@color/material_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_grey_700</item>
-        <item name="colorAccent">@color/material_grey_200</item>
+        <item name="colorPrimary">@color/color_grey_theme_primary</item>
+        <item name="colorPrimaryDark">@color/color_grey_theme_primary_dark</item>
+        <item name="colorAccent">@color/color_grey_theme_accent</item>
+        <item name="colorControlActivated">@color/color_grey_theme_primary</item>
         <item name="colorMaterial100">@color/material_grey_100</item>
         <item name="colorMaterial300">@color/material_grey_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_grey</item>
-        <item name="colorOnPrimary">@color/black</item>
-        <item name="colorOnPrimarySurface">@color/black</item>
+        <item name="colorOnPrimary">@color/color_grey_theme_on_primary</item>
+        <item name="colorOnPrimarySurface">@color/color_grey_theme_on_primary</item>
     </style>
 
     <style name="Theme.SagerNet.Indigo" parent="Theme.SagerNet">
@@ -828,14 +829,15 @@
     </style>
 
     <style name="Theme.SagerNet.Dialog.Grey" parent="Theme.SagerNet.Dialog">
-        <item name="colorPrimary">@color/material_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_grey_700</item>
-        <item name="colorAccent">@color/material_grey_200</item>
+        <item name="colorPrimary">@color/color_grey_theme_primary</item>
+        <item name="colorPrimaryDark">@color/color_grey_theme_primary_dark</item>
+        <item name="colorAccent">@color/color_grey_theme_accent</item>
+        <item name="colorControlActivated">@color/color_grey_theme_primary</item>
         <item name="colorMaterial100">@color/material_grey_100</item>
         <item name="colorMaterial300">@color/material_grey_300</item>
         <item name="cardElevatedSurfaceColor">@color/card_elevated_grey</item>
-        <item name="colorOnPrimary">@color/black</item>
-        <item name="colorOnPrimarySurface">@color/black</item>
+        <item name="colorOnPrimary">@color/color_grey_theme_on_primary</item>
+        <item name="colorOnPrimarySurface">@color/color_grey_theme_on_primary</item>
     </style>
 
     <style name="Theme.SagerNet.Dialog.Indigo" parent="Theme.SagerNet.Dialog">

@@ -287,6 +287,39 @@ object Theme {
         return (lighter + 0.05) / (darker + 0.05)
     }
 
+    /** Keeps a theme accent's hue while adjusting its tone for readable small labels. */
+    fun resolveReadableThemeColor(
+        context: Context,
+        preferredArgb: Int,
+        backgroundArgb: Int = context.getColorAttr(com.google.android.material.R.attr.colorSurface),
+        minimumContrast: Double = 4.5,
+    ): Int {
+        val foreground = preferredArgb or (0xFF shl 24)
+        val background = backgroundArgb or (0xFF shl 24)
+        if (contrastRatio(foreground, background) >= minimumContrast) return foreground
+
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(foreground, hsl)
+        val darkBackground = relativeLuminance(background) < 0.5
+        var low = if (darkBackground) hsl[2] else 0f
+        var high = if (darkBackground) 1f else hsl[2]
+
+        repeat(24) {
+            val tone = (low + high) / 2f
+            val candidateHsl = hsl.copyOf().apply { this[2] = tone }
+            val candidate = ColorUtils.HSLToColor(candidateHsl)
+            val readable = contrastRatio(candidate, background) >= minimumContrast
+            if (darkBackground) {
+                if (readable) high = tone else low = tone
+            } else {
+                if (readable) low = tone else high = tone
+            }
+        }
+
+        hsl[2] = if (darkBackground) high else low
+        return ColorUtils.HSLToColor(hsl)
+    }
+
     /**
      * Resolves a readable foreground color against [backgroundArgb].
      * Keeps [preferredArgb] when it is non-transparent and has contrast >= 2.1:1

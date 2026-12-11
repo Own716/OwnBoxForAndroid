@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.utils.Theme
 import moe.matsuri.nb4a.proxy.config.ConfigBean
 
 // Settings for all protocols, built-in or plugin
@@ -72,12 +73,13 @@ object Protocols {
     // Display
 
     fun Context.getProtocolColor(type: Int): Int {
-        return when (type) {
+        val themedColor = when (type) {
             ProxyEntity.TYPE_BALANCER -> android.graphics.Color.parseColor("#FF6F00")
             ProxyEntity.TYPE_CHAIN -> android.graphics.Color.parseColor("#7E57C2")
             ProxyEntity.TYPE_NEKO -> getColorAttr(android.R.attr.textColorPrimary)
             else -> getColorAttr(R.attr.accentOrTextSecondary)
         }
+        return Theme.resolveReadableThemeColor(this, themedColor)
     }
 
     // Test

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 极简灰主题使用明确的前景/背景配对，确保开关和选中控件清晰可辨。 -->
+    <color name="color_grey_theme_primary">#616161</color>
+    <color name="color_grey_theme_primary_dark">#424242</color>
+    <color name="color_grey_theme_accent">#616161</color>
+    <color name="color_grey_theme_on_primary">#FFFFFF</color>
+
     <integer-array name="material_colors">
         <item>@color/material_red_500</item>
         <item>@color/color_pink_ssr</item>
