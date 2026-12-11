@@ -303,7 +303,7 @@ internal object NodeTopologyPopup {
             progressText.setText(if (geoPending) R.string.node_topology_locating else R.string.node_topology_querying)
             entryRow.label.setText(when {
                 peer != null -> R.string.node_topology_first_hop
-                candidates.isNotEmpty() -> R.string.node_topology_dns_candidates
+                candidates.isNotEmpty() && configured?.host?.isIpAddress() != true -> R.string.node_topology_dns_candidates
                 configured != null -> R.string.node_topology_entry
                 else -> R.string.node_topology_first_hop
             })
