@@ -110,7 +110,6 @@ type ToolboxSpeedTestParams struct {
 	Protocol      string              `json:"protocol"`
 	UseSystemDns  bool                `json:"use-system-dns"`
 	ServerCountry string              `json:"server-country,omitempty"`
-	Origin        *toolboxSpeedOrigin `json:"origin,omitempty"`
 	RequestID     string              `json:"request-id,omitempty"`
 	Server        *ToolboxSpeedServer `json:"server,omitempty"`
 }
@@ -212,6 +211,7 @@ func (r *tbSpeedUploadReader) Close() error {
 
 type toolboxSpeedTester struct {
 	params        ToolboxSpeedTestParams
+	origin        *toolboxSpeedOrigin
 	direct        bool
 	box           *BoxInstance
 	client        *http.Client
@@ -336,6 +336,20 @@ func newToolboxSpeedTester(params ToolboxSpeedTestParams, direct bool, box *BoxI
 	t.latency = ctrl
 	t.probe = t.newH1H2Client(8*time.Second, false, 2)
 	return t
+}
+
+func newToolboxSpeedTesterFromJSON(paramsJSON string, direct bool, box *BoxInstance) *toolboxSpeedTester {
+	var request struct {
+		ToolboxSpeedTestParams
+		Origin *toolboxSpeedOrigin `json:"origin,omitempty"`
+	}
+	_ = json.Unmarshal([]byte(paramsJSON), &request)
+	if request.Direct != nil {
+		direct = *request.Direct
+	}
+	tester := newToolboxSpeedTester(request.ToolboxSpeedTestParams, direct, box)
+	tester.origin = request.Origin
+	return tester
 }
 
 func sortIPv4First(addrs []netip.Addr) []netip.Addr {
@@ -701,8 +715,8 @@ func (t *toolboxSpeedTester) speedtestNetCandidates(ctx context.Context, search 
 		queries = append(queries, "China")
 	}
 	var origin toolboxSpeedOrigin
-	if t.direct && t.params.Origin != nil {
-		origin = *t.params.Origin
+	if t.direct && t.origin != nil {
+		origin = *t.origin
 	}
 
 	// Allow time for candidate latency and download preflight after discovery.
@@ -1849,12 +1863,10 @@ func beginToolboxSpeedTest() (context.Context, uint64, func()) {
 
 // StartToolboxSpeedTest runs a direct speed test bypassing VPN and streams updates via cb.
 func StartToolboxSpeedTest(paramsJson string, cb ToolboxCallback) string {
-	var params ToolboxSpeedTestParams
-	_ = json.Unmarshal([]byte(paramsJson), &params)
 	ctx, serial, finish := beginToolboxSpeedTest()
 	defer finish()
 
-	tester := newToolboxSpeedTester(params, true, nil)
+	tester := newToolboxSpeedTesterFromJSON(paramsJson, true, nil)
 	tester.serial = serial
 	tester.notify = func(state ToolboxSpeedTestState) {
 		toolboxEmit(cb, state)
@@ -1881,14 +1893,8 @@ func CancelToolboxSpeedTest() bool {
 
 // StartToolboxSpeedTestAsync runs a proxy-routed speed test in the :bg process.
 func (b *BoxInstance) StartToolboxSpeedTestAsync(paramsJson string) bool {
-	var params ToolboxSpeedTestParams
-	_ = json.Unmarshal([]byte(paramsJson), &params)
-	direct := false
-	if params.Direct != nil {
-		direct = *params.Direct
-	}
+	tester := newToolboxSpeedTesterFromJSON(paramsJson, false, b)
 	ctx, serial, finish := beginToolboxSpeedTest()
-	tester := newToolboxSpeedTester(params, direct, b)
 	tester.serial = serial
 	tester.publishGlobal = true
 	initial := tester.snapshot()
@@ -1913,11 +1919,9 @@ func (b *BoxInstance) GetToolboxSpeedTestStateJSON() string {
 
 // ProbeToolboxSpeedTest resolves speed test target server metadata without bulk transfer.
 func ProbeToolboxSpeedTest(paramsJson string) string {
-	var params ToolboxSpeedTestParams
-	_ = json.Unmarshal([]byte(paramsJson), &params)
-	ctx, cancel := beginToolboxRequest(params.RequestID, 12*time.Second)
+	tester := newToolboxSpeedTesterFromJSON(paramsJson, true, nil)
+	ctx, cancel := beginToolboxRequest(tester.params.RequestID, 12*time.Second)
 	defer cancel()
-	tester := newToolboxSpeedTester(params, true, nil)
 	tester.probeOnly(ctx)
 	data, _ := json.Marshal(tester.snapshot())
 	return string(data)
@@ -1925,15 +1929,9 @@ func ProbeToolboxSpeedTest(paramsJson string) string {
 
 // ProbeToolboxSpeedTestJSON resolves speed test target server metadata through the active BoxInstance.
 func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
-	var params ToolboxSpeedTestParams
-	_ = json.Unmarshal([]byte(paramsJson), &params)
-	direct := false
-	if params.Direct != nil {
-		direct = *params.Direct
-	}
-	ctx, cancel := beginToolboxRequest(params.RequestID, 12*time.Second)
+	tester := newToolboxSpeedTesterFromJSON(paramsJson, false, b)
+	ctx, cancel := beginToolboxRequest(tester.params.RequestID, 12*time.Second)
 	defer cancel()
-	tester := newToolboxSpeedTester(params, direct, b)
 	tester.probeOnly(ctx)
 	data, _ := json.Marshal(tester.snapshot())
 	return string(data)
@@ -1991,8 +1989,8 @@ func listSpeedtestServersImpl(paramsJson string, box *BoxInstance) string {
 		Provider:      "speedtest",
 		UseSystemDns:  params.UseSystemDns,
 		ServerCountry: params.ServerCountry,
-		Origin:        params.Origin,
 	}, direct, box)
+	tester.origin = params.Origin
 	defer tester.close()
 
 	ctx, cancel := beginToolboxRequest(params.RequestID, 15*time.Second)

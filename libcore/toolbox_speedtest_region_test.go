@@ -176,8 +176,12 @@ func TestToolboxSpeedDownloadRejectsEmptyAndHTML(t *testing.T) {
 }
 
 func TestToolboxSpeedUsesCurrentDeviceCoordinatesForDifferentCities(t *testing.T) {
-	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{ServerCountry: "CN"}, true, nil)
+	tester := newToolboxSpeedTesterFromJSON(`{
+		"server-country":"CN","origin":{"latitude":36.07,"longitude":103.82,"region":"Gansu"}}`, true, nil)
 	defer tester.close()
+	if tester.origin == nil || !tester.origin.hasCoordinates() || tester.origin.Region != "Gansu" {
+		t.Fatal("device location was not decoded from the Android request")
+	}
 	tester.client.Transport = toolboxRegionTransport(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host != "www.speedtest.net" || req.URL.Query().Has("lat") || req.URL.Query().Has("lon") {
 			t.Errorf("unexpected request to %s", req.URL)
@@ -204,7 +208,7 @@ func TestToolboxSpeedUsesCurrentDeviceCoordinatesForDifferentCities(t *testing.T
 		{36.07, 103.82, "Gansu", "west.test"},
 		{30.26, 120.16, "Zhejiang", "east.test"},
 	} {
-		tester.params.Origin = &toolboxSpeedOrigin{Latitude: &tc.lat, Longitude: &tc.lon, Region: tc.region}
+		tester.origin = &toolboxSpeedOrigin{Latitude: &tc.lat, Longitude: &tc.lon, Region: tc.region}
 		servers, err := tester.speedtestNetCandidates(context.Background(), "")
 		if err != nil || len(servers) != 3 || servers[0].Host != tc.closest ||
 			servers[0].Distance == nil || *servers[0].Distance > 5 || servers[2].Distance != nil {
