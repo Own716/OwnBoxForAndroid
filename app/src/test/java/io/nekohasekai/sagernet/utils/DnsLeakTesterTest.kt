@@ -174,7 +174,7 @@ class DnsLeakTesterTest {
         assertTrue(proxyReportText.contains("仅代理模式无 TUN 虚拟网卡，不使用 Fake-IP"))
         assertTrue(proxyReportText.contains("18.138.184.7 (SG)"))
         assertTrue(proxyReportText.contains("172.217.32.158 (Singapore - Google LLC)"))
-        assertTrue(proxyReportText.contains("未发现 DNS 泄漏"))
+        assertTrue(proxyReportText.contains("在取得的样本中未发现明显 DNS 泄漏"))
         assertFalse("Diagnostic output must contain no surrogate emojis", proxyReportText.any { Character.isSurrogate(it) })
     }
 }
