@@ -48,4 +48,6 @@ interface ISagerNetService {
   String traceActiveDnsJson(String paramsJson);
   String listLocalRuleSetsJson();
   String lookupRuleSetsJson(String paramsJson);
+
+  String getNodeTopologyConnectionsJson(long profileId);
 }
