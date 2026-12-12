@@ -1,5 +1,20 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.1.69-preview
+
+## 内核升级
+
+- 将 sing-box 从 v1.15.0-alpha.18 升级至官方 [v1.15.0-beta.1](https://github.com/SagerNet/sing-box/releases/tag/v1.15.0-beta.1)。可在「关于」中核对内核版本。
+- 更新 DNS over HTTPS 的连接处理。支持 HTTP/2 的解析服务可协商使用 HTTP/2，只支持 HTTP/1.1 的服务也能继续完成查询。本次补测了 IPv4、IPv6 地址查询以及连接重置后的再次查询。
+- 修正轻量 gRPC 传输收到空数据帧时的读取行为。服务端先发空帧、再发有效内容时，客户端会继续读取后续数据。
+- 对允许回退的 HTTP/3 请求，内核会为后续协议重试预留时间，减少首轮尝试耗尽整个超时预算的情况。
+
+## 兼容性和升级提示
+
+- 沿用 OwnBox 现有的 AmneziaWG 适配、VLESS / XHTTP、策略组和测速逻辑。首页延时排序、桌面小组件和通知栏网速的操作方式保持不变。本版没有新增 IKEv2 或 MASQUE 节点入口。
+- 可以从上一预览版覆盖安装，无需重新导入节点或订阅。建议升级前备份配置，尤其是使用自定义内核配置的用户。
+- 这是预览版。如遇连接或解析异常，请反馈设备型号、Android 版本、节点协议、传输方式和脱敏后的错误日志。请勿上传私钥或完整订阅链接。
+
 # OwnBox for Android v26.12.1.68-preview
 
 ## 首页节点列表 · 边测边排（#121）
