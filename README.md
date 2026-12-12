@@ -91,7 +91,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
 本版使用 **sing-box v1.15.0-beta.1**，新增独立的 AmneziaWG 引擎和内置 ShadowsocksR 支持。网速测试可以一键切换直连与当前代理，规则匹配追踪可解释域名和 IP 的路由结果。首页首个分组向右滑即可打开侧栏，进入「关于」可查看内核详情、贡献者及开源许可。
 
-[下载最新正式版](https://github.com/Own716/OwnBoxForAndroid/releases/latest) · [完整更新日志](CHANGELOG.md) · [查看全部版本](https://github.com/Own716/OwnBoxForAndroid/releases)
+[下载最新正式版](https://github.com/Own716/OwnBoxForAndroid/releases/latest) · [查看全部版本](https://github.com/Own716/OwnBoxForAndroid/releases)
 
 ### 项目入口
 
