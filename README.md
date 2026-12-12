@@ -13,6 +13,7 @@
     <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/v/release/Own716/OwnBoxForAndroid?display_name=tag&style=flat-square&color=20BFD0" alt="GitHub Release" /></a>
     <a href="https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-64748B?style=flat-square" alt="GPL-3.0 License" /></a>
     <a href="https://github.com/Own716/OwnBoxForAndroid/stargazers"><img src="https://img.shields.io/github/stars/Own716/OwnBoxForAndroid?style=flat-square&color=526D9A" alt="GitHub Stars" /></a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/downloads/Own716/OwnBoxForAndroid/total?style=flat-square" alt="GitHub Downloads" /></a>a>
   </p>
   <p>
     <a href="https://ownbox.pages.dev">项目官网</a> ·
