@@ -80,6 +80,9 @@ class ServiceStartupAndToggleResilienceContractTest {
         assertFalse(source("src/main/res/layout/widget_proxy_4x2.xml").contains("<View"))
         assertTrue(widgets.contains("service.notification !== owner"))
         assertTrue(widgets.contains("manager.partiallyUpdateAppWidget("))
+        val resume = source("$base/ui/ConfigurationFragment.kt")
+            .substringAfter("override fun onResume()").substringBefore("override fun onPause()")
+        assertTrue(resume.contains("refreshProfileState()"))
     }
 
     @Test

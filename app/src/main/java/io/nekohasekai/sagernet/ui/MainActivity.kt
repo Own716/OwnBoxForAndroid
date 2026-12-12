@@ -1605,6 +1605,7 @@ class MainActivity : ThemedActivity(),
                     refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
                 }
                 Key.PROFILE_ID -> {
+                    refreshConfigurationProfileState()
                     runOnDefaultDispatcher {
                         io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
                     }

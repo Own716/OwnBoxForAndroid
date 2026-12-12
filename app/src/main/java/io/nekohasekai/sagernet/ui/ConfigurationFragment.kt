@@ -2639,7 +2639,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             speedTestNotification = null
             speedTestDialog?.show()
         }
-        refreshStrategyStatus()
+        // The desktop picker can change the selection while this list is paused.
+        refreshProfileState()
         startStrategyTicker()
     }
 
