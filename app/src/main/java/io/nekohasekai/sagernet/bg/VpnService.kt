@@ -80,6 +80,7 @@ class VpnService : BaseVpnService(),
             wifiLock = null
         }
 
+        val closingAt = android.os.SystemClock.elapsedRealtime()
         val currentConnection = conn
         var cleanupError: Throwable? = null
         Logs.i(
@@ -88,7 +89,7 @@ class VpnService : BaseVpnService(),
         )
         try {
             currentConnection?.close()
-            Logs.i("VpnLifecycleTrace stage=tun-close success")
+            Logs.i("VpnLifecycleTrace stage=tun-close success elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - closingAt))
         } catch (error: Throwable) {
             Logs.w(
                 "VpnLifecycleTrace stage=tun-close failed " +

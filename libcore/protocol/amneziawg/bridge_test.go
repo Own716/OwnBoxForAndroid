@@ -1,8 +1,13 @@
 package amneziawg
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHandshakeStatus(t *testing.T) {
@@ -47,5 +52,47 @@ func TestAmneziaWGParameters(t *testing.T) {
 		if err != nil && (settings.Len() != 0 || strings.Contains(err.Error(), tc.value)) {
 			t.Errorf("invalid %s leaked its value", tc.name)
 		}
+	}
+}
+
+func TestCloseInterruptsTunnelLookup(t *testing.T) {
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := json.Marshal(config{
+		Addresses: []string{"192.0.2.2/32"}, DNS: []string{"192.0.2.1"},
+		PrivateKey: base64.StdEncoding.EncodeToString(key.Bytes()),
+		PublicKey:  base64.StdEncoding.EncodeToString(remote.PublicKey().Bytes()), Port: 12345,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge, err := Start(string(settings), 0, "test", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.Close()
+	stack, err := bridge.tunnel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	launched := make(chan struct{})
+	bridge.streams.Go(func() {
+		close(launched)
+		_, _ = stack.LookupContextHost(bridge.ctx, "pending.invalid")
+	})
+	<-launched
+	time.Sleep(60 * time.Millisecond)
+	start := time.Now()
+	if err = bridge.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("closing a DNS lookup waited for a socket timeout: %v", elapsed)
 	}
 }

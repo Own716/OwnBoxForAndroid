@@ -16,6 +16,8 @@ class ServiceFailureCleanupContractTest {
 
         assertTrue(stopRunner.contains("val originalMessage = msg"))
         assertTrue(stopRunner.contains("data.changeState(State.Stopped, originalMessage)"))
+        assertTrue(stopRunner.contains("data.changeState(State.Stopping, if (reportNow) msg else null)"))
+        assertTrue(stopRunner.contains("val originalMessage = msg.takeUnless { reportNow }"))
         assertTrue(stopRunner.contains("stage=cleanup failed"))
         assertTrue(stopRunner.contains("originalMessagePreserved="))
         assertTrue(stopRunner.contains("stage=stopped"))

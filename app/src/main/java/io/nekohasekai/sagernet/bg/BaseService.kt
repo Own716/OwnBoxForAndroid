@@ -954,8 +954,16 @@ class BaseService {
             this as Service
             data.isRestarting = restart
 
-            data.changeState(State.Stopping)
-            val originalMessage = msg
+            // A failed handshake is final even while the tunnel is still being disposed.
+            val startStop = SystemClock.elapsedRealtime()
+            val awg = proxy?.profile?.wgBean?.isAwg == true
+            fun mark(stage: String) {
+                if (awg) Logs.i("AWG lifecycle stage=$stage elapsedMs=" + (SystemClock.elapsedRealtime() - startStop))
+            }
+            val reportNow = awg && data.state == State.Connecting && !restart && msg != null
+            data.changeState(State.Stopping, if (reportNow) msg else null)
+            val originalMessage = msg.takeUnless { reportNow }
+            mark("stop-requested")
 
             data.stopJob = runOnMainDispatcher {
                 var cleanupError: Throwable? = null
@@ -992,6 +1000,7 @@ class BaseService {
                     recordCleanupFailure("connecting-job-cancel", error)
                 }
 
+                mark("connect-job-finished")
                 try {
                     data.notification?.destroy()
                 } catch (error: Throwable) {
@@ -1003,7 +1012,9 @@ class BaseService {
                 }
 
                 try {
+                    mark("notification-closed")
                     killProcesses()?.let { recordCleanupFailure("process-cleanup", it) }
+                    mark("processes-closed")
                 } catch (error: Throwable) {
                     recordCleanupFailure("process-cleanup-boundary", error)
                 } finally {
@@ -1043,6 +1054,7 @@ class BaseService {
                 }
 
                 try {
+                    mark("stopped")
                     data.changeState(State.Stopped, originalMessage)
                 } catch (error: Throwable) {
                     recordCleanupFailure("state-stopped", error)
@@ -1318,6 +1330,7 @@ class BaseService {
             data.smartAutoStopController?.start()
 
             data.manualStopRequested = false
+            val startedAt = SystemClock.elapsedRealtime()
             data.changeState(State.Connecting)
             data.connectingJob = runOnMainDispatcher {
                 try {
@@ -1335,7 +1348,12 @@ class BaseService {
                         }
 
                         startProcesses()
+                        ensureActive()
+                        if (proxy.profile.wgBean?.isAwg == true) {
+                            Logs.i("AWG lifecycle stage=adapter-ready elapsedMs=" + (SystemClock.elapsedRealtime() - startedAt))
+                        }
                         proxy.awaitAmneziaWGHandshake(12_000)
+                        ensureActive()
                     }
                     if (data.proxy !== proxy) {
                         runOnDefaultDispatcher { runCatching { proxy.close() } }
@@ -1458,6 +1476,8 @@ class BaseService {
                     } else {
                         Logs.w(exc)
                     }
+                    // This job has no more work. Do not cancel/join it from its own failure path.
+                    if (data.connectingJob === coroutineContext[Job]) data.connectingJob = null
                     stopRunner(
                         false, "${getString(R.string.service_failed).trimEnd(' ', ':', '：')}: ${exc.readableMessage}"
                     )

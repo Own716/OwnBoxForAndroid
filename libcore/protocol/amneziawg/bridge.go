@@ -33,6 +33,7 @@ type Bridge struct {
 	config         config
 	auth           *auth.Authenticator
 	tunnel         func() (*netstack.Net, error)
+	deviceMu       sync.Mutex
 	streams        sync.WaitGroup
 	closeOnce      sync.Once
 	beginHandshake sync.Once
@@ -57,6 +58,11 @@ func Start(raw string, port int, password string, prepare bool) (*Bridge, error)
 		auth: auth.NewAuthenticator([]auth.User{{Username: User, Password: password}}),
 	}
 	bridge.tunnel = sync.OnceValues(func() (*netstack.Net, error) {
+		bridge.deviceMu.Lock()
+		defer bridge.deviceMu.Unlock()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		tunnel, stack, err := options.start()
 		if err == nil {
 			bridge.active = tunnel
@@ -94,10 +100,16 @@ func (b *Bridge) Close() error {
 	b.closeOnce.Do(func() {
 		b.cancel()
 		_ = b.listener.Close()
-		b.streams.Wait()
-		if b.active != nil {
-			b.active.Close()
+		// A tunnel DNS read can outlive ctx cancellation until its socket deadline.
+		// Close the session's netstack first to wake those readers. Synchronize
+		// with lazy initialization so no adapter can appear after shutdown.
+		b.deviceMu.Lock()
+		active := b.active
+		b.deviceMu.Unlock()
+		if active != nil {
+			active.Close()
 		}
+		b.streams.Wait()
 	})
 	return nil
 }
@@ -184,6 +196,7 @@ func (b *Bridge) NewConnectionEx(ctx context.Context, stream net.Conn, _, destin
 		return
 	}
 	defer upstream.Close()
+	defer context.AfterFunc(ctx, func() { upstream.Close() })()
 	if N.ReportConnHandshakeSuccess(stream, upstream) == nil {
 		_ = SB.CopyConn(ctx, stream, upstream)
 	}
@@ -218,6 +231,7 @@ func (b *Bridge) relayPackets(ctx context.Context, stream N.PacketConn, destinat
 			continue
 		}
 		defer upstream.Close()
+		defer context.AfterFunc(ctx, func() { upstream.Close() })()
 		connection := &tunnelPacketConn{
 			NetPacketConn: SB.NewPacketConn(upstream),
 			ctx:           ctx, stack: stack, local: local,
