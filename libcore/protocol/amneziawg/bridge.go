@@ -27,15 +27,16 @@ import (
 const User = "ownbox"
 
 type Bridge struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	listener  net.Listener
-	config    config
-	auth      *auth.Authenticator
-	tunnel    func() (*netstack.Net, error)
-	streams   sync.WaitGroup
-	closeOnce sync.Once
-	active    *device.Device
+	ctx            context.Context
+	cancel         context.CancelFunc
+	listener       net.Listener
+	config         config
+	auth           *auth.Authenticator
+	tunnel         func() (*netstack.Net, error)
+	streams        sync.WaitGroup
+	closeOnce      sync.Once
+	beginHandshake sync.Once
+	active         *device.Device
 }
 
 func Start(raw string, port int, password string, prepare bool) (*Bridge, error) {
@@ -101,42 +102,59 @@ func (b *Bridge) Close() error {
 	return nil
 }
 
-// AwaitHandshake confirms the peer before OwnBox reports a successful connection.
-func (b *Bridge) AwaitHandshake(timeout time.Duration) error {
-	_, err := b.tunnel()
-	if err != nil {
-		return err
+// PollHandshake starts a single keepalive and lets the AWG engine handle its
+// own retransmit timers. Only fixed status codes cross the Android boundary.
+func (b *Bridge) PollHandshake() string {
+	if b.ctx.Err() != nil {
+		return "closed"
+	}
+	if _, err := b.tunnel(); err != nil {
+		return "init_failed"
 	}
 	key, err := decodeKey(b.config.PublicKey)
 	if err != nil {
-		return err
+		return "invalid_peer"
 	}
 	peer := b.active.LookupPeer(device.NoisePublicKey(key))
 	if peer == nil {
-		return errors.New("AmneziaWG: missing peer")
+		return "missing_peer"
 	}
-	peer.SendKeepalive()
-	ctx, cancel := context.WithTimeout(b.ctx, timeout)
-	defer cancel()
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	const field = "last_handshake_time_sec="
-	for {
-		state, err := b.active.IpcGet()
-		if err != nil {
-			return err
-		}
-		for _, line := range strings.Split(state, "\n") {
-			if value, found := strings.CutPrefix(line, field); found && value != "0" {
-				return nil
+	b.beginHandshake.Do(peer.SendKeepalive)
+	state, err := b.active.IpcGet()
+	if err != nil {
+		return "read_failed"
+	}
+	// IpcGet also contains private keys. Never log or return its raw output.
+	return handshakeStatus(state)
+}
+
+func handshakeStatus(state string) string {
+	sent, received := false, false
+	for line := range strings.SplitSeq(state, "\n") {
+		field, value, _ := strings.Cut(line, "=")
+		switch field {
+		case "last_handshake_time_sec", "tx_bytes", "rx_bytes":
+			n, err := strconv.ParseUint(value, 10, 64)
+			if err != nil || n == 0 {
+				continue
+			}
+			switch field {
+			case "last_handshake_time_sec":
+				return "confirmed"
+			case "tx_bytes":
+				sent = true
+			case "rx_bytes":
+				received = true
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-		}
 	}
+	if received {
+		return "pending_rx"
+	}
+	if sent {
+		return "pending_tx"
+	}
+	return "pending"
 }
 
 func (b *Bridge) NewConnectionEx(ctx context.Context, stream net.Conn, _, destination M.Socksaddr, _ N.CloseHandlerFunc) {

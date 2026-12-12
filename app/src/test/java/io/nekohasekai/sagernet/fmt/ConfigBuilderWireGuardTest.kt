@@ -16,6 +16,30 @@ import org.junit.Test
 class ConfigBuilderWireGuardTest {
 
     @Test
+    fun automaticQuicRejectExcludesOnlyGeneratedAmneziaTransport() {
+        val reject = moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions().apply {
+            network = listOf("udp")
+            port = listOf(443)
+            action = "reject"
+            rule_set = listOf("apps")
+        }
+        assertTrue(reject === reject.excludeAwgTransport(emptySet()))
+        val rule = gson.toJsonTree(reject.excludeAwgTransport(setOf("a", "b")).asMap()).asJsonObject
+        assertEquals("logical", rule["type"].asString)
+        assertEquals("and", rule["mode"].asString)
+        assertEquals("reject", rule["action"].asString)
+        val children = rule.getAsJsonArray("rules")
+        val match = children[0].asJsonObject
+        assertFalse(match.has("action"))
+        assertEquals("udp", match.getAsJsonArray("network").single().asString)
+        assertEquals(443, match.getAsJsonArray("port").single().asInt)
+        assertEquals("apps", match.getAsJsonArray("rule_set").single().asString)
+        val skip = children[1].asJsonObject
+        assertTrue(skip["invert"].asBoolean)
+        assertEquals(listOf("a", "b"), skip.getAsJsonArray("inbound").map { it.asString })
+    }
+
+    @Test
     fun unsetRouteFinalUsesMainWireGuardEndpointTag() {
         val route = RouteOptions()
 

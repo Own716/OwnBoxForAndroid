@@ -21,7 +21,8 @@ class UrlTest(
 
     suspend fun doTest(profile: ProxyEntity): Int {
         val link = resolveLink(profile)
-        Logs.d("URLTest ${profile.displayName()}: start, link=$link, timeout=${timeout}ms")
+        val traceName = if (profile.wgBean?.isAwg == true) "AmneziaWG" else profile.displayName()
+        Logs.d("URLTest $traceName: start, link=$link, timeout=${timeout}ms")
         if (profile.wgBean?.isAwg == true && DataStore.serviceState.connected &&
             DataStore.currentProfile == profile.id && service != null
         ) {
@@ -40,4 +41,4 @@ class UrlTest(
     }
 }
 
-internal fun amneziaWGHandshakeTimeoutMillis(timeout: Int): Int = timeout.coerceIn(6000, 10000)
+internal fun amneziaWGHandshakeTimeoutMillis(timeout: Int): Int = timeout.coerceIn(8000, 10000)

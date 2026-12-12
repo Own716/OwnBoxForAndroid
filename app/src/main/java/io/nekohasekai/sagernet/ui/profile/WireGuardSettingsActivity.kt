@@ -1,12 +1,19 @@
 package io.nekohasekai.sagernet.ui.profile
 
 import android.os.Bundle
+import android.text.InputType
+import android.widget.Toast
+import androidx.preference.Preference
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
-import io.nekohasekai.sagernet.fmt.wireguard.awgLegacyNumericFields
+import io.nekohasekai.sagernet.fmt.wireguard.awgParameterNames
+import io.nekohasekai.sagernet.fmt.wireguard.awgRuntimeParameters
+import io.nekohasekai.sagernet.fmt.wireguard.replaceAwgParameters
+import io.nekohasekai.sagernet.fmt.wireguard.validAwgValue
 import moe.matsuri.nb4a.proxy.PreferenceBinding
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 import moe.matsuri.nb4a.proxy.Type
@@ -31,27 +38,19 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val persistentKeepaliveInterval =
         pbm.add(PreferenceBinding(Type.TextToInt, "persistentKeepaliveInterval"))
 
-    private val jc = pbm.add(PreferenceBinding(Type.TextToInt, "jc"))
-    private val jmin = pbm.add(PreferenceBinding(Type.TextToInt, "jmin"))
-    private val jmax = pbm.add(PreferenceBinding(Type.TextToInt, "jmax"))
-    private val s1 = pbm.add(PreferenceBinding(Type.TextToInt, "s1"))
-    private val s2 = pbm.add(PreferenceBinding(Type.TextToInt, "s2"))
-    private val h1 = pbm.add(PreferenceBinding(Type.TextToLong, "h1"))
-    private val h2 = pbm.add(PreferenceBinding(Type.TextToLong, "h2"))
-    private val h3 = pbm.add(PreferenceBinding(Type.TextToLong, "h3"))
-    private val h4 = pbm.add(PreferenceBinding(Type.TextToLong, "h4"))
-
     override fun WireGuardBean.init() {
         pbm.writeToCacheAll(this)
+        val values = awgRuntimeParameters()
+        awgParameterNames.forEach { field ->
+            DataStore.profileCacheStore.putString(field, values[field].orEmpty())
+        }
     }
 
     override fun WireGuardBean.serialize() {
-        val previousValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
         pbm.fromCacheAll(this)
-        val currentValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
-        awgLegacyNumericFields.forEachIndexed { index, field ->
-            if (previousValues[index] != currentValues[index]) awgParameters.remove(field)
-        }
+        replaceAwgParameters(awgParameterNames.associateWith { field ->
+            DataStore.profileCacheStore.getString(field).orEmpty()
+        })
     }
 
     override fun PreferenceFragmentCompat.createPreferences(
@@ -69,15 +68,48 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             .setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
         (persistentKeepaliveInterval.preference as EditTextPreference)
             .setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (jc.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (jmin.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (jmax.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (s1.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (s2.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (h1.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (h2.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (h3.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-        (h4.preference as EditTextPreference).setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+        for (field in awgParameterNames) {
+            val pref = requireNotNull(findPreference<EditTextPreference>(field))
+            pref.setOnPreferenceChangeListener { _, newValue ->
+                val valid = validAwgValue(field, newValue.toString())
+                if (!valid) {
+                    Toast.makeText(requireContext(), getString(R.string.amneziawg_invalid_field, pref.title), Toast.LENGTH_LONG).show()
+                }
+                valid
+            }
+            when {
+                field == "header_protection_key" -> {
+                    pref.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
+                        if (it.text.isNullOrBlank()) getString(androidx.preference.R.string.not_set) else "••••••••"
+                    }
+                    pref.setOnBindEditTextListener {
+                        it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    }
+                }
+                field.startsWith("i") -> {
+                    pref.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
+                        val text = it.text.orEmpty()
+                        when {
+                            text.isBlank() -> getString(androidx.preference.R.string.not_set)
+                            text.length > 42 -> text.take(42) + "…"
+                            else -> text
+                        }
+                    }
+                    pref.setOnBindEditTextListener {
+                        it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                            InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        it.setSingleLine(false)
+                        it.minLines = 2
+                        it.maxLines = 6
+                    }
+                }
+                field.startsWith("h") -> pref.setOnBindEditTextListener {
+                    it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    it.hint = "1000 / 1000-1999"
+                }
+                else -> pref.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+            }
+        }
     }
 
 }

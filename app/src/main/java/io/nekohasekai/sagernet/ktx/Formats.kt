@@ -306,7 +306,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
                 Logs.w(it)
             }
         } else if (startsWith("awg://") || startsWith("wireguard://")) {
-            Logs.d("Try parse WireGuard/AWG link: $this")
+            Logs.d("Try parse WireGuard/AWG link")
             runCatching {
                 io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardLink(this)?.let { entities.add(it) }
             }.onFailure {

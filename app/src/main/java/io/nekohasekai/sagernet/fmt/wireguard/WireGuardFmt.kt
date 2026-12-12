@@ -16,7 +16,59 @@ internal val awgParameterNames = listOf(
 
 internal val awgLegacyNumericFields = listOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
 
-private fun WireGuardBean.awgRuntimeParameters(): Map<String, String> = buildMap {
+internal fun String.awgKey(): String = when (val key = lowercase(Locale.ROOT).replace('-', '_')) {
+    "headerprotectionkey" -> "header_protection_key"
+    else -> key
+}
+
+private val binaryPacket = Regex("""<b\s+(0x)?([0-9A-Fa-f\s]+)>""")
+private val headerRange = Regex("""[0-9]+(-[0-9]+)?""")
+private val headerKey = Regex("[0-9a-fA-F]{64}")
+
+internal fun normalizeAwgValue(key: String, raw: String): String {
+    val value = raw.trim()
+    if (!key.startsWith("i")) return value
+    // Copying long I packets from other clients may wrap a hexadecimal byte.
+    return binaryPacket.replace(value) { tag ->
+        "<b " + tag.groupValues[1] + tag.groupValues[2].filterNot(Char::isWhitespace) + ">"
+    }.replace(Regex(""">\s+<"""), "><")
+}
+
+internal fun validAwgValue(key: String, raw: String): Boolean {
+    val value = normalizeAwgValue(key, raw)
+    if (value.isEmpty()) return true
+    return when {
+        key == "header_protection_key" -> headerKey.matches(value)
+        key.startsWith("h") -> {
+            if (!headerRange.matches(value)) return false
+            val lo = value.substringBefore('-').toUIntOrNull() ?: return false
+            val hi = value.substringAfter('-').toUIntOrNull() ?: return false
+            lo <= hi
+        }
+        key.startsWith("i") -> value.length <= 4096 && value.startsWith('<') &&
+            value.endsWith('>') && value.none { it == '\r' || it == '\n' }
+        else -> (value.toIntOrNull() ?: return false) in 0..(if (key == "jc") 128 else 65247)
+    }
+}
+
+internal fun WireGuardBean.replaceAwgParameters(values: Map<String, String>) {
+    for (key in awgParameterNames) {
+        val value = normalizeAwgValue(key, values[key].orEmpty())
+        if (value.isBlank()) awgParameters.remove(key) else awgParameters[key] = value
+    }
+    // Older backups keep numeric fields separately. Never revive a cleared header.
+    jc = awgParameters["jc"]?.toIntOrNull() ?: 0
+    jmin = awgParameters["jmin"]?.toIntOrNull() ?: 0
+    jmax = awgParameters["jmax"]?.toIntOrNull() ?: 0
+    s1 = awgParameters["s1"]?.toIntOrNull() ?: 0
+    s2 = awgParameters["s2"]?.toIntOrNull() ?: 0
+    h1 = awgParameters["h1"]?.toLongOrNull() ?: 0L
+    h2 = awgParameters["h2"]?.toLongOrNull() ?: 0L
+    h3 = awgParameters["h3"]?.toLongOrNull() ?: 0L
+    h4 = awgParameters["h4"]?.toLongOrNull() ?: 0L
+}
+
+internal fun WireGuardBean.awgRuntimeParameters(): Map<String, String> = buildMap {
     val legacyValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
     for ((key, value) in awgLegacyNumericFields.zip(legacyValues)) {
         if (value != null && value.toLong() != 0L) put(key, value.toString())
@@ -47,7 +99,16 @@ private class IniSection(val name: String) {
     private val entries = LinkedHashMap<String, MutableList<String>>()
 
     fun add(key: String, value: String) {
-        entries.getOrPut(key.lowercase(Locale.ROOT)) { mutableListOf() }.add(value)
+        entries.getOrPut(key.awgKey()) { mutableListOf() }.add(value)
+    }
+
+    fun appendPacket(key: String, fragment: String) {
+        val parts = entries.getValue(key)
+        val last = parts.last()
+        if (!last.endsWith('>') || fragment.startsWith('<')) {
+            require(last.length + fragment.length <= 8192) { "AmneziaWG: invalid $key" }
+            parts[parts.lastIndex] = last + " " + fragment
+        }
     }
 
     operator fun get(key: String): String? = getAll(key)?.lastOrNull()
@@ -58,10 +119,12 @@ private class IniSection(val name: String) {
 private fun parseIniSections(conf: String): Map<String, List<IniSection>> {
     val sections = LinkedHashMap<String, MutableList<IniSection>>()
     var current: IniSection? = null
+    var packetKey: String? = null
     conf.lineSequence().forEach { rawLine ->
         val trimmed = rawLine.trim()
         if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) return@forEach
         if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length > 2) {
+            packetKey = null
             val sectionName = trimmed.substring(1, trimmed.length - 1).trim()
             current = IniSection(sectionName).also {
                 sections.getOrPut(sectionName) { mutableListOf() }.add(it)
@@ -69,11 +132,19 @@ private fun parseIniSections(conf: String): Map<String, List<IniSection>> {
             return@forEach
         }
         val eqIdx = trimmed.indexOf('=')
+        if (eqIdx < 0) {
+            packetKey?.let { current?.appendPacket(it, trimmed) }
+            return@forEach
+        }
+        packetKey = null
         if (eqIdx > 0 && current != null) {
             val key = trimmed.substring(0, eqIdx).trim()
             val value = trimmed.substring(eqIdx + 1).trim()
             if (key.isNotEmpty()) {
                 current!!.add(key, value)
+                if (current?.name == "Interface" && key.lowercase() in setOf("i1", "i2", "i3", "i4", "i5")) {
+                    packetKey = key.lowercase()
+                }
             }
         }
     }
@@ -83,15 +154,6 @@ private fun parseIniSections(conf: String): Map<String, List<IniSection>> {
 fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
     val sections = parseIniSections(conf)
     val iface = sections["Interface"]?.firstOrNull() ?: error("Missing 'Interface' selection")
-    val jc = iface["Jc"]?.trim()?.toIntOrNull()
-    val jmin = iface["Jmin"]?.trim()?.toIntOrNull()
-    val jmax = iface["Jmax"]?.trim()?.toIntOrNull()
-    val s1 = iface["S1"]?.trim()?.toIntOrNull()
-    val s2 = iface["S2"]?.trim()?.toIntOrNull()
-    val h1 = iface["H1"]?.trim()?.toLongOrNull()
-    val h2 = iface["H2"]?.trim()?.toLongOrNull()
-    val h3 = iface["H3"]?.trim()?.toLongOrNull()
-    val h4 = iface["H4"]?.trim()?.toLongOrNull()
     val parameters = awgParameterNames.mapNotNull { name -> iface[name]?.let { name to it } }
     val isAwg = parameters.isNotEmpty()
     val localAddresses = iface.getAll("Address")
@@ -109,16 +171,7 @@ fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
         listenPort = iface["ListenPort"]?.trim()?.toIntOrNull() ?: 0
         amneziaWG = isAwg
         if (isAwg) tunnelDns = iface.getAll("DNS").orEmpty().joinToString(",")
-        awgParameters.putAll(parameters)
-        this.jc = jc
-        this.jmin = jmin
-        this.jmax = jmax
-        this.s1 = s1
-        this.s2 = s2
-        this.h1 = h1
-        this.h2 = h2
-        this.h3 = h3
-        this.h4 = h4
+        replaceAwgParameters(parameters.toMap())
     }
 
     val peers = sections["Peer"]
@@ -164,7 +217,8 @@ private fun parseEndpoint(value: String): Pair<String, Int>? {
 }
 
 fun parseWireGuardEndpoint(json: JsonObject): WireGuardBean? {
-    if (json.stringValue("type") != "wireguard") return null
+    val type = json.stringValue("type")?.lowercase()
+    if (type !in setOf("wireguard", "amneziawg", "awg")) return null
     val peer = json.arrayValue("peers")
         ?.firstOrNull()
         ?.takeIf(JsonElement::isJsonObject)
@@ -189,18 +243,15 @@ fun parseWireGuardEndpoint(json: JsonObject): WireGuardBean? {
         peerPreSharedKey = peer.stringValue("pre_shared_key").orEmpty()
         persistentKeepaliveInterval = peer.intValue("persistent_keepalive_interval") ?: 0
         reserved = peer.reservedValue().orEmpty()
-        jc = json.intValue("jc") ?: 0
-        jmin = json.intValue("jmin") ?: 0
-        jmax = json.intValue("jmax") ?: 0
-        s1 = json.intValue("s1") ?: 0
-        s2 = json.intValue("s2") ?: 0
-        h1 = json.longValue("h1") ?: 0L
-        h2 = json.longValue("h2") ?: 0L
-        h3 = json.longValue("h3") ?: 0L
-        h4 = json.longValue("h4") ?: 0L
-        awgParameters.putAll(awgParameterNames.mapNotNull { name ->
-            json.get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.let { name to it }
-        })
+        amneziaWG = type != "wireguard"
+        val parameters = mutableMapOf<String, String>()
+        val nested = json.get("amnezia-wg-option") ?: json.get("amnezia_wg_option")
+        for (source in listOf(peer, json, nested?.takeIf { it.isJsonObject }?.asJsonObject)) {
+            source?.entrySet()?.forEach { (name, value) ->
+                if (value.isJsonPrimitive) parameters[name.awgKey()] = value.asString
+            }
+        }
+        replaceAwgParameters(parameters)
         if (isAwg) tunnelDns = json.listableStrings("dns").orEmpty().joinToString(",")
     }.applyDefaultValues()
 }
@@ -225,12 +276,6 @@ private fun JsonObject.intValue(name: String): Int? {
     val value = get(name)?.takeUnless(JsonElement::isJsonNull) ?: return null
     if (!value.isJsonPrimitive) return null
     return value.asJsonPrimitive.asString.trim().toIntOrNull()
-}
-
-private fun JsonObject.longValue(name: String): Long? {
-    val value = get(name)?.takeUnless(JsonElement::isJsonNull) ?: return null
-    if (!value.isJsonPrimitive) return null
-    return value.asJsonPrimitive.asString.trim().toLongOrNull()
 }
 
 private fun JsonObject.arrayValue(name: String): JsonArray? {
@@ -356,18 +401,8 @@ fun parseWireGuardLink(link: String): WireGuardBean? {
         val reserved = uri.queryParameter("reserved") ?: ""
         val tag = uri.fragment?.takeIf { it.isNotBlank() } ?: (if (isAwg) "AmneziaWG" else "WireGuard")
 
-        val jc = uri.queryParameter("jc")?.toIntOrNull() ?: 0
-        val jmin = uri.queryParameter("jmin")?.toIntOrNull() ?: 0
-        val jmax = uri.queryParameter("jmax")?.toIntOrNull() ?: 0
-        val s1 = uri.queryParameter("s1")?.toIntOrNull() ?: 0
-        val s2 = uri.queryParameter("s2")?.toIntOrNull() ?: 0
-        val h1 = uri.queryParameter("h1")?.toLongOrNull() ?: 0L
-        val h2 = uri.queryParameter("h2")?.toLongOrNull() ?: 0L
-        val h3 = uri.queryParameter("h3")?.toLongOrNull() ?: 0L
-        val h4 = uri.queryParameter("h4")?.toLongOrNull() ?: 0L
-
         val parameters = awgParameterNames.mapNotNull { name ->
-            val key = uri.queryParameterNames.firstOrNull { it.equals(name, ignoreCase = true) }
+            val key = uri.queryParameterNames.firstOrNull { it.awgKey() == name }
             key?.let { uri.queryParameter(it)?.trim() }?.takeIf { it.isNotEmpty() }?.let { name to it }
         }
         val hasAwgParams = isAwg || parameters.isNotEmpty()
@@ -387,17 +422,8 @@ fun parseWireGuardLink(link: String): WireGuardBean? {
                 tunnelDns = uri.queryParameter("dns").orEmpty()
                 listenPort = uri.queryParameter("listen_port")?.toIntOrNull() ?: 0
                 persistentKeepaliveInterval = uri.queryParameter("persistent_keepalive")?.toIntOrNull() ?: 0
-                awgParameters.putAll(parameters)
+                replaceAwgParameters(parameters.toMap())
             }
-            this.jc = jc
-            this.jmin = jmin
-            this.jmax = jmax
-            this.s1 = s1
-            this.s2 = s2
-            this.h1 = h1
-            this.h2 = h2
-            this.h3 = h3
-            this.h4 = h4
         }.applyDefaultValues()
     } catch (e: Exception) {
         return null

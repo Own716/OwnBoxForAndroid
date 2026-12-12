@@ -363,6 +363,19 @@ internal fun buildAutoSelectOutbound(
     }
 }
 
+// AWG transport can itself use UDP 443. Exempt only our loopback mappings
+// from automatic QUIC blocking, leaving their normal chain routing intact.
+internal fun Rule_DefaultOptions.excludeAwgTransport(tags: Set<String>): SingBoxOptions.Rule {
+    if (tags.isEmpty()) return this
+    val match = asMap().toMutableMap().apply { remove("action") }
+    return SingBoxOptions.Rule().apply {
+        type = "logical"
+        _hack_config_map["mode"] = "and"
+        _hack_config_map["rules"] = listOf(match, mapOf("inbound" to tags.toList(), "invert" to true))
+        _hack_config_map["action"] = "reject"
+    }
+}
+
 internal data class ChainGraphTestResult(
     val mainProxyTag: String,
     val outbounds: List<Map<String, Any?>>,
@@ -458,6 +471,7 @@ internal class ChainGraphContext(
     private val forExport: Boolean = false,
     private val mainProfileId: Long = 0L,
 ) {
+    val awgMappingTags = linkedSetOf<String>()
     var nextCustomChainId: Long = -1L
     var mainChainBalancerId: Long = 0L
     private val disabledGroupCache = HashMap<Long, Boolean>()
@@ -985,6 +999,7 @@ internal class ChainGraphContext(
                         override_port = bean.serverPort
 
                         pastInboundTag = tag
+                        if (awgBean != null) awgMappingTags.add(tag)
 
                         if (index == profileList.lastIndex) {
                             route.rules.add(Rule_DefaultOptions().apply {
@@ -2175,7 +2190,7 @@ fun buildConfig(
                                     network = listOf("udp")
                                     port = listOf(443)
                                     action = "reject"
-                                })
+                                }.excludeAwgTransport(chainCtx.awgMappingTags))
                             }
                         }
                         targetRuleBucket.add(subRule)
@@ -2449,7 +2464,7 @@ fun buildConfig(
                         network = listOf("udp")
                         port = listOf(443)
                         action = "reject"
-                    })
+                    }.excludeAwgTransport(chainCtx.awgMappingTags))
                 }
             }
 
@@ -2624,7 +2639,7 @@ fun buildConfig(
                     network = listOf("udp")
                     port = listOf(443)
                     action = "reject"
-                })
+                }.excludeAwgTransport(chainCtx.awgMappingTags))
             }
             route.rules.add(Rule_DefaultOptions().apply {
                 ip_cidr = telegramDcIps
@@ -2642,7 +2657,7 @@ fun buildConfig(
                     network = listOf("udp")
                     port = listOf(443)
                     action = "reject"
-                })
+                }.excludeAwgTransport(chainCtx.awgMappingTags))
             }
             // block mcast (dst only; IPv4 mDNS 224.0.0.251 has already been handled earlier)
             route.rules.add(Rule_DefaultOptions().apply {

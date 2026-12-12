@@ -39,6 +39,7 @@ abstract class BoxInstance(
 
     val pluginPath = hashMapOf<String, PluginManager.InitResult>()
     val pluginConfigs = hashMapOf<Int, Pair<Int, String>>()
+    protected val hasAmneziaWG get() = config.externalIndex.any { it.amneziaWG.isNotEmpty() }
     private val amneziaWGAdapters = linkedMapOf<Int, AbstractInstance>()
     private val amneziaWGHandshakes = mutableListOf<AmneziaWGInstance>()
     open lateinit var processes: GuardedProcessPool
@@ -80,7 +81,8 @@ abstract class BoxInstance(
                                     Libcore.startAmneziaWG(adapter.config, port, adapter.password, prepare)
                                 } catch (e: Exception) {
                                     val message = amneziaWGError(e.message) ?: throw e
-                                    throw IllegalArgumentException(message, e)
+                                    Logs.w("AmneziaWG setup failed: $message")
+                                    throw IllegalArgumentException(message)
                                 }
                                 instance = started
                                 if (prepare) amneziaWGHandshakes.add(started)
@@ -350,8 +352,33 @@ abstract class BoxInstance(
     suspend fun awaitAmneziaWGHandshake(timeoutMillis: Int) = coroutineScope {
         amneziaWGHandshakes.toList().map { instance ->
             async(Dispatchers.IO) {
-                check(instance.awaitHandshake(timeoutMillis)) {
-                    app.getString(R.string.amneziawg_handshake_failed)
+                // One tunnel per peer. Retransmits are scheduled by the AWG engine.
+                val start = SystemClock.elapsedRealtime()
+                var loggedRetry = false
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val status = instance.pollHandshake()
+                    val elapsed = SystemClock.elapsedRealtime() - start
+                    if (status == "confirmed") {
+                        Logs.i("AmneziaWG handshake confirmed after ${elapsed}ms")
+                        break
+                    }
+                    val pending = status == "pending" || status == "pending_tx" || status == "pending_rx"
+                    if (!pending || elapsed >= timeoutMillis) {
+                        Logs.w("AmneziaWG handshake stopped stage=$status elapsedMs=$elapsed")
+                        val reason = when (status) {
+                            "pending" -> R.string.amneziawg_no_send
+                            "pending_tx" -> R.string.amneziawg_no_reply
+                            "pending_rx" -> R.string.amneziawg_handshake_failed
+                            else -> R.string.amneziawg_state_failed
+                        }
+                        error(app.getString(reason))
+                    }
+                    if (!loggedRetry && elapsed >= 5000L) {
+                        Logs.i("AmneziaWG waiting for handshake stage=$status elapsedMs=$elapsed")
+                        loggedRetry = true
+                    }
+                    delay(minOf(125L, timeoutMillis - elapsed))
                 }
             }
         }.awaitAll()

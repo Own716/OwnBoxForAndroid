@@ -22,7 +22,7 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
     BoxInstance(profile) {
 
     private val traceId = traceSequence.incrementAndGet()
-    private val traceName = profile.displayName()
+    private val traceName = if (profile.wgBean?.isAwg == true) "AmneziaWG" else profile.displayName()
 
     private fun trace(stage: String, message: String) {
         Logs.d("URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName stage=$stage $message")
@@ -121,7 +121,7 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
 
     override suspend fun loadConfig() {
         // don't call destroyAllJsi here
-        if (BuildConfig.DEBUG) Logs.d(config.config)
+        if (BuildConfig.DEBUG && !hasAmneziaWG) Logs.d(config.config)
         // 测速实例用 NewTestSingBoxInstance：不注册 PlatformLogWriter，
         // 官方内核不再强制创建 CacheFile/ClashServer（见 libcore/box.go 批注）。
         val started = SystemClock.elapsedRealtime()

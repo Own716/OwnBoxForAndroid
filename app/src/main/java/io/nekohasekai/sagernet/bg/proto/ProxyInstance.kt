@@ -25,10 +25,10 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
         super.buildConfig()
         lastSelectorGroupId = super.config.selectorGroupId
         //
-        if (notTmp && (BuildConfig.DEBUG || io.nekohasekai.sagernet.database.DataStore.logLevel >= 4)) {
+        if (notTmp && !hasAmneziaWG && (BuildConfig.DEBUG || io.nekohasekai.sagernet.database.DataStore.logLevel >= 4)) {
             Logs.d(config.config)
         }
-        if (notTmp && BuildConfig.DEBUG) Logs.d(JavaUtil.gson.toJson(config.trafficMap))
+        if (notTmp && !hasAmneziaWG && BuildConfig.DEBUG) Logs.d(JavaUtil.gson.toJson(config.trafficMap))
     }
 
     // only use this in temporary instance
@@ -39,7 +39,7 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
 
     override suspend fun init() {
         super.init()
-        if (BuildConfig.DEBUG || io.nekohasekai.sagernet.database.DataStore.logLevel >= 4) {
+        if (!hasAmneziaWG && (BuildConfig.DEBUG || io.nekohasekai.sagernet.database.DataStore.logLevel >= 4)) {
             pluginConfigs.forEach { (_, plugin) ->
                 val (_, content) = plugin
                 Logs.d(content)

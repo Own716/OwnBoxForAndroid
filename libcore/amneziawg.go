@@ -1,9 +1,6 @@
 package libcore
 
-import (
-	"libcore/protocol/amneziawg"
-	"time"
-)
+import "libcore/protocol/amneziawg"
 
 // AmneziaWGInstance is a loopback SOCKS adapter managed by OwnBox.
 type AmneziaWGInstance struct {
@@ -22,6 +19,6 @@ func (i *AmneziaWGInstance) Close() error {
 	return i.bridge.Close()
 }
 
-func (i *AmneziaWGInstance) AwaitHandshake(timeoutMillis int32) bool {
-	return i.bridge.AwaitHandshake(time.Duration(timeoutMillis)*time.Millisecond) == nil
+func (i *AmneziaWGInstance) PollHandshake() string {
+	return i.bridge.PollHandshake()
 }

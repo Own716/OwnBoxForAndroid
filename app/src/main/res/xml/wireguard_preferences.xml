@@ -64,59 +64,84 @@
 
     <PreferenceCategory app:title="AmneziaWG (AWG)">
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_action_lock_open"
             app:key="jc"
-            app:title="Jc (Junk packet count)"
+            app:title="Jc"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_action_lock_open"
             app:key="jmin"
-            app:title="Jmin (Junk packet min size)"
+            app:title="Jmin"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_action_lock_open"
             app:key="jmax"
-            app:title="Jmax (Junk packet max size)"
+            app:title="Jmax"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_action_lock_open"
             app:key="s1"
-            app:title="S1 (Init packet magic header)"
+            app:title="S1"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_action_lock_open"
             app:key="s2"
-            app:title="S2 (Response packet magic header)"
+            app:title="S2"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
+            app:icon="@drawable/ic_action_lock_open"
+            app:key="s3"
+            app:title="S3"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_action_lock_open"
+            app:key="s4"
+            app:title="S4"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="h1"
-            app:title="H1 (Handshake init header)"
+            app:title="H1"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="h2"
-            app:title="H2 (Handshake resp header)"
+            app:title="H2"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="h3"
-            app:title="H3 (Underload header)"
+            app:title="H3"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:defaultValue="0"
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="h4"
-            app:title="H4 (Transport header)"
+            app:title="H4"
             app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="i1"
+            app:title="I1" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="i2"
+            app:title="I2" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="i3"
+            app:title="I3" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="i4"
+            app:title="I4" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="i5"
+            app:title="I5" />
+        <EditTextPreference
+            app:icon="@drawable/ic_settings_password"
+            app:key="header_protection_key"
+            app:title="HeaderProtectionKey" />
     </PreferenceCategory>
 
 </PreferenceScreen>

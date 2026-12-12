@@ -1847,6 +1847,9 @@
     <string name="toolbox_section_perf_utils">测速与实用工具</string>
     <string name="toolbox_speed_test">网速测试</string>
     <string name="amneziawg_config_export">独立的 sing-box 配置无法包含 AmneziaWG，请导出节点链接。</string>
+    <string name="amneziawg_no_send">AmneziaWG 未发出握手包，请检查本地隧道和节点参数。</string>
+    <string name="amneziawg_no_reply">AmneziaWG 已向本地转发端发送握手包，未收到有效回复。请检查 UDP、服务器地址、密钥和混淆参数。</string>
+    <string name="amneziawg_state_failed">无法读取 AmneziaWG 隧道状态，请检查节点配置并重连。</string>
     <string name="amneziawg_handshake_failed">AmneziaWG 未收到握手确认，请检查服务器地址、UDP 连通性、密钥和混淆参数。</string>
     <string name="amneziawg_invalid_field">AmneziaWG 配置中的 %1$s 无效。</string>
     <string name="amneziawg_invalid_port">请检查 AmneziaWG 端口和 PersistentKeepalive 的取值。</string>

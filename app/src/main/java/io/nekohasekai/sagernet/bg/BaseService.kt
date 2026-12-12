@@ -1335,7 +1335,7 @@ class BaseService {
                         }
 
                         startProcesses()
-                        proxy.awaitAmneziaWGHandshake(7000)
+                        proxy.awaitAmneziaWGHandshake(12_000)
                     }
                     if (data.proxy !== proxy) {
                         runOnDefaultDispatcher { runCatching { proxy.close() } }

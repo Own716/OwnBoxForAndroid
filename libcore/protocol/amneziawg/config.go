@@ -2,6 +2,7 @@ package amneziawg
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -162,8 +163,11 @@ func appendParameter(settings *strings.Builder, name, value string) error {
 	case "h1", "h2", "h3", "h4":
 		var header device.UintRange
 		valid = header.FromString(value) == nil
-	case "i1", "i2", "i3", "i4", "i5", "header_protection_key":
-		valid = len(value) <= 4096
+	case "header_protection_key":
+		var key device.HeaderCipherKey
+		valid = key.FromHex(value) == nil
+	case "i1", "i2", "i3", "i4", "i5":
+		valid = validPacketSpec(value)
 	default:
 		return errors.New("AmneziaWG: unrecognized tunnel parameter")
 	}
@@ -172,4 +176,59 @@ func appendParameter(settings *strings.Builder, name, value string) error {
 	}
 	fmt.Fprintf(settings, "%s=%s\n", name, value)
 	return nil
+}
+
+// Bound the generated packet too: a short random-data tag can request an
+// arbitrarily large allocation. The engine validates the tag grammar.
+func validPacketSpec(value string) bool {
+	if len(value) > 4096 {
+		return false
+	}
+	total := 0
+	for {
+		value = strings.TrimSpace(value)
+		if len(value) == 0 {
+			return total > 0
+		}
+		if value[0] != '<' {
+			return false
+		}
+		tag, rest, ok := strings.Cut(value[1:], ">")
+		if !ok {
+			return false
+		}
+		value = rest
+		fields := strings.Fields(tag)
+		if len(fields) == 0 || len(fields) > 2 {
+			return false
+		}
+		switch fields[0] {
+		case "b":
+			if len(fields) != 2 {
+				return false
+			}
+			data, err := hex.DecodeString(strings.TrimPrefix(fields[1], "0x"))
+			if err != nil || len(data) == 0 {
+				return false
+			}
+			total += len(data)
+		case "r", "rc", "rd", "dz":
+			if len(fields) != 2 {
+				return false
+			}
+			n, err := strconv.ParseUint(fields[1], 10, 16)
+			if err != nil {
+				return false
+			}
+			total += int(n)
+		case "t":
+			total += 4
+		case "d", "ds": // The device supplies an empty payload for I1-I5.
+		default:
+			return false
+		}
+		if total > 65507 {
+			return false
+		}
+	}
 }

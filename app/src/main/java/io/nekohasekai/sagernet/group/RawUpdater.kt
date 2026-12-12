@@ -29,7 +29,8 @@ import io.nekohasekai.sagernet.fmt.v2ray.isTLS
 import io.nekohasekai.sagernet.fmt.v2ray.normalizeXhttpMode
 import io.nekohasekai.sagernet.fmt.v2ray.setTLS
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
-import io.nekohasekai.sagernet.fmt.wireguard.awgParameterNames
+import io.nekohasekai.sagernet.fmt.wireguard.awgKey
+import io.nekohasekai.sagernet.fmt.wireguard.replaceAwgParameters
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardConfig
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoints
 import io.nekohasekai.sagernet.ktx.*
@@ -921,15 +922,14 @@ object RawUpdater : GroupUpdater() {
 
                             val bean = WireGuardBean().apply {
                                 name = proxy["name"].toString()
-                                amneziaWG = proxy["type"] != "wireguard" || awgOptions != null
-                                awgParameterNames.forEach { key ->
-                                    val value = awgOptions?.get(key)
-                                        ?: awgOptions?.get(key.replace('_', '-'))
-                                        ?: proxy[key]
-                                        ?: configToUse[key]
-                                    value?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                                        ?.let { awgParameters[key] = it }
+                                amneziaWG = proxyType != "wireguard" || awgOptions != null
+                                val parameters = mutableMapOf<String, String>()
+                                for (source in listOf(configToUse, proxy, awgOptions)) {
+                                    source?.forEach { (field, value) ->
+                                        if (value != null) parameters[field.toString().awgKey()] = value.toString()
+                                    }
                                 }
+                                replaceAwgParameters(parameters)
                                 if (isAwg) {
                                     tunnelDns = when (val value = proxy["dns"]) {
                                         is List<*> -> value.filterNotNull().joinToString(",")
@@ -983,15 +983,6 @@ object RawUpdater : GroupUpdater() {
                                         }
                                         "listen-port" -> listenPort = value.toString().toIntOrNull()
                                         "persistent-keepalive" -> persistentKeepaliveInterval = value.toString().toIntOrNull()
-                                        "jc" -> jc = value.toString().toIntOrNull()
-                                        "jmin" -> jmin = value.toString().toIntOrNull()
-                                        "jmax" -> jmax = value.toString().toIntOrNull()
-                                        "s1" -> s1 = value.toString().toIntOrNull()
-                                        "s2" -> s2 = value.toString().toIntOrNull()
-                                        "h1" -> h1 = value.toString().toLongOrNull()
-                                        "h2" -> h2 = value.toString().toLongOrNull()
-                                        "h3" -> h3 = value.toString().toLongOrNull()
-                                        "h4" -> h4 = value.toString().toLongOrNull()
                                     }
                                 }
                             }
