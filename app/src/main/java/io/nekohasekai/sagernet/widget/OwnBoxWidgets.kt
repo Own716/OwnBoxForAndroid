@@ -124,7 +124,8 @@ object OwnBoxWidgetHelper {
         val isSuspended = state == BaseService.State.Suspended
 
         val currentProfile = if (state.started) DataStore.baseService?.data?.proxy?.profile else null
-        val profile = currentProfile ?: ProfileManager.getProfile(DataStore.selectedProxy)
+        // The service keeps the profile it started with, while later latency tests write to Room.
+        val profile = ProfileManager.getProfile(currentProfile?.id ?: DataStore.selectedProxy) ?: currentProfile
         val profileTitle = profile?.displayName() ?: context.getString(R.string.app_name)
         val profileType = profile?.displayType() ?: ""
 

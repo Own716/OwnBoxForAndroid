@@ -4419,6 +4419,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             try {
                 SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
                 DataStore.recordProfileTestTimestamp(profile.id)
+                if (profile.id == DataStore.selectedProxy) {
+                    io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                }
                 ProfileManager.postUpdate(profile, false)
             } catch (e: Exception) {
                 Logs.w(e)
@@ -4494,6 +4497,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                         try {
                             SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
                             DataStore.recordProfileTestTimestamp(profile.id)
+                            if (profile.id == DataStore.selectedProxy) {
+                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                            }
                             ProfileManager.postUpdate(profile, false)
                         } catch (e: Exception) {
                             Logs.w(e)
@@ -4588,6 +4594,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                         try {
                             SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
                             DataStore.recordProfileTestTimestamp(profile.id)
+                            if (profile.id == DataStore.selectedProxy) {
+                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                            }
                             ProfileManager.postUpdate(profile, false)
                         } catch (e: Exception) {
                             Logs.w(e)
