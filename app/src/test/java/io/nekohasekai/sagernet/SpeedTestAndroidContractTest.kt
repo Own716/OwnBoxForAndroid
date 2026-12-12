@@ -261,8 +261,16 @@ class SpeedTestAndroidContractTest {
         assertTrue(urlTest.contains("val urlTest = UrlTest(targetUrl, service)"))
         assertTrue(urlTest.contains("profile.ping = result"))
         assertTrue(urlTest.contains("ProfileManager.postUpdate(profile, false)"))
-        assertTrue(urlTest.contains("GroupManager.postReload(DataStore.currentGroupId())"))
-        assertTrue(urlTest.contains("DataStore.runningTest = false"))
+        val testDialog = fragment.substringAfter("inner class TestDialog(").substringBefore("fun urlTestSingle(")
+        for (batch in listOf(urlTest.substringBefore("fun tcpPingTest("), urlTest.substringAfter("fun tcpPingTest("))) {
+            assertTrue(batch.contains("TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)"))
+            assertTrue(batch.contains("test.update(profile)"))
+            assertTrue(batch.contains("test.scheduleSort()"))
+            assertTrue(batch.contains("test.finish(mainJob, dialog)"))
+        }
+        assertTrue(testDialog.contains("page.proxyGroup.id == groupId"))
+        assertTrue(testDialog.contains("reloadProfiles(afterLatencyTest = true)"))
+        assertTrue(testDialog.contains("DataStore.runningTest = false"))
 
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))

@@ -48,6 +48,19 @@ class SmoothFastScrollRecyclerView @JvmOverloads constructor(
         fun getPopupText(position: Int, itemCount: Int): String
     }
 
+    var hasActiveTouch = false
+        private set
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> hasActiveTouch = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hasActiveTouch = false
+        }
+        return super.dispatchTouchEvent(event).also { handled ->
+            if (!handled) hasActiveTouch = false
+        }
+    }
+
     val isFastScrolling: Boolean
         get() = isDragging
 
@@ -655,6 +668,7 @@ class SmoothFastScrollRecyclerView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        hasActiveTouch = false
         removeCallbacks(hideRunnable)
         thumbAlphaAnimator?.cancel()
         dragExpandAnimator?.cancel()

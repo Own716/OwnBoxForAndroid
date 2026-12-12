@@ -807,6 +807,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (adapter.groupList.size > position) {
                 val group = adapter.groupList[position]
                 adapter.selectedGroupIndex = position
+                activeLatencyTest?.scheduleSort()
                 updateToolbarMenuTitles()
                 if (currentSearchQuery.isNotEmpty() || (select && hideUnavailableInSelect)) {
                     getCurrentGroupFragment()?.adapter?.filter(currentSearchQuery)
@@ -4300,7 +4301,63 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
-    inner class TestDialog {
+    private var activeLatencyTest: TestDialog? = null
+
+    inner class TestDialog(private val groupId: Long) {
+        private val order = LiveLatencyOrder()
+        private var pendingSort: Job? = null
+        private var resultsChanged = false
+
+        init {
+            activeLatencyTest = this
+        }
+
+        // Test results arrive on the main dispatcher. Coalesce them without waiting
+        // for a quiet period, even when workers are continuously completing.
+        fun scheduleSort() {
+            if (activeLatencyTest !== this || dialogStatus.get() == 2) return
+            resultsChanged = true
+            if (pendingSort?.isActive == true) return
+            val owner = viewLifecycleOwnerLiveData.value ?: return
+            pendingSort = owner.lifecycleScope.launch {
+                while (resultsChanged && isActive) {
+                    delay(500)
+                    val page = getCurrentGroupFragment() ?: break
+                    if (!page.isAdded || page.view == null) break
+                    if (page.proxyGroup.id != groupId && !page.isAllGroupsTab &&
+                        groupId != ALL_GROUPS_SENTINEL_ID) break
+                    val list = page.adapter ?: break
+                    if (!list.usesDelayOrder()) break
+                    if (!page.canReorderAfterTest()) continue
+                    resultsChanged = false
+                    if (!list.applyLiveOrder(order.snapshot())) resultsChanged = true
+                }
+            }
+        }
+
+        fun finish(mainJob: Job, dialog: AlertDialog) {
+            if (dialogStatus.getAndSet(2) == 2) return
+            pendingSort?.cancel()
+            activeLatencyTest = null
+            dialog.dismiss()
+            mainJob.cancel()
+            runOnMainDispatcher {
+                try {
+                    mainJob.join()
+                    if (!isAdded || view == null || !::adapter.isInitialized) return@runOnMainDispatcher
+                    // Use the group that started the test, even after switching tabs.
+                    adapter.groupFragments.values.toList().forEach { page ->
+                        if (page.isAdded && page.view != null && (groupId == ALL_GROUPS_SENTINEL_ID ||
+                                page.isAllGroupsTab || page.proxyGroup.id == groupId)) {
+                            page.adapter?.reloadProfiles(afterLatencyTest = true)
+                        }
+                    }
+                } finally {
+                    DataStore.runningTest = false
+                }
+            }
+        }
+
         val binding = LayoutProgressListBinding.inflate(layoutInflater).apply {
             nowTesting.text = getString(R.string.connection_test_testing)
         }
@@ -4319,15 +4376,14 @@ class ConfigurationFragment @JvmOverloads constructor(
         val dialogStatus = AtomicInteger(0) // 1: hidden 2: cancelled
         var notification: ConnectionTestNotification? = null
 
-        val results: MutableSet<ProxyEntity> = ConcurrentHashMap.newKeySet()
         var proxyN = 0
         val finishedN = AtomicInteger(0)
 
         fun update(profile: ProxyEntity) {
-            if (dialogStatus.get() != 2) {
-                results.add(profile)
-            }
             runOnMainDispatcher {
+                if (dialogStatus.get() == 2) return@runOnMainDispatcher
+                order.record(profile.id, profile.status, profile.ping)
+                scheduleSort()
                 val context = context ?: return@runOnMainDispatcher
                 val progress = finishedN.addAndGet(1)
                 val status = dialogStatus.get()
@@ -4432,11 +4488,11 @@ class ConfigurationFragment @JvmOverloads constructor(
     @OptIn(DelicateCoroutinesApi::class)
     fun urlTest(targetProfileIds: Set<Long>? = null) {
         if (DataStore.runningTest) return else DataStore.runningTest = true
-        val test = TestDialog()
-        val dialog = test.builder.show()
-        val testJobs = mutableListOf<Job>()
         val isAll = isCurrentAllGroups()
         val group = DataStore.currentGroup()
+        val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
+        val dialog = test.builder.show()
+        val testJobs = mutableListOf<Job>()
         val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         val targetUrl = if (isAll) DataStore.connectionTestURL else DataStore.groupUrlTestUrl(group.id)
@@ -4485,6 +4541,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                         } catch (e: PluginManager.PluginNotFoundException) {
                             profile.status = 2
                             profile.error = e.readableMessage
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             profile.status = 3
                             profile.error = e.readableMessage
@@ -4494,6 +4552,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             )
                         }
 
+                        if (!isActive) break
                         try {
                             SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
                             DataStore.recordProfileTestTimestamp(profile.id)
@@ -4517,25 +4576,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 test.cancel()
             }
         }
-        test.cancel = {
-            test.dialogStatus.set(2)
-            dialog.dismiss()
-            runOnDefaultDispatcher {
-                mainJob.cancel()
-                testJobs.forEach { it.cancel() }
-                if (isAll) {
-                    onMainDispatcher {
-                        adapter.groupFragments.values.forEach { it.adapter?.reloadProfiles() }
-                    }
-                } else {
-                    GroupManager.postReload(DataStore.currentGroupId())
-                    onMainDispatcher {
-                        getCurrentGroupFragment()?.adapter?.reloadProfiles()
-                    }
-                }
-                DataStore.runningTest = false
-            }
-        }
+        test.cancel = { test.finish(mainJob, dialog) }
         test.minimize = {
             test.dialogStatus.set(1)
             test.notification = ConnectionTestNotification(
@@ -4543,17 +4584,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                 "[$displayName] ${getString(R.string.connection_test)}"
             )
             dialog.hide()
+            test.scheduleSort()
         }
     }
 
     @OptIn(DelicateCoroutinesApi::class)
     fun tcpPingTest(targetProfileIds: Set<Long>? = null) {
         if (DataStore.runningTest) return else DataStore.runningTest = true
-        val test = TestDialog()
-        val dialog = test.builder.show()
-        val testJobs = mutableListOf<Job>()
         val isAll = isCurrentAllGroups()
         val group = DataStore.currentGroup()
+        val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
+        val dialog = test.builder.show()
+        val testJobs = mutableListOf<Job>()
         val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         Logs.d("TcpPingTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} targetProfiles=${targetProfileIds?.size}")
@@ -4585,12 +4627,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                             profile.ping = result
                             profile.error = null
                             Logs.d("TcpPing ${profile.displayName()}: done, ping=${result}ms")
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             profile.status = 3
                             profile.error = e.readableMessage
                             Logs.w("TcpPing ${profile.displayName()} failed error=${e.readableMessage}")
                         }
 
+                        if (!isActive) break
                         try {
                             SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
                             DataStore.recordProfileTestTimestamp(profile.id)
@@ -4614,25 +4659,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 test.cancel()
             }
         }
-        test.cancel = {
-            test.dialogStatus.set(2)
-            dialog.dismiss()
-            runOnDefaultDispatcher {
-                mainJob.cancel()
-                testJobs.forEach { it.cancel() }
-                if (isAll) {
-                    onMainDispatcher {
-                        adapter.groupFragments.values.forEach { it.adapter?.reloadProfiles() }
-                    }
-                } else {
-                    GroupManager.postReload(DataStore.currentGroupId())
-                    onMainDispatcher {
-                        getCurrentGroupFragment()?.adapter?.reloadProfiles()
-                    }
-                }
-                DataStore.runningTest = false
-            }
-        }
+        test.cancel = { test.finish(mainJob, dialog) }
         test.minimize = {
             test.dialogStatus.set(1)
             test.notification = ConnectionTestNotification(
@@ -4640,6 +4667,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 "[$displayName] TCP Ping"
             )
             dialog.hide()
+            test.scheduleSort()
         }
     }
 
@@ -5942,6 +5970,18 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private var activeNodePopupMenu: PopupMenu? = null
 
+        fun canReorderAfterTest(): Boolean {
+            val parent = parentFragment as? ConfigurationFragment ?: return false
+            if (!::configurationListView.isInitialized || parent.isReorderMode ||
+                parent.isUserInteractingWithPager || activeNodePopupMenu != null) return false
+            return with(configurationListView) {
+                !hasActiveTouch && !isFastScrolling && !isComputingLayout &&
+                    scrollState == RecyclerView.SCROLL_STATE_IDLE &&
+                    (!isShown || !isResumed || hasWindowFocus() ||
+                        parent.activeLatencyTest?.dialogStatus?.get() == 0)
+            }
+        }
+
         override fun onDestroyView() {
             subscriptionCardGeneration.incrementAndGet()
             btnUpdateResetRunnable?.let { r ->
@@ -6461,6 +6501,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             fun applyFilterResult(matched: List<Long>) {
                 configurationIdList.clear()
                 configurationIdList.addAll(matched)
+                (parentFragment as? ConfigurationFragment)?.activeLatencyTest?.scheduleSort()
                 notifyDataSetChanged()
                 updateEmptySearchState()
                 if (select) {
@@ -6482,6 +6523,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     configurationIdList.addAll(matched)
                 }
+                pf?.activeLatencyTest?.scheduleSort()
                 notifyDataSetChanged()
                 updateEmptySearchState()
                 if (select) {
@@ -6645,16 +6687,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                 chainReverseDeps[profile.id]?.takeIf { it.isNotEmpty() }?.let { deps ->
                     refreshChainSnapshotsAsync(deps.toSet())
                 }
-                if (profile.groupId != proxyGroup.id && !configurationIdList.contains(profile.id)) return
+                if (profile.groupId != proxyGroup.id && !isAllGroupsTab) return
                 if (noTraffic) {
                     (parentFragment as? ConfigurationFragment)?.refreshProfileState()
                 }
                 if (profile.type == ProxyEntity.TYPE_CHAIN) {
                     refreshChainSnapshotsAsync(setOf(profile.id))
                 }
-                val index = configurationIdList.indexOf(profile.id)
-                if (index < 0) return
                 configurationListView.post {
+                    val index = configurationIdList.indexOf(profile.id)
+                    if (index < 0 && !configurationList.containsKey(profile.id)) return@post
                     if (::undoManager.isInitialized) {
                         undoManager.flush()
                     }
@@ -6673,7 +6715,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             cachedProfile.dirty != updatedProfile.dirty ||
                             cachedProfile.displayName() != updatedProfile.displayName()
                     configurationList[profile.id] = updatedProfile
-                    if (noTraffic && !contentChanged) return@post
+                    if (index < 0 || (noTraffic && !contentChanged)) return@post
 
                     val newHasMiddleRow = hasMiddleRow(updatedProfile)
                     val holder = layoutManager.findViewByPosition(index)
@@ -6716,10 +6758,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     refreshChainSnapshotsAsync(deps.toSet())
                 }
                 if (groupId != proxyGroup.id && !isAllGroupsTab) return
-                val index = configurationIdList.indexOf(profileId)
-                if (index < 0) return
-
                 configurationListView.post {
+                    val index = configurationIdList.indexOf(profileId)
+                    if (index < 0) return@post
                     configurationIdList.removeAt(index)
                     configurationList.remove(profileId)
                     chainSnapshotCache.remove(profileId)
@@ -6776,7 +6817,36 @@ class ConfigurationFragment @JvmOverloads constructor(
                 reloadProfiles()
             }
 
-            fun reloadProfiles() {
+            fun usesDelayOrder(): Boolean = !isReorderMode &&
+                (if (isAllGroupsTab) cachedGroupOrder else proxyGroup.order) == GroupOrder.BY_DELAY
+
+            suspend fun applyLiveOrder(results: Map<Long, Int>): Boolean {
+                val before = configurationIdList.toList()
+                if (before.size < 2 || results.isEmpty()) return true
+                // Native probes can occupy the Default pool for the entire timeout.
+                // Keep small lists immediate and queue larger lists away from the UI.
+                val sorted = if (before.size <= 512) {
+                    LiveLatencyOrder.sorted(before, results)
+                } else {
+                    withContext(Dispatchers.IO) { LiveLatencyOrder.sorted(before, results) }
+                }
+                val parent = parentFragment as? ConfigurationFragment ?: return true
+                if (view == null || adapter !== this || parent.getCurrentGroupFragment() !== this@GroupFragment ||
+                    !usesDelayOrder()) return true
+                if (before != configurationIdList || !canReorderAfterTest()) return false
+                val first = before.indices.firstOrNull { before[it] != sorted[it] } ?: return true
+                val last = before.indices.last { before[it] != sorted[it] }
+                // Only replace the visible (possibly filtered) ID order. Keep the backing
+                // search set and manual order intact. Include both cells of changed grid rows.
+                configurationIdList = sorted.toMutableList()
+                val span = (layoutManager as? FixedGridLayoutManager)?.spanCount ?: 1
+                val start = first - first % span
+                val end = minOf(itemCount, (last / span + 1) * span)
+                notifyItemRangeChanged(start, end - start)
+                return true
+            }
+
+            fun reloadProfiles(afterLatencyTest: Boolean = false) {
                 if (!::proxyGroup.isInitialized) return
                 hasTriggeredLoad = true
                 val generation = reloadGeneration.incrementAndGet()
@@ -6882,10 +6952,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         if (generation != reloadGeneration.get() || !isAdded || view == null || !::configurationListView.isInitialized) {
                             return@onMainDispatcher
                         }
-                        val applyResult = Runnable {
-                            if (generation != reloadGeneration.get() || !isAdded || view == null || !::configurationListView.isInitialized) {
-                                return@Runnable
-                            }
+                        fun applyProfiles() {
                             hasLoadedOnce = true
                             configurationList.clear()
                             configurationList.putAll(newProfileMap)
@@ -6911,6 +6978,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             } else {
                                 configurationIdList.addAll(newProfileIds)
                             }
+                            pfRef?.activeLatencyTest?.scheduleSort()
                             notifyDataSetChanged()
                             updateEmptySearchState()
                             if (select) {
@@ -6928,12 +6996,23 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 } else if (configurationIdList.isNotEmpty()) {
                                     configurationListView.scrollTo(0, true)
                                 }
-                            } else if (selectedProfileIndex != -1 && selectedProfileIndex < configurationIdList.size) {
+                            } else if (!afterLatencyTest && selectedProfileIndex != -1 && selectedProfileIndex < configurationIdList.size) {
                                 configurationListView.scrollTo(selectedProfileIndex, true)
-                            } else if (configurationIdList.isNotEmpty()) {
+                            } else if (!afterLatencyTest && configurationIdList.isNotEmpty()) {
                                 configurationListView.scrollTo(0, true)
                             }
                             updateSubscriptionInfoCard()
+                        }
+                        val applyResult = object : Runnable {
+                            override fun run() {
+                                if (generation != reloadGeneration.get() || !isAdded || view == null ||
+                                    adapter !== this@ConfigurationAdapter) return
+                                if (afterLatencyTest && !canReorderAfterTest()) {
+                                    configurationListView.postDelayed(this, 150)
+                                    return
+                                }
+                                applyProfiles()
+                            }
                         }
                         if (configurationListView.isComputingLayout) {
                             configurationListView.post(applyResult)
