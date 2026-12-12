@@ -107,6 +107,11 @@ class LocalPingActivity : ThemedActivity() {
     }
 
     private fun setupVisualStyles() {
+        binding.pingProgressBadge.minEms = 7
+        binding.pingProgressBadge.gravity = android.view.Gravity.CENTER
+        listOf(binding.pingProgressBadge, binding.metricAvg, binding.metricLoss).forEach {
+            it.fontFeatureSettings = "tnum"
+        }
         val primary = getColorAttr(com.google.android.material.R.attr.colorPrimary)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
         val tileFill = ColorUtils.setAlphaComponent(textPrimary, 12)

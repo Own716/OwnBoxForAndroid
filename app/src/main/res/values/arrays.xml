@@ -530,8 +530,8 @@
     <string-array name="ipv6_mode">
         <item>@string/disable</item>
         <item>@string/enable</item>
-        <item>@string/prefer</item>
-        <item>@string/only</item>
+        <item>@string/ui_prefer_v6</item>
+        <item>@string/ui_only_v6</item>
     </string-array>
 
     <string-array name="rules_dat_provider">
@@ -674,6 +674,20 @@
     <string-array name="app_tls_version">
         <item>1.2</item>
         <item>1.3</item>
+    </string-array>
+
+    <string-array name="utls_fingerprint_labels">
+        <item>@string/ui_unset</item>
+        <item>chrome</item>
+        <item>firefox</item>
+        <item>edge</item>
+        <item>safari</item>
+        <item>360</item>
+        <item>qq</item>
+        <item>ios</item>
+        <item>android</item>
+        <item>random</item>
+        <item>randomized</item>
     </string-array>
 
     <string-array name="utls_fingerprint_entry">

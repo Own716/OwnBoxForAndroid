@@ -20,6 +20,7 @@
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_routing_2_linear"
             app:key="bypassLan"
+            app:summary="@string/ui_bypass_vpn"
             app:title="@string/route_opt_bypass_lan" />
 
         <SwitchPreferenceCompat

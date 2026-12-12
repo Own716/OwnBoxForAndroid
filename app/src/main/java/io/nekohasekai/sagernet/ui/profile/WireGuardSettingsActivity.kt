@@ -99,6 +99,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
                         it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                             InputType.TYPE_TEXT_FLAG_MULTI_LINE
                         it.setSingleLine(false)
+                        it.typeface = android.graphics.Typeface.MONOSPACE
                         it.minLines = 2
                         it.maxLines = 6
                     }

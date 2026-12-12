@@ -19,7 +19,7 @@
 
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="auto"
-            app:entries="@array/dns_network_select"
+            app:entries="@array/ui_dns_options"
             app:entryValues="@array/dns_network_select"
             app:icon="@drawable/solar_tuning_square_2_linear"
             app:key="domain_strategy_for_remote"
@@ -41,7 +41,7 @@
 
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="auto"
-            app:entries="@array/dns_network_select"
+            app:entries="@array/ui_dns_options"
             app:entryValues="@array/dns_network_select"
             app:icon="@drawable/solar_tuning_linear"
             app:key="domain_strategy_for_direct"
@@ -50,7 +50,7 @@
 
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="auto"
-            app:entries="@array/dns_network_select"
+            app:entries="@array/ui_dns_options"
             app:entryValues="@array/dns_network_select"
             app:icon="@drawable/solar_server_square_linear"
             app:key="domain_strategy_for_server"

@@ -189,6 +189,7 @@ class AgeToolActivity : ThemedActivity() {
                 binding.tabAuthKey.setText(if (encryptMode) R.string.toolbox_age_public_label else R.string.toolbox_age_auth_key)
                 binding.ageKeyHeaderLabel.setText(if (encryptMode) R.string.toolbox_age_public_label else R.string.toolbox_age_secret_label)
                 binding.ageKeyInput.setHint(if (encryptMode) R.string.toolbox_age_key_encrypt_hint else R.string.toolbox_age_key_decrypt_hint)
+                binding.ageTextInput.setHint(if (encryptMode) R.string.ui_plain else R.string.ui_cipher)
                 binding.agePayloadHeaderLabel.setText(if (encryptMode) R.string.toolbox_age_target_text else R.string.toolbox_age_op_decrypt)
                 binding.ageExecuteBtn.setText(if (encryptMode) R.string.toolbox_age_encrypt_cta else R.string.toolbox_age_decrypt_cta)
                 binding.ageKeyEyeBtn.isVisible = !encryptMode

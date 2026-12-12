@@ -119,7 +119,7 @@ class ServiceButton @JvmOverloads constructor(
             }
             else -> changeState(iconStopped, animate)
         }
-        if (state == BaseService.State.Connecting) {
+        if (state == BaseService.State.Connecting || state == BaseService.State.Stopping) {
             showProgress()
         } else {
             hideProgress(animated = animate && isAttachedToWindow && isShown)
@@ -129,6 +129,8 @@ class ServiceButton @JvmOverloads constructor(
         val description = context.getText(
             when {
                 state == BaseService.State.Suspended -> R.string.smart_auto_stop_resume
+                state == BaseService.State.Stopping -> R.string.ui_disconnecting
+                state == BaseService.State.Connecting -> android.R.string.cancel
                 state.canStop -> R.string.stop
                 else -> R.string.connect
             }

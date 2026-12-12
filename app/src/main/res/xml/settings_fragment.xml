@@ -21,6 +21,7 @@
             app:defaultValue="10-20"
             app:icon="@drawable/solar_stopwatch_linear"
             app:key="fragmentInterval"
+            app:dialogMessage="@string/ui_interval"
             app:title="@string/fragment_interval"
             app:useSimpleSummaryProvider="true" />
 

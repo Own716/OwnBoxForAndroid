@@ -116,9 +116,14 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
                 try {
+                    var createdType: String? = null
                     if (editingId == 0L) {
                         DataStore.editingGroup = DataStore.selectedGroupForImport()
-                        createEntity().applyDefaultValues().init()
+                        val bean = createEntity().applyDefaultValues()
+                        bean.init()
+                        createdType = runCatching {
+                            io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).displayType()
+                        }.getOrNull()
                     } else {
                         if (proxyEntity == null) {
                             onMainDispatcher {
@@ -130,6 +135,12 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         (proxyEntity!!.requireBean() as T).init()
                     }
 
+                    if (this@ProfileSettingsActivity !is BalancerSettingsActivity) {
+                        val type = createdType ?: proxyEntity?.displayType()
+                        if (!type.isNullOrBlank()) onMainDispatcher {
+                            supportActionBar?.title = getString(if (editingId == 0L) R.string.ui_add_type else R.string.ui_edit_type, type)
+                        }
+                    }
                     onMainDispatcher {
                         supportFragmentManager.beginTransaction()
                             .replace(R.id.settings, MyPreferenceFragmentCompat())
@@ -190,6 +201,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_config_menu, menu)
+        menu.findItem(R.id.action_delete)?.isVisible = intent.getLongExtra(EXTRA_PROFILE_ID, 0L) != 0L
         menu.findItem(R.id.action_move)?.apply {
             if (DataStore.editingId != 0L // not new profile
                 && SagerDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group
@@ -267,6 +279,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
             setDivider(null)
             setDividerHeight(0)
+            if (requireActivity() !is BalancerSettingsActivity) moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration.applyTo(listView)
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)

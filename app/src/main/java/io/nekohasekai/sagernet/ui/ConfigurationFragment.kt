@@ -830,6 +830,16 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
+    internal fun canOpenDrawerFromList(x: Int, y: Int): Boolean {
+        if (!::groupPager.isInitialized || !groupPager.isShown || select || multiSelect ||
+            isReorderMode || isBatchMode || isSearchActive || currentSearchQuery.isNotBlank() ||
+            groupPager.currentItem != 0 || !groupPager.isUserInputEnabled ||
+            groupPager.scrollState != ViewPager2.SCROLL_STATE_IDLE) return false
+        val bounds = android.graphics.Rect()
+        return groupPager.getGlobalVisibleRect(bounds) && bounds.contains(x, y) &&
+            !(::tabLayout.isInitialized && tabLayout.getGlobalVisibleRect(bounds) && bounds.contains(x, y))
+    }
+
     val isSearchActive: Boolean
         get() {
             val searchItem = if (isToolbarInitialized) toolbar.menu.findItem(R.id.action_search) else null
@@ -1043,7 +1053,8 @@ class ConfigurationFragment @JvmOverloads constructor(
     private fun applyActionMenuSpacing(menuView: ActionMenuView) {
         if (isAdjustingMenuSpacing) return
         val iconFactor = UiScaleManager.toolbarIconFactor()
-        val minW = (dp2px(32) * iconFactor).toInt().coerceIn(dp2px(22), dp2px(44))
+        val preferredWidth = if (resources.configuration.screenWidthDp >= 390) 39 else 35
+        val minW = (dp2px(preferredWidth) * iconFactor).toInt().coerceIn(dp2px(28), dp2px(44))
         val gap = dp2px(2)
         val cardMargin = dp2px(8)
         val padH = dp2px(6)
@@ -1974,7 +1985,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         @Suppress("DEPRECATION")
         tabLayout.setSelectedTabIndicatorHeight(metrics.indicatorHeightPx)
         tabLayout.setSelectedTabIndicatorColor(capsuleBg)
-        tabLayout.setTabTextColors(unselectedText, selectedText)
+        val selectedSurface = ColorUtils.compositeColors(capsuleBg, ctx.getColorAttr(com.google.android.material.R.attr.colorSurface))
+        tabLayout.setTabTextColors(unselectedText, Theme.resolveReadableThemeColor(ctx, selectedText, selectedSurface))
         tabLayout.tabRippleColor = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
         tabCapsuleStyleKey = styleKey
     }
@@ -2002,6 +2014,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
         val editText = searchView.findViewById<SearchView.SearchAutoComplete>(androidx.appcompat.R.id.search_src_text)
+        if (!select) searchView.queryHint = getString(R.string.ui_search_group)
         editText?.setTextColor(textColor)
         editText?.setHintTextColor(hintColor)
         editText?.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN
@@ -2019,10 +2032,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         val closeBtn = searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_close_btn)
         closeBtn?.setColorFilter(iconColor)
 
-        // Ensure close button stays visible while search is active
+        // The toolbar back action exits search. Show clear only for an actual query.
         editText?.addTextChangedListener {
             if (!searchView.isIconified) {
-                closeBtn?.visibility = View.VISIBLE
+                closeBtn?.isVisible = !editText?.text.isNullOrEmpty()
             }
         }
 
@@ -2036,7 +2049,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 updateToolbarMenuTitles()
                 closeBtn.post {
                     if (!searchView.isIconified) {
-                        closeBtn.visibility = View.VISIBLE
+                        closeBtn.isVisible = !editText?.text.isNullOrEmpty()
                     }
                 }
             } else {
@@ -2310,7 +2323,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val editText = searchView.findViewById<SearchView.SearchAutoComplete>(androidx.appcompat.R.id.search_src_text)
                 val closeBtn = searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_close_btn)
-                closeBtn?.visibility = View.VISIBLE
+                closeBtn?.isVisible = !editText?.text.isNullOrEmpty()
                 showSoftKeyboard(editText)
             }
 
@@ -6627,8 +6640,10 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun remove(pos: Int) {
                 if (pos < 0) return
-                configurationIdList.removeAt(pos)
+                val removed = configurationIdList.removeAt(pos)
+                allConfigurationIdList.remove(removed)
                 notifyItemRemoved(pos)
+                updateEmptySearchState()
                 refreshFromPosition(pos - 1)
                 updateSubscriptionInfoCard()
             }
@@ -6637,8 +6652,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                 for ((index, item) in actions) {
                     configurationListView.post {
                         configurationList[item.id] = item
-                        configurationIdList.add(index, item.id)
-                        notifyItemInserted(index)
+                        val insertAt = index.coerceIn(0, configurationIdList.size)
+                        val before = configurationIdList.getOrNull(insertAt)
+                        val backingIndex = before?.let { allConfigurationIdList.indexOf(it) } ?: -1
+                        allConfigurationIdList.add(if (backingIndex < 0) allConfigurationIdList.size else backingIndex, item.id)
+                        configurationIdList.add(insertAt, item.id)
+                        notifyItemInserted(insertAt)
+                        updateEmptySearchState()
                         refreshFromPosition(index - 1)
                         updateSubscriptionInfoCard()
                     }
@@ -6676,7 +6696,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     val pos = itemCount
                     configurationList[profile.id] = profile
+                    if (!allConfigurationIdList.contains(profile.id)) allConfigurationIdList.add(profile.id)
+                    val host = parentFragment as? ConfigurationFragment
+                    if (!host?.currentSearchQuery.isNullOrBlank() || select) {
+                        filter(host?.currentSearchQuery.orEmpty())
+                        updateSubscriptionInfoCard()
+                        return@post
+                    }
                     configurationIdList.add(profile.id)
+                    updateEmptySearchState()
                     notifyItemInserted(pos)
                     refreshFromPosition(pos - 1)
                     updateSubscriptionInfoCard()
@@ -6759,10 +6787,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 if (groupId != proxyGroup.id && !isAllGroupsTab) return
                 configurationListView.post {
+                    allConfigurationIdList.remove(profileId)
+                    configurationList.remove(profileId)
                     val index = configurationIdList.indexOf(profileId)
                     if (index < 0) return@post
                     configurationIdList.removeAt(index)
-                    configurationList.remove(profileId)
+                    updateEmptySearchState()
                     chainSnapshotCache.remove(profileId)
                     if (chainDepsByChainId.remove(profileId) != null) {
                         rebuildChainReverseDeps()
@@ -7580,6 +7610,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileName.text = bean.displayName()
 
                 val isCompactRow = snap.compactProfileRows
+                profileName.ellipsize = if (isCompactRow) android.text.TextUtils.TruncateAt.MIDDLE else android.text.TextUtils.TruncateAt.END
                 if (isCompactRow) {
                     val groupLabel = if (isAllGroupsTab) {
                         pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_rr_suffix">One suffix per line, e.g. example.org</string>
+    <string name="ui_rr_domain">One domain per line, e.g. api.example.org</string>
+    <string name="ui_rr_exact">One exact domain per line, e.g. www.example.org</string>
+    <string name="ui_rr_ip">One IP or network per line, e.g. 192.0.2.0/24</string>
+    <string name="ui_rr_source">One source network per line, e.g. 192.0.2.0/24</string>
+    <string name="ui_rr_word">One keyword per line, e.g. example</string>
+    <string name="ui_rr_regex">One regular expression per line, e.g. ^api[.]example[.]org$</string>
+    <string name="ui_rr_network">One network per line, e.g. tcp or udp</string>
+    <string name="ui_rr_protocol">One protocol per line, e.g. tls or http</string>
+    <string name="ui_inactive_hotspot">Available when the hotspot is on</string>
+    <string name="ui_unset">Not set</string>
+    <string name="ui_preview_summary">Capsule · %1$s\nExpanded · %2$s</string>
+    <string name="ui_save">Save</string>
+    <string name="ui_discard">Discard changes</string>
+    <string name="ui_canceling">Cancelling…</string>
+    <string name="ui_disconnecting">Disconnecting…</string>
+    <string name="ui_handshake">Waiting for AWG handshake…</string>
+    <string name="ui_search_group">Search this group</string>
+    <string name="ui_preview_sample">Example · %1$s</string>
+    <string name="ui_add_type">Add · %1$s</string>
+    <string name="ui_edit_type">Edit · %1$s</string>
+    <string name="ui_keys">Keys</string>
+    <string name="ui_transport">Tunnel settings</string>
+    <string name="ui_pool_counts">Included %1$d\nPassed %2$d · Untested %3$d · Failed %4$d</string>
+    <string name="ui_primary_node">Primary · %1$s · Backups %2$d</string>
+    <string name="ui_apps_bypass">Bypass · %1$d selected</string>
+    <string name="ui_apps_proxy">Proxy · %1$d selected</string>
+    <string name="ui_all_services">All services</string>
+    <string name="ui_net_diagnostics">Network checks</string>
+    <string name="ui_transfer">Transfer and sharing</string>
+    <string name="ui_maintenance">Maintenance</string>
+    <string name="ui_no_logs">No logs yet. Tap refresh after an operation.</string>
+    <string name="ui_no_set_match">No matching rule sets</string>
+    <string name="ui_no_set_select">No rule sets selected yet</string>
+    <string name="ui_no_set_import">No rule sets imported yet</string>
+    <string name="ui_hops">%1$d hops</string>
+    <string name="ui_plain">Enter plain text to encrypt</string>
+    <string name="ui_cipher">Paste an encrypted Age message</string>
+    <string name="ui_wait_connection">Connect or use direct</string>
+    <string name="ui_template_variables">Example · {profile} · ↓ {down} ↑ {up}\n{group} group   {ip} IP   {duration} uptime</string>
+    <string name="ui_groups">Group summaries</string>
+    <string name="ui_confirmations">Confirmations</string>
+    <string name="ui_bypass_vpn">Exclude local network routes at the Android VPN interface</string>
+    <string name="ui_reset">Review the changes before restoring defaults.</string>
+    <string name="ui_interval">1–1000 ms · e.g. 10-20 or 20</string>
+    <string name="ui_mtu">Custom MTU</string>
+    <string name="ui_mtu_limit">%1$d–%2$d bytes</string>
+    <string name="ui_prefer_v6">Prefer IPv6</string>
+    <string name="ui_only_v6">IPv6 only</string>
+    <string name="ui_time_ms">Milliseconds (ms)</string>
+    <string name="ui_seconds">Seconds</string>
+    <string name="ui_attempts">Consecutive failures</string>
+    <string-array name="ui_log_levels">
+        <item>Off · none</item>
+        <item>Warnings · warn</item>
+        <item>Information · info</item>
+        <item>Debug · debug</item>
+        <item>Trace · trace</item>
+    </string-array>
+    <string-array name="ui_dns_options">
+        <item>Automatic</item>
+        <item>Prefer IPv6</item>
+        <item>Prefer IPv4</item>
+        <item>IPv4 only</item>
+        <item>IPv6 only</item>
+    </string-array>
+    <string name="ui_first">Primary · %1$s</string>
+    <string name="ui_add_hop">Add the first hop · Entry → Exit</string>
+    <string name="ui_live_window">Live · %1$d min</string>
+    <string name="ui_selector_summary">Use selector to switch within this group</string>
+    <string name="ui_theme_black">Black</string>
+    <string name="ui_theme_white">White</string>
+    <string name="ui_theme_light_gray">Light gray</string>
+    <string name="ui_theme_monet">Material You</string>
+    <string name="ui_theme_verdant_mint">Mint</string>
+    <string name="ui_theme_blue">Blue</string>
+    <string name="ui_theme_indigo">Indigo</string>
+    <string name="ui_theme_light_blue">Sky blue</string>
+    <string name="ui_theme_cyan">Cyan</string>
+    <string name="ui_theme_teal">Teal</string>
+    <string name="ui_theme_green">Green</string>
+    <string name="ui_theme_deep_purple">Deep purple</string>
+    <string name="ui_theme_purple">Purple</string>
+    <string name="ui_theme_pink_ssr">Sakura</string>
+    <string name="ui_theme_pink">Pink</string>
+    <string name="ui_theme_red">Red</string>
+    <string name="ui_theme_deep_orange">Coral</string>
+    <string name="ui_theme_orange">Orange</string>
+    <string name="ui_theme_amber">Amber</string>
+    <string name="ui_theme_brown">Brown</string>
+    <string name="ui_theme_blue_grey">Blue gray</string>
+    <string name="ui_theme_grey">Gray</string>
+    <string name="ui_theme_base">Base themes</string>
+    <string name="ui_theme_accent">Accent colors</string>
+    <string name="ui_iperf_waiting">Not listening yet. Start the server before running this command.</string>
+    <string name="ui_theme_system_hint">Uses your wallpaper colors on Android 12 and later</string>
+</resources>

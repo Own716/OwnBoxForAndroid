@@ -646,7 +646,8 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 titleCol.addView(TextView(this).apply {
                     text = entry.error.ifBlank { getString(R.string.toolbox_ip_lookup_fetch_failed) }
                     textSize = 14f
-                    setTextColor(Color.parseColor("#EF4444"))
+                    setTextColor(if (entry.error == getString(R.string.toolbox_not_connected_hint)) secondary
+                        else io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, Color.parseColor("#EF4444")))
                     setPadding(0, dp2px(4), 0, 0)
                 })
             }
@@ -685,7 +686,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                     Toast.makeText(this@IpLookupActivity, R.string.copy_success, Toast.LENGTH_SHORT).show()
                 }
             })
-        } else if (entry.error.isNotBlank() && onRetry != null) {
+        } else if (entry.error.isNotBlank() && entry.error != getString(R.string.toolbox_not_connected_hint) && onRetry != null) {
             topRow.addView(TextView(this).apply {
                 text = getString(R.string.retry)
                 textSize = 12f

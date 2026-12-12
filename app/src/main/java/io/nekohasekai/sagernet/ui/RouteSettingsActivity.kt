@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui
 
 import io.nekohasekai.sagernet.ui.settings.enableMultiLineTitles
 
+import io.nekohasekai.sagernet.ui.profile.ConfigEditActivity
 import android.app.Activity
 import android.content.DialogInterface
 import android.content.Intent
@@ -134,6 +135,7 @@ class RouteSettingsActivity(
         addPreferencesFromResource(R.xml.route_preferences)
 
         editConfigPreference = findPreference(Key.SERVER_CONFIG)!!
+        editConfigPreference.intent?.putExtra(ConfigEditActivity.EXTRA_ROUTE_EDITOR, true)
         rulePreferences = RouteRulePreferences(this).also { it.bind() }
     }
 
@@ -222,12 +224,12 @@ class RouteSettingsActivity(
     class UnsavedChangesDialogFragment : AlertDialogFragment<Empty, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.unsaved_changes_prompt)
-            setPositiveButton(R.string.yes) { _, _ ->
+            setPositiveButton(R.string.ui_save) { _, _ ->
                 runOnDefaultDispatcher {
                     (requireActivity() as RouteSettingsActivity).saveAndExit()
                 }
             }
-            setNegativeButton(R.string.no) { _, _ ->
+            setNegativeButton(R.string.ui_discard) { _, _ ->
                 requireActivity().finish()
             }
             setNeutralButton(android.R.string.cancel, null)
@@ -468,6 +470,7 @@ class RouteSettingsActivity(
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
             setDivider(null)
             setDividerHeight(0)
+            moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration.applyTo(listView)
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)

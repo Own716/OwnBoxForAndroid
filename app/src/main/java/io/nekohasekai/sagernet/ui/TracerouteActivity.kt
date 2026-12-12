@@ -161,7 +161,7 @@ class TracerouteActivity : ThemedActivity() {
         modeTabs[2].setOnClickListener { if (!running) selectMode(2) }
         selectMode(0)
 
-        binding.traceMaxHopsBadge.text = "$maxHops hops"
+        binding.traceMaxHopsBadge.text = getString(R.string.ui_hops, maxHops)
         binding.traceMaxHopsBadge.setOnClickListener {
             if (running) return@setOnClickListener
             ToolboxUiHelper.showNumberInputDialog(
@@ -173,7 +173,7 @@ class TracerouteActivity : ThemedActivity() {
                 64,
             ) { v ->
                 maxHops = v
-                binding.traceMaxHopsBadge.text = "$maxHops hops"
+                binding.traceMaxHopsBadge.text = getString(R.string.ui_hops, maxHops)
             }
         }
     }

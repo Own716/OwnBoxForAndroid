@@ -452,6 +452,9 @@ class BalancerNodeOrderActivity : ThemedActivity() {
 
         fun bindIndex(position: Int) {
             priorityIndex.text = (position + 1).toString()
+            val name = nodeList.getOrNull(position)?.displayName() ?: return
+            nodeName.text = if (position == 0 && intent.getBooleanExtra("showPrimaryNode", false))
+                getString(R.string.ui_first, name) else name
         }
 
         fun bind(entity: ProxyEntity, position: Int) {
@@ -459,7 +462,6 @@ class BalancerNodeOrderActivity : ThemedActivity() {
             (priorityIndex.parent as? View)?.isVisible = allowReorder
             dragHandle.isVisible = allowReorder
             bindIndex(position)
-            nodeName.text = entity.displayName()
             nodeProtocol.text = entity.displayType()
             nodeProtocol.setTextColor(ctx.getProtocolColor(entity.type))
 

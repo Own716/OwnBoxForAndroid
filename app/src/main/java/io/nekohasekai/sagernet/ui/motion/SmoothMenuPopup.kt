@@ -106,7 +106,7 @@ object SmoothMenuPopup {
         val dm = context.resources.displayMetrics
         val density = dm.density
         val popupWidthPx = (224f * density).toInt().coerceAtMost((dm.widthPixels * 0.78f).toInt())
-        val cornerRadiusPx = context.resources.getDimension(R.dimen.popup_corner_radius)
+        val cornerRadiusPx = 18f * density
         val maxCardHeightPx = (dm.heightPixels * 0.58f).toInt()
 
         val primaryColor = context.getColorAttr(R.attr.colorPrimary)
@@ -173,9 +173,9 @@ object SmoothMenuPopup {
             }
 
             val label = TextView(context).apply {
-                text = entries[index]
+                text = entries[index].ifBlank { context.getString(R.string.ui_unset) }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(if (isSelected) primaryColor else textPrimary)
+                setTextColor(if (isSelected) io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, selectedPillBg) else textPrimary)
                 setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
@@ -187,7 +187,7 @@ object SmoothMenuPopup {
                     text = "✓"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     setTypeface(null, Typeface.BOLD)
-                    setTextColor(primaryColor)
+                    setTextColor(io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, context.getColorAttr(R.attr.popupMenuSurfaceColor)))
                     setPadding((8f * density).toInt(), 0, 0, 0)
                 }
                 row.addView(check)
@@ -246,7 +246,7 @@ object SmoothMenuPopup {
         val dm = context.resources.displayMetrics
         val density = dm.density
         val popupWidthPx = (224f * density).toInt().coerceAtMost((dm.widthPixels * 0.78f).toInt())
-        val cornerRadiusPx = context.resources.getDimension(R.dimen.popup_corner_radius)
+        val cornerRadiusPx = 18f * density
         val maxCardHeightPx = (dm.heightPixels * 0.62f).toInt()
 
         val primaryColor = context.getColorAttr(R.attr.colorPrimary)
@@ -337,7 +337,7 @@ object SmoothMenuPopup {
             return TextView(context).apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(primaryColor)
+                setTextColor(io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, context.getColorAttr(R.attr.popupMenuSurfaceColor)))
                 text = if (item.isChecked) "✓" else ""
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
                 layoutParams = LinearLayout.LayoutParams(
@@ -381,6 +381,7 @@ object SmoothMenuPopup {
                 )
             }
 
+            val header = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             if (level.backTitle != null) {
                 val backRow = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -417,8 +418,8 @@ object SmoothMenuPopup {
                 }
                 backRow.addView(arrow)
                 backRow.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                container.addView(backRow)
-                container.addView(createDividerView())
+                header.addView(backRow)
+                header.addView(createDividerView())
             }
 
             val levelEntries = collectVisibleEntries(level.menu)
@@ -436,7 +437,7 @@ object SmoothMenuPopup {
                         text = item.title
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(primaryColor)
+                        setTextColor(io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, context.getColorAttr(R.attr.popupMenuSurfaceColor)))
                         val padH = (16f * density).toInt()
                         setPadding(padH, (8f * density).toInt(), padH, (4f * density).toInt())
                     }
@@ -499,26 +500,31 @@ object SmoothMenuPopup {
                 container.addView(row)
             }
 
-            val scroll = ScrollView(context).apply {
-                isVerticalScrollBarEnabled = false
-                isVerticalFadingEdgeEnabled = true
-                setFadingEdgeLength((8f * density).toInt())
+            val scroll = object : ScrollView(context) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val available = (maxCardHeightPx - header.measuredHeight).coerceAtLeast(1)
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
+                    if (container.measuredHeight <= available) return
+                    var used = container.paddingTop + container.paddingBottom
+                    var lastRow = 0
+                    for (index in 0 until container.childCount) {
+                        val child = container.getChildAt(index)
+                        val lp = child.layoutParams as? ViewGroup.MarginLayoutParams
+                        used += child.measuredHeight + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+                        if (used > available) break
+                        if (child is LinearLayout) lastRow = used
+                    }
+                    if (lastRow > 0) setMeasuredDimension(measuredWidth, lastRow)
+                }
+            }.apply {
+                isVerticalScrollBarEnabled = true
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(container)
             }
-            val wrapper = object : FrameLayout(context) {
-                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    val cappedSpec = MeasureSpec.makeMeasureSpec(maxCardHeightPx, MeasureSpec.AT_MOST)
-                    super.onMeasure(widthMeasureSpec, cappedSpec)
-                }
-            }.apply {
-                addView(
-                    scroll,
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ),
-                )
+            val wrapper = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(header, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(scroll, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             return wrapper to container
         }
@@ -636,7 +642,7 @@ object SmoothMenuPopup {
         val isDark = ColorUtils.calculateLuminance(surfaceColor) < 0.5
         val shadowSpec = PopupShadowPolicy.forTheme(isDark)
         val shadowInset = popupShadowInset(card)
-        val cornerRadiusPx = card.context.resources.getDimension(R.dimen.popup_corner_radius)
+        val cornerRadiusPx = 18f * card.resources.displayMetrics.density
         val shadowHost = FrameLayout(card.context).apply {
             clipChildren = false
             clipToPadding = false

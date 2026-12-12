@@ -27,9 +27,9 @@ class TelegramGroupedPreferenceDecoration(
     private val styleFormText: Boolean = false,
 ) : RecyclerView.ItemDecoration() {
 
-    private val cardRadius = dp2px(18).toFloat()
+    private val cardRadius = dp2px(21).toFloat()
     private val strokeWidth = (0.7f * context.resources.displayMetrics.density).coerceAtLeast(1f)
-    private val marginHorizontal = dp2px(14)
+    private val marginHorizontal = dp2px(16)
     private val sectionTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -80,7 +80,7 @@ class TelegramGroupedPreferenceDecoration(
             } else {
                 Theme.getPrimaryColor(context)
             }
-            titleView?.setTextColor(headerColor)
+            titleView?.setTextColor(Theme.resolveReadableThemeColor(context, headerColor, resolvedBgColor(context)))
             titleView?.typeface = sectionTypeface
         } else {
             outRect.left = marginHorizontal
@@ -94,9 +94,10 @@ class TelegramGroupedPreferenceDecoration(
 
             applyGroupRipple(view, isFirst, isLast)
 
-            val minH = dp2px(50)
+            val summary = view.findViewById<TextView>(android.R.id.summary)
+            val minH = dp2px(if (summary?.visibility == View.VISIBLE && !summary.text.isNullOrBlank()) 66 else 54)
             if (view.minimumHeight != minH) view.minimumHeight = minH
-            val targetPadV = dp2px(4)
+            val targetPadV = dp2px(6)
             if (view.paddingTop != targetPadV || view.paddingBottom != targetPadV) {
                 view.setPaddingRelative(view.paddingStart, targetPadV, view.paddingEnd, targetPadV)
             }

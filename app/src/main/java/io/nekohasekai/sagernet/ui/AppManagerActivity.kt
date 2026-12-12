@@ -119,6 +119,7 @@ class AppManagerActivity : ThemedActivity() {
                     appsAdapter.notifyItemChanged(pos, SWITCH)
                 }
             }
+            updateSelectionSummary()
             scheduleSaveIndividual()
         }
     }
@@ -195,6 +196,7 @@ class AppManagerActivity : ThemedActivity() {
             override fun publishResults(constraint: CharSequence, results: FilterResults) {
                 @Suppress("UNCHECKED_CAST")
                 filteredApps = results.values as List<ProxiedApp>
+                updateSelectionSummary()
                 notifyDataSetChanged()
             }
         }
@@ -428,7 +430,15 @@ class AppManagerActivity : ThemedActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    private fun updateSelectionSummary() {
+        supportActionBar?.subtitle = getString(
+            if (DataStore.bypass) R.string.ui_apps_bypass else R.string.ui_apps_proxy,
+            apps.count { isProxiedApp(it) }
+        )
+    }
+
     private fun updateAutoSelectButtonText() {
+        updateSelectionSummary()
         binding.autoSelectProxyApps.setText(
             if (DataStore.bypass) R.string.auto_select_bypass_apps else R.string.auto_select_proxy_apps
         )

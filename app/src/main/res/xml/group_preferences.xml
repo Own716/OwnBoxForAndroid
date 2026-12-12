@@ -27,6 +27,7 @@
     <SwitchPreferenceCompat
         app:icon="@drawable/ic_baseline_manage_search_24"
         app:key="groupIsSelector"
+        app:summary="@string/ui_selector_summary"
         app:title="@string/use_selector" />
 
 

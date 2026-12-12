@@ -465,10 +465,9 @@ object LiveUpdateFormatter {
     fun getMockInfo(context: Context): LiveUpdateInfo {
         val isZh = Locale.getDefault().language == "zh"
         val showDirect = runCatching { DataStore.showDirectSpeed }.getOrDefault(true)
-        val showGroup = runCatching { DataStore.showGroupInNotification }.getOrDefault(true)
         return LiveUpdateInfo(
-            profileName = "Hong Kong 01",
-            groupName = if (showGroup) "Premium" else "",
+            profileName = if (isZh) "香港 01" else "Hong Kong 01",
+            groupName = if (isZh) "自动选择" else "Auto select",
             downSpeed = "12.5 MB/s",
             upSpeed = "1.2 MB/s",
             totalDownTraffic = "1.4 GB",

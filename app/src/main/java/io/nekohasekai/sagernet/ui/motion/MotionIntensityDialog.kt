@@ -43,7 +43,7 @@ object MotionIntensityDialog {
         anchor: View? = null,
         onConfirm: (level: Int) -> Unit,
     ) {
-        val primary = context.getColorAttr(R.attr.colorPrimary)
+        val primary = io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, context.getColorAttr(R.attr.colorPrimary), context.getColorAttr(R.attr.popupMenuSurfaceColor))
         val textPrimary = context.getColorAttr(android.R.attr.textColorPrimary)
         val textSecondary = context.getColorAttr(android.R.attr.textColorSecondary)
         val surfaceTray = context.getColorAttr(R.attr.popupMenuSurfaceColor)

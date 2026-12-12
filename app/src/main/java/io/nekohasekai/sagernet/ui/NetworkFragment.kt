@@ -108,12 +108,23 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         tool(binding.commonTools, R.string.toolbox_dns_query, R.drawable.ic_action_dns, DnsQueryActivity::class.java)
 
         val advanced = binding.advancedTools
+        fun section(@StringRes title: Int) {
+            advanced.addView(TextView(context).apply {
+                setText(title)
+                setTextColor(secondary)
+                textSize = 13f
+                setPaddingRelative(dp2px(16), dp2px(16), dp2px(16), dp2px(5))
+                ViewCompat.setAccessibilityHeading(this, true)
+            })
+        }
+        section(R.string.ui_net_diagnostics)
         tool(advanced, R.string.toolbox_ip_lookup, R.drawable.ic_baseline_search_24, IpLookupActivity::class.java)
         tool(advanced, R.string.toolbox_traceroute, R.drawable.ic_baseline_multiline_chart_24, TracerouteActivity::class.java)
         tool(advanced, R.string.stun_test, R.drawable.ic_baseline_nat_24, StunActivity::class.java)
-        tool(advanced, R.string.toolbox_iperf, R.drawable.ic_baseline_compare_arrows_24, IperfActivity::class.java)
         tool(advanced, R.string.toolbox_route_trace, R.drawable.ic_baseline_add_road_24, RouteTraceActivity::class.java)
         tool(advanced, R.string.toolbox_ruleset_lookup, R.drawable.ic_baseline_rule_folder_24, RuleSetLookupActivity::class.java)
+        section(R.string.ui_transfer)
+        tool(advanced, R.string.toolbox_iperf, R.drawable.ic_baseline_compare_arrows_24, IperfActivity::class.java)
         tool(advanced, R.string.lan_sharing, R.drawable.ic_social_share, LanSharingActivity::class.java)
         tool(advanced, R.string.toolbox_age_tool, R.drawable.ic_baseline_lock_24, AgeToolActivity::class.java)
 
@@ -144,6 +155,7 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         }
         advanced.addView(dnsReport)
 
+        section(R.string.ui_maintenance)
         divider(advanced)
         row(advanced, R.string.export_crash_log, R.drawable.ic_baseline_bug_report_24) { item ->
             item.isEnabled = false
@@ -183,9 +195,12 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         moreExpanded = savedInstanceState?.getBoolean("moreToolsExpanded") ?: moreExpanded
         fun updateMore(indicator: ImageView) {
             advanced.isVisible = moreExpanded
-            indicator.setImageResource(
-                if (moreExpanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24
-            )
+            indicator.setImageResource(R.drawable.ic_baseline_expand_more_24)
+            val rotation = if (moreExpanded) 180f else 0f
+            indicator.animate().cancel()
+            if (indicator.isLaidOut && io.nekohasekai.sagernet.ui.motion.SmoothMotion.isEnabled()) {
+                indicator.animate().rotation(rotation).setDuration(180L).start()
+            } else indicator.rotation = rotation
             ViewCompat.setStateDescription(indicator.parent as View, getString(
                 if (moreExpanded) R.string.details_expanded else R.string.details_collapsed
             ))

@@ -22,6 +22,8 @@
             app:key="localAddress"
             app:title="@string/wireguard_local_address"
             app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="@string/ui_keys">
         <EditTextPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="privateKey"
@@ -37,6 +39,8 @@
             app:icon="@drawable/ic_settings_password"
             app:key="peerPreSharedKey"
             app:title="@string/wireguard_psk" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="@string/ui_transport">
         <EditTextPreference
             app:defaultValue="1420"
             app:icon="@drawable/baseline_public_24"
@@ -62,7 +66,7 @@
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="AmneziaWG (AWG)">
+    <PreferenceCategory app:title="AmneziaWG · J">
         <EditTextPreference
             app:icon="@drawable/ic_action_lock_open"
             app:key="jc"
@@ -78,6 +82,8 @@
             app:key="jmax"
             app:title="Jmax"
             app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="AWG · S1 – S4">
         <EditTextPreference
             app:icon="@drawable/ic_action_lock_open"
             app:key="s1"
@@ -98,6 +104,8 @@
             app:key="s4"
             app:title="S4"
             app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="AWG · H1 – H4">
         <EditTextPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="h1"
@@ -118,6 +126,8 @@
             app:key="h4"
             app:title="H4"
             app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="AWG · I1 – I5">
         <EditTextPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="i1"
@@ -138,6 +148,8 @@
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="i5"
             app:title="I5" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="AWG · HeaderProtectionKey">
         <EditTextPreference
             app:icon="@drawable/ic_settings_password"
             app:key="header_protection_key"

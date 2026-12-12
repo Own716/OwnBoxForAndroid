@@ -385,7 +385,12 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             StatsPeriod.LAST_30D -> R.id.chip_period_30d
             StatsPeriod.ALL -> R.id.chip_period_all
         }
+        fun showPeriod(id: Int) {
+            val chip = binding.statsPeriodChips.findViewById<android.widget.TextView>(id) ?: return
+            binding.historyPeriodTitle.text = getString(R.string.traffic_stats_title) + " · " + chip.text
+        }
         binding.statsPeriodChips.check(initialPeriodId)
+        showPeriod(initialPeriodId)
         binding.statsPeriodChips.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val nextPeriod = when (checkedId) {
@@ -398,6 +403,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
             if (nextPeriod != statsPeriod) {
                 statsPeriod = nextPeriod
+                showPeriod(checkedId)
                 DataStore.trafficStatsPeriod = nextPeriod.ordinal
                 statsExpanded = false
                 viewLifecycleOwner.lifecycleScope.launch {
@@ -1255,6 +1261,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     private fun applyState() {
         val selected = RANGES[range]
+        binding.liveWindowTitle.text = getString(R.string.ui_live_window, selected.seconds / 60)
         val windowMs = selected.seconds * 1000L
         val tickMs = selected.tickSeconds * 1000L
         binding.liveTrafficChart.apply {

@@ -16,11 +16,14 @@ class VMessSettingsActivity : StandardV2RaySettingsActivity() {
             intent?.getBooleanExtra("xhttp", false) == true ||
             vmess?.isVLESS == true
         if (isVless) {
-            supportActionBar?.title = when {
+            val protocol = when {
                 isXhttp -> "VLESS + XHTTP"
                 isReality -> "VLESS · Reality"
                 else -> "VLESS"
             }
+            supportActionBar?.title = getString(
+                if (vmess == null) io.nekohasekai.sagernet.R.string.ui_add_type else io.nekohasekai.sagernet.R.string.ui_edit_type, protocol
+            )
         }
     }
 

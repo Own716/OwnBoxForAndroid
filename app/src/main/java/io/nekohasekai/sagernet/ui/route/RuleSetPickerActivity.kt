@@ -242,6 +242,12 @@ class RuleSetPickerActivity : ThemedActivity() {
         val query = binding.search.text?.toString()?.trim().orEmpty()
         val normalizedSelected = selected.map { if (catalog.urlOf(it) != null) it.replace(':', '-') else it }.toSet()
 
+        binding.catalogEmpty.setText(when {
+            query.isNotEmpty() -> R.string.ui_no_set_match
+            currentTab == TAB_CUSTOM -> R.string.ui_no_set_import
+            currentTab == TAB_SELECTED -> R.string.ui_no_set_select
+            else -> R.string.rule_set_catalog_empty
+        })
         when (currentTab) {
             TAB_CUSTOM -> {
                 val customRows = getCustomRows()
@@ -277,7 +283,7 @@ class RuleSetPickerActivity : ThemedActivity() {
                 val matches = catalog.search(query, Int.MAX_VALUE).map { (name, url) -> Row(name, RuleSets.source(url), Kind.KNOWN) }
                 val (picked, rest) = matches.partition { it.entry in normalizedSelected }
                 rows = picked + rest
-                binding.catalogEmpty.isVisible = catalog.size == 0
+                binding.catalogEmpty.isVisible = rows.isEmpty()
             }
         }
         adapter.notifyDataSetChanged()

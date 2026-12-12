@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 
 class UiScaleSettingsActivity : ThemedActivity() {
 
+    private lateinit var activePreview: TextView
     private lateinit var previewToolbarTitle: TextView
     private val previewToolbarIcons = mutableListOf<ImageView>()
     private lateinit var previewTabText1: TextView
@@ -55,7 +56,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val primaryColor = getColorAttr(R.attr.colorPrimary)
+        val primaryColor = io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(this, getColorAttr(R.attr.colorPrimary))
         val surfaceColor = getColorAttr(R.attr.colorSurface)
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
         val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
@@ -100,6 +101,16 @@ class UiScaleSettingsActivity : ThemedActivity() {
         }
         toolbar.navigationIcon?.setTint(textPrimary)
 
+        activePreview = TextView(this).apply {
+            setTextColor(textPrimary)
+            setBackgroundColor(surfaceColor)
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            maxLines = 2
+            visibility = View.GONE
+            setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
+        }
+        root.addView(activePreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val scroll = NestedScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -656,6 +667,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val valueTv = TextView(this).apply {
+            fontFeatureSettings = "tnum"
             text = "${getter()}%"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(null, Typeface.BOLD)
@@ -684,11 +696,21 @@ class UiScaleSettingsActivity : ThemedActivity() {
                     if (fromUser) {
                         setter(pct)
                         refreshLivePreview()
+                        updateTrackingPreview(pct)
                     }
                 }
 
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
+                private fun updateTrackingPreview(pct: Int) {
+                    activePreview.text = "$title   ·   $pct%"
+                    activePreview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (14f * pct / 100f).coerceIn(11f, 23f))
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {
+                    updateTrackingPreview(getter())
+                    activePreview.visibility = View.VISIBLE
+                }
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    activePreview.visibility = View.GONE
+                }
             })
         }
         sliderUpdaters.add {

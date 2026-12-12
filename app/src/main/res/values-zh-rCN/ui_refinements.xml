@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_rr_suffix">每行一个域名后缀，例如 example.org</string>
+    <string name="ui_rr_domain">每行一个域名，例如 api.example.org</string>
+    <string name="ui_rr_exact">每行一个完整域名，例如 www.example.org</string>
+    <string name="ui_rr_ip">每行一个 IP 或网段，例如 192.0.2.0/24</string>
+    <string name="ui_rr_source">每行一个来源 IP 或网段，例如 192.0.2.0/24</string>
+    <string name="ui_rr_word">每行一个域名关键字，例如 example</string>
+    <string name="ui_rr_regex">每行一个正则表达式，例如 ^api[.]example[.]org$</string>
+    <string name="ui_rr_network">每行一种网络协议，例如 tcp 或 udp</string>
+    <string name="ui_rr_protocol">每行一种协议，例如 tls 或 http</string>
+    <string name="ui_inactive_hotspot">开启热点后显示</string>
+    <string name="ui_unset">未设置</string>
+    <string name="ui_preview_summary">收起胶囊　%1$s\n展开卡片　%2$s</string>
+    <string name="ui_save">保存</string>
+    <string name="ui_discard">放弃修改</string>
+    <string name="ui_canceling">正在取消…</string>
+    <string name="ui_disconnecting">正在断开…</string>
+    <string name="ui_handshake">正在等待 AWG 握手…</string>
+    <string name="ui_search_group">搜索当前分组的节点</string>
+    <string name="ui_preview_sample">示例 · %1$s</string>
+    <string name="ui_add_type">添加 · %1$s</string>
+    <string name="ui_edit_type">编辑 · %1$s</string>
+    <string name="ui_keys">密钥</string>
+    <string name="ui_transport">隧道设置</string>
+    <string name="ui_pool_counts">已纳入 %1$d 个节点\n测通 %2$d · 未测 %3$d · 失败 %4$d</string>
+    <string name="ui_primary_node">首选 · %1$s，另有 %2$d 个备选</string>
+    <string name="ui_apps_bypass">绕过代理 · 已选 %1$d 个应用</string>
+    <string name="ui_apps_proxy">使用代理 · 已选 %1$d 个应用</string>
+    <string name="ui_all_services">全部服务</string>
+    <string name="ui_net_diagnostics">网络排查</string>
+    <string name="ui_transfer">传输与共享</string>
+    <string name="ui_maintenance">维护</string>
+    <string name="ui_no_logs">暂无日志。操作后点击右上角刷新，日志关闭时不会记录新内容。</string>
+    <string name="ui_no_set_match">没有匹配的规则集</string>
+    <string name="ui_no_set_select">还没选中规则集</string>
+    <string name="ui_no_set_import">还没有导入规则集</string>
+    <string name="ui_hops">%1$d 跳</string>
+    <string name="ui_plain">输入要加密的明文</string>
+    <string name="ui_cipher">粘贴要解密的 Age 密文</string>
+    <string name="ui_wait_connection">等待连接或选择直连</string>
+    <string name="ui_template_variables">示例　{profile} · ↓ {down} ↑ {up}\n{group} 分组　{ip} 地址　{duration} 时长</string>
+    <string name="ui_groups">分组摘要</string>
+    <string name="ui_confirmations">操作确认</string>
+    <string name="ui_bypass_vpn">在系统 VPN 接口排除局域网路由，流量不进入内核</string>
+    <string name="ui_reset">恢复前请确认要重置的设置范围。</string>
+    <string name="ui_interval">1–1000 毫秒。可填范围 10-20，或固定值 20</string>
+    <string name="ui_mtu">自定义 MTU</string>
+    <string name="ui_mtu_limit">%1$d–%2$d 字节</string>
+    <string name="ui_prefer_v6">优先 IPv6</string>
+    <string name="ui_only_v6">仅 IPv6</string>
+    <string name="ui_time_ms">单位为毫秒（ms）</string>
+    <string name="ui_seconds">单位为秒</string>
+    <string name="ui_attempts">连续失败次数（次）</string>
+    <string-array name="ui_log_levels">
+        <item>关闭 · none</item>
+        <item>警告 · warn</item>
+        <item>信息 · info</item>
+        <item>调试 · debug</item>
+        <item>跟踪 · trace</item>
+    </string-array>
+    <string-array name="ui_dns_options">
+        <item>自动 · auto</item>
+        <item>优先 IPv6 · prefer_ipv6</item>
+        <item>优先 IPv4 · prefer_ipv4</item>
+        <item>仅 IPv4 · ipv4_only</item>
+        <item>仅 IPv6 · ipv6_only</item>
+    </string-array>
+    <string name="ui_first">首选 · %1$s</string>
+    <string name="ui_add_hop">添加第一跳 · 入口 → 落地</string>
+    <string name="ui_live_window">实时 · %1$d 分钟</string>
+    <string name="ui_selector_summary">通过 selector 在本组内切换节点</string>
+    <string-array name="rr_action_entries">
+        <item>@string/rr_inherit</item>
+        <item>路由 · route</item>
+        <item>拒绝 · reject</item>
+        <item>嗅探 · sniff</item>
+        <item>解析 · resolve</item>
+        <item>接管 DNS · hijack-dns</item>
+        <item>路由选项 · route-options</item>
+    </string-array>
+    <string name="ui_theme_black">纯黑</string>
+    <string name="ui_theme_white">纯白</string>
+    <string name="ui_theme_light_gray">浅灰</string>
+    <string name="ui_theme_monet">莫奈动态取色</string>
+    <string name="ui_theme_verdant_mint">薄荷绿</string>
+    <string name="ui_theme_blue">经典蓝</string>
+    <string name="ui_theme_indigo">靛青蓝</string>
+    <string name="ui_theme_light_blue">天际蓝</string>
+    <string name="ui_theme_cyan">青碧色</string>
+    <string name="ui_theme_teal">水鸭青</string>
+    <string name="ui_theme_green">森林绿</string>
+    <string name="ui_theme_deep_purple">深邃紫</string>
+    <string name="ui_theme_purple">罗兰紫</string>
+    <string name="ui_theme_pink_ssr">樱花粉</string>
+    <string name="ui_theme_pink">玫红粉</string>
+    <string name="ui_theme_red">绯炎红</string>
+    <string name="ui_theme_deep_orange">珊瑚橙</string>
+    <string name="ui_theme_orange">活力橙</string>
+    <string name="ui_theme_amber">琥珀金</string>
+    <string name="ui_theme_brown">摩卡棕</string>
+    <string name="ui_theme_blue_grey">蓝调灰</string>
+    <string name="ui_theme_grey">极简灰</string>
+    <string name="ui_theme_base">基础主题</string>
+    <string name="ui_theme_accent">主题色</string>
+    <string name="ui_iperf_waiting">待监听 · 启动服务端后再运行上方命令</string>
+    <string name="ui_theme_system_hint">Android 12 及以上跟随系统壁纸取色</string>
+</resources>

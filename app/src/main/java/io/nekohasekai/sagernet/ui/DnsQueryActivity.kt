@@ -302,7 +302,9 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
             for ((typeName, tv) in pillViews) {
                 val active = (typeName == recordType)
                 tv.text = if (active) "✓  $typeName" else typeName
-                tv.setTextColor(if (active) primary else textPrimary)
+                tv.isSelected = active
+                tv.minWidth = tv.paint.measureText("✓  $typeName").toInt() + tv.paddingLeft + tv.paddingRight + dp2px(3)
+                tv.setTextColor(if (active) io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(this, primary) else textPrimary)
                 tv.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
                 tv.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
@@ -422,7 +424,8 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
             setText(if (presetServers.contains(customServer)) "" else customServer)
             background = null
             textSize = 13.5f
-            maxLines = 1
+            isSingleLine = true
+            setHorizontallyScrolling(true)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val applyBtn = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {

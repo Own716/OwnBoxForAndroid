@@ -56,7 +56,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         preferenceManager.preferenceDataStore = DataStore.configurationStore
         setPreferencesFromResource(R.xml.settings_appearance, rootKey)
         preferenceScreen.enableMultiLineTitles()
-        tintPreferenceIcons(preferenceScreen, Theme.getPrimaryColor(requireContext()))
+        tintPreferenceIcons(preferenceScreen, Theme.resolveReadableThemeColor(requireContext(), Theme.getPrimaryColor(requireContext()), minimumContrast = 3.0))
 
         fun notifyNotificationUpdate() {
             try {
@@ -153,22 +153,12 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             val renderedTitle = LiveUpdateFormatter.format(tpls.title, mockInfo)
             val renderedContent = LiveUpdateFormatter.format(tpls.content, mockInfo)
             val renderedSub = LiveUpdateFormatter.format(tpls.subText, mockInfo)
-            liveUpdatePreview.summary = if (renderedSub.isNotEmpty()) {
-                getString(
-                    R.string.live_update_preview_summary_format,
-                    renderedCollapsed,
-                    renderedTitle,
-                    renderedContent,
-                    renderedSub
-                )
-            } else {
-                getString(
-                    R.string.live_update_preview_summary_format_no_sub,
-                    renderedCollapsed,
-                    renderedTitle,
-                    renderedContent
-                )
-            }
+            val expanded = listOf(renderedTitle, renderedContent, renderedSub)
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            val unset = getString(R.string.ui_unset)
+            liveUpdatePreview.summary = getString(
+                R.string.ui_preview_summary, renderedCollapsed.ifBlank { unset }, expanded.ifBlank { unset },
+            )
         }
 
         liveUpdateEnabled?.setOnPreferenceChangeListener { _, newValue ->
@@ -215,6 +205,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         }
 
         fun bindFormatField(pref: EditTextPreference?, onSave: (String) -> Unit) {
+            pref?.dialogMessage = getString(R.string.ui_template_variables)
             pref?.setOnPreferenceChangeListener { _, newValue ->
                 val str = (newValue as? String).orEmpty().trim().replace('｛', '{').replace('｝', '}')
                 onSave(str)
@@ -250,9 +241,9 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
                 .setMessage(
                     getString(
                         R.string.live_update_preview_dialog_message,
-                        renderedCollapsed,
-                        renderedTitle,
-                        renderedContent,
+                        renderedCollapsed.ifBlank { getString(R.string.ui_unset) },
+                        renderedTitle.ifBlank { getString(R.string.ui_unset) },
+                        renderedContent.ifBlank { getString(R.string.ui_unset) },
                         renderedSub
                     )
                 )

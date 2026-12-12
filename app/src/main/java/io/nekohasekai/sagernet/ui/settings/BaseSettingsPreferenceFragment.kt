@@ -33,7 +33,7 @@ abstract class BaseSettingsPreferenceFragment : PreferenceFragmentCompat() {
         preferenceManager.preferenceDataStore = DataStore.configurationStore
         setPreferencesFromResource(preferenceResId, rootKey)
         preferenceScreen.enableMultiLineTitles()
-        tintPreferenceIcons(preferenceScreen, Theme.getPrimaryColor(requireContext()))
+        tintPreferenceIcons(preferenceScreen, Theme.resolveReadableThemeColor(requireContext(), Theme.getPrimaryColor(requireContext()), minimumContrast = 3.0))
     }
 
     protected fun tintPreferenceIcons(group: PreferenceGroup, color: Int) {

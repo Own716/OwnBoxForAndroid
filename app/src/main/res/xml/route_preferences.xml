@@ -40,19 +40,19 @@
             app:icon="@drawable/solar_link_broken_linear"
             app:key="rr_domain_suffix"
             app:title="@string/rr_domain_suffix"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_suffix"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_global_linear"
             app:key="routeDomain"
             app:title="@string/rr_domain"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_domain"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_server_square_linear"
             app:key="routeIP"
             app:title="@string/rr_ip_cidr"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_ip"
             app:useSimpleSummaryProvider="true" />
         <Preference
             app:icon="@drawable/solar_checklist_minimalistic_linear"
@@ -96,19 +96,19 @@
             app:icon="@drawable/solar_magnifer_linear"
             app:key="rr_domain_keyword"
             app:title="@string/rr_domain_keyword"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_word"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_code_file_linear"
             app:key="rr_domain_regex"
             app:title="@string/rr_domain_regex"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_regex"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_target_linear"
             app:key="rr_domain"
             app:title="@string/rr_legacy_domain"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_exact"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_shield_keyhole_linear"
@@ -118,7 +118,7 @@
             app:icon="@drawable/solar_map_point_wave_linear"
             app:key="routeSource"
             app:title="@string/rr_source_ip_cidr"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_source"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_shield_linear"
@@ -140,13 +140,13 @@
             app:icon="@drawable/solar_transfer_horizontal_linear"
             app:key="routeNetwork"
             app:title="@string/rr_network"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_network"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_layers_linear"
             app:key="routeProtocol"
             app:title="@string/rr_protocol"
-            app:dialogMessage="@string/rr_lines"
+            app:dialogMessage="@string/ui_rr_protocol"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/solar_tuning_square_2_linear"

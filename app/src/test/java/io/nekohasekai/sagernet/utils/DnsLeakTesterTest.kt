@@ -52,6 +52,11 @@ class DnsLeakTesterTest {
             ))
             assertTrue(stopped.contains(strings.getValue("dns_leak_verdict_not_running")))
             assertFalse(Regex("%[0-9]+").containsMatchIn(stopped))
+            for (name in listOf("dns_leak_direct_egress", "dns_leak_direct_dns")) {
+                val label = strings.getValue(name).substringBefore('%').trim()
+                assertTrue(stopped.contains(label))
+                assertFalse(enabled.contains(label))
+            }
         }
     }
 

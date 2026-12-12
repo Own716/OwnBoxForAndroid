@@ -29,6 +29,10 @@ import org.json.JSONObject
 
 class ConfigEditActivity : ThemedActivity() {
 
+    companion object {
+        const val EXTRA_ROUTE_EDITOR = "routeEditor"
+    }
+
     var dirty = false
     var key = Key.SERVER_CONFIG
     var useConfigStore = false
@@ -36,10 +40,10 @@ class ConfigEditActivity : ThemedActivity() {
     class UnsavedChangesDialogFragment : AlertDialogFragment<Empty, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.unsaved_changes_prompt)
-            setPositiveButton(R.string.yes) { _, _ ->
+            setPositiveButton(R.string.ui_save) { _, _ ->
                 (requireActivity() as ConfigEditActivity).saveAndExit()
             }
-            setNegativeButton(R.string.no) { _, _ ->
+            setNegativeButton(R.string.ui_discard) { _, _ ->
                 requireActivity().finish()
             }
             setNeutralButton(android.R.string.cancel, null)
@@ -62,7 +66,12 @@ class ConfigEditActivity : ThemedActivity() {
 
         setSupportActionBar(findViewById(R.id.toolbar))
         supportActionBar?.apply {
-            setTitle(R.string.config_settings)
+            if (this@ConfigEditActivity.intent.getBooleanExtra(EXTRA_ROUTE_EDITOR, false)) {
+                setTitle(R.string.custom_config_json)
+                subtitle = DataStore.routeName.trim().takeIf { it.isNotEmpty() }
+            } else {
+                setTitle(R.string.config_settings)
+            }
             setDisplayHomeAsUpEnabled(true)
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }

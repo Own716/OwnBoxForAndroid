@@ -51,6 +51,32 @@ class ColorPickerPreference @JvmOverloads constructor(
         val subtitle: String? = null
     )
 
+    private fun themeName(themeId: Int): String = context.getString(when (themeId) {
+        Theme.BLACK -> R.string.ui_theme_black
+        Theme.WHITE -> R.string.ui_theme_white
+        Theme.LIGHT_GRAY -> R.string.ui_theme_light_gray
+        Theme.MONET -> R.string.ui_theme_monet
+        Theme.VERDANT_MINT -> R.string.ui_theme_verdant_mint
+        Theme.BLUE -> R.string.ui_theme_blue
+        Theme.INDIGO -> R.string.ui_theme_indigo
+        Theme.LIGHT_BLUE -> R.string.ui_theme_light_blue
+        Theme.CYAN -> R.string.ui_theme_cyan
+        Theme.TEAL -> R.string.ui_theme_teal
+        Theme.GREEN -> R.string.ui_theme_green
+        Theme.DEEP_PURPLE -> R.string.ui_theme_deep_purple
+        Theme.PURPLE -> R.string.ui_theme_purple
+        Theme.PINK_SSR -> R.string.ui_theme_pink_ssr
+        Theme.PINK -> R.string.ui_theme_pink
+        Theme.RED -> R.string.ui_theme_red
+        Theme.DEEP_ORANGE -> R.string.ui_theme_deep_orange
+        Theme.ORANGE -> R.string.ui_theme_orange
+        Theme.AMBER -> R.string.ui_theme_amber
+        Theme.BROWN -> R.string.ui_theme_brown
+        Theme.BLUE_GREY -> R.string.ui_theme_blue_grey
+        Theme.GREY -> R.string.ui_theme_grey
+        else -> R.string.ui_theme_accent
+    })
+
     private fun resolveSwatchColor(themeId: Int): Int {
         return when (themeId) {
             Theme.BLACK -> Color.BLACK
@@ -85,6 +111,10 @@ class ColorPickerPreference @JvmOverloads constructor(
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
 
+        (holder.findViewById(android.R.id.summary) as? TextView)?.apply {
+            text = themeName(DataStore.appTheme)
+            visibility = View.VISIBLE
+        }
         val widgetFrame = holder.findViewById(android.R.id.widget_frame) as LinearLayout
         widgetFrame.removeAllViews()
 
@@ -157,6 +187,7 @@ class ColorPickerPreference @JvmOverloads constructor(
         }
 
         val scroll = NestedScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp2px(10))
             addView(rootLayout)
@@ -187,7 +218,7 @@ class ColorPickerPreference @JvmOverloads constructor(
 
         // 1. Core Base Themes Section
         val baseTitle = TextView(context).apply {
-            text = "核心基础规范主题"
+            text = context.getString(R.string.ui_theme_base)
             textSize = 13f
             setTextColor(context.getColorAttr(R.attr.primaryOrTextSecondary))
             setTypeface(null, Typeface.BOLD)
@@ -196,17 +227,17 @@ class ColorPickerPreference @JvmOverloads constructor(
         rootLayout.addView(baseTitle)
 
         val baseThemes = mutableListOf(
-            PresetTheme(Theme.BLACK, "纯黑 (AMOLED Black)", Color.BLACK, "纯黑底色 #000000 · 极致省电高对比"),
-            PresetTheme(Theme.WHITE, "纯白 (Pure White)", Color.WHITE, "纯白底色 #FFFFFF · 极简黑白高反差"),
-            PresetTheme(Theme.LIGHT_GRAY, "浅灰 (Light Gray)", Color.parseColor("#F5F5F7"), "柔灰底色 #F5F5F7 · 优雅层次悬浮感")
+            PresetTheme(Theme.BLACK, themeName(Theme.BLACK), Color.BLACK, "#000000"),
+            PresetTheme(Theme.WHITE, themeName(Theme.WHITE), Color.WHITE, "#FFFFFF"),
+            PresetTheme(Theme.LIGHT_GRAY, themeName(Theme.LIGHT_GRAY), Color.parseColor("#F5F5F7"), "#F5F5F7")
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             baseThemes.add(
                 PresetTheme(
                     Theme.MONET,
-                    "莫奈动态取色 (Material You)",
+                    themeName(Theme.MONET),
                     resolveSwatchColor(Theme.MONET),
-                    "Android 12+ 自动跟随系统壁纸主题色"
+                    context.getString(R.string.ui_theme_system_hint)
                 )
             )
         }
@@ -275,7 +306,7 @@ class ColorPickerPreference @JvmOverloads constructor(
 
         // 2. Colorful Material Themes Section
         val colorTitle = TextView(context).apply {
-            text = "精选多彩主题"
+            text = context.getString(R.string.ui_theme_accent)
             textSize = 13f
             setTextColor(context.getColorAttr(R.attr.primaryOrTextSecondary))
             setTypeface(null, Typeface.BOLD)
@@ -284,24 +315,24 @@ class ColorPickerPreference @JvmOverloads constructor(
         rootLayout.addView(colorTitle)
 
         val colorThemes = listOf(
-            PresetTheme(Theme.VERDANT_MINT, "薄荷绿", resolveSwatchColor(Theme.VERDANT_MINT)),
-            PresetTheme(Theme.BLUE, "经典蓝", resolveSwatchColor(Theme.BLUE)),
-            PresetTheme(Theme.INDIGO, "靛青蓝", resolveSwatchColor(Theme.INDIGO)),
-            PresetTheme(Theme.LIGHT_BLUE, "天际蓝", resolveSwatchColor(Theme.LIGHT_BLUE)),
-            PresetTheme(Theme.CYAN, "青碧色", resolveSwatchColor(Theme.CYAN)),
-            PresetTheme(Theme.TEAL, "水鸭青", resolveSwatchColor(Theme.TEAL)),
-            PresetTheme(Theme.GREEN, "森林绿", resolveSwatchColor(Theme.GREEN)),
-            PresetTheme(Theme.DEEP_PURPLE, "深邃紫", resolveSwatchColor(Theme.DEEP_PURPLE)),
-            PresetTheme(Theme.PURPLE, "罗兰紫", resolveSwatchColor(Theme.PURPLE)),
-            PresetTheme(Theme.PINK_SSR, "樱花粉", resolveSwatchColor(Theme.PINK_SSR)),
-            PresetTheme(Theme.PINK, "玫红粉", resolveSwatchColor(Theme.PINK)),
-            PresetTheme(Theme.RED, "绯炎红", resolveSwatchColor(Theme.RED)),
-            PresetTheme(Theme.DEEP_ORANGE, "珊瑚橙", resolveSwatchColor(Theme.DEEP_ORANGE)),
-            PresetTheme(Theme.ORANGE, "活力橙", resolveSwatchColor(Theme.ORANGE)),
-            PresetTheme(Theme.AMBER, "琥珀金", resolveSwatchColor(Theme.AMBER)),
-            PresetTheme(Theme.BROWN, "摩卡棕", resolveSwatchColor(Theme.BROWN)),
-            PresetTheme(Theme.BLUE_GREY, "蓝调灰", resolveSwatchColor(Theme.BLUE_GREY)),
-            PresetTheme(Theme.GREY, "极简灰", resolveSwatchColor(Theme.GREY))
+            PresetTheme(Theme.VERDANT_MINT, themeName(Theme.VERDANT_MINT), resolveSwatchColor(Theme.VERDANT_MINT)),
+            PresetTheme(Theme.BLUE, themeName(Theme.BLUE), resolveSwatchColor(Theme.BLUE)),
+            PresetTheme(Theme.INDIGO, themeName(Theme.INDIGO), resolveSwatchColor(Theme.INDIGO)),
+            PresetTheme(Theme.LIGHT_BLUE, themeName(Theme.LIGHT_BLUE), resolveSwatchColor(Theme.LIGHT_BLUE)),
+            PresetTheme(Theme.CYAN, themeName(Theme.CYAN), resolveSwatchColor(Theme.CYAN)),
+            PresetTheme(Theme.TEAL, themeName(Theme.TEAL), resolveSwatchColor(Theme.TEAL)),
+            PresetTheme(Theme.GREEN, themeName(Theme.GREEN), resolveSwatchColor(Theme.GREEN)),
+            PresetTheme(Theme.DEEP_PURPLE, themeName(Theme.DEEP_PURPLE), resolveSwatchColor(Theme.DEEP_PURPLE)),
+            PresetTheme(Theme.PURPLE, themeName(Theme.PURPLE), resolveSwatchColor(Theme.PURPLE)),
+            PresetTheme(Theme.PINK_SSR, themeName(Theme.PINK_SSR), resolveSwatchColor(Theme.PINK_SSR)),
+            PresetTheme(Theme.PINK, themeName(Theme.PINK), resolveSwatchColor(Theme.PINK)),
+            PresetTheme(Theme.RED, themeName(Theme.RED), resolveSwatchColor(Theme.RED)),
+            PresetTheme(Theme.DEEP_ORANGE, themeName(Theme.DEEP_ORANGE), resolveSwatchColor(Theme.DEEP_ORANGE)),
+            PresetTheme(Theme.ORANGE, themeName(Theme.ORANGE), resolveSwatchColor(Theme.ORANGE)),
+            PresetTheme(Theme.AMBER, themeName(Theme.AMBER), resolveSwatchColor(Theme.AMBER)),
+            PresetTheme(Theme.BROWN, themeName(Theme.BROWN), resolveSwatchColor(Theme.BROWN)),
+            PresetTheme(Theme.BLUE_GREY, themeName(Theme.BLUE_GREY), resolveSwatchColor(Theme.BLUE_GREY)),
+            PresetTheme(Theme.GREY, themeName(Theme.GREY), resolveSwatchColor(Theme.GREY))
         )
 
         val grid = GridLayout(context).apply {

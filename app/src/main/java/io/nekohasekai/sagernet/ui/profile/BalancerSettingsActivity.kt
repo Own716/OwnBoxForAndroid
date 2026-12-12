@@ -612,7 +612,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 )
                 val res = BalancerMemberResolver.resolve(filterSpec)
                 ensureActive()
-                val summaryText = formatPreviewSummary(res, type)
+                val summaryText = formatPreviewSummary(res)
                 ensureActive()
                 onMainDispatcher {
                     lastTierCounts = res.tierCounts
@@ -646,7 +646,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             } else {
                 localNodeListPref?.setTitle(R.string.balancer_node_order_title)
             }
-            localNodeListPref?.summary = formatNodeOrderSummary()
+            localNodeListPref?.summary = if (isFallback && proxyList.isNotEmpty()) {
+                getString(R.string.ui_primary_node, proxyList.first().displayName(), proxyList.size - 1)
+            } else formatNodeOrderSummary()
         }
         refreshNodeListFn = { syncNodeListUi() }
 
@@ -757,6 +759,11 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             val mode = selectionOverride ?: DataStore.balancerSelectionMode
             val isFallback = mode == BalancerBean.SELECTION_FALLBACK
             val isPriority = mode == BalancerBean.SELECTION_PRIORITY
+            this@BalancerSettingsActivity.supportActionBar?.subtitle = getString(when {
+                isFallback -> R.string.balancer_selection_fallback
+                isPriority -> R.string.balancer_selection_priority
+                else -> R.string.balancer_selection_latency
+            })
             selectionModePref?.value = mode
             selectionModePref?.setSummary(
                 when {
@@ -895,22 +902,13 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
     private fun formatPreviewSummary(
         res: BalancerMemberResolver.ResolutionResult,
-        type: Int = DataStore.balancerType,
     ): String {
-        val resId = when (type) {
-            BalancerBean.TYPE_LIST -> R.string.balancer_preview_summary_list
-            BalancerBean.TYPE_MIXED -> R.string.balancer_preview_summary_mixed
-            else -> R.string.balancer_preview_summary
-        }
+        val passed = res.members.count { it.status == 1 && it.ping > 0 }
+        val failed = res.members.count { it.status == 2 || it.status == 3 }
         val base = if (res.matchedCandidateCount <= 0) {
             getString(R.string.balancer_match_summary_empty)
         } else {
-            getString(
-                resId,
-                res.matchedCandidateCount,
-                res.availableCount,
-                res.totalCount,
-            )
+            getString(R.string.ui_pool_counts, res.totalCount, passed, res.totalCount - passed - failed, failed)
         }
         return if (res.hasRegexError) {
             getString(R.string.balancer_match_summary_regex_error, base)
@@ -928,6 +926,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 putExtra(BalancerNodeOrderActivity.EXTRA_TIERS_JSON, BalancerBean.tiersToJson(tiersList))
                 putExtra(BalancerNodeOrderActivity.EXTRA_EDITING_ID, DataStore.editingId)
                 putExtra(BalancerNodeOrderActivity.EXTRA_ALLOW_REORDER, allowReorder)
+                putExtra("showPrimaryNode", DataStore.balancerSelectionMode == BalancerBean.SELECTION_FALLBACK)
                 if (excludeIds.isNotEmpty()) {
                     putExtra(BalancerNodeOrderActivity.EXTRA_EXCLUDE_IDS, excludeIds)
                 }
@@ -1225,7 +1224,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     override fun onCreate(savedInstanceState: Bundle?) {
         advancedExpanded = savedInstanceState?.getBoolean(STATE_ADVANCED_EXPANDED, false) ?: false
         super.onCreate(savedInstanceState)
-        supportActionBar?.setTitle(R.string.balancer_settings_autoselect)
+        supportActionBar?.setTitle(R.string.balancer)
     }
 
     override fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {

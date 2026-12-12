@@ -225,9 +225,10 @@
             android:id="@+id/empty_search_container"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
+            android:gravity="top|center_horizontal"
+            android:paddingTop="96dp"
             android:orientation="vertical"
-            android:padding="28dp"
+            android:paddingHorizontal="28dp"
             android:visibility="gone">
 
             <ImageView

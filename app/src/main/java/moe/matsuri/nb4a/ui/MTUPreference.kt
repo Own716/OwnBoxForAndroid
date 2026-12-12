@@ -5,7 +5,6 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.Toast
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceViewHolder
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -44,32 +43,31 @@ class MTUPreference
             ?: "1400"
         val view = EditText(context).apply {
             inputType = EditorInfo.TYPE_CLASS_NUMBER
-            hint = "$MIN_MTU - $MAX_MTU"
+            hint = context.getString(R.string.ui_mtu_limit, MIN_MTU, MAX_MTU)
+            isSingleLine = true
             setText(currentText)
             setSelection(text.length)
         }
 
-        MaterialAlertDialogBuilder(context)
-            .setTitle("自定义 MTU ($MIN_MTU–$MAX_MTU)")
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.ui_mtu)
+            .setMessage(context.getString(R.string.ui_mtu_limit, MIN_MTU, MAX_MTU))
             .setView(view)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val mtu = view.text.toString().trim().toIntOrNull()
-                if (mtu == null || mtu < MIN_MTU || mtu > MAX_MTU) {
-                    Toast.makeText(
-                        context,
-                        "请输入 $MIN_MTU 到 $MAX_MTU 之间的有效整数",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    return@setPositiveButton
-                }
-                val strValue = mtu.toString()
-                if (super.callChangeListener(strValue)) {
-                    value = strValue
-                    notifyChanged()
-                }
-            }
+            .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val mtu = view.text.toString().trim().toIntOrNull()
+            if (mtu == null || mtu !in MIN_MTU..MAX_MTU) {
+                view.error = view.hint
+                return@setOnClickListener
+            }
+            if (super.callChangeListener(mtu.toString())) {
+                value = mtu.toString()
+                notifyChanged()
+                dialog.dismiss()
+            }
+        }
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {

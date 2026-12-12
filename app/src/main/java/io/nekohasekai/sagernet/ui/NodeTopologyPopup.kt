@@ -245,6 +245,7 @@ internal object NodeTopologyPopup {
             }
             val values = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                minimumHeight = dp(23)
                 row.addView(this)
             }
             return ResultRow(heading, values)

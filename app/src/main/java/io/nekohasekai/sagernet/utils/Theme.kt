@@ -300,7 +300,7 @@ object Theme {
 
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(foreground, hsl)
-        val darkBackground = relativeLuminance(background) < 0.5
+        val darkBackground = contrastRatio(-1, background) > contrastRatio(0xFF000000.toInt(), background)
         var low = if (darkBackground) hsl[2] else 0f
         var high = if (darkBackground) 1f else hsl[2]
 

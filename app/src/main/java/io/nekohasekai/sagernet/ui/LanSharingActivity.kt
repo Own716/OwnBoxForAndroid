@@ -469,7 +469,7 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
                 binding.textHotspotDesc.text = getString(R.string.lan_sharing_hotspot_desc)
             }
         } else {
-            binding.textHotspotIp.text = getString(R.string.lan_sharing_hotspot_inactive_default)
+            binding.textHotspotIp.text = getString(R.string.ui_inactive_hotspot)
             binding.badgeHotspotStatus.text = getString(R.string.lan_sharing_hotspot_not_active)
             binding.badgeHotspotStatus.setTextColor(secondaryColor)
             binding.textHotspotDesc.text = getString(R.string.lan_sharing_hotspot_hint_off)
@@ -879,23 +879,11 @@ class LanSharingActivity : ThemedActivity(), SagerConnection.Callback {
     }
 
     private fun showAuthDialog() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(60, 20, 60, 0)
-        }
-
-        val userEdit = EditText(this).apply {
-            hint = getString(R.string.username)
-            setText(DataStore.mixedUsername)
-        }
-        val passEdit = EditText(this).apply {
-            hint = getString(R.string.password)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(DataStore.mixedPassword)
-        }
-
-        container.addView(userEdit)
-        container.addView(passEdit)
+        val container = layoutInflater.inflate(R.layout.layout_mixed_auth_dialog, null)
+        val userEdit = container.findViewById<EditText>(R.id.mixed_username_edit)
+        val passEdit = container.findViewById<EditText>(R.id.mixed_password_edit)
+        userEdit.setText(DataStore.mixedUsername)
+        passEdit.setText(DataStore.mixedPassword)
 
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.lan_sharing_auth_title)

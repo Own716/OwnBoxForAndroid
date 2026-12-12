@@ -379,10 +379,15 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             MaterialAboutActionItem.Builder()
                                 .icon(R.drawable.ic_baseline_layers_24)
                                 .text(getString(R.string.version_x, "sing-box"))
-                                .subText(Libcore.versionBox().lineSequence().mapIndexed { index, line ->
-                                    if (index < 2) line else line.replace(",", ", ")
-                                }.joinToString("\n"))
-                                .setOnClickAction { }
+                                .subText(Libcore.versionBox().lineSequence().firstOrNull().orEmpty())
+                                .setOnClickAction {
+                                    val host = activity ?: return@setOnClickAction
+                                    MaterialAlertDialogBuilder(host)
+                                        .setTitle(getString(R.string.version_x, "sing-box"))
+                                        .setMessage(Libcore.versionBox().lineSequence().joinToString("\n") { it.replace(",", ", ") })
+                                        .setPositiveButton(android.R.string.ok, null)
+                                        .show()
+                                }
                                 .build())
                         .apply {
                             PackageCache.awaitLoadSync()

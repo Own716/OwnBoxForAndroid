@@ -121,6 +121,10 @@ class MainActivity : ThemedActivity(),
         val animateInitialControls = savedInstanceState == null
 
         binding = LayoutMainBinding.inflate(layoutInflater)
+        binding.drawerLayout.canStartFromList = { x, y ->
+            val page = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment
+            page?.canOpenDrawerFromList(x, y) == true && !binding.menuScrimOverlay.isShown
+        }
         binding.fab.initProgress(binding.fabProgress)
         io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
             binding.fab.attachSmoothPress(0.92f)
@@ -412,7 +416,7 @@ class MainActivity : ThemedActivity(),
         }
 
         val isPreRelease = isPreview && (BuildConfig.PRE_VERSION_NAME.contains("preview", true) || BuildConfig.PRE_VERSION_NAME.contains("beta", true) || BuildConfig.PRE_VERSION_NAME.contains("alpha", true))
-        if (isPreRelease && DataStore.previewHintDismissedVersion != BuildConfig.PRE_VERSION_NAME) {
+        if (savedInstanceState == null && isPreRelease && DataStore.previewHintDismissedVersion != BuildConfig.PRE_VERSION_NAME) {
             MaterialAlertDialogBuilder(this)
                 .setTitle(BuildConfig.PRE_VERSION_NAME)
                 .setMessage(R.string.preview_version_hint)
@@ -1241,7 +1245,9 @@ class MainActivity : ThemedActivity(),
                 gravity = Gravity.NO_GRAVITY,
                 leftMargin = 0,
                 rightMargin = 0,
-                bottomMargin = 0,
+                // Keep the anchored notch when the bar is visible. CoordinatorLayout
+                // also clamps the hidden-bar position above the navigation inset.
+                bottomMargin = binding.stats.currentNavBottomInsetPx() + dp(18) - ringHalf,
             )
             if (lastFabScrollTransY != 0f || binding.fabContainer.translationY != 0f) {
                 lastFabScrollTransY = 0f
@@ -1480,6 +1486,34 @@ class MainActivity : ThemedActivity(),
         return true
     }
 
+    private var phaseJob: Job? = null
+    private var renderedPhase: BaseService.State? = null
+
+    private fun showServicePhase(state: BaseService.State, failed: Boolean) {
+        if (renderedPhase == state && !failed) return
+        val cancelling = !failed && renderedPhase == BaseService.State.Connecting
+        renderedPhase = state
+        phaseJob?.cancel()
+        binding.servicePhase.visibility = View.GONE
+        if (state != BaseService.State.Connecting && state != BaseService.State.Stopping) return
+        phaseJob = lifecycleScope.launch {
+            delay(350)
+            val label = if (state == BaseService.State.Stopping) {
+                if (cancelling) R.string.ui_canceling else R.string.ui_disconnecting
+            } else {
+                val awg = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        io.nekohasekai.sagernet.database.SagerDatabase.proxyDao
+                            .getById(DataStore.selectedProxy)?.wgBean?.isAwg == true
+                    }.getOrDefault(false)
+                }
+                if (awg) R.string.ui_handshake else R.string.connecting
+            }
+            binding.servicePhase.setText(label)
+            binding.servicePhase.visibility = View.VISIBLE
+        }
+    }
+
     private fun changeState(
         state: BaseService.State,
         msg: String? = null,
@@ -1490,6 +1524,7 @@ class MainActivity : ThemedActivity(),
         DataStore.serviceState = state
         refreshConfigurationProfileState()
 
+        showServicePhase(state, msg != null)
         binding.fab.changeState(state, previousState, animate)
         binding.stats.changeState(state)
         syncMainControls(

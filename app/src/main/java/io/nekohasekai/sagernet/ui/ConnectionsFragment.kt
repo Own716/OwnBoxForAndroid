@@ -260,7 +260,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         tvSortSelector.setOnClickListener { anchor ->
             val popup = PopupMenu(requireContext(), anchor)
             SortField.values().forEachIndexed { idx, field ->
-                popup.menu.add(0, idx, idx, field.labelRes)
+                popup.menu.add(0, idx, idx, getString(field.labelRes) +
+                    if (field == sortField) (if (sortDescending) " ↓" else " ↑") else "")
             }
             popup.setOnMenuItemClickListener { menuItem ->
                 val chosen = SortField.values().getOrNull(menuItem.itemId) ?: return@setOnMenuItemClickListener false
@@ -412,6 +413,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             btnCloseAll.setText(R.string.connections_close_all)
             btnCloseAll.isEnabled = activeConnections.isNotEmpty()
         }
+        btnCloseAll.alpha = if (btnCloseAll.isEnabled) 1f else 0.45f
     }
 
     private fun handleBulkAction() {

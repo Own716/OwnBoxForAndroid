@@ -70,9 +70,10 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
     }
 
     private fun reloadSession() {
-        val span = SpannableString(
-            String(SendLog.getNekoLog(50 * 1024))
-        )
+        val levels = resources.getStringArray(R.array.ui_log_levels)
+        toolbar.subtitle = levels.getOrNull(io.nekohasekai.sagernet.database.DataStore.logLevel)
+        val content = String(SendLog.getNekoLog(50 * 1024))
+        val span = SpannableString(content.ifBlank { getString(R.string.ui_no_logs) })
         var offset = 0
         for (line in span.lines()) {
             val color = getColorForLine(line)

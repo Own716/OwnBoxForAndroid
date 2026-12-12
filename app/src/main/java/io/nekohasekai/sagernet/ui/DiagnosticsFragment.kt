@@ -112,6 +112,17 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         recyclerServices.layoutManager = LinearLayoutManager(requireContext())
         recyclerServices.adapter = adapter
 
+        mapOf(
+            R.id.chip_all to ServiceCategory.ALL, R.id.chip_ai to ServiceCategory.AI,
+            R.id.chip_streaming to ServiceCategory.STREAMING, R.id.chip_social to ServiceCategory.SOCIAL,
+            R.id.chip_gaming_dev to ServiceCategory.GAMING_DEV, R.id.chip_crypto to ServiceCategory.CRYPTO,
+        ).forEach { (id, category) ->
+            val chip = view.findViewById<android.widget.TextView>(id)
+            val count = serviceList.count { category == ServiceCategory.ALL || it.category == category }
+            val name = if (category == ServiceCategory.ALL) getString(R.string.ui_all_services) else chip.text
+            chip.text = "$name · $count"
+        }
+
         // Setup Categories
         chipGroupCategory.setOnCheckedStateChangeListener { _, checkedIds ->
             when (checkedIds.firstOrNull()) {

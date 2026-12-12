@@ -948,7 +948,7 @@
     <string name="custom_icon_import">Import Icon Pack</string>
     <string name="custom_icon_reset">Reset to Default</string>
     <string name="custom_icon_preview_shortcut">Shortcut Icon</string>
-    <string name="custom_icon_shortcut_subtitle">Android does not support modifying the software icon. Please fork and modify if needed!</string>
+    <string name="custom_icon_shortcut_subtitle">This changes the home screen shortcut. Choose an app icon in Appearance settings.</string>
     <string name="custom_icon_preview_tile">Quick Settings Tile</string>
     <string name="custom_icon_apply_pack">Apply This Icon Pack</string>
     <string name="custom_icon_apply_success">Icon pack applied. Desktop shortcut requested.</string>
@@ -1447,7 +1447,7 @@
     <string name="live_update_preview_summary_format">Capsule: %1$s\nCard: %2$s | %3$s | %4$s</string>
     <string name="live_update_preview_summary_format_no_sub">Capsule: %1$s\nCard: %2$s | %3$s</string>
     <string name="live_update_preview_dialog_title">Live Update Preview &amp; Help</string>
-    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed Capsule]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
+    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed Capsule]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n\nNode\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n\nSpeed\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n\nTraffic and connection\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_sum">Theme, UI &amp; font size, language, notification</string>
     <string name="ui_scale_settings_title">UI &amp; Font Size</string>
@@ -2044,7 +2044,7 @@
     <string name="toolbox_route_trace_tab_dns">DNS Trace</string>
     <string name="toolbox_route_trace_hint">Enter target domain, IP or URL…</string>
     <string name="toolbox_route_trace_proto_port">Protocol &amp; Port</string>
-    <string name="toolbox_route_trace_hero_empty">Enter target and start trace</string>
+    <string name="toolbox_route_trace_hero_empty">Enter a target and tap the arrow on the right</string>
     <string name="toolbox_route_trace_hero_sub_empty">Shows which routing rule matches and the resolved outbound chain</string>
     <string name="toolbox_route_trace_dns_sub_empty">Shows which DNS rule and server resolve the target domain</string>
     <string name="toolbox_route_trace_steps">Rule Evaluation Steps</string>
@@ -2176,7 +2176,7 @@
     <string name="toolbox_retest">Retest</string>
     <string name="toolbox_trace_rounds_label">Rounds</string>
     <string name="toolbox_trace_round_format">Round %1$d / %2$d</string>
-    <string name="toolbox_ruleset_settings_title">Lookup Settings</string>
+    <string name="toolbox_ruleset_settings_title">Lookup settings</string>
     <string name="toolbox_ruleset_tap_action">Item Tap Action</string>
     <string name="toolbox_ruleset_tap_view">View rule entries</string>
     <string name="toolbox_ruleset_tap_copy">Copy rule name</string>
@@ -2204,7 +2204,7 @@
     <string name="toolbox_age_a11y_copy">Copy</string>
     <string name="toolbox_age_a11y_clear">Clear</string>
     <string name="toolbox_age_a11y_pick_file">Choose file</string>
-    <string name="empty_profiles_hint">No nodes in this group yet. Import a subscription or add a node to start.</string>
+    <string name="empty_profiles_hint">This group is empty. Your current node stays selected.</string>
     <string name="empty_profiles_import_sub">Import Subscription</string>
     <string name="empty_profiles_add_node">Add Node</string>
     <string name="webdav_https_required">Use HTTPS for WebDAV. HTTP is allowed only for localhost or 127.0.0.1.</string>
@@ -2380,8 +2380,10 @@
     <string name="toolbox_speed_proxy_disconnected">Proxy offline</string>
     <string name="toolbox_speed_retest">Test again</string>
     <string name="toolbox_speed_auto_location_help">Auto uses the public IP of the direct connection to find nearby servers. If location is unavailable, servers are ranked by measured latency.</string>
-    <string name="toolbox_speed_search_empty">The Ookla directory has no matching servers for this search.</string>
+    <string name="toolbox_speed_search_empty">No matching server. Try another city, provider, or speed test source.</string>
     <string name="toolbox_speed_search_nearby">No exact match for %1$s · %2$d reachable nearby</string>
     <string name="toolbox_speed_search_distance">About %1$.0f km from the searched city</string>
     <string name="toolbox_speed_search_web_detail">Check mainland test servers on SpeedTest.cn in your browser</string>
+    <string name="dns_leak_direct_dns">Local DNS · %1$s</string>
+    <string name="dns_leak_direct_egress">Local public IP · %1$s</string>
 </resources>

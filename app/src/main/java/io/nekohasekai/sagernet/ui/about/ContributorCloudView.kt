@@ -95,6 +95,14 @@ class ContributorCloudView @JvmOverloads constructor(
 
     private val physicsStep = object : Runnable {
         override fun run() {
+            if (!io.nekohasekai.sagernet.ui.motion.SmoothMotion.isEnabled()) {
+                velX = 0f
+                velY = 0f
+                panX = panX.coerceIn(-maxPanX, maxPanX)
+                panY = panY.coerceIn(-maxPanY, maxPanY)
+                invalidate()
+                return
+            }
             val nowNs = System.nanoTime()
             val dt = if (lastFrameNs == 0L) {
                 0.016f

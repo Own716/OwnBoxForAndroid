@@ -42,7 +42,12 @@ object AppIconDialog {
             .setNegativeButton(android.R.string.cancel, null)
             .create()
 
-        val selectedColor = context.getColorAttr(R.attr.selectedColorPrimary)
+        val accent = context.getColorAttr(R.attr.colorPrimary)
+        val selectedColor = androidx.core.graphics.ColorUtils.compositeColors(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 32),
+            context.getColorAttr(com.google.android.material.R.attr.colorSurface)
+        )
+        val checkTint = io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, accent, selectedColor)
         val selectedTextColor = context.getColorAttr(android.R.attr.textColorPrimary)
         val normalTextColor = context.getColorAttr(android.R.attr.textColorPrimary)
 
@@ -83,6 +88,7 @@ object AppIconDialog {
                         setColor(selectedColor)
                     }
                     holder.container.background = selBg
+                    (holder.check as android.widget.ImageView).setColorFilter(checkTint)
                     holder.title.setTextColor(selectedTextColor)
                 } else {
                     holder.container.setBackgroundResource(selectableItemBackgroundRes)

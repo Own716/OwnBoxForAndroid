@@ -241,6 +241,12 @@ class GroupSettingsActivity(
             }
         }
 
+        findPreference<EditTextPreference>("subscriptionLink")?.summaryProvider =
+            Preference.SummaryProvider<EditTextPreference> { pref ->
+                val uri = android.net.Uri.parse(pref.text.orEmpty())
+                uri.host?.let { "$it/…" } ?: getString(R.string.ui_unset)
+            }
+
         val groupType = findPreference<SimpleMenuPreference>(Key.GROUP_TYPE)!!
         val groupSubscription = findPreference<PreferenceCategory>(Key.GROUP_SUBSCRIPTION)!!
         val subscriptionUpdate = findPreference<PreferenceCategory>(Key.SUBSCRIPTION_UPDATE)!!
@@ -257,6 +263,9 @@ class GroupSettingsActivity(
         updateGroupType()
         groupType.setOnPreferenceChangeListener { _, newValue ->
             updateGroupType((newValue as String).toInt())
+            if (newValue.toInt() == GroupType.SUBSCRIPTION) listView.post {
+                if (isAdded) scrollToPreference("subscriptionLink")
+            }
             true
         }
 
@@ -553,6 +562,7 @@ class GroupSettingsActivity(
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_config_menu, menu)
+        menu.findItem(R.id.action_delete)?.isVisible = editingGroupId != 0L && !isUngrouped
         return true
     }
 

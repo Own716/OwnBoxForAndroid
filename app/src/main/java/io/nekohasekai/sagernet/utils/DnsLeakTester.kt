@@ -294,12 +294,13 @@ object DnsLeakTester {
         }
         return buildString {
             appendLine(text(status, modeLabel))
-            appendLine(fakeIpText)
-            appendLine(text(R.string.dns_leak_egress_label, egress))
-            appendLine(text(R.string.dns_leak_proxy_dns_label, report.proxyDns?.let(::resolver) ?: unavailable))
-            report.systemDns?.let { appendLine(text(R.string.dns_leak_sys_dns_label, resolver(it))) }
             append(text(R.string.dns_leak_conclusion_prefix))
-            append(text(verdict))
+            appendLine(text(verdict))
+            appendLine(fakeIpText)
+            appendLine(text(if (report.serviceRunning) R.string.dns_leak_egress_label else R.string.dns_leak_direct_egress, egress))
+            append(text(if (report.serviceRunning) R.string.dns_leak_proxy_dns_label else R.string.dns_leak_direct_dns,
+                report.proxyDns?.let(::resolver) ?: unavailable))
+            report.systemDns?.let { appendLine(); append(text(R.string.dns_leak_sys_dns_label, resolver(it))) }
         }
     }
 

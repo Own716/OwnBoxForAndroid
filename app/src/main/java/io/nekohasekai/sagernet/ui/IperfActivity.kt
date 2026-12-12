@@ -399,6 +399,9 @@ class IperfActivity : ThemedActivity() {
     }
 
     private fun refreshServerCard() {
+        binding.iperfKeepAwakeHint.setText(
+            if (serverRunning) R.string.toolbox_iperf_keep_awake else R.string.ui_iperf_waiting
+        )
         binding.iperfLocalIpText.text = lanIp
         binding.iperfServerPortBadge.text = ":$port"
         binding.iperfCommandPill.text = "iperf3 -c $lanIp -p $port"

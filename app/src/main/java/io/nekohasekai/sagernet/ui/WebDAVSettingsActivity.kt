@@ -68,6 +68,13 @@ class WebDAVSettingsActivity : ThemedActivity() {
             return isAllowed
         }
 
+        override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            setDivider(null)
+            setDividerHeight(0)
+            moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration.applyTo(listView)
+        }
+
         override fun onDestroy() {
             isFragmentAlive = false
             super.onDestroy()

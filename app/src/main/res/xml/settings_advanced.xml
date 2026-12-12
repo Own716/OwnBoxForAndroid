@@ -111,7 +111,7 @@
 
         <moe.matsuri.nb4a.ui.LongClickListPreference
             app:defaultValue="0"
-            app:entries="@array/log_level"
+            app:entries="@array/ui_log_levels"
             app:entryValues="@array/int_array_5"
             app:icon="@drawable/ic_baseline_bug_report_24"
             app:key="logLevel"
@@ -124,6 +124,9 @@
             app:title="@string/custom_config"
             app:useSimpleSummaryProvider="true" />
 
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/ui_maintenance">
         <Preference
             app:icon="@drawable/solar_trash_bin_trash_linear"
             app:key="clearCache"
@@ -133,6 +136,7 @@
         <Preference
             app:icon="@drawable/solar_restart_circle_linear"
             app:key="resetSettings"
+            app:summary="@string/ui_reset"
             app:title="@string/reset_settings" />
 
     </PreferenceCategory>

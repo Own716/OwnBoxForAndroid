@@ -183,7 +183,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         updateStepperUi("")
         updateTileHighlights("")
         setRunningUi(false)
-        setGauge(null, getString(R.string.toolbox_speed_ready))
+        showReadyGauge()
 
         binding.speedRuleRow.setOnClickListener {
             if (running || cancelling) return@setOnClickListener
@@ -445,12 +445,17 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedRuleRow.contentDescription = getString(R.string.toolbox_speed_route_switch, binding.speedRuleText.text)
     }
 
+    private fun showReadyGauge(connected: Boolean = ToolboxUiHelper.isServiceConnected(connection.service)) {
+        setGauge(null, getString(if (wantDirect || connected) R.string.toolbox_speed_ready else R.string.ui_wait_connection))
+    }
+
     private fun refreshInfoCard() {
         if (running || cancelling) return
         val svc = connection.service
         val connected = ToolboxUiHelper.isServiceConnected(svc)
         renderRouteStatus()
         if (lastState != null) return
+        showReadyGauge(connected)
         val profileName = if (connected && !wantDirect) {
             ProfileManager.getProfile(DataStore.currentProfile)?.displayName().orEmpty()
         } else {
@@ -635,6 +640,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp2px(10))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val content = LinearLayout(this).apply {
@@ -961,10 +968,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         options.forEachIndexed { index, option ->
             val active = index == selected
             option.isSelected = active
-            option.setTextColor(if (active) primary else secondary)
+            val selectedFill = surfaceFill(primary, if (androidx.core.graphics.ColorUtils.calculateLuminance(secondary) > 0.5) 52 else 27)
+            option.setTextColor(if (active) io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(this, primary, selectedFill) else secondary)
             option.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
             option.background = rippleSurface(
-                if (active) surfaceFill(primary, 27) else Color.TRANSPARENT, 12,
+                if (active) selectedFill else Color.TRANSPARENT, 12,
             )
         }
     }
@@ -1374,7 +1382,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.speedChartCard.isVisible = false
         binding.speedProgress.setProgressCompat(0, false)
         binding.speedStartBtn.setText(R.string.toolbox_speed_start_cta)
-        setGauge(null, getString(R.string.toolbox_speed_ready))
+        showReadyGauge()
         updateStepperUi("")
         updateTileHighlights("")
     }

@@ -55,7 +55,7 @@
             app:title="@string/allow_insecure" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue=""
-            app:entries="@array/utls_fingerprint_entry"
+            app:entries="@array/utls_fingerprint_labels"
             app:entryValues="@array/utls_fingerprint_entry"
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="utlsFingerprint"

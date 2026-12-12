@@ -145,6 +145,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
         fun remove(index: Int) {
             proxyList.removeAt(index - 1)
             notifyItemRemoved(index)
+            if (proxyList.isEmpty()) notifyItemChanged(0)
             DataStore.dirty = true
         }
 
@@ -230,6 +231,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                         } else {
                             proxyList.add(profile)
                             configurationAdapter.notifyItemInserted(proxyList.size)
+                            if (proxyList.size == 1) configurationAdapter.notifyItemChanged(0)
                         }
                     }
                 }
@@ -239,6 +241,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
     inner class AddHolder(val binding: LayoutAddEntityBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun bind() {
+            binding.addHop.setText(if (proxyList.isEmpty()) R.string.ui_add_hop else R.string.add_profile)
             binding.root.setOnClickListener {
                 replacing = 0
                 selectProfileForAdd.launch(
