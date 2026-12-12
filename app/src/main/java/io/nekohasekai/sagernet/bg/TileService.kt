@@ -1,6 +1,13 @@
 package io.nekohasekai.sagernet.bg
 
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.VpnService as AndroidVpnService
+import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
@@ -10,15 +17,14 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.CustomIconManager
 import android.service.quicksettings.TileService as BaseTileService
 
 @RequiresApi(24)
 class TileService : BaseTileService(), SagerConnection.Callback {
-    private val defaultIcon by lazy { Icon.createWithResource(this, R.drawable.ic_throne_tile) }
-    private var tapPending = false
-    private var lastToggleElapsedMs = 0L
+    private var listening = false
 
     private fun getTileIcon(): Icon {
         val customTileBitmap = if (CustomIconManager.isTileApplied(this)) {
@@ -32,39 +38,27 @@ class TileService : BaseTileService(), SagerConnection.Callback {
     }
 
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_TILE)
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) =
-        updateTile(state, profileName)
-
-    override fun onServiceConnected(service: ISagerNetService) {
-        val states = BaseService.State.values()
-        val state = runCatching { states.getOrElse(service.state) { BaseService.State.Idle } }
-            .getOrDefault(BaseService.State.Idle)
-        val profileName = runCatching { service.profileName }.getOrNull()
-        updateTile(state, profileName)
-        if (tapPending) {
-            tapPending = false
-            onClick()
-        }
-    }
+    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = refreshTile()
+    override fun onServiceConnected(service: ISagerNetService) = refreshTile()
+    override fun cbSelectorUpdate(id: Long) = refreshTile()
 
     override fun onBinderDied() {
-        updateTile(BaseService.State.Idle, null)
         connection.disconnect(this)
-        connection.connect(this, this)
-    }
-
-    override fun cbSelectorUpdate(id: Long) {
-        val profile = SagerDatabase.proxyDao.getById(id) ?: return
-        updateTile(BaseService.State.Connected, profile.displayName())
+        if (listening) {
+            refreshTile()
+            connection.connect(this, this)
+        }
     }
 
     override fun onStartListening() {
         super.onStartListening()
-        updateTile(DataStore.serviceState, null)
+        listening = true
+        refreshTile()
         connection.connect(this, this)
     }
 
     override fun onStopListening() {
+        listening = false
         connection.disconnect(this)
         super.onStopListening()
     }
@@ -73,7 +67,10 @@ class TileService : BaseTileService(), SagerConnection.Callback {
         if (isLocked) unlockAndRun(this::toggle) else toggle()
     }
 
-    private fun updateTile(serviceState: BaseService.State, profileName: String?) {
+    private fun refreshTile() {
+        if (!listening) return
+        val serviceState = DataStore.liveServiceState
+        val profileName = DataStore.baseService?.data?.proxy?.profile?.displayName()
         qsTile?.apply {
             val currentIcon = getTileIcon()
             icon = currentIcon
@@ -87,7 +84,7 @@ class TileService : BaseTileService(), SagerConnection.Callback {
                     label = getString(R.string.app_name)
                 }
                 BaseService.State.Connecting -> {
-                    state = Tile.STATE_ACTIVE
+                    state = Tile.STATE_INACTIVE
                     label = getString(R.string.connecting)
                 }
 
@@ -116,45 +113,68 @@ class TileService : BaseTileService(), SagerConnection.Callback {
                     BaseService.State.Suspended -> validProfileName ?: getString(R.string.service_suspended)
                     BaseService.State.Stopping -> null
                     BaseService.State.Stopped, BaseService.State.Idle -> getString(R.string.not_connected)
-                    else -> null
                 })
-            } else {
-                // Pre-Q: no subtitle API; label already shows node name from Connected branch above
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                stateDescription = when (serviceState) {
+                    BaseService.State.Connected -> getString(R.string.tile_connected)
+                    BaseService.State.Idle, BaseService.State.Stopped -> getString(R.string.not_connected)
+                    else -> label
+                }
             }
             updateTile()
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun toggle() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastToggleElapsedMs < 500L) return
-        lastToggleElapsedMs = now
+        // Use the public collapse API. A single, explicit activity handles the action after unlock.
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(ServiceToggleActivity.pendingIntent(this))
+        } else {
+            startActivityAndCollapse(ServiceToggleActivity.intentFor(this))
+        }
+    }
+}
 
-        val service = connection.service
-        if (service == null) {
-            if (DataStore.serviceState.canStop) {
-                SagerNet.stopService()
-                updateTile(BaseService.State.Stopped, null)
-            } else {
-                SagerNet.startService()
+class ServiceToggleActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            if (savedInstanceState == null) toggle(this)
+        } finally {
+            finish()
+        }
+    }
+
+    companion object {
+        private var lastToggle = -500L
+
+        fun intentFor(context: Context) = Intent(context, ServiceToggleActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+
+        fun pendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+            context, 1001, intentFor(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        // Both entry points run on the main thread of :bg, including legacy widget broadcasts.
+        fun toggle(context: Context) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastToggle < 500L) return
+            lastToggle = now
+            val state = DataStore.liveServiceState
+            when {
+                state == BaseService.State.Stopping -> SagerNet.stopService()
+                state.started -> SagerNet.stopService()
+                DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null -> {
+                    if (state == BaseService.State.Suspended) SagerNet.stopService()
+                    context.startActivity(
+                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+                state == BaseService.State.Suspended -> SagerNet.smartResume()
+                else -> SagerNet.startService()
             }
-            return
-        }
-
-        val states = BaseService.State.values()
-        val state = runCatching { states.getOrElse(service.state) { BaseService.State.Idle } }
-            .getOrNull()
-        if (state == null) {
-            SagerNet.stopService()
-            updateTile(BaseService.State.Idle, null)
-            return
-        }
-
-        when {
-            state == BaseService.State.Suspended -> SagerNet.smartResume()
-            state == BaseService.State.Stopping -> SagerNet.stopService()
-            state.canStop -> SagerNet.stopService()
-            state == BaseService.State.Stopped || state == BaseService.State.Idle -> SagerNet.startService()
         }
     }
 }

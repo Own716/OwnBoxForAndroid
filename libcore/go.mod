@@ -6,6 +6,7 @@ require (
 	filippo.io/age v1.3.1
 	// 与 Throne 2e7182b9ea99947a409fee30f74df83752ab763c 的测速基线一致。
 	github.com/Mahdi-zarei/speedtest-go v1.7.13-0.20260107171856-79c565dfd83a
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/enfein/mieru/v3 v3.40.0
 	// 与 sing-box 1.14 兼容版本
 	github.com/exclavenetwork/sing-juicity v0.3.0
@@ -18,12 +19,12 @@ require (
 	// 版本唯一来源是 ../nb4a.properties 的 SINGBOX_VERSION；此处仅为 Go
 	// module graph 所需占位值，实际源码始终由下方 replace 指向 CI 检出的官方 tag。
 	github.com/sagernet/sing-box v0.0.0
-	github.com/sagernet/sing-quic v0.7.2-0.20261203141856-2c66a5f5ee95
-	github.com/sagernet/sing-tun v0.9.7-0.20261206005929-95b95fdbf4fc
+	github.com/sagernet/sing-quic v0.7.2-0.20261207120018-5d931954bd65
+	github.com/sagernet/sing-tun v0.9.7-0.20261210153315-5f062b671157
 	github.com/sagernet/sing-vmess v0.2.9-0.20261130040717-f97239c0f17e
 	github.com/ulikunitz/xz v0.5.15
 	golang.org/x/crypto v0.59.0
-	golang.org/x/mobile v0.0.0-20231108233038-35478a0c49da
+	golang.org/x/mobile v0.0.0-20240520174638-fa72addaaa1b
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
 )
@@ -80,7 +81,7 @@ require (
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261130040933-46f0d2cda3d6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
-	github.com/sagernet/sing-usbip v0.0.0-20260817040617-28bd42667eca // indirect
+	github.com/sagernet/sing-usbip v0.0.0-20261207105222-acdb2783a594 // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/wireguard-go v0.0.8-0.20261126003404-5825d8004736 // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
@@ -99,6 +100,7 @@ require (
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
+	gvisor.dev/gvisor v0.0.0-20231202080848-1f7806d17489 // indirect
 	lukechampine.com/blake3 v1.3.0 // indirect
 )
 

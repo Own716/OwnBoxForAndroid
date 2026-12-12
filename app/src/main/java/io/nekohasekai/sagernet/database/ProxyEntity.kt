@@ -365,6 +365,7 @@ data class ProxyEntity(
             TYPE_TROJAN_GO -> true
             TYPE_NAIVE -> true
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
+            TYPE_WG -> wgBean?.isAwg == true
             TYPE_NEKO -> true
             else -> false
         }

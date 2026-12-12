@@ -296,6 +296,7 @@ class VpnService : BaseVpnService(),
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
+        detachService()
         DataStore.vpnService = null
         runCatching { data.smartAutoStopController?.stop() }
         data.smartAutoStopController = null

@@ -366,6 +366,14 @@
             android:name="io.nekohasekai.sagernet.ui.AppListActivity"
             android:configChanges="uiMode" />
         <activity
+            android:name="io.nekohasekai.sagernet.bg.ServiceToggleActivity"
+            android:process=":bg"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <activity
             android:name="io.nekohasekai.sagernet.QuickToggleShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
@@ -570,10 +578,12 @@
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidgetActionReceiver"
+            android:process=":bg"
             android:exported="false" />
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider"
+            android:process=":bg"
             android:exported="true"
             android:label="@string/widget_name">
             <intent-filter>
@@ -586,6 +596,7 @@
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidget1x1"
+            android:process=":bg"
             android:exported="true"
             android:label="@string/widget_1x1_name">
             <intent-filter>
@@ -598,6 +609,7 @@
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidget2x2"
+            android:process=":bg"
             android:exported="true"
             android:label="@string/widget_2x2_name">
             <intent-filter>
@@ -610,6 +622,7 @@
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidget4x1"
+            android:process=":bg"
             android:exported="true"
             android:label="@string/widget_4x1_name">
             <intent-filter>
@@ -622,6 +635,7 @@
 
         <receiver
             android:name="io.nekohasekai.sagernet.widget.OwnBoxWidget4x2"
+            android:process=":bg"
             android:exported="true"
             android:label="@string/widget_4x2_name">
             <intent-filter>

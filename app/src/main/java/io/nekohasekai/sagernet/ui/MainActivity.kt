@@ -1489,10 +1489,6 @@ class MainActivity : ThemedActivity(),
         val previousState = DataStore.serviceState
         DataStore.serviceState = state
         refreshConfigurationProfileState()
-        val appContext = applicationContext
-        runOnDefaultDispatcher {
-            runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(appContext) }
-        }
 
         binding.fab.changeState(state, previousState, animate)
         binding.stats.changeState(state)
@@ -1609,6 +1605,9 @@ class MainActivity : ThemedActivity(),
                     refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
                 }
                 Key.PROFILE_ID -> {
+                    runOnDefaultDispatcher {
+                        io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
+                    }
                     LandingIpManager.clearCache(resetBackoff = true)
                     binding.stats.resetAutoTestBackoff()
                     if (DataStore.serviceState.connected) {

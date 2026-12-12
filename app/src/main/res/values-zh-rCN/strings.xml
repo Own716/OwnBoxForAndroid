@@ -385,7 +385,7 @@
     <string name="connection_test">连接测试</string>
     <string name="connection_test_clear_results">清理测试结果</string>
     <string name="connection_test_domain_not_found">域名不存在</string>
-    <string name="connection_test_refused">连接重置</string>
+    <string name="connection_test_refused">连接被拒绝</string>
     <string name="connection_test_timeout_error">超时</string>
     <string name="connection_test_unreachable">不可达</string>
     <string name="tile_title">开关</string>
@@ -1846,6 +1846,13 @@
     <string name="toolbox_nat_phase_proxy_wait">正在通过当前代理探测 STUN 行为（约需 3~6 秒）…</string>
     <string name="toolbox_section_perf_utils">测速与实用工具</string>
     <string name="toolbox_speed_test">网速测试</string>
+    <string name="amneziawg_config_export">独立的 sing-box 配置无法包含 AmneziaWG，请导出节点链接。</string>
+    <string name="amneziawg_handshake_failed">AmneziaWG 未收到握手确认，请检查服务器地址、UDP 连通性、密钥和混淆参数。</string>
+    <string name="amneziawg_invalid_field">AmneziaWG 配置中的 %1$s 无效。</string>
+    <string name="amneziawg_invalid_port">请检查 AmneziaWG 端口和 PersistentKeepalive 的取值。</string>
+    <string name="amneziawg_reserved">AmneziaWG 暂不支持非零的 WireGuard Reserved 字节。</string>
+    <string name="amneziawg_invalid_parameters">AmneziaWG 隧道参数无效，请检查混淆参数及其组合。</string>
+    <string name="widget_traffic_total">总计 %1$s</string>
     <string name="toolbox_speed_test_summary">测量下载、上传速度与空载 / 负载网络延迟</string>
     <string name="toolbox_iperf">iPerf3 工具</string>
     <string name="toolbox_iperf_summary">测试局域网内设备之间的带宽，兼容官方 iperf3</string>

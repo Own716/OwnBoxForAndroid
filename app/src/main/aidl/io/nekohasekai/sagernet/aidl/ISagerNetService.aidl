@@ -53,4 +53,7 @@ interface ISagerNetService {
   String probeNodeTopologyExitIp(long profileId);
   oneway void cancelToolboxRequest(String id);
   String probeNodeTopologyJson(long profileId, String id);
+  oneway void updateToolboxSpeedNotification(String requestId, boolean direct, long txRate, long rxRate);
+  oneway void clearToolboxSpeedNotification(String requestId);
+  int urlTestActiveAmneziaWG(long profileId, String url, int timeoutMs);
 }

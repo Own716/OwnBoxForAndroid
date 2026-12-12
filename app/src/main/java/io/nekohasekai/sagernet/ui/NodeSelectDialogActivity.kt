@@ -108,9 +108,9 @@ class NodeSelectDialogActivity : AppCompatActivity() {
 
     private fun selectNode(proxy: ProxyEntity) {
         runOnDefaultDispatcher {
-            DataStore.selectedProxy = proxy.id
-            DataStore.currentProfile = proxy.id
-            if (DataStore.serviceState.started) {
+            if (DataStore.selectedProxy != proxy.id) {
+                DataStore.selectedProxy = proxy.id
+                // Only the running service receives this broadcast and commits currentProfile.
                 SagerNet.switchProfileService(proxy.id)
             }
             OwnBoxWidgetProvider.updateWidgets(this@NodeSelectDialogActivity)

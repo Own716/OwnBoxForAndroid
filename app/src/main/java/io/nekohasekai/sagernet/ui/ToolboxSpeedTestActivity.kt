@@ -72,6 +72,7 @@ import org.json.JSONObject
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToLong
 
 class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
@@ -134,6 +135,9 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private var lastState: SpeedTestStateModel? = null
     private var cancelling = false
     private var runProxyService: ISagerNetService? = null
+    private var speedNotificationRunId: String? = null
+    private var lastNotificationPhase: String? = null
+    private var lastNotificationUpdate = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1378,7 +1382,10 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
     private fun setRunningUi(isRunning: Boolean) {
         running = isRunning
         binding.speedProgress.isVisible = isRunning
-        if (!isRunning) renderRouteStatus()
+        if (!isRunning) {
+            clearNotificationSpeed()
+            renderRouteStatus()
+        }
         val primary = primaryColor()
         val retry = binding.speedCopyResult.isVisible && lastState?.phase == "done"
         ToolboxUiHelper.styleActionButton(
@@ -1429,6 +1436,8 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
         val requestId = UUID.randomUUID().toString()
+        speedNotificationRunId = requestId
+        lastNotificationPhase = null
         val paramsJson = speedTestParams(useProxyInBg, requestId = requestId)
         runPinned = activeServer(useProxyInBg) != null
         runWasDirect = !useProxyInBg
@@ -1614,6 +1623,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun applyState(state: SpeedTestStateModel) {
         lastState = state
+        updateNotificationSpeed(state)
         val primary = primaryColor()
 
         val srvText = formatServerDisplay(state)
@@ -1751,6 +1761,31 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         probeTargetMetadata()
     }
 
+    private fun updateNotificationSpeed(state: SpeedTestStateModel) {
+        val requestId = speedNotificationRunId ?: return
+        if (state.requestId != requestId || state.error.isNotBlank()) return
+        val upload = state.phase == "upload"
+        if (!upload && state.phase != "download") return
+        val interval = DataStore.speedInterval
+        if (interval <= 0) return
+        val service = connection.service ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (state.phase == lastNotificationPhase && now - lastNotificationUpdate < interval) return
+        val rate = if (state.speed.isFinite() && state.speed > 0) (state.speed * 125_000).roundToLong() else 0L
+        runCatching {
+            service.updateToolboxSpeedNotification(requestId, runWasDirect, if (upload) rate else 0L, if (upload) 0L else rate)
+        }.onSuccess {
+            lastNotificationPhase = state.phase
+            lastNotificationUpdate = now
+        }
+    }
+
+    private fun clearNotificationSpeed() {
+        val requestId = speedNotificationRunId ?: return
+        speedNotificationRunId = null
+        runCatching { connection.service?.clearToolboxSpeedNotification(requestId) }
+    }
+
     override fun onDestroy() {
         closing = true
         offlineStartDialog?.dismiss()
@@ -1762,6 +1797,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         val service = runProxyService
         runSeq++
         running = false
+        clearNotificationSpeed()
         activeJob?.cancel()
         activeJob = null
         if (shouldCancel) runOnDefaultDispatcher { cancelRun(service) }

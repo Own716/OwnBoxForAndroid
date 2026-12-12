@@ -71,7 +71,9 @@ class StabilityPatchTop8Test {
     fun serviceReloadContract_separatesProfileSwitchFromConfigReload() {
         val baseService = sourceFile("src/main/java/io/nekohasekai/sagernet/bg/BaseService.kt").readText()
         assertTrue(baseService.contains("fun reload(allowSelector: Boolean = false)"))
-        assertTrue(baseService.contains("if (allowSelector && canReloadSelector())"))
+        assertTrue(baseService.contains("if (allowSelector && canReloadSelector(requestedId))"))
+        assertTrue(baseService.contains("val tag = proxy.config.profileTagMap[requestedId]"))
+        assertTrue(baseService.contains("getById(profileId)?.wgBean?.isAwg == true) return false"))
         assertTrue(baseService.contains("reload(allowSelector = true)"))
 
         val nodeSwitchFiles = listOf(

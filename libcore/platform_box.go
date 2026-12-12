@@ -132,6 +132,11 @@ func (w *boxPlatformInterfaceWrapper) UsePlatformInterface() bool {
 	return true
 }
 
+// OwnBox runs on Android, outside Apple's App Store distribution.
+func (w *boxPlatformInterfaceWrapper) UnderAppStore() bool {
+	return false
+}
+
 func (w *boxPlatformInterfaceWrapper) ProcessPlatformOptions(options option.TunPlatformOptions) error {
 	return nil
 }

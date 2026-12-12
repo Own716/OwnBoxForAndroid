@@ -6,6 +6,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.fmt.wireguard.awgLegacyNumericFields
 import moe.matsuri.nb4a.proxy.PreferenceBinding
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 import moe.matsuri.nb4a.proxy.Type
@@ -45,7 +46,12 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     }
 
     override fun WireGuardBean.serialize() {
+        val previousValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
         pbm.fromCacheAll(this)
+        val currentValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
+        awgLegacyNumericFields.forEachIndexed { index, field ->
+            if (previousValues[index] != currentValues[index]) awgParameters.remove(field)
+        }
     }
 
     override fun PreferenceFragmentCompat.createPreferences(

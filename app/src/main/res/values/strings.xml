@@ -1924,6 +1924,13 @@
     <string name="toolbox_nat_phase_proxy_wait">Probing STUN via active proxy outbound (about 3-6 seconds)…</string>
     <string name="toolbox_section_perf_utils">Speed &amp; Utilities</string>
     <string name="toolbox_speed_test">Speed Test</string>
+    <string name="amneziawg_config_export">A standalone sing-box configuration cannot include AmneziaWG. Export the node link instead.</string>
+    <string name="amneziawg_handshake_failed">No AmneziaWG handshake confirmation. Check the endpoint, UDP connectivity, keys and obfuscation settings.</string>
+    <string name="amneziawg_invalid_field">Invalid AmneziaWG field: %1$s.</string>
+    <string name="amneziawg_invalid_port">Check the AmneziaWG ports and PersistentKeepalive value.</string>
+    <string name="amneziawg_reserved">AmneziaWG does not support nonzero WireGuard Reserved bytes.</string>
+    <string name="amneziawg_invalid_parameters">Invalid AmneziaWG tunnel settings. Check the obfuscation parameters and their combination.</string>
+    <string name="widget_traffic_total">Total %1$s</string>
     <string name="toolbox_speed_test_summary">Measure download, upload bandwidth, idle &amp; loaded latency</string>
     <string name="toolbox_iperf">iPerf3 Tool</string>
     <string name="toolbox_iperf_summary">Test LAN bandwidth between devices, compatible with official iperf3</string>

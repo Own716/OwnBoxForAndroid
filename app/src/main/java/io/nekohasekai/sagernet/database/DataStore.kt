@@ -52,7 +52,12 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // only in bg process
     var vpnService: VpnService? = null
-    var baseService: BaseService.Interface? = null
+    @Volatile var baseService: BaseService.Interface? = null
+
+    // Widgets and Quick Settings live in :bg. Only the running service can confirm a connection.
+    val liveServiceState: BaseService.State
+        get() = baseService?.data?.state
+            ?: if (serviceState == BaseService.State.Stopping) BaseService.State.Stopping else BaseService.State.Stopped
 
     // main
 

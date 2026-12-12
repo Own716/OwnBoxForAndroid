@@ -57,6 +57,13 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms plugins=${processes.processCount}"
                     )
 
+                    if (config.externalIndex.any { entry -> entry.amneziaWG.values.any { it.prepare } }) {
+                        stage = "amneziawg-handshake"
+                        started = SystemClock.elapsedRealtime()
+                        awaitAmneziaWGHandshake(amneziaWGHandshakeTimeoutMillis(timeout))
+                        trace(stage, "ok elapsed=${SystemClock.elapsedRealtime() - started}ms")
+                    }
+
                     if (processes.processCount > 0) {
                         stage = "plugin-wait"
                         started = SystemClock.elapsedRealtime()

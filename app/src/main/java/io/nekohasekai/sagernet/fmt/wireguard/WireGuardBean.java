@@ -7,6 +7,9 @@ import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import io.nekohasekai.sagernet.fmt.AbstractBean;
 import io.nekohasekai.sagernet.fmt.KryoConverters;
 
@@ -31,10 +34,16 @@ public class WireGuardBean extends AbstractBean {
     public Long h2;
     public Long h3;
     public Long h4;
+    public boolean amneziaWG;
+    public String tunnelDns;
+    public Map<String, String> awgParameters = new LinkedHashMap<>();
 
     public boolean isAwg() {
-        return (jc != null && jc > 0) || (s1 != null && s1 > 0) || (s2 != null && s2 > 0)
-                || (h1 != null && h1 > 0) || (h2 != null && h2 > 0) || (h3 != null && h3 > 0) || (h4 != null && h4 > 0);
+        return amneziaWG || !awgParameters.isEmpty() || (name != null && name.startsWith("[AWG-Compat]"))
+                || (jc != null && jc != 0) || (jmin != null && jmin != 0) || (jmax != null && jmax != 0)
+                || (s1 != null && s1 != 0) || (s2 != null && s2 != 0)
+                || (h1 != null && h1 != 0) || (h2 != null && h2 != 0)
+                || (h3 != null && h3 != 0) || (h4 != null && h4 != 0);
     }
 
     @Override
@@ -57,11 +66,12 @@ public class WireGuardBean extends AbstractBean {
         if (h2 == null) h2 = 0L;
         if (h3 == null) h3 = 0L;
         if (h4 == null) h4 = 0L;
+        if (tunnelDns == null) tunnelDns = "";
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(4);
+        output.writeInt(5);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -80,6 +90,13 @@ public class WireGuardBean extends AbstractBean {
         output.writeLong(h2 == null ? 0L : h2);
         output.writeLong(h3 == null ? 0L : h3);
         output.writeLong(h4 == null ? 0L : h4);
+        output.writeBoolean(amneziaWG);
+        output.writeString(tunnelDns);
+        output.writeInt(awgParameters.size());
+        for (Map.Entry<String, String> parameter : awgParameters.entrySet()) {
+            output.writeString(parameter.getKey());
+            output.writeString(parameter.getValue());
+        }
     }
 
     @Override
@@ -119,6 +136,15 @@ public class WireGuardBean extends AbstractBean {
             h2 = 0L;
             h3 = 0L;
             h4 = 0L;
+        }
+        awgParameters.clear();
+        amneziaWG = version >= 5 && input.readBoolean();
+        tunnelDns = version >= 5 ? input.readString() : "";
+        if (version >= 5) {
+            int parameterCount = input.readInt();
+            for (int i = 0; i < parameterCount; i++) {
+                awgParameters.put(input.readString(), input.readString());
+            }
         }
     }
 

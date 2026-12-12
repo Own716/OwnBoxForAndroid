@@ -33,6 +33,7 @@ class ProxyService : Service(), BaseService.Interface {
         super<BaseService.Interface>.onStartCommand(intent, flags, startId)
 
     override fun onDestroy() {
+        detachService()
         runCatching { data.smartAutoStopController?.stop() }
         data.smartAutoStopController = null
         super.onDestroy()

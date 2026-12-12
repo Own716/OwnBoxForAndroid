@@ -34,8 +34,10 @@ import io.nekohasekai.sagernet.fmt.shadowsocksr.buildSingBoxOutboundShadowsocksR
 import io.nekohasekai.sagernet.fmt.snell.SnellBean
 import io.nekohasekai.sagernet.fmt.snell.buildSingBoxOutboundSnellBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.fmt.wireguard.buildAmneziaWGConfig
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxEndpointWireGuardBean
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.isIpAddressV6
 import io.nekohasekai.sagernet.ktx.unwrapIPV6Host
@@ -57,9 +59,9 @@ import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import java.util.UUID
 
 private class EmptyUnselectedBalancerException(val balancerName: String) : RuntimeException()
-
 const val TAG_MIXED = "mixed-in"
 
 internal val GOOGLE_PLAY_DOMAIN_SUFFIXES: List<String> = listOf(
@@ -655,6 +657,9 @@ internal class ChainGraphContext(
         isMainChain: Boolean,
     ): String {
         if (profileList.isEmpty()) return TAG_DIRECT
+        if (forExport && profileList.any { it.wgBean?.isAwg == true }) {
+            throw IllegalArgumentException(app.getString(R.string.amneziawg_config_export))
+        }
 
         // profileList 的顺序即应用流量经过各 outbound 的顺序：前一跳通过
         // detour 交给后一跳拨号，最后一项直接连接物理网络。
@@ -680,7 +685,9 @@ internal class ChainGraphContext(
         lateinit var pastInboundTag: String
         var pastEntity: ProxyEntity? = null
         val externalChainMap = LinkedHashMap<Int, ProxyEntity>()
-        externalIndexMap.add(IndexEntity(externalChainMap))
+        val amneziaWG = mutableMapOf<Int, ConfigBuildResult.AmneziaWGAdapter>()
+        externalIndexMap.add(IndexEntity(externalChainMap, amneziaWG))
+        var terminalUsesMapping = false
         val chainOutbounds = ArrayList<SingBoxOption>()
 
         var chainTagOut = ""
@@ -814,13 +821,14 @@ internal class ChainGraphContext(
 
             if (resolvedTag.reused) continue
 
-            if (proxyEntity.needExternal()) {
-                val localPort = mkPort()
-                externalChainMap[localPort] = proxyEntity
+            val awgBean = (bean as? WireGuardBean)?.takeIf { it.isAwg }
+            val localAdapterPort = if (proxyEntity.needExternal()) mkPort() else null
+            if (localAdapterPort != null) {
+                externalChainMap[localAdapterPort] = proxyEntity
                 currentOutbound = Outbound_SocksOptions().apply {
                     type = "socks"
                     server = LOCALHOST
-                    server_port = localPort
+                    server_port = localAdapterPort
                 }
             } else {
                 currentOutbound = when (bean) {
@@ -931,6 +939,7 @@ internal class ChainGraphContext(
 
             bean.finalAddress = bean.serverAddress
             bean.finalPort = bean.serverPort
+            terminalUsesMapping = false
             if (bean.canMapping() && proxyEntity.needExternal()) {
                 var needExternal = true
                 if (index == profileList.lastIndex) {
@@ -948,6 +957,23 @@ internal class ChainGraphContext(
                     val mappingPort = mkPort()
                     bean.finalAddress = LOCALHOST
                     bean.finalPort = mappingPort
+                    if (awgBean != null && localAdapterPort != null) {
+                        val password = UUID.randomUUID().toString()
+                        amneziaWG[localAdapterPort] = ConfigBuildResult.AmneziaWGAdapter(
+                            awgBean.buildAmneziaWGConfig(mappingPort), password,
+                            (isMainChain && rootEntity.type != ProxyEntity.TYPE_BALANCER) ||
+                                proxyEntity.id == mainProfileId,
+                        )
+                        (currentOutbound as Outbound_SocksOptions).apply {
+                            username = "ownbox"
+                            this.password = password
+                            udp_over_tcp = UDPOverTCPOptions().apply {
+                                enabled = true
+                                version = 2
+                            }
+                        }
+                        terminalUsesMapping = true
+                    }
 
                     inbounds.add(Inbound_DirectOptions().apply {
                         type = "direct"
@@ -963,7 +989,7 @@ internal class ChainGraphContext(
                         if (index == profileList.lastIndex) {
                             route.rules.add(Rule_DefaultOptions().apply {
                                 inbound = listOf(tag)
-                                outbound = TAG_DIRECT
+                                outbound = if (awgBean != null) externalDetour ?: TAG_DIRECT else TAG_DIRECT
                             })
                         }
                     })
@@ -976,7 +1002,7 @@ internal class ChainGraphContext(
             pastEntity = proxyEntity
         }
 
-        if (!externalDetour.isNullOrBlank() && chainOutbounds.isNotEmpty()) {
+        if (!externalDetour.isNullOrBlank() && chainOutbounds.isNotEmpty() && !terminalUsesMapping) {
             chainOutbounds.last().detourTo(externalDetour)
         }
 
@@ -1098,7 +1124,12 @@ class ConfigBuildResult(
     val activeStrategyKind: String = "",
     val activeStrategyId: Long = 0L,
 ) {
-    data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
+    data class IndexEntity(
+        var chain: LinkedHashMap<Int, ProxyEntity>,
+        val amneziaWG: Map<Int, AmneziaWGAdapter> = emptyMap(),
+    )
+
+    data class AmneziaWGAdapter(val config: String, val password: String, val prepare: Boolean)
 }
 
 private fun sanitizeDnsEntry(value: String): String {

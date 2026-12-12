@@ -984,9 +984,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             tv.letterSpacing = -0.01f
             tv.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             tv.includeFontPadding = false
-            tv.setOnClickListener {
-                toolbar.performClick()
-            }
         }
 
         for (i in 0 until toolbar.childCount) {
@@ -2446,10 +2443,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             smooth = false,
             afterLayout = true,
         )
-
-        toolbar.setOnClickListener {
-            locateActiveProfile()
-        }
 
         DataStore.profileCacheStore.registerChangeListener(this)
         DataStore.configurationStore.registerChangeListener(this)
@@ -4404,12 +4397,12 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     fun urlTestSingle(profile: ProxyEntity) {
         val targetUrl = DataStore.groupUrlTestUrl(profile.groupId).takeIf { it.isNotBlank() } ?: DataStore.connectionTestURL
+        val urlTest = UrlTest(targetUrl, (activity as? MainActivity)?.connection?.service)
         runOnDefaultDispatcher {
             profile.status = 0
             ProfileManager.postUpdate(profile, false)
             try {
-                val urlTest = UrlTest(targetUrl)
-                val result = kotlinx.coroutines.withTimeoutOrNull(DataStore.connectionTestTimeout * 2 + 2500L) {
+                val result = kotlinx.coroutines.withTimeoutOrNull(urlTest.totalTimeoutMillis(profile)) {
                     urlTest.doTest(profile)
                 } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
                 profile.status = 1
@@ -4443,6 +4436,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         val targetUrl = if (isAll) DataStore.connectionTestURL else DataStore.groupUrlTestUrl(group.id)
+        val service = (activity as? MainActivity)?.connection?.service
         Logs.d(
             "URLTestTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} " +
                     "concurrent=${DataStore.connectionTestConcurrent} timeout=${DataStore.connectionTestTimeout}ms " +
@@ -4467,7 +4461,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             Logs.d("URLTestTrace batch=loaded profiles=${profilesList.size}")
             repeat(DataStore.connectionTestConcurrent) { workerId ->
                 testJobs.add(launch(Dispatchers.IO) {
-                    val urlTest = UrlTest(targetUrl) // note: this is NOT in bg process
+                    val urlTest = UrlTest(targetUrl, service)
                     while (isActive) {
                         val profile = profiles.poll() ?: break
                         profile.status = 0
@@ -4477,7 +4471,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         )
 
                         try {
-                            val result = kotlinx.coroutines.withTimeoutOrNull(DataStore.connectionTestTimeout * 2 + 2500L) {
+                            val result = kotlinx.coroutines.withTimeoutOrNull(urlTest.totalTimeoutMillis(profile)) {
                                 urlTest.doTest(profile)
                             } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
                             profile.status = 1
@@ -4556,6 +4550,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         Logs.d("TcpPingTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} targetProfiles=${targetProfileIds?.size}")
+        val tcpPing = io.nekohasekai.sagernet.bg.proto.TcpPing((activity as? MainActivity)?.connection?.service)
 
         val mainJob = runOnDefaultDispatcher {
             val allList = if (isAll) {
@@ -4570,14 +4565,13 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             test.proxyN = profilesList.size
             val profiles = ConcurrentLinkedQueue(profilesList)
-            val tcpPing = io.nekohasekai.sagernet.bg.proto.TcpPing()
             repeat(DataStore.connectionTestConcurrent) { workerId ->
                 testJobs.add(launch(Dispatchers.IO) {
                     while (isActive) {
                         val profile = profiles.poll() ?: break
                         profile.status = 0
                         try {
-                            val result = kotlinx.coroutines.withTimeoutOrNull(DataStore.connectionTestTimeout + 1500L) {
+                            val result = kotlinx.coroutines.withTimeoutOrNull(tcpPing.totalTimeoutMillis(profile)) {
                                 tcpPing.doTest(profile)
                             } ?: throw java.util.concurrent.TimeoutException("TCP ping timeout")
                             profile.status = 1

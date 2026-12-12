@@ -1,185 +1,103 @@
 package io.nekohasekai.sagernet.widget
 
-import android.app.ActivityManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Color
-import android.net.VpnService as AndroidVpnService
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
 import android.text.format.Formatter
 import android.view.View
 import android.widget.RemoteViews
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.ProxyService
-import io.nekohasekai.sagernet.bg.SagerConnection
-import io.nekohasekai.sagernet.bg.VpnService
+import io.nekohasekai.sagernet.bg.ServiceNotification
+import io.nekohasekai.sagernet.bg.ServiceToggleActivity
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.NodeSelectDialogActivity
-import io.nekohasekai.sagernet.ui.VpnRequestActivity
 
 object OwnBoxWidgetHelper {
-    const val ACTION_TOGGLE = "com.ownbox.app.widget.ACTION_TOGGLE"
+    private val providers = listOf(
+        OwnBoxWidget1x1::class.java, OwnBoxWidget2x2::class.java, OwnBoxWidget4x1::class.java,
+        OwnBoxWidget4x2::class.java, OwnBoxWidgetProvider::class.java
+    )
+    private var lastSpeed: SpeedDisplayData? = null
+    private var lastProfileId: Long? = null
+    private var lastNotification: ServiceNotification? = null
+    @Volatile var hasSpeedWidgets = false
+        private set
 
-    @Volatile
-    private var lastToggleTime = 0L
-
-    @Volatile
-    var lastSpeedDisplayData: SpeedDisplayData? = null
-
-    fun handleToggle(context: Context) {
-        val now = System.currentTimeMillis()
-        if (now - lastToggleTime < 800) {
-            return
-        }
-        lastToggleTime = now
-
-        val appContext = context.applicationContext
-        val handler = Handler(Looper.getMainLooper())
-        var completed = false
-        var bound = false
-        var timeoutRunnable: Runnable? = null
-
-        val connection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                if (completed) {
-                    runCatching { appContext.unbindService(this) }
-                    return
-                }
-                completed = true
-                timeoutRunnable?.let { handler.removeCallbacks(it) }
-                val binder = ISagerNetService.Stub.asInterface(service)
-                val liveState = runCatching {
-                    BaseService.State.values().getOrElse(binder.state) { resolveCrossProcessState(appContext) }
-                }.getOrDefault(resolveCrossProcessState(appContext))
-                DataStore.serviceState = liveState
-                dispatchToggleForState(appContext, liveState)
-                updateAllWidgets(appContext)
-                runCatching { appContext.unbindService(this) }
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {}
-        }
-
-        timeoutRunnable = Runnable {
-            if (!completed) {
-                completed = true
-                if (bound) {
-                    runCatching { appContext.unbindService(connection) }
-                }
-                val fallbackState = resolveCrossProcessState(appContext)
-                dispatchToggleForState(appContext, fallbackState)
-                updateAllWidgets(appContext)
-            }
-        }
-        handler.postDelayed(timeoutRunnable!!, 1500L)
-
-        bound = runCatching {
-            appContext.bindService(
-                Intent(appContext, SagerConnection.serviceClass),
-                connection,
-                Context.BIND_AUTO_CREATE
-            )
-        }.getOrDefault(false)
-
-        if (!bound && !completed) {
-            completed = true
-            timeoutRunnable?.let { handler.removeCallbacks(it) }
-            dispatchToggleForState(appContext, resolveCrossProcessState(appContext))
-            updateAllWidgets(appContext)
-        }
+    fun hasWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return providers.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
     }
 
-    private fun dispatchToggleForState(context: Context, state: BaseService.State) {
-        when {
-            state == BaseService.State.Suspended -> {
-                if (DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null) {
-                    SagerNet.stopService()
-                    context.startActivity(
-                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } else {
-                    SagerNet.smartResume()
-                }
-            }
-            state.canStop -> SagerNet.stopService()
-            else -> {
-                if (DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null) {
-                    context.startActivity(
-                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } else {
-                    SagerNet.startService()
-                }
-            }
+    // Full state changes and partial speed updates must be applied in order.
+    @Synchronized
+    fun updateAllWidgets(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = providers.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }
+        hasSpeedWidgets = ids.getValue(OwnBoxWidget2x2::class.java).isNotEmpty() ||
+            ids.getValue(OwnBoxWidget4x2::class.java).isNotEmpty()
+        val service = DataStore.baseService?.data
+        val profile = service?.proxy?.profile
+        if (!hasSpeedWidgets || service?.state != BaseService.State.Connected ||
+            lastProfileId != profile?.id || lastNotification !== service.notification
+        ) {
+            lastSpeed = null
+            lastNotification = null
+            lastProfileId = null
         }
+        if (ids.values.all { it.isEmpty() }) return
+        val data = getCommonData(context)
+        update1x1(context, manager, ids.getValue(OwnBoxWidget1x1::class.java), data)
+        update2x2(context, manager, ids.getValue(OwnBoxWidget2x2::class.java), data)
+        update4x1(context, manager, ids.getValue(OwnBoxWidget4x1::class.java), data)
+        update4x2(context, manager, ids.getValue(OwnBoxWidget4x2::class.java), data)
+        updateClassic(context, manager, ids.getValue(OwnBoxWidgetProvider::class.java), data)
     }
 
-    @Suppress("DEPRECATION")
-    private fun isBgServiceForegroundRunning(context: Context): Boolean {
-        return runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-            val targetNames = setOf(VpnService::class.java.name, ProxyService::class.java.name)
-            am.getRunningServices(Int.MAX_VALUE).any { info ->
-                info.service.className in targetNames && info.foreground
-            }
-        }.getOrDefault(false)
-    }
-
-    private fun resolveCrossProcessState(context: Context): BaseService.State {
-        val current = DataStore.serviceState
-        val fgRunning = isBgServiceForegroundRunning(context)
-        return when {
-            current == BaseService.State.Idle -> {
-                if (fgRunning) {
-                    BaseService.State.Connected
-                } else {
-                    BaseService.State.Stopped
-                }
-            }
-            current.canStop && !fgRunning && current != BaseService.State.Connecting -> {
-                BaseService.State.Stopped
-            }
-            else -> current
+    @Synchronized
+    fun updateSpeed(owner: ServiceNotification, profileId: Long, speed: SpeedDisplayData) {
+        val service = DataStore.baseService?.data ?: return
+        if (!hasSpeedWidgets || service.notification !== owner || service.proxy?.profile?.id != profileId ||
+            service.state != BaseService.State.Connected || service.isSmartStopped
+        ) return
+        if (lastNotification === owner && lastProfileId == profileId && lastSpeed == speed) return
+        val context = SagerNet.application
+        val manager = AppWidgetManager.getInstance(context)
+        fun update(provider: Class<*>, layout: Int, showTotal: Boolean) {
+            val ids = manager.getAppWidgetIds(ComponentName(context, provider))
+            if (ids.isEmpty()) return
+            val views = RemoteViews(context.packageName, layout)
+            views.setTextViewText(R.id.widget_speed, speedText(context, speed))
+            if (showTotal) views.setTextViewText(R.id.widget_traffic_total, totalText(context, speed))
+            manager.partiallyUpdateAppWidget(ids, views)
         }
+        update(OwnBoxWidget2x2::class.java, R.layout.widget_proxy_2x2, false)
+        update(OwnBoxWidget4x2::class.java, R.layout.widget_proxy_4x2, true)
+        lastSpeed = speed
+        lastProfileId = profileId
+        lastNotification = owner
     }
 
-    fun updateAllWidgets(context: Context, speedData: SpeedDisplayData? = null) {
-        if (speedData != null) {
-            lastSpeedDisplayData = speedData
-        }
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-
-        update1x1(context, appWidgetManager)
-        update2x2(context, appWidgetManager)
-        update4x1(context, appWidgetManager)
-        update4x2(context, appWidgetManager)
-        updateClassic(context, appWidgetManager)
+    private fun speedText(context: Context, stats: SpeedDisplayData): String {
+        val direct = DataStore.showDirectSpeed
+        val tx = stats.txRateProxy + if (direct) stats.txRateDirect else 0L
+        val rx = stats.rxRateProxy + if (direct) stats.rxRateDirect else 0L
+        return "↑ ${Formatter.formatFileSize(context, tx)}/s  ↓ ${Formatter.formatFileSize(context, rx)}/s"
     }
+
+    private fun totalText(context: Context, stats: SpeedDisplayData) =
+        context.getString(R.string.widget_traffic_total, Formatter.formatFileSize(context, stats.txTotal + stats.rxTotal))
 
     private fun getPendingIntents(context: Context): Triple<PendingIntent, PendingIntent, PendingIntent> {
-        val toggleIntent = Intent(context, OwnBoxWidgetActionReceiver::class.java).apply {
-            action = ACTION_TOGGLE
-        }
-        val togglePending = PendingIntent.getBroadcast(
-            context, 1001, toggleIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val togglePending = ServiceToggleActivity.pendingIntent(context)
         val switchIntent = Intent(context, NodeSelectDialogActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -200,20 +118,21 @@ object OwnBoxWidgetHelper {
     }
 
     private fun getCommonData(context: Context): WidgetCommonData {
-        val state = resolveCrossProcessState(context)
+        val state = DataStore.liveServiceState
         val isConnected = state == BaseService.State.Connected
         val isConnecting = state == BaseService.State.Connecting
         val isSuspended = state == BaseService.State.Suspended
 
-        val currentProfile = ProfileManager.getProfile(DataStore.selectedProxy)
-        val profileTitle = currentProfile?.displayName() ?: context.getString(R.string.app_name)
-        val profileType = currentProfile?.displayType() ?: ""
+        val currentProfile = if (state.started) DataStore.baseService?.data?.proxy?.profile else null
+        val profile = currentProfile ?: ProfileManager.getProfile(DataStore.selectedProxy)
+        val profileTitle = profile?.displayName() ?: context.getString(R.string.app_name)
+        val profileType = profile?.displayType() ?: ""
 
         val statusText = when {
-            isConnected -> context.getString(R.string.vpn_connected)
+            isConnected -> context.getString(R.string.tile_connected)
             isConnecting -> context.getString(R.string.connecting)
             isSuspended -> context.getString(R.string.service_suspended_short)
-            state.canStop -> context.getString(R.string.stopping)
+            state == BaseService.State.Stopping -> context.getString(R.string.stopping)
             else -> context.getString(R.string.not_connected)
         }
 
@@ -223,44 +142,27 @@ object OwnBoxWidgetHelper {
             R.drawable.ic_widget_plane_disconnected
         }
 
-        val dotColor = when {
-            isConnected -> Color.parseColor("#10B981")
-            isConnecting || isSuspended -> Color.parseColor("#F59E0B")
-            else -> Color.parseColor("#94A3B8")
+        val dotIcon = when {
+            isConnected -> R.drawable.widget_dot_connected
+            isConnecting || isSuspended -> R.drawable.widget_dot_pending
+            else -> R.drawable.widget_dot_inactive
         }
-
-        val latencyText = when {
-            currentProfile == null -> "-- ms"
-            currentProfile.status == 1 && currentProfile.ping > 0 -> "🟢 ${currentProfile.ping} ms"
-            currentProfile.status == 3 || currentProfile.status < 0 -> "🔴 失败"
-            currentProfile.status == 2 -> "⚠️ 插件缺失"
-            else -> "-- ms"
-        }
-
-        val speed = lastSpeedDisplayData
-        val speedText = if (isConnected && speed != null) {
-            val txStr = Formatter.formatFileSize(context, speed.txRateProxy) + "/s"
-            val rxStr = Formatter.formatFileSize(context, speed.rxRateProxy) + "/s"
-            "↑ $txStr  ↓ $rxStr"
+        val latencyText = if (!isConnecting && profile?.status == 1 && profile.ping > 0) {
+            "${profile.ping} ms"
         } else {
-            "↑ 0 B/s  ↓ 0 B/s"
+            ""
         }
-
-        val trafficTotalText = if (isConnected && speed != null && (speed.txTotal > 0 || speed.rxTotal > 0)) {
-            "总计: " + Formatter.formatFileSize(context, speed.txTotal + speed.rxTotal)
-        } else {
-            "总流量: 0 B"
-        }
+        val speed = lastSpeed.takeIf { isConnected } ?: SpeedDisplayData()
 
         return WidgetCommonData(
             title = profileTitle,
             type = profileType,
             statusText = statusText,
             planeIcon = planeIcon,
-            dotColor = dotColor,
+            dotIcon = dotIcon,
             latencyText = latencyText,
-            speedText = speedText,
-            trafficTotalText = trafficTotalText,
+            speedText = speedText(context, speed),
+            trafficTotalText = totalText(context, speed),
             isConnected = isConnected,
             isConnecting = isConnecting,
         )
@@ -271,7 +173,7 @@ object OwnBoxWidgetHelper {
         val type: String,
         val statusText: String,
         val planeIcon: Int,
-        val dotColor: Int,
+        val dotIcon: Int,
         val latencyText: String,
         val speedText: String,
         val trafficTotalText: String,
@@ -279,17 +181,15 @@ object OwnBoxWidgetHelper {
         val isConnecting: Boolean,
     )
 
-    private fun update1x1(context: Context, manager: AppWidgetManager) {
+    private fun update1x1(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
-            val ids = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget1x1::class.java))
             if (ids.isEmpty()) return
             val (togglePending, _, _) = getPendingIntents(context)
-            val data = getCommonData(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_1x1).apply {
                     setImageViewResource(R.id.widget_icon, data.planeIcon)
-                    setInt(R.id.widget_status_dot, "setColorFilter", data.dotColor)
+                    setImageViewResource(R.id.widget_status_dot, data.dotIcon)
                     setOnClickPendingIntent(R.id.widget_toggle_btn, togglePending)
                 }
                 manager.updateAppWidget(id, views)
@@ -299,12 +199,10 @@ object OwnBoxWidgetHelper {
         }
     }
 
-    private fun update2x2(context: Context, manager: AppWidgetManager) {
+    private fun update2x2(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
-            val ids = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget2x2::class.java))
             if (ids.isEmpty()) return
             val (togglePending, switchPending, launchPending) = getPendingIntents(context)
-            val data = getCommonData(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_2x2).apply {
@@ -312,6 +210,7 @@ object OwnBoxWidgetHelper {
                     setTextViewText(R.id.widget_title, data.title)
                     setTextViewText(R.id.widget_status, data.statusText)
                     setTextViewText(R.id.widget_latency, data.latencyText)
+                    setViewVisibility(R.id.widget_latency, if (data.latencyText.isEmpty()) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.widget_speed, data.speedText)
                     setTextViewText(R.id.widget_switch_text, context.getString(R.string.switch_node_short))
                     setImageViewResource(R.id.widget_toggle_btn, data.planeIcon)
@@ -327,19 +226,17 @@ object OwnBoxWidgetHelper {
         }
     }
 
-    private fun update4x1(context: Context, manager: AppWidgetManager) {
+    private fun update4x1(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
-            val ids = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget4x1::class.java))
             if (ids.isEmpty()) return
             val (togglePending, switchPending, launchPending) = getPendingIntents(context)
-            val data = getCommonData(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_4x1).apply {
                     setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_brand_logo)
                     setTextViewText(R.id.widget_title, data.title)
                     setTextViewText(R.id.widget_status, data.statusText)
-                    setInt(R.id.widget_status_dot, "setColorFilter", data.dotColor)
+                    setImageViewResource(R.id.widget_status_dot, data.dotIcon)
                     setImageViewResource(R.id.widget_toggle_btn, data.planeIcon)
                     setOnClickPendingIntent(R.id.widget_toggle_btn, togglePending)
                     setOnClickPendingIntent(R.id.widget_switch_btn, switchPending)
@@ -353,12 +250,10 @@ object OwnBoxWidgetHelper {
         }
     }
 
-    private fun update4x2(context: Context, manager: AppWidgetManager) {
+    private fun update4x2(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
-            val ids = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget4x2::class.java))
             if (ids.isEmpty()) return
             val (togglePending, switchPending, launchPending) = getPendingIntents(context)
-            val data = getCommonData(context)
 
             val (statusBg, statusTextColor) = when {
                 data.isConnected -> Pair(R.drawable.bg_chip_status_connected, Color.parseColor("#34D399"))
@@ -378,6 +273,7 @@ object OwnBoxWidgetHelper {
                     setViewVisibility(R.id.widget_type, if (data.type.isNotEmpty()) View.VISIBLE else View.GONE)
 
                     setTextViewText(R.id.widget_latency, data.latencyText)
+                    setViewVisibility(R.id.widget_latency, if (data.latencyText.isEmpty()) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.widget_speed, data.speedText)
                     setTextViewText(R.id.widget_traffic_total, data.trafficTotalText)
                     setImageViewResource(R.id.widget_toggle_btn, data.planeIcon)
@@ -393,12 +289,10 @@ object OwnBoxWidgetHelper {
         }
     }
 
-    private fun updateClassic(context: Context, manager: AppWidgetManager) {
+    private fun updateClassic(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
-            val ids = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidgetProvider::class.java))
             if (ids.isEmpty()) return
             val (togglePending, switchPending, launchPending) = getPendingIntents(context)
-            val data = getCommonData(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.layout_widget_ownbox).apply {
@@ -419,26 +313,7 @@ object OwnBoxWidgetHelper {
     }
 }
 
-class OwnBoxWidget1x1 : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        OwnBoxWidgetHelper.updateAllWidgets(context)
-    }
-}
-
-class OwnBoxWidget2x2 : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        OwnBoxWidgetHelper.updateAllWidgets(context)
-    }
-}
-
-class OwnBoxWidget4x1 : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        OwnBoxWidgetHelper.updateAllWidgets(context)
-    }
-}
-
-class OwnBoxWidget4x2 : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        OwnBoxWidgetHelper.updateAllWidgets(context)
-    }
-}
+class OwnBoxWidget1x1 : OwnBoxWidgetProvider()
+class OwnBoxWidget2x2 : OwnBoxWidgetProvider()
+class OwnBoxWidget4x1 : OwnBoxWidgetProvider()
+class OwnBoxWidget4x2 : OwnBoxWidgetProvider()

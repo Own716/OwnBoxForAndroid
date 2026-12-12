@@ -56,9 +56,9 @@ class BaseService {
     interface ExpectedException
 
     class Data internal constructor(private val service: Interface) {
-        var state = State.Stopped
-        var proxy: ProxyInstance? = null
-        var notification: ServiceNotification? = null
+        @Volatile var state = State.Stopped
+        @Volatile var proxy: ProxyInstance? = null
+        @Volatile var notification: ServiceNotification? = null
         var cacheRecoveryAttempts = 0
         var networkSwitchRetryAttempts = 0
         @Volatile var isSmartStopped = false
@@ -304,19 +304,22 @@ class BaseService {
             }
         }
 
-        private var lastWidgetSpeedUpdate = 0L
+        override fun urlTestActiveAmneziaWG(profileId: Long, url: String, timeoutMs: Int): Int {
+            val current = data ?: return 0
+            val proxy = current.proxy ?: return 0
+            if (current.state != State.Connected || proxy.profile.id != profileId ||
+                DataStore.selectedProxy != profileId || proxy.profile.wgBean?.isAwg != true || !proxy.isInitialized()
+            ) return 0
+
+            val box = proxy.box
+            val latency = Libcore.urlTest(box, url, timeoutMs)
+            return if (current.state == State.Connected && current.proxy === proxy &&
+                proxy.profile.id == profileId && DataStore.selectedProxy == profileId
+            ) latency else 0
+        }
 
         override fun postNotificationSpeed(speed: io.nekohasekai.sagernet.aidl.SpeedDisplayData) {
-            launch {
-                data?.notification?.postNotificationSpeedUpdate(speed)
-                val now = System.currentTimeMillis()
-                if (now - lastWidgetSpeedUpdate > 3500) {
-                    lastWidgetSpeedUpdate = now
-                    runCatching {
-                        io.nekohasekai.sagernet.widget.OwnBoxWidgetHelper.updateAllWidgets(SagerNet.application, speed)
-                    }
-                }
-            }
+            launch { data?.notification?.postNotificationSpeedUpdate(speed) }
         }
 
         override fun getActiveStrategySnapshotJson(): String {
@@ -528,6 +531,18 @@ class BaseService {
             runCatching { Libcore.cancelToolboxSpeedTest() }
         }
 
+        override fun updateToolboxSpeedNotification(requestId: String, direct: Boolean, txRate: Long, rxRate: Long) {
+            launch {
+                data?.notification?.updateToolboxSpeed(requestId, direct, txRate, rxRate)
+            }
+        }
+
+        override fun clearToolboxSpeedNotification(requestId: String) {
+            launch {
+                data?.notification?.clearToolboxSpeed(requestId)
+            }
+        }
+
         override fun probeActiveToolboxSpeedTestJson(paramsJson: String): String {
             val box = if (data?.state == State.Connected) data?.proxy?.box else null
             return if (box != null) {
@@ -666,6 +681,12 @@ class BaseService {
         fun onBind(intent: Intent): IBinder? =
             if (intent.action == Action.SERVICE) data.binder else null
 
+        fun detachService() {
+            if (DataStore.baseService !== this) return
+            DataStore.baseService = null
+            data.changeState(State.Stopped)
+        }
+
         fun switchProfile(id: Long) {
             if (id <= 0L) return
             DataStore.selectedProxy = id
@@ -683,17 +704,18 @@ class BaseService {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
-            if (allowSelector && canReloadSelector()) {
+            val requestedId = DataStore.selectedProxy
+            if (allowSelector && canReloadSelector(requestedId)) {
                 val proxy = data.proxy ?: return
                 val box = runCatching { proxy.box }.getOrNull()
-                val tag = proxy.config.profileTagMap[DataStore.selectedProxy] ?: ""
+                val tag = proxy.config.profileTagMap[requestedId] ?: ""
                 if (box != null && tag.isNotBlank()) {
                     try {
                         val selected = box.selectOutbound(tag)
                         if (!selected) {
                             Logs.w("selectOutbound($tag) returned false, restarting service")
                         } else {
-                            val newProfileId = DataStore.selectedProxy
+                            val newProfileId = requestedId
                             val newProfile = SagerDatabase.proxyDao.getById(newProfileId)
                             if (newProfile != null) {
                                 proxy.profile = newProfile
@@ -709,6 +731,7 @@ class BaseService {
                                     proxy.looper?.selectMain(newProfileId)
                                     proxy.looper?.triggerWakeup()
                                     data.notification?.refresh(newTitle)
+                                    runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application) }
                                     data.binder.broadcast { cb ->
                                         cb.cbSelectorUpdate(newProfileId)
                                     }
@@ -735,13 +758,14 @@ class BaseService {
             }
         }
 
-        fun canReloadSelector(): Boolean {
+        fun canReloadSelector(profileId: Long): Boolean {
             val proxy = data.proxy ?: return false
             runCatching { proxy.box }.getOrNull() ?: return false
             if (data.state != State.Connected) return false
             if (proxy.config.selectorGroupId < 0L) return false
-            val profileId = DataStore.selectedProxy
             if (profileId <= 0L) return false
+            // A newly selected AWG peer must confirm its own handshake before we report Connected.
+            if (profileId != proxy.profile.id && SagerDatabase.proxyDao.getById(profileId)?.wgBean?.isAwg == true) return false
             val tag = proxy.config.profileTagMap[profileId]
             return !tag.isNullOrBlank()
         }
@@ -1311,6 +1335,7 @@ class BaseService {
                         }
 
                         startProcesses()
+                        proxy.awaitAmneziaWGHandshake(7000)
                     }
                     if (data.proxy !== proxy) {
                         runOnDefaultDispatcher { runCatching { proxy.close() } }
@@ -1434,7 +1459,7 @@ class BaseService {
                         Logs.w(exc)
                     }
                     stopRunner(
-                        false, "${getString(R.string.service_failed)}: ${exc.readableMessage}"
+                        false, "${getString(R.string.service_failed).trimEnd(' ', ':', '：')}: ${exc.readableMessage}"
                     )
                 } finally {
                     if (data.connectingJob === coroutineContext[Job]) {

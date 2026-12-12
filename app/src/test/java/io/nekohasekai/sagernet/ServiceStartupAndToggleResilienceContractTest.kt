@@ -51,6 +51,38 @@ class ServiceStartupAndToggleResilienceContractTest {
     }
 
     @Test
+    fun amneziaWgStartsAfterItsUdpMappingAndAllowsOneRetry() {
+        val box = source("src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt")
+        val mapping = box.indexOf("box.start()")
+        val tunnel = box.indexOf("amneziaWGAdapters.values.forEach { it.launch() }")
+        assertTrue(mapping >= 0 && tunnel > mapping)
+        assertTrue(io.nekohasekai.sagernet.bg.proto.amneziaWGHandshakeTimeoutMillis(3000) >= 6000)
+        assertTrue(io.nekohasekai.sagernet.bg.proto.amneziaWGHandshakeTimeoutMillis(60000) <= 10000)
+    }
+
+    @Test
+    fun widgetsAndTileUseTheRunningServiceAndOnlyConfirmedConnectionsLightUp() {
+        val base = "src/main/java/io/nekohasekai/sagernet"
+        val tile = source("$base/bg/TileService.kt")
+        val widgets = source("$base/widget/OwnBoxWidgets.kt")
+        val manifest = source("src/main/AndroidManifest.xml")
+        for (name in listOf("ActionReceiver", "Provider", "1x1", "2x2", "4x1", "4x2")) {
+            val receiver = manifest.substringAfter("widget.OwnBoxWidget$name\"").substringBefore(">")
+            assertTrue(receiver.contains("android:process=\":bg\""))
+        }
+        assertTrue(widgets.contains("DataStore.liveServiceState"))
+        assertFalse(widgets.contains("getRunningServices("))
+        assertFalse(widgets.contains("bindService("))
+        assertTrue(tile.contains("override fun cbSelectorUpdate(id: Long) = refreshTile()"))
+        assertTrue(tile.substringAfter("BaseService.State.Connecting -> {").substringBefore("}")
+            .contains("Tile.STATE_INACTIVE"))
+        assertTrue(tile.contains("startActivityAndCollapse(ServiceToggleActivity.pendingIntent(this))"))
+        assertFalse(source("src/main/res/layout/widget_proxy_4x2.xml").contains("<View"))
+        assertTrue(widgets.contains("service.notification !== owner"))
+        assertTrue(widgets.contains("manager.partiallyUpdateAppWidget("))
+    }
+
+    @Test
     fun tileServiceAndShortcutDoNotLockOutDuringStoppingOrDeadBinder() {
         val tileSrc = source("src/main/java/io/nekohasekai/sagernet/bg/TileService.kt")
         assertFalse(tileSrc.contains("Tile.STATE_UNAVAILABLE"))

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.bg.proto
 
 import android.os.SystemClock
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.bg.StrategySnapshotHelper
@@ -17,16 +18,19 @@ import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.fmt.wireguard.awgParameterNames
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager
 import kotlinx.coroutines.*
 import libcore.BoxInstance
 import libcore.Libcore
+import libcore.AmneziaWGInstance
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.io.File
 
 abstract class BoxInstance(
-    var profile: ProxyEntity
+    @Volatile var profile: ProxyEntity
 ) : AbstractInstance {
 
     private val diagnosticId = Integer.toHexString(System.identityHashCode(this))
@@ -35,7 +39,8 @@ abstract class BoxInstance(
 
     val pluginPath = hashMapOf<String, PluginManager.InitResult>()
     val pluginConfigs = hashMapOf<Int, Pair<Int, String>>()
-    val externalInstances = hashMapOf<Int, AbstractInstance>()
+    private val amneziaWGAdapters = linkedMapOf<Int, AbstractInstance>()
+    private val amneziaWGHandshakes = mutableListOf<AmneziaWGInstance>()
     open lateinit var processes: GuardedProcessPool
     private var cacheFiles = ArrayList<File>()
     fun isInitialized(): Boolean {
@@ -60,9 +65,34 @@ abstract class BoxInstance(
 
     open suspend fun init() {
         buildConfig()
-        for ((chain) in config.externalIndex) {
+        for ((chain, amneziaWG) in config.externalIndex) {
             chain.entries.forEachIndexed { index, (port, profile) ->
                 when (val bean = profile.requireBean()) {
+                    is WireGuardBean -> {
+                        val adapter = amneziaWG.getValue(port)
+                        amneziaWGAdapters[port] = object : AbstractInstance {
+                            private var instance: AmneziaWGInstance? = null
+
+                            override fun launch() {
+                                val prepare = adapter.prepare && this@BoxInstance.isInitialized()
+                                val started = try {
+                                    // Native speed tests own their box and start the tunnel lazily on first use.
+                                    Libcore.startAmneziaWG(adapter.config, port, adapter.password, prepare)
+                                } catch (e: Exception) {
+                                    val message = amneziaWGError(e.message) ?: throw e
+                                    throw IllegalArgumentException(message, e)
+                                }
+                                instance = started
+                                if (prepare) amneziaWGHandshakes.add(started)
+                            }
+
+                            override fun close() {
+                                instance?.close()
+                                instance = null
+                            }
+                        }
+                    }
+
                     is TrojanGoBean -> {
                         initPlugin("trojan-go-plugin")
                         pluginConfigs[port] = profile.type to bean.buildTrojanGoConfig(port)
@@ -107,8 +137,8 @@ abstract class BoxInstance(
                 val (profileType, config) = pluginConfigs[port] ?: (0 to "")
 
                 when {
-                    externalInstances.containsKey(port) -> {
-                        externalInstances[port]!!.launch()
+                    amneziaWGAdapters.containsKey(port) -> {
+                        if (!isInitialized()) amneziaWGAdapters.getValue(port).launch()
                     }
 
                     bean is TrojanGoBean -> {
@@ -224,6 +254,9 @@ abstract class BoxInstance(
         )
         try {
             box.start()
+            // PersistentKeepalive sends the first handshake on device.Up(). Wait for the
+            // loopback UDP mapping to be listening or the first packet is lost until retry.
+            amneziaWGAdapters.values.forEach { it.launch() }
             runCatching { StrategySnapshotHelper.applyPersistedPin(this) }
             Logs.i(
                 "BoxLifecycleTrace androidId=$diagnosticId profileId=${profile.id} " +
@@ -249,7 +282,7 @@ abstract class BoxInstance(
             }
         }
 
-        for ((port, instance) in externalInstances) {
+        for ((port, instance) in amneziaWGAdapters) {
             runCatching { instance.close() }.onFailure { error ->
                 Logs.w(
                     "BoxLifecycleTrace androidId=$diagnosticId profileId=${profile.id} " +
@@ -259,6 +292,7 @@ abstract class BoxInstance(
                 recordCloseError(error)
             }
         }
+        amneziaWGHandshakes.clear()
 
         cacheFiles.removeAll { it.delete(); true }
 
@@ -294,6 +328,33 @@ abstract class BoxInstance(
         }
 
         closeError?.let { throw it }
+    }
+
+    private fun amneziaWGError(message: String?): String? {
+        val reason = message?.substringAfter("AmneziaWG: ", "") ?: return null
+        val field = reason.removePrefix("invalid ")
+        // Never put key material or arbitrary parameter values in the error shown by the UI.
+        return when (reason) {
+            "invalid private_key" -> app.getString(R.string.amneziawg_invalid_field, "PrivateKey")
+            "invalid public_key" -> app.getString(R.string.amneziawg_invalid_field, "PublicKey")
+            "invalid preshared_key" -> app.getString(R.string.amneziawg_invalid_field, "PresharedKey")
+            "invalid MTU" -> app.getString(R.string.amneziawg_invalid_field, "MTU")
+            "invalid local address", "missing local address" -> app.getString(R.string.amneziawg_invalid_field, "Address")
+            "invalid port or persistent keepalive" -> app.getString(R.string.amneziawg_invalid_port)
+            "nonzero WireGuard reserved bytes are unsupported" -> app.getString(R.string.amneziawg_reserved)
+            "invalid tunnel parameters", "unrecognized tunnel parameter" -> app.getString(R.string.amneziawg_invalid_parameters)
+            else -> if (field in awgParameterNames) app.getString(R.string.amneziawg_invalid_field, field) else null
+        }
+    }
+
+    suspend fun awaitAmneziaWGHandshake(timeoutMillis: Int) = coroutineScope {
+        amneziaWGHandshakes.toList().map { instance ->
+            async(Dispatchers.IO) {
+                check(instance.awaitHandshake(timeoutMillis)) {
+                    app.getString(R.string.amneziawg_handshake_failed)
+                }
+            }
+        }.awaitAll()
     }
 
 }

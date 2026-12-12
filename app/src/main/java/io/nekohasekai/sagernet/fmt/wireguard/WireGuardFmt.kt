@@ -7,6 +7,38 @@ import io.nekohasekai.sagernet.ktx.applyDefaultValues
 import moe.matsuri.nb4a.SingBoxOptions
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.Locale
+
+internal val awgParameterNames = listOf(
+    "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4",
+    "i1", "i2", "i3", "i4", "i5", "header_protection_key",
+)
+
+internal val awgLegacyNumericFields = listOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
+
+private fun WireGuardBean.awgRuntimeParameters(): Map<String, String> = buildMap {
+    val legacyValues = listOf(jc, jmin, jmax, s1, s2, h1, h2, h3, h4)
+    for ((key, value) in awgLegacyNumericFields.zip(legacyValues)) {
+        if (value != null && value.toLong() != 0L) put(key, value.toString())
+    }
+    for (key in awgParameterNames) awgParameters[key]?.let { put(key, it) }
+}
+
+internal fun WireGuardBean.buildAmneziaWGConfig(mappingPort: Int): String = JsonObject().apply {
+    add("addresses", JsonArray().apply { localAddress.listByLineOrComma().forEach { add(it) } })
+    add("dns", JsonArray().apply { tunnelDns.orEmpty().listByLineOrComma().forEach { add(it) } })
+    addProperty("privateKey", privateKey)
+    addProperty("publicKey", peerPublicKey)
+    addProperty("presharedKey", peerPreSharedKey)
+    addProperty("reserved", genReserved(reserved.orEmpty()))
+    addProperty("mtu", mtu)
+    addProperty("port", mappingPort)
+    addProperty("listenPort", listenPort)
+    addProperty("keepalive", persistentKeepaliveInterval)
+    add("parameters", JsonObject().apply {
+        awgRuntimeParameters().forEach { (name, value) -> addProperty(name, value) }
+    })
+}.toString()
 
 private const val BASE64_ALPHABET =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -15,12 +47,12 @@ private class IniSection(val name: String) {
     private val entries = LinkedHashMap<String, MutableList<String>>()
 
     fun add(key: String, value: String) {
-        entries.getOrPut(key) { mutableListOf() }.add(value)
+        entries.getOrPut(key.lowercase(Locale.ROOT)) { mutableListOf() }.add(value)
     }
 
-    operator fun get(key: String): String? = entries[key]?.lastOrNull()
+    operator fun get(key: String): String? = getAll(key)?.lastOrNull()
 
-    fun getAll(key: String): List<String>? = entries[key]
+    fun getAll(key: String): List<String>? = entries[key.lowercase(Locale.ROOT)]
 }
 
 private fun parseIniSections(conf: String): Map<String, List<IniSection>> {
@@ -60,9 +92,8 @@ fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
     val h2 = iface["H2"]?.trim()?.toLongOrNull()
     val h3 = iface["H3"]?.trim()?.toLongOrNull()
     val h4 = iface["H4"]?.trim()?.toLongOrNull()
-    val isAwg = (jc != null && jc > 0) || (s1 != null && s1 > 0) || (s2 != null && s2 > 0)
-            || (h1 != null && h1 > 0) || (h2 != null && h2 > 0) || (h3 != null && h3 > 0) || (h4 != null && h4 > 0)
-            || conf.contains("awg://", ignoreCase = true)
+    val parameters = awgParameterNames.mapNotNull { name -> iface[name]?.let { name to it } }
+    val isAwg = parameters.isNotEmpty()
     val localAddresses = iface.getAll("Address")
         ?.flatMap { value -> value.split(',') }
         ?.map { it.trim() }
@@ -76,6 +107,9 @@ fun parseWireGuardConfig(conf: String): List<WireGuardBean> {
         privateKey = iface["PrivateKey"]?.trim().orEmpty()
         iface["MTU"]?.trim()?.toIntOrNull()?.let { mtu = it }
         listenPort = iface["ListenPort"]?.trim()?.toIntOrNull() ?: 0
+        amneziaWG = isAwg
+        if (isAwg) tunnelDns = iface.getAll("DNS").orEmpty().joinToString(",")
+        awgParameters.putAll(parameters)
         this.jc = jc
         this.jmin = jmin
         this.jmax = jmax
@@ -164,6 +198,10 @@ fun parseWireGuardEndpoint(json: JsonObject): WireGuardBean? {
         h2 = json.longValue("h2") ?: 0L
         h3 = json.longValue("h3") ?: 0L
         h4 = json.longValue("h4") ?: 0L
+        awgParameters.putAll(awgParameterNames.mapNotNull { name ->
+            json.get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.let { name to it }
+        })
+        if (isAwg) tunnelDns = json.listableStrings("dns").orEmpty().joinToString(",")
     }.applyDefaultValues()
 }
 
@@ -289,6 +327,7 @@ fun parseWireGuardLink(link: String): WireGuardBean? {
                 val list = parseWireGuardConfig(decoded)
                 if (list.isNotEmpty()) {
                     val bean = list.first()
+                    bean.amneziaWG = isAwg || bean.amneziaWG
                     if (isAwg && !bean.name.startsWith("[AWG-Compat]")) {
                         bean.name = "[AWG-Compat] ${bean.name}".trim()
                     }
@@ -327,7 +366,11 @@ fun parseWireGuardLink(link: String): WireGuardBean? {
         val h3 = uri.queryParameter("h3")?.toLongOrNull() ?: 0L
         val h4 = uri.queryParameter("h4")?.toLongOrNull() ?: 0L
 
-        val hasAwgParams = isAwg || jc > 0 || s1 > 0 || s2 > 0 || h1 > 0L || h2 > 0L || h3 > 0L || h4 > 0L
+        val parameters = awgParameterNames.mapNotNull { name ->
+            val key = uri.queryParameterNames.firstOrNull { it.equals(name, ignoreCase = true) }
+            key?.let { uri.queryParameter(it)?.trim() }?.takeIf { it.isNotEmpty() }?.let { name to it }
+        }
+        val hasAwgParams = isAwg || parameters.isNotEmpty()
 
         return WireGuardBean().apply {
             name = if (hasAwgParams && !tag.contains("AWG", ignoreCase = true) && !tag.contains("Amnezia", ignoreCase = true)) "[AWG-Compat] $tag" else tag
@@ -339,6 +382,13 @@ fun parseWireGuardLink(link: String): WireGuardBean? {
             this.peerPreSharedKey = psk
             this.mtu = mtu
             this.reserved = reserved
+            amneziaWG = hasAwgParams
+            if (hasAwgParams) {
+                tunnelDns = uri.queryParameter("dns").orEmpty()
+                listenPort = uri.queryParameter("listen_port")?.toIntOrNull() ?: 0
+                persistentKeepaliveInterval = uri.queryParameter("persistent_keepalive")?.toIntOrNull() ?: 0
+                awgParameters.putAll(parameters)
+            }
             this.jc = jc
             this.jmin = jmin
             this.jmax = jmax
@@ -361,7 +411,8 @@ fun WireGuardBean.toUri(): String {
         builder.append(java.net.URLEncoder.encode(privateKey, "UTF-8"))
         builder.append("@")
     }
-    builder.append(serverAddress.orEmpty())
+    val server = serverAddress.orEmpty()
+    builder.append(if (server.contains(':')) "[$server]" else server)
     if (serverPort != null && serverPort > 0) {
         builder.append(":").append(serverPort)
     }
@@ -383,15 +434,16 @@ fun WireGuardBean.toUri(): String {
         params.add("reserved=${java.net.URLEncoder.encode(reserved, "UTF-8")}")
     }
     if (isAwg) {
-        if (jc != null && jc > 0) params.add("jc=$jc")
-        if (jmin != null && jmin > 0) params.add("jmin=$jmin")
-        if (jmax != null && jmax > 0) params.add("jmax=$jmax")
-        if (s1 != null && s1 > 0) params.add("s1=$s1")
-        if (s2 != null && s2 > 0) params.add("s2=$s2")
-        if (h1 != null && h1 > 0L) params.add("h1=$h1")
-        if (h2 != null && h2 > 0L) params.add("h2=$h2")
-        if (h3 != null && h3 > 0L) params.add("h3=$h3")
-        if (h4 != null && h4 > 0L) params.add("h4=$h4")
+        awgRuntimeParameters().forEach { (key, value) ->
+            params.add("$key=${java.net.URLEncoder.encode(value, "UTF-8")}")
+        }
+        if (!tunnelDns.isNullOrBlank()) {
+            params.add("dns=${java.net.URLEncoder.encode(tunnelDns, "UTF-8")}")
+        }
+        if (listenPort != null && listenPort > 0) params.add("listen_port=$listenPort")
+        if (persistentKeepaliveInterval != null && persistentKeepaliveInterval > 0) {
+            params.add("persistent_keepalive=$persistentKeepaliveInterval")
+        }
     }
     builder.append(params.joinToString("&"))
     if (!name.isNullOrBlank()) {
