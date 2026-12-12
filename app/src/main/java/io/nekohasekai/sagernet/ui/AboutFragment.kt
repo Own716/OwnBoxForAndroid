@@ -1,66 +1,60 @@
 package io.nekohasekai.sagernet.ui
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.text.util.Linkify
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.component1
-import androidx.activity.result.component2
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
-import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
-import androidx.recyclerview.widget.RecyclerView
-import com.danielstone.materialaboutlibrary.MaterialAboutFragment
-import com.danielstone.materialaboutlibrary.items.MaterialAboutActionItem
-import com.danielstone.materialaboutlibrary.model.MaterialAboutCard
-import com.danielstone.materialaboutlibrary.model.MaterialAboutList
-import com.google.android.material.card.MaterialCardView
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.databinding.LayoutAboutBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager.loadString
-import io.nekohasekai.sagernet.utils.PackageCache
-import io.nekohasekai.sagernet.widget.ListListener
-import libcore.Libcore
-import moe.matsuri.nb4a.plugin.Plugins
-import androidx.core.net.toUri
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ui.about.AboutProjectFragment
+import io.nekohasekai.sagernet.ui.about.ContributorCloudView
 import io.nekohasekai.sagernet.ui.about.ContributorItem
 import io.nekohasekai.sagernet.ui.about.ContributorRepository
-import moe.matsuri.nb4a.utils.Util
-import org.json.JSONArray
-import org.json.JSONObject
+import io.nekohasekai.sagernet.ui.about.addAboutLink
+import io.nekohasekai.sagernet.ui.about.contributorBadge
+import io.nekohasekai.sagernet.ui.about.showAboutSheet
+import io.nekohasekai.sagernet.ui.about.showCoreDetails
+import io.nekohasekai.sagernet.ui.motion.SmoothMotion
+import io.nekohasekai.sagernet.utils.PackageCache
+import io.nekohasekai.sagernet.widget.ListListener
 import java.io.StringReader
 import java.util.Properties
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import libcore.Libcore
+import moe.matsuri.nb4a.plugin.Plugins
+import moe.matsuri.nb4a.utils.Util
+import org.json.JSONArray
+import org.json.JSONObject
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
@@ -71,384 +65,215 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_about)
+        val background = ContextCompat.getColor(requireContext(), R.color.about_page)
+        toolbar.setTitleTextColor(ContextCompat.getColor(requireContext(), R.color.about_primary))
+        view.setBackgroundColor(background)
+        view.findViewById<View>(R.id.appbar).setBackgroundColor(background)
         binding.aboutHeroVersion.text = SagerNet.appVersionNameForDisplay
 
-        binding.license.maxLines = LICENSE_COLLAPSED_MAX_LINES
-        var isLicenseExpanded = false
-        binding.licenseToggle.setOnClickListener {
-            val scrollY = binding.aboutScroll.scrollY
-            isLicenseExpanded = !isLicenseExpanded
-            binding.license.maxLines = if (isLicenseExpanded) {
-                Int.MAX_VALUE
-            } else {
-                LICENSE_COLLAPSED_MAX_LINES
-            }
-            binding.licenseIndicator.text = if (isLicenseExpanded) "▲" else "▼"
-            binding.aboutScroll.doOnPreDraw {
-                binding.aboutScroll.scrollTo(0, scrollY)
+        binding.aboutHeroVersion.setOnClickListener {
+            requireContext().launchCustomTab("https://github.com/Own716/OwnBoxForAndroid/releases")
+        }
+        if (savedInstanceState == null && SmoothMotion.isEnabled()) {
+            binding.aboutLogo.apply {
+                scaleX = 0.91f
+                scaleY = 0.91f
+                alpha = 0f
+                animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).start()
             }
         }
 
-        binding.contributorsCard.apply {
-            strokeWidth = resources.getDimensionPixelSize(R.dimen.card_stroke_width)
-            strokeColor = ContextCompat.getColor(requireContext(), R.color.card_stroke)
-            radius = resources.getDimension(R.dimen.card_corner_radius)
-            cardElevation = 0f
+        binding.aboutLinks.apply {
+            addAboutLink(R.drawable.ic_about_source, getString(R.string.about_source), "GitHub", external = true) {
+                context.launchCustomTab("https://github.com/Own716/OwnBoxForAndroid")
+            }
+            addAboutLink(R.drawable.ic_about_channel, getString(R.string.about_channel), external = true) {
+                context.launchCustomTab("https://t.me/OwnBoxs")
+            }
+            addAboutLink(R.drawable.ic_about_license, getString(R.string.about_license), getString(R.string.about_gpl)) {
+                showLicense(it)
+            }
         }
-        binding.contributorsCloud.onContributorClick = { item, bitmap ->
-            showContributorDetailDialog(item, bitmap)
+        binding.aboutBattery.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.fromParts("package", app.packageName, null)))
+        }
+
+        binding.contributorsCloud.onContributorClick = { item, index, anchor ->
+            showContributorDetailDialog(item, index, anchor, binding.contributorsCloud)
         }
 
         val appCtx = requireContext().applicationContext
-        binding.contributorsRefresh.setOnClickListener {
-            binding.contributorsRefresh.isEnabled = false
-            binding.contributorsRefresh.text = getString(R.string.contributors_refreshing)
-            runOnIoDispatcher {
-                val remote = ContributorRepository.refreshRemoteIfNeeded(appCtx, force = true)
-                if (remote != null) {
-                    val randomized = pinnedShuffle(remote)
-                    onMainDispatcher {
-                        if (isAdded && view != null) {
-                            binding.contributorsCard.isVisible = true
-                            binding.contributorsCloud.setContributors(randomized)
-                            Toast.makeText(
-                                requireContext(),
-                                R.string.contributors_refreshed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                    loadContributorAvatars(appCtx, binding, randomized, cachedOnly = true)
-                    loadContributorAvatars(appCtx, binding, randomized, forceRefresh = true)
-                } else {
-                    onMainDispatcher {
-                        if (isAdded && view != null) {
-                            Toast.makeText(
-                                requireContext(),
-                                R.string.contributors_refresh_failed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
-                onMainDispatcher {
-                    if (isAdded && view != null) {
-                        binding.contributorsRefresh.isEnabled = true
-                        binding.contributorsRefresh.text =
-                            getString(R.string.contributors_refresh)
-                    }
-                }
-            }
-        }
-
-        if (savedInstanceState == null) {
-            childFragmentManager.beginTransaction()
-                .replace(R.id.about_fragment_holder, AboutContent())
-                .replace(R.id.about_project_holder, AboutProjectFragment())
-                .commitAllowingStateLoss()
-        }
-
-        runOnDefaultDispatcher {
-            val initial = ContributorRepository.loadInitial(appCtx)
-            if (initial.isNotEmpty()) {
-                val randomized = pinnedShuffle(initial)
-                onMainDispatcher {
-                    if (!isAdded || view == null) return@onMainDispatcher
-                    binding.contributorsCard.isVisible = true
-                    binding.contributorsCloud.setContributors(randomized)
-                }
-                loadContributorAvatars(appCtx, binding, randomized, cachedOnly = true)
-                loadContributorAvatars(appCtx, binding, randomized)
-            }
-
-            runOnIoDispatcher {
-                val remote = ContributorRepository.refreshRemoteIfNeeded(appCtx) ?: return@runOnIoDispatcher
-                if (remote != initial) {
-                    val randomized = pinnedShuffle(remote)
-                    onMainDispatcher {
-                        if (!isAdded || view == null) return@onMainDispatcher
-                        binding.contributorsCard.isVisible = true
-                        binding.contributorsCloud.setContributors(randomized)
-                    }
-                    loadContributorAvatars(appCtx, binding, randomized)
-                }
-            }
-        }
-
-        runOnDefaultDispatcher {
-            val license = view.context.assets.open("LICENSE").bufferedReader().readText()
-            onMainDispatcher {
-                binding.license.text = license
-                Linkify.addLinks(binding.license, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
-            }
-        }
-    }
-
-    /**
-     * First [PINNED_CONTRIBUTORS] entries keep their list order (core maintainer
-     * in the center, the next ones around them); the rest are shuffled.
-     */
-    private fun pinnedShuffle(items: List<ContributorItem>): List<ContributorItem> =
-        items.take(PINNED_CONTRIBUTORS) + items.drop(PINNED_CONTRIBUTORS).shuffled()
-
-    private suspend fun loadContributorAvatars(
-        appCtx: Context,
-        binding: LayoutAboutBinding,
-        items: List<ContributorItem>,
-        forceRefresh: Boolean = false,
-        cachedOnly: Boolean = false,
-    ) {
-        val client = if (cachedOnly) null else ContributorRepository.newAvatarHttpClient()
-        val semaphore = Semaphore(AVATAR_PARALLELISM)
-        coroutineScope {
-            val jobs = items.map { item ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val bmp = if (cachedOnly) {
-                            ContributorRepository.loadCachedAvatarBitmap(appCtx, item)
-                        } else {
-                            ContributorRepository.loadAvatarBitmap(
-                                appCtx,
-                                item,
-                                forceRefresh = forceRefresh,
-                                client = client,
-                            )
-                        } ?: return@withPermit
-                        onMainDispatcher {
-                            if (isAdded && view != null) {
-                                binding.contributorsCloud.updateAvatar(item.name, bmp)
+        val scope = viewLifecycleOwner.lifecycleScope
+        var manuallyRefreshed = false
+        var portraitJob: Job? = null
+        fun populate(items: List<ContributorItem>, force: Boolean) {
+            val randomized = items.take(PINNED_CONTRIBUTORS) + items.drop(PINNED_CONTRIBUTORS).shuffled()
+            binding.contributorsCard.isVisible = randomized.isNotEmpty()
+            binding.contributorsCloud.setContributors(randomized)
+            portraitJob?.cancel()
+            portraitJob = scope.launch(Dispatchers.IO) {
+                val client = ContributorRepository.newAvatarHttpClient()
+                val slots = Semaphore(8)
+                try {
+                    // Repaint both rows from cache before slow requests can occupy the download slots.
+                    for (cachedOnly in listOf(true, false)) {
+                        coroutineScope {
+                            randomized.forEach { item ->
+                                launch avatar@{
+                                    val image = slots.withPermit {
+                                        if (cachedOnly) ContributorRepository.loadCachedAvatarBitmap(appCtx, item)
+                                        else ContributorRepository.loadAvatarBitmap(appCtx, item, force, client)
+                                    } ?: return@avatar
+                                    withContext(Dispatchers.Main) {
+                                        binding.contributorsCloud.updateAvatar(item, image)
+                                    }
+                                }
                             }
                         }
                     }
+                } finally {
+                    runCatching { client.close() }
                 }
             }
-            // A single stuck download must not hold the whole batch (or the
-            // refresh button) hostage; late finishers still update the wall.
-            withTimeoutOrNull(AVATAR_BATCH_TIMEOUT_MS) { jobs.awaitAll() }
+        }
+        binding.contributorsRefresh.setOnClickListener {
+            manuallyRefreshed = true
+            binding.contributorsRefresh.isVisible = false
+            binding.contributorsProgress.isVisible = true
+            scope.launch {
+                try {
+                    val remote = withContext(Dispatchers.IO) {
+                        ContributorRepository.refreshRemoteIfNeeded(appCtx, force = true)
+                    }
+                    if (remote != null) populate(remote, force = true)
+                    val message = if (remote != null) R.string.contributors_refreshed
+                        else R.string.contributors_refresh_failed
+                    Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show()
+                } finally {
+                    binding.contributorsProgress.isVisible = false
+                    binding.contributorsRefresh.isVisible = true
+                }
+            }
+        }
+        scope.launch {
+            val initial = withContext(Dispatchers.IO) { ContributorRepository.loadInitial(appCtx) }
+            if (initial.isNotEmpty()) populate(initial, force = false)
+            val remote = withContext(Dispatchers.IO) {
+                ContributorRepository.refreshRemoteIfNeeded(appCtx)
+            }
+            if (!manuallyRefreshed && remote != null && remote != initial) populate(remote, force = false)
         }
     }
 
-    private fun showContributorDetailDialog(item: ContributorItem, bitmap: Bitmap?) {
-        val ctx = context ?: return
+    override fun onResume() {
+        super.onResume()
+        val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        requireView().findViewById<View>(R.id.about_battery).isVisible =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !pm.isIgnoringBatteryOptimizations(app.packageName)
+    }
+
+    private fun showLicense(anchor: View) {
+        val ctx = anchor.context
+        viewLifecycleOwner.lifecycleScope.launch {
+            val license = withContext(Dispatchers.IO) {
+                ctx.assets.open("LICENSE").bufferedReader().use { it.readText() }
+            }
+            val content = TextView(ctx).apply {
+                text = license
+                textSize = 13f
+                setTextIsSelectable(true)
+                setTextColor(ctx.getColorAttr(android.R.attr.textColorPrimary))
+                setLineSpacing(0f, 1.25f)
+                Linkify.addLinks(this, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
+            }
+            ctx.showAboutSheet(anchor, content, getString(R.string.about_license))
+        }
+    }
+
+    private fun showContributorDetailDialog(
+        item: ContributorItem, index: Int, anchor: View, wall: ContributorCloudView,
+    ) {
+        val ctx = anchor.context
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val padH = dp2px(24)
-            val padTop = dp2px(20)
-            val padBottom = dp2px(8)
-            setPadding(padH, padTop, padH, padBottom)
         }
-
-        if (bitmap != null) {
-            val avatarPx = dp2px(68)
-            val avatarView = ImageView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(avatarPx, avatarPx).apply {
-                    bottomMargin = dp2px(12)
-                }
-                setImageBitmap(ContributorRepository.createCircularBitmap(bitmap, avatarPx))
-            }
-            container.addView(avatarView)
-        }
-
-        val nameView = TextView(ctx).apply {
+        val size = dp2px(72)
+        val avatar = anchor.contributorBadge(item, index, size)
+        container.addView(avatar, LinearLayout.LayoutParams(size, size).apply {
+            bottomMargin = dp2px(14)
+        })
+        container.addView(TextView(ctx).apply {
             text = item.name
-            textSize = 17f
+            textSize = 19f
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(ctx.getColorAttr(android.R.attr.textColorPrimary))
             gravity = Gravity.CENTER
+        })
+        if (item.role.isNotBlank()) container.addView(TextView(ctx).apply {
+            text = item.role
+            setPadding(0, dp2px(6), 0, 0)
+            textSize = 14f
+            setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
+            gravity = Gravity.CENTER
+        })
+        fun render(bitmap: Bitmap) {
+            avatar.text = ""
+            avatar.background = ContributorRepository.createCircularBitmap(bitmap, size).toDrawable(resources)
         }
-        container.addView(nameView)
-
-        val roleText = item.role.trim()
-        if (roleText.isNotEmpty()) {
-            val metaView = TextView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    topMargin = dp2px(6)
-                }
-                text = roleText
-                textSize = 13.5f
-                setTextColor(ctx.getColorAttr(android.R.attr.textColorSecondary))
-                gravity = Gravity.CENTER
-            }
-            container.addView(metaView)
-        }
-
-        MaterialAlertDialogBuilder(ctx).apply {
-            setView(container)
-            setPositiveButton(R.string.close, null)
-        }.show()
+        wall.avatarFor(item)?.let(::render)
+        wall.onAvatarReady = { updated, image -> if (updated == item) render(image) }
+        ctx.showAboutSheet(anchor, container).setOnDismissListener { wall.onAvatarReady = null }
     }
 
     companion object {
-        private const val LICENSE_COLLAPSED_MAX_LINES = 8
         private const val PINNED_CONTRIBUTORS = 6
-        private const val AVATAR_PARALLELISM = 8
-        private const val AVATAR_BATCH_TIMEOUT_MS = 20_000L
-
-        internal fun applyOwnBoxAboutCardListStyle(fragment: MaterialAboutFragment, view: View) {
-            val ctx = fragment.context ?: return
-            view.layoutParams = (view.layoutParams ?: ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )).apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-            view.findViewById<RecyclerView>(R.id.mal_recyclerview)?.apply {
-                isNestedScrollingEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
-                layoutParams = (layoutParams ?: ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )).apply {
-                    height = ViewGroup.LayoutParams.WRAP_CONTENT
-                }
-
-                val cardStrokeWidth = ctx.resources.getDimensionPixelSize(R.dimen.card_stroke_width)
-                val cardStrokeColor = ContextCompat.getColor(ctx, R.color.card_stroke)
-                val cardCornerRadius = ctx.resources.getDimension(R.dimen.card_corner_radius)
-                fun applyApplicationCardStyle(child: View) {
-                    (child as? MaterialCardView)?.apply {
-                        strokeWidth = cardStrokeWidth
-                        strokeColor = cardStrokeColor
-                        radius = cardCornerRadius
-                        cardElevation = 0f
-                    }
-                }
-
-                addOnChildAttachStateChangeListener(
-                    object : RecyclerView.OnChildAttachStateChangeListener {
-                        override fun onChildViewAttachedToWindow(child: View) {
-                            applyApplicationCardStyle(child)
-                        }
-
-                        override fun onChildViewDetachedFromWindow(child: View) = Unit
-                    }
-                )
-                for (index in 0 until childCount) {
-                    applyApplicationCardStyle(getChildAt(index))
-                }
-            }
-        }
     }
 
-    class AboutContent : MaterialAboutFragment() {
+    class AboutContent : Fragment() {
 
-        val requestIgnoreBatteryOptimizations = registerForActivityResult(
-            ActivityResultContracts.StartActivityForResult()
-        ) { (resultCode, _) ->
-            if (resultCode == Activity.RESULT_OK) {
-                parentFragmentManager.beginTransaction()
-                    .replace(R.id.about_fragment_holder, AboutContent())
-                    .commitAllowingStateLoss()
-            }
-        }
-
-        override fun getMaterialAboutList(activityContext: Context): MaterialAboutList {
-            return MaterialAboutList.Builder()
-                .addCard(
-                    MaterialAboutCard.Builder()
-                        .outline(true)
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .icon(R.drawable.ic_baseline_update_24)
-                                .text(R.string.app_version)
-                                .subText(SagerNet.appVersionNameForDisplay)
-                                .setOnClickAction {
-                                    requireContext().launchCustomTab(
-                                        "https://github.com/Own716/OwnBoxForAndroid/releases"
-                                    )
-                                }
-                                .build())
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .text(R.string.check_update_release)
-                                .setOnClickAction {
-                                    checkUpdate(targetIsPreview = false)
-                                }
-                                .build())
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .text(R.string.check_update_preview)
-                                .setOnClickAction {
-                                    checkUpdate(targetIsPreview = true)
-                                }
-                                .build())
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .icon(R.drawable.ic_baseline_layers_24)
-                                .text(getString(R.string.version_x, "sing-box"))
-                                .subText(Libcore.versionBox().lineSequence().firstOrNull().orEmpty())
-                                .setOnClickAction {
-                                    val host = activity ?: return@setOnClickAction
-                                    MaterialAlertDialogBuilder(host)
-                                        .setTitle(getString(R.string.version_x, "sing-box"))
-                                        .setMessage(Libcore.versionBox().lineSequence().joinToString("\n") { it.replace(",", ", ") })
-                                        .setPositiveButton(android.R.string.ok, null)
-                                        .show()
-                                }
-                                .build())
-                        .apply {
-                            PackageCache.awaitLoadSync()
-                            for ((_, pkg) in PackageCache.installedPluginPackages) {
-                                try {
-                                    val pluginId =
-                                        pkg.providers?.get(0)?.loadString(Plugins.METADATA_KEY_ID)
-                                    if (pluginId.isNullOrBlank()) continue
-                                    addItem(
-                                        MaterialAboutActionItem.Builder()
-                                            .icon(R.drawable.ic_baseline_nfc_24)
-                                            .text(
-                                                getString(
-                                                    R.string.version_x,
-                                                    pluginId
-                                                ) + " (${Plugins.displayExeProvider(pkg.packageName)})"
-                                            )
-                                            .subText("v" + pkg.versionName)
-                                            .setOnClickAction {
-                                                startActivity(Intent().apply {
-                                                    action =
-                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-                                                    data = Uri.fromParts(
-                                                        "package", pkg.packageName, null
-                                                    )
-                                                })
-                                            }
-                                            .build())
-                                } catch (e: Exception) {
-                                    Logs.w(e)
-                                }
-                            }
-                        }
-                        .apply {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
-                                if (!pm.isIgnoringBatteryOptimizations(app.packageName)) {
-                                    addItem(
-                                        MaterialAboutActionItem.Builder()
-                                            .icon(R.drawable.ic_baseline_running_with_errors_24)
-                                            .text(R.string.ignore_battery_optimizations)
-                                            .subText(R.string.ignore_battery_optimizations_sum)
-                                            .setOnClickAction {
-                                                requestIgnoreBatteryOptimizations.launch(
-                                                    Intent(
-                                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                                        "package:${app.packageName}".toUri()
-                                                    )
-                                                )
-                                            }
-                                            .build())
-                                }
-                            }
-                        }
-                        .build())
-                .build()
-        }
+        override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) =
+            LinearLayout(inflater.context).apply { orientation = LinearLayout.VERTICAL }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            applyOwnBoxAboutCardListStyle(this, view)
+            val list = view as LinearLayout
+            for (preview in listOf(isPreview, !isPreview)) {
+                list.addAboutLink(
+                    if (preview) R.drawable.ic_about_preview else R.drawable.ic_about_release,
+                    getString(if (preview) R.string.check_update_preview else R.string.check_update_release),
+                    if (preview == isPreview) getString(R.string.about_current_channel) else "",
+                ) { checkUpdate(targetIsPreview = preview) }
+            }
+            val info = Libcore.versionBox()
+            list.addAboutLink(R.drawable.ic_about_core, getString(R.string.about_core),
+                info.lineSequence().first().substringAfter(":").trim()
+            ) { anchor -> anchor.context.showCoreDetails(anchor, info) }
+
+            viewLifecycleOwner.lifecycleScope.launch {
+                val plugins = withContext(Dispatchers.IO) {
+                    PackageCache.awaitLoadSync()
+                    PackageCache.installedPluginPackages.values.mapNotNull { pkg ->
+                        try {
+                            val id = pkg.providers?.firstOrNull()?.loadString(Plugins.METADATA_KEY_ID)
+                            if (id.isNullOrBlank()) null else id to pkg
+                        } catch (e: Exception) {
+                            Logs.w(e)
+                            null
+                        }
+                    }
+                }
+                for ((id, pkg) in plugins) {
+                    list.addAboutLink(R.drawable.ic_baseline_nfc_24,
+                        getString(R.string.version_x, id) + " (" + Plugins.displayExeProvider(pkg.packageName) + ")",
+                        "v" + pkg.versionName, external = true
+                    ) {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", pkg.packageName, null)))
+                    }
+                }
+            }
         }
 
         fun checkUpdate(targetIsPreview: Boolean = false) {

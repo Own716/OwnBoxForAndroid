@@ -15,6 +15,14 @@ import java.util.Properties
 class AboutUpdateCheckTest {
 
     @Test
+    fun formalBuildSupersedesAllDecemberFirstPreviews() {
+        assertTrue(AboutFragment.AboutContent.compareVersionNames("v26.12.12", "26.12.1.71-preview") > 0)
+        assertTrue(AboutFragment.AboutContent.compareVersionNames("v26.12.1.71-preview", "26.12.12") < 0)
+        assertTrue(AboutFragment.AboutContent.compareVersionNames("v26.12.12.1-preview", "26.12.12") > 0)
+    }
+
+
+    @Test
     fun compareVersionNames_ordersFormalAndPreviewReliably() {
         assertTrue(AboutFragment.AboutContent.compareVersionNames("v26.12.1", "26.11.24") > 0)
         assertTrue(AboutFragment.AboutContent.compareVersionNames("v26.12.1", "26.11.24.29-preview") > 0)

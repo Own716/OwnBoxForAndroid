@@ -1,0 +1,11 @@
+<resources>
+    <color name="about_close_bg">#e3efff</color>
+    <color name="about_close_text">#2362be</color>
+    <color name="about_inset">#f2f5f9</color>
+    <color name="about_page">#F3F5F9</color>
+    <color name="about_card">#FFFFFF</color>
+    <color name="about_primary">#192638</color>
+    <color name="about_secondary">#627084</color>
+    <color name="about_icon">#465971</color>
+    <color name="about_line">#E9EDF2</color>
+</resources>

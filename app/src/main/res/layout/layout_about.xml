@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <include
-        layout="@layout/layout_appbar"
+    <include layout="@layout/layout_appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
@@ -19,89 +17,78 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingBottom="20dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="108dp"
+                android:importantForAccessibility="noHideDescendants">
+
+                <io.nekohasekai.sagernet.ui.about.AboutWaveView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <ImageView
+                    android:id="@+id/about_logo"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_about_logo"
+                    android:clipToOutline="true"
+                    android:elevation="7dp"
+                    android:src="@drawable/ic_launcher_foreground" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:layoutDirection="ltr">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="-0.02"
+                    android:text="@string/app_name"
+                    android:textColor="@color/about_primary"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    style="@style/OwnBoxAboutCaption"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/about_for_android"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/about_hero_version"
+                style="@style/OwnBoxAboutCaption"
+                android:background="?attr/selectableItemBackground"
+                android:drawableEnd="@drawable/ic_chevron_right_24"
+                android:drawablePadding="3dp"
+                android:minHeight="48dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="8dp"
+                android:textSize="14sp" />
 
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/title_card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginRight="8dp"
-                app:cardCornerRadius="@dimen/card_corner_radius"
-                android:clickable="true"
-                android:focusable="true">
+                style="@style/OwnBoxAboutPanel"
+                android:layout_marginTop="6dp">
 
-                <LinearLayout
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/about_fragment_holder"
+                    android:name="io.nekohasekai.sagernet.ui.AboutFragment$AboutContent"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="18dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_marginEnd="14dp"
-                            android:importantForAccessibility="no"
-                            android:src="@mipmap/ic_launcher" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="@string/app_name_long"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="20sp" />
-
-                            <TextView
-                                android:id="@+id/about_hero_version"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="?attr/textAppearanceBody2"
-                                android:textColor="?android:attr/textColorSecondary" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="@string/app_desc"
-                        android:textAppearance="?attr/textAppearanceBody2"
-                        android:textColor="?android:textColorSecondary" />
-
-                </LinearLayout>
-
+                    android:layout_height="wrap_content" />
             </com.google.android.material.card.MaterialCardView>
-
-            <androidx.coordinatorlayout.widget.CoordinatorLayout
-                android:id="@+id/about_fragment_holder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/contributors_card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginRight="8dp"
-                android:layout_marginBottom="4dp"
+                style="@style/OwnBoxAboutPanel"
                 android:visibility="gone">
 
                 <LinearLayout
@@ -113,118 +100,94 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="14dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="4dp">
+                        android:paddingStart="17dp"
+                        android:paddingEnd="6dp"
+                        android:paddingTop="6dp">
 
                         <TextView
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:text="@string/contributors_title"
-                            android:textAppearance="?attr/textAppearanceSubtitle2" />
+                            android:textColor="@color/about_primary"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/contributors_hint"
-                            android:textColor="?android:textColorSecondary"
-                            android:textSize="12sp" />
+                            style="@style/OwnBoxAboutCaption"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:gravity="start"
+                            android:layout_marginStart="10dp"
+                            android:text="@string/about_thanks" />
 
-                        <TextView
-                            android:id="@+id/contributors_refresh"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:paddingStart="8dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="4dp"
-                            android:text="@string/contributors_refresh"
-                            android:textColor="?attr/colorPrimary"
-                            android:textSize="12sp" />
+                        <FrameLayout
+                            android:layout_width="48dp"
+                            android:layout_height="48dp">
 
+                            <ImageButton
+                                android:id="@+id/contributors_refresh"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/contributors_refresh"
+                                android:padding="13dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_about_refresh" />
+
+                            <ProgressBar
+                                android:id="@+id/contributors_progress"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@string/contributors_refreshing"
+                                android:visibility="gone" />
+                        </FrameLayout>
                     </LinearLayout>
 
                     <io.nekohasekai.sagernet.ui.about.ContributorCloudView
                         android:id="@+id/contributors_cloud"
+                        android:layout_marginTop="7dp"
                         android:layout_width="match_parent"
-                        android:layout_marginTop="6dp"
-                        android:layout_marginBottom="8dp"
                         android:layout_height="wrap_content" />
 
+                    <TextView
+                        style="@style/OwnBoxAboutCaption"
+                        android:layout_gravity="center"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/contributors_hint" />
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
-
-            <androidx.coordinatorlayout.widget.CoordinatorLayout
-                android:id="@+id/about_project_holder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:layout_marginRight="8dp"
-                android:layout_marginBottom="8dp">
-
+                style="@style/OwnBoxAboutPanel">
                 <LinearLayout
+                    android:id="@+id/about_links"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:id="@+id/license_toggle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:contentDescription="@string/license"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/license"
-                            android:textAppearance="?attr/textAppearanceSubtitle2" />
-
-                        <TextView
-                            android:id="@+id/license_indicator"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center"
-                            android:text="▼"
-                            android:textAppearance="?attr/textAppearanceSubtitle2" />
-
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/license"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:textAppearance="?attr/textAppearanceBody2"
-                        android:textColor="?android:textColorSecondary"
-                        android:textIsSelectable="true"
-                        android:textSize="12sp" />
-
-                </LinearLayout>
-
+                    android:orientation="vertical" />
             </com.google.android.material.card.MaterialCardView>
 
+            <TextView
+                android:id="@+id/about_battery"
+                style="@style/OwnBoxAboutCaption"
+                android:layout_marginTop="10dp"
+                android:background="?attr/selectableItemBackground"
+                android:drawableStart="@drawable/ic_about_battery"
+                android:drawablePadding="4dp"
+                android:minHeight="48dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/ignore_battery_optimizations"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView
+                style="@style/OwnBoxAboutCaption"
+                android:layout_marginTop="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/about_tagline" />
         </LinearLayout>
-
     </androidx.core.widget.NestedScrollView>
-
-
 </LinearLayout>

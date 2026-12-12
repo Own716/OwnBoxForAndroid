@@ -1,0 +1,23 @@
+<resources>
+    <style name="OwnBoxAboutPanel" parent="Widget.MaterialComponents.CardView">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="cardCornerRadius">22dp</item>
+        <item name="cardBackgroundColor">@color/about_card</item>
+        <item name="cardElevation">0.6dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+    <style name="OwnBoxAboutCaption">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/about_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <string name="about_for_android" translatable="false">for Android</string>
+    <string name="about_gpl" translatable="false">GPL v3</string>
+</resources>

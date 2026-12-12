@@ -8,7 +8,7 @@
   </picture>
   <h1>OwnBox for Android</h1>
   <p><strong>把连接、路由与诊断，收进一个简洁的 Android 客户端。</strong></p>
-  <p>基于 sing-box 的 Android 网络工具、代理配置客户端与网络诊断工具。</p>
+  <p>管理节点与订阅，按应用和规则分流，测试直连与代理网络。</p>
   <p>
     <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/v/release/Own716/OwnBoxForAndroid?display_name=tag&style=flat-square&color=20BFD0" alt="GitHub Release" /></a>
     <a href="https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-64748B?style=flat-square" alt="GPL-3.0 License" /></a>
@@ -19,7 +19,7 @@
     <a href="https://ownbox.pages.dev">项目官网</a> ·
     <a href="https://github.com/Own716/OwnBoxForAndroid">GitHub 仓库</a> ·
     <a href="https://t.me/OwnBoxs">Telegram 社区</a> ·
-    <a href="https://github.com/Own716/OwnBoxForAndroid/releases">下载 Releases</a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/releases/latest">下载正式版</a>
   </p>
 </div>
 
@@ -87,6 +87,12 @@
 
 OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不提供代理节点**。用户需要自行准备合法、可信的服务配置。
 
+### [v26.12.12 正式版](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.12.12)
+
+本版使用 **sing-box v1.15.0-beta.1**，新增独立的 AmneziaWG 引擎和内置 ShadowsocksR 支持。网速测试可以一键切换直连与当前代理，规则匹配追踪可解释域名和 IP 的路由结果。首页首个分组向右滑即可打开侧栏，进入「关于」可查看内核详情、贡献者及开源许可。
+
+[下载最新正式版](https://github.com/Own716/OwnBoxForAndroid/releases/latest) · [完整更新日志](CHANGELOG.md) · [查看全部版本](https://github.com/Own716/OwnBoxForAndroid/releases)
+
 ### 项目入口
 
 | 资源 | 地址 |
@@ -103,11 +109,11 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
   <tr>
     <td width="50%" valign="top">
       <strong>连接与速度测试</strong><br />
-      <sub>节点延迟检测、分组 URL 测试与带宽测试入口，帮助观察连接表现。</sub>
+      <sub>支持 URL 测试、TCP Ping、网速测试和局域网 iPerf3。可查看下载、上传、延迟、抖动及历史结果。</sub>
     </td>
     <td width="50%" valign="top">
       <strong>网络诊断中心</strong><br />
-      <sub>按类别检查常见 AI、流媒体、社交及开发服务的网络连通状态，并支持单项或批量重测。</sub>
+      <sub>检查常用服务连通性，查询节点入口与落地 IP，使用 DNS 查询、路由追踪和 NAT 检测定位问题。</sub>
     </td>
   </tr>
   <tr>
@@ -127,7 +133,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
     </td>
     <td width="50%" valign="top">
       <strong>策略组与连接管理</strong><br />
-      <sub>支持自动选择策略组、实时监控与手动锁定，并提供原生「分流连接」监控、智能启停与订阅 HWID 支持。</sub>
+      <sub>支持自动选择、故障转移和手动锁定，可查看代理链路、分流连接和策略组实时状态。</sub>
     </td>
   </tr>
 </table>
@@ -153,7 +159,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 4. 首次启动并导入自己的节点或订阅配置。建立 VPN 连接时，按系统弹窗授予 VPN 连接权限。
 5. 如遇到连接问题，先运行节点测试或网络诊断，再按下方说明提交反馈。
 
-> **版本说明（截至 2026-11-24）：** GitHub 最新正式 Release 为 `v26.11.24`，内核配置为 `sing-box v1.15.0-alpha.13`。普通用户建议直接以 Releases 页面标记的正式版本为准。
+> 从旧版本升级前，建议先备份配置。发布页提供各架构 APK 和 sha256sums.txt，可用于核对下载文件。
 
 ## 使用与问题反馈
 
@@ -195,7 +201,8 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
   ### Key capabilities
 
-  - **Connection testing:** node latency checks, URL-based group tests and bandwidth test entry points.
+  - **Protocols** include a dedicated AmneziaWG engine and built-in ShadowsocksR support.
+  - **Connection tests** include URL latency checks, TCP Ping, direct and proxied speed tests, and local iPerf3 measurements.
   - **Network diagnostics:** categorized connectivity checks for selected AI, streaming, social and developer services, with individual and batch retesting.
   - **Routing:** application-, domain- and IP-based routing configuration, editable rules, remote/local rule sets and per-app proxy controls.
   - **Strategy groups & live connections:** unified auto-select engine (fastest/most stable, priority tiers, and failover), built-in strategy monitor with manual pinning, and optional native real-time connections monitor.
@@ -206,7 +213,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
   Get the current official build from [GitHub Releases](https://github.com/Own716/OwnBoxForAndroid/releases/latest). Choose the APK matching your device ABI. The repository's current formal release page provides ARM64, armeabi-v7a, x86_64 and x86 packages.
 
-  The latest formal release is `v26.11.24` as of November 24, 2026 (powered by `sing-box v1.15.0-alpha.13`). Refer to the Releases page for the build intended for general use.
+  [Stable release v26.12.12](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.12.12) uses **sing-box v1.15.0-beta.1**. Swipe right from the first group to open the drawer. The redesigned About screen shows the installed version, active update channel, core details, contributors and license.
 
   ### Important notes
 
