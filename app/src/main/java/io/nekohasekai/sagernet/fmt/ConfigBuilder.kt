@@ -341,6 +341,8 @@ internal fun buildAutoSelectOutbound(
     tolerance = balancer.calculateToleranceMs().coerceIn(0L, 65535L).toInt()
     interrupt_exist_connections = balancer.interruptOnSwitch
     learn_from_connections = balancer.learnFromConnections
+    site_memory = balancer.siteMemory
+    site_memory_minutes = balancer.siteMemoryMinutes.coerceIn(1, 1440)
     if (balancer.isFallbackMode()) {
         fallback_auto_revert = balancer.fallbackAutoRevert
         fallback_max_fails = balancer.fallbackMaxFails.coerceIn(1, 20)

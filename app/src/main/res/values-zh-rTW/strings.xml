@@ -524,8 +524,8 @@
     <string name="please_update">您的 APP (%s) 太舊了喵，%s 再不更新就沒的用了喵～</string>
     <string name="please_update_force">您的 APP (%s) 版本過舊，已於 %s 停止工作，請立即升級。</string>
     <string name="connection_test_delete_unavailable">清理不可用配置</string>
-    <string name="hide_unavailable_profiles">自動隱藏失效節點</string>
-    <string name="hide_unavailable_profiles_sum">延遲測試失敗或超時的節點將在列表中自動軟隱藏，重新測試聯通後自動恢復</string>
+    <string name="hide_unavailable_profiles">自動隱藏失效設定</string>
+    <string name="hide_unavailable_profiles_sum">測試失敗的設定會隱藏，仍參加下次全組測試，測通後自動恢復。</string>
     <string name="move">移動</string>
     <string name="exe_prefer_provider">首選外掛提供者</string>
     <string name="create_shortcut">建立快捷方式</string>
@@ -1032,7 +1032,7 @@
     <string name="balancer_interrupt_on_failback">移回時中斷連線</string>
     <string name="balancer_interrupt_on_failback_sum">僅優先順序生效。關：已開啟的連線留在原配置上，只有新連線移至更高順位。開：所有連線立即移動。</string>
     <string name="balancer_learn_from_connections">從真實連線中學習</string>
-    <string name="balancer_learn_from_connections_sum">記住每個網站上次可用的配置，並暫時避開對它失敗的配置（約 10 分鐘後自動恢復嘗試）；當目前使用中配置連續建立真實連線失敗時也會主動切換備用配置，不影響分流規則、檢查間隔或切換容差。</string>
+    <string name="balancer_learn_from_connections_sum">用真實連線結果評估節點品質。關閉後仍保留基本故障切換。</string>
     <string name="balancer_site_sticky_minutes">網站選擇記憶時長</string>
     <string name="balancer_balance_mode_title">模式</string>
     <string name="balancer_balance_mode_timed">按時間輪換 (保持會話穩定)</string>
@@ -1061,7 +1061,7 @@
     <string name="strategy_header_counts">%1$d個配置: %2$d個可用</string>
     <string name="strategy_meta_last_check">上次檢查輪次%s。</string>
     <string name="strategy_meta_next_check">%d秒後下次檢查。</string>
-    <string name="strategy_meta_learned_sites">正在從真實連線中學習: %d個網站記住了配置。</string>
+    <string name="strategy_meta_learned_sites">已記住 %d 個網站的節點</string>
     <string name="strategy_meta_last_switch">上次切換%1$s(%2$s)。</string>
     <string name="strategy_meta_last_switch_no_reason">上次切換%s。</string>
     <string name="strategy_role_carrying_traffic">正在承載流量</string>
@@ -1100,4 +1100,13 @@
     <string name="strategy_sort_latency_asc">排序：延遲升序</string>
     <string name="strategy_sort_default">排序：策略順位</string>
     <string name="strategy_check_done">檢查完成：%1$d 個中 %2$d 個可用</string>
+    <string name="balancer_site_memory">網站記憶</string>
+    <string name="balancer_site_memory_summary">按網站記住本組可用節點，暫時避開對該網站失效的節點。關閉並套用後清除本組網站記憶。</string>
+    <string name="balancer_site_memory_range">請輸入 1 至 1440 分鐘</string>
+    <string name="egress_ip_unavailable">未取得出口 IP，點此重試</string>
+    <string name="preview_hidden_profiles">暫時顯示已隱藏設定</string>
+    <string name="no_failed_profiles">沒有需要隱藏的失效設定</string>
+    <string name="already_hidden_profiles">失效設定已隱藏</string>
+    <string name="hidden_profiles_count">已隱藏 %d 個失效設定，重新測試成功後恢復</string>
+    <string name="all_profiles_hidden">已隱藏全部 %d 個設定，重新測試成功後自動恢復</string>
 </resources>

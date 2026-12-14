@@ -38,14 +38,14 @@ type probeBatchOptions struct {
 }
 
 type prober struct {
-	ctx        context.Context
-	cfg        normalizedConfig
-	scorer     *scorer
-	passive    *passiveTracker
-	history    *singUrltest.HistoryStorage
-	pauseMgr   pause.Manager
-	logger     log.Logger
-	link        string
+	ctx              context.Context
+	cfg              normalizedConfig
+	scorer           *scorer
+	passive          *passiveTracker
+	history          *singUrltest.HistoryStorage
+	pauseMgr         pause.Manager
+	logger           log.Logger
+	link             string
 	getOutFn         func(tag string) adapter.Outbound
 	onSwitchFn       func()
 	onPersistFn      func()
@@ -75,12 +75,13 @@ type prober struct {
 	hadRealInterfaceUpdate bool
 	pendingInterfaceTimer  *time.Timer
 	pendingInterfaceCtx    context.Context
-	checkDoneMu           sync.Mutex
-	checkDoneCh     chan struct{}
+	checkDoneMu            sync.Mutex
+	checkDoneCh            chan struct{}
 
-	checkTicker    *time.Ticker
-	rotateTicker   *time.Ticker
-	pauseCallbacks []*list.Element[pause.Callback]
+	massFailurePending bool // protected by probeMu
+	checkTicker        *time.Ticker
+	rotateTicker       *time.Ticker
+	pauseCallbacks     []*list.Element[pause.Callback]
 }
 
 func newProber(
@@ -489,6 +490,39 @@ func (p *prober) defaultProbe(ctx context.Context, tag string) (uint16, error) {
 	return customUrltest.ProbeOutbound(ctx, ob, p.link, timeout)
 }
 
+// Called under probeMu. Preserve the last known carrier across a transient
+// network handover. One full retry uses the existing scheduler; a second
+// failed round is applied normally. Never reschedule while locally offline.
+func (p *prober) deferMassFailure(ctx context.Context, total, succeeded int, now time.Time) bool {
+	if succeeded > 0 {
+		p.massFailurePending = false
+		return false
+	}
+	if total < 2 {
+		return false
+	}
+	offline := p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx)
+	p.localOffline.Store(offline)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if offline {
+		p.massFailurePending = false
+		p.resetCheckScheduleLocked(now)
+		return true
+	}
+	if p.massFailurePending || p.checkTicker == nil || p.closed || !p.scorer.isCurrentActiveHealthy() {
+		return false
+	}
+	p.massFailurePending = true
+	retry := min(8*time.Second, p.cfg.checkInterval)
+	if retry <= 0 {
+		retry = 8 * time.Second
+	}
+	p.nextCheckAt = p.now().Add(retry)
+	p.checkTicker.Reset(retry)
+	return true
+}
+
 func (p *prober) defaultConnectivityCheck(ctx context.Context) bool {
 	return p.pauseMgr == nil || !p.pauseMgr.IsPaused()
 }
@@ -591,6 +625,7 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 
 	now := p.now()
 	if err == nil && delay > 0 {
+		p.massFailurePending = false
 		p.localOffline.Store(false)
 		p.scorer.recordSample(activeTag, delay, nil, now)
 		if p.onProbeSuccessFn != nil {
@@ -690,14 +725,8 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 		}
 	}
 
-	if len(outcomes) >= 2 && successCount == 0 {
-		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
-			p.localOffline.Store(true)
-			p.mu.Lock()
-			p.resetCheckScheduleLocked(finishNow)
-			p.mu.Unlock()
-			return
-		}
+	if p.deferMassFailure(ctx, len(outcomes), successCount, finishNow) {
+		return
 	}
 	p.localOffline.Store(false)
 
@@ -854,15 +883,8 @@ func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now 
 		return nil
 	}
 
-	// Outage immunity: when >= 2 targets tested and 100% failed, roll back only when local device/service is paused/offline.
-	if len(outcomes) >= 2 && successCount == 0 {
-		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
-			p.localOffline.Store(true)
-			p.mu.Lock()
-			p.resetCheckScheduleLocked(now)
-			p.mu.Unlock()
-			return delays
-		}
+	if p.deferMassFailure(ctx, len(outcomes), successCount, now) {
+		return delays
 	}
 	p.localOffline.Store(false)
 

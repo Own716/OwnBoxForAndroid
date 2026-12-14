@@ -4672,6 +4672,8 @@ public class SingBoxOptions {
         public Boolean interrupt_exist_connections;
 
         public Boolean learn_from_connections;
+        public Boolean site_memory;
+        public Integer site_memory_minutes;
 
         public List<List<String>> tiers;
 

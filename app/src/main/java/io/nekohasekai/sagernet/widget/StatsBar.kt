@@ -546,6 +546,13 @@ class StatsBar @JvmOverloads constructor(
         updateThemeColors()
     }
 
+    override fun onDetachedFromWindow() {
+        landingIpJob?.cancel()
+        landingIpJob = null
+        resetLatencyState()
+        super.onDetachedFromWindow()
+    }
+
     fun onIpDetailClicked() {
         if (!DataStore.serviceState.connected && currentState != BaseService.State.Connected) return
         if (currentState != BaseService.State.Connected && DataStore.serviceState.connected) {
@@ -842,7 +849,7 @@ class StatsBar @JvmOverloads constructor(
                     statusIpText.text = context.getString(R.string.landing_ip_querying)
                     statusIpText.visibility = View.VISIBLE
                 } else if (DataStore.showLandingIp) {
-                    statusIpText.text = LandingIpManager.getProfileFallbackDisplay(DataStore.selectedProxy)
+                    statusIpText.text = context.getString(R.string.egress_ip_unavailable)
                     statusIpText.visibility = View.VISIBLE
                 } else {
                     statusIpText.visibility = View.GONE
@@ -888,7 +895,7 @@ class StatsBar @JvmOverloads constructor(
                     DataStore.showLandingIp && LandingIpManager.isCurrentlyQuerying() ->
                         context.getString(R.string.landing_ip_querying)
                     DataStore.showLandingIp ->
-                        LandingIpManager.getProfileFallbackDisplay(DataStore.selectedProxy)
+                        context.getString(R.string.egress_ip_unavailable)
                     else -> app.getString(R.string.vpn_connected)
                 }
             } else {
@@ -915,6 +922,7 @@ class StatsBar @JvmOverloads constructor(
 
     fun resetForPendingSwitch() {
         runOnUi {
+            resetLatencyState()
             landingIpJob?.cancel()
             landingIpJob = null
             updateStatusViews()
@@ -1021,15 +1029,17 @@ class StatsBar @JvmOverloads constructor(
                 if (!DataStore.showLandingIp) return@launch
                 val profileForQuery = DataStore.currentProfile
                 if (profileForQuery <= 0L || profileForQuery != DataStore.selectedProxy) return@launch
-                val result = LandingIpManager.queryLandingIp(
+                val leaf = DataStore.activeLeafProfileId
+                fun stillCurrent() = DataStore.serviceState.connected && DataStore.showLandingIp &&
+                    profileForQuery == DataStore.currentProfile && profileForQuery == DataStore.selectedProxy &&
+                    leaf == DataStore.activeLeafProfileId
+                var result = LandingIpManager.queryLandingIp(
                     profileId = profileForQuery,
                     forceRefresh = forceRefresh,
                     isAutoRefresh = isAutoRefresh,
                 ) { intermediateInfo ->
                     runOnUi {
-                        if (DataStore.serviceState.connected && DataStore.showLandingIp &&
-                            profileForQuery == DataStore.currentProfile && profileForQuery == DataStore.selectedProxy
-                        ) {
+                        if (isActive && stillCurrent()) {
                             val display = "${intermediateInfo.countryFlag} ${intermediateInfo.countryCode} ${intermediateInfo.ip}"
                             statusIpText.text = display
                             statusIpText.visibility = View.VISIBLE
@@ -1037,6 +1047,21 @@ class StatsBar @JvmOverloads constructor(
                         }
                     }
                 }
+                val failure = result.exceptionOrNull()
+                if (failure != null && failure !is CancellationException && stillCurrent() &&
+                    failure.message != "Landing IP query superseded" &&
+                    failure.message != "Landing IP query already in progress" &&
+                    failure.message != "Unexpected CN egress anomaly blocked"
+                ) {
+                    updateStatusViews()
+                    // One retry only. Reuse the original job so switching or stopping cancels it.
+                    delay(LandingIpManager.AUTO_FAILURE_BACKOFF_MS + 250L)
+                    if (!isActive || !stillCurrent() || !isAttachedToWindow || !isShown ||
+                        windowVisibility != View.VISIBLE || LandingIpManager.isCurrentlyQuerying()
+                    ) return@launch
+                    result = LandingIpManager.queryLandingIp(profileId = profileForQuery, isAutoRefresh = true)
+                }
+                if (!isActive || leaf != DataStore.activeLeafProfileId) return@launch
                 if (!DataStore.serviceState.connected || profileForQuery != DataStore.currentProfile ||
                     profileForQuery != DataStore.selectedProxy
                 ) return@launch
@@ -1112,6 +1137,8 @@ class StatsBar @JvmOverloads constructor(
                 activeLatencyJob?.cancel()
             }
 
+            val measuredProfile = DataStore.currentProfile
+            val measuredLeaf = DataStore.activeLeafProfileId
             val seq = ++latencyTestSeq
             isTestingRealLatency = true
             if (!silent || lastMeasuredLatency <= 0) {
@@ -1125,6 +1152,11 @@ class StatsBar @JvmOverloads constructor(
                     withContext(Dispatchers.Main) {
                         if (seq != latencyTestSeq) return@withContext
                         isTestingRealLatency = false
+                        if (measuredProfile != DataStore.currentProfile || measuredLeaf != DataStore.activeLeafProfileId) {
+                            resetLatencyState()
+                            updateStatusViews()
+                            return@withContext
+                        }
                         if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@withContext
                         if (elapsed > 0) {
                             lastMeasuredLatency = elapsed
@@ -1134,10 +1166,9 @@ class StatsBar @JvmOverloads constructor(
                             updateStatusViews(elapsed)
                         } else {
                             lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
-                            if (!silent || lastMeasuredLatency <= 0) {
-                                lastMeasuredLatency = -1
-                                updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
-                            }
+                            lastMeasuredLatency = -1
+                            lastMeasureTime = 0L
+                            updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
                         }
                     }
                 } catch (e: Exception) {
@@ -1145,19 +1176,19 @@ class StatsBar @JvmOverloads constructor(
                     withContext(Dispatchers.Main) {
                         if (seq != latencyTestSeq) return@withContext
                         isTestingRealLatency = false
+                        if (measuredProfile != DataStore.currentProfile || measuredLeaf != DataStore.activeLeafProfileId) {
+                            resetLatencyState()
+                            updateStatusViews()
+                            return@withContext
+                        }
                         if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@withContext
                         lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
                         Logs.w("testConnection error: $e")
-                        if (!silent || lastMeasuredLatency <= 0) {
-                            lastMeasuredLatency = -1
-                            updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
-                            if (!silent) {
-                                activity.snackbar(
-                                    app.getString(
-                                        R.string.connection_test_error, e.readableMessage
-                                    )
-                                ).show()
-                            }
+                        lastMeasuredLatency = -1
+                        lastMeasureTime = 0L
+                        updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
+                        if (!silent) {
+                            activity.snackbar(app.getString(R.string.connection_test_error, e.readableMessage)).show()
                         }
                     }
                 }

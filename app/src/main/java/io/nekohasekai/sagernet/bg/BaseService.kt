@@ -70,6 +70,24 @@ class BaseService {
         var smartAutoStopController: SmartAutoStopController? = null
 
         var lastScreenOffTime = 0L
+        private var lastWake = 0L
+        private var resetPending = false
+
+        private fun handleWake(longSleep: Boolean) {
+            if (!state.connected || manualStopRequested || isSmartStopped) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastWake == 0L || now - lastWake >= 5_000L) {
+                lastWake = now
+                if (longSleep) proxy?.box?.wake()
+                DefaultNetworkListener.refreshAfterWake()
+                proxy?.looper?.triggerWakeup()
+                runOnDefaultDispatcher { proxy?.looper?.postLastSnapshotSpeed() }
+            }
+            if (resetPending) {
+                resetPending = false
+                if (DataStore.wakeResetConnections) Libcore.resetAllConnections(true)
+            }
+        }
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -109,12 +127,10 @@ class BaseService {
                             // Pausing TUN inbound during Doze blocks background push notifications & sync,
                             // causing disconnects and socket timeouts when phone is idle for hours.
                             // Instead, only run a memory trim while keeping TUN/network completely alive.
+                            resetPending = true
                             Libcore.forceGc()
                         } else {
-                            proxy?.box?.wake()
-                            if (DataStore.wakeResetConnections) {
-                                Libcore.resetAllConnections(true)
-                            }
+                            handleWake(longSleep = true)
                         }
                     }
                 }
@@ -155,6 +171,7 @@ class BaseService {
                     // causing Telegram/WeChat to get stuck in "Connecting..." when switching apps or unlocking.
                     // Keep TUN/network completely alive without unnecessary GC thrashing.
                     // Record timestamp for smart passive wake-up: 0 background overhead, 0 extra power drain.
+                    resetPending = true
                     lastScreenOffTime = android.os.SystemClock.elapsedRealtime()
                 }
 
@@ -165,19 +182,8 @@ class BaseService {
                     } else {
                         0L
                     }
-                    if (elapsedSinceOff >= 30_000L) {
-                        lastScreenOffTime = 0L
-                        proxy?.box?.wake()
-                    }
-                    proxy?.looper?.triggerWakeup()
-                    runOnDefaultDispatcher {
-                        proxy?.looper?.postLastSnapshotSpeed()
-                    }
-                    // 短息屏与正常亮屏绝不打断现有存活连接，保护后台 Telegram 媒体流、音乐与通话；
-                    // 仅当用户显式配置 wakeResetConnections 时才主动重置。
-                    if (DataStore.wakeResetConnections) {
-                        Libcore.resetAllConnections(true)
-                    }
+                    lastScreenOffTime = 0L
+                    handleWake(longSleep = elapsedSinceOff >= 30_000L)
                 }
 
                 Action.CLOSE -> service.stopRunner()

@@ -197,6 +197,8 @@ class BalancerBeanMigrationTest {
             tolerance = 40
             interruptOnSwitch = true
             learnFromConnections = false
+            siteMemory = true
+            siteMemoryMinutes = 45
             frontProxy = 8L
             landingProxy = 9L
         }
@@ -211,6 +213,8 @@ class BalancerBeanMigrationTest {
         assertEquals(40, cloned.tolerance)
         assertTrue(cloned.interruptOnSwitch)
         assertFalse(cloned.learnFromConnections)
+        assertTrue(cloned.siteMemory)
+        assertEquals(45, cloned.siteMemoryMinutes)
         assertEquals(8L, cloned.frontProxy)
         assertEquals(9L, cloned.landingProxy)
 
@@ -277,6 +281,8 @@ class BalancerBeanMigrationTest {
         assertEquals(15, fromV6.tolerance)
         assertTrue(fromV6.interruptOnSwitch)
         assertFalse(fromV6.learnFromConnections)
+        assertFalse(fromV6.siteMemory)
+        assertEquals(60, fromV6.siteMemoryMinutes)
         assertEquals(33L, fromV6.frontProxy)
         assertEquals(44L, fromV6.landingProxy)
         assertTrue(fromV6.tiers.isEmpty())

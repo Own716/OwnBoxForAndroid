@@ -16,33 +16,33 @@ const (
 )
 
 type memberState struct {
-	tag              string
-	index            int
-	tier             int
-	checkCount       int
-	failCount        int
-	consecutiveFails int
+	tag               string
+	index             int
+	tier              int
+	checkCount        int
+	failCount         int
+	consecutiveFails  int
 	consecutivePasses int
-	recentFailTimes  []time.Time
-	lastFailAt       time.Time
-	available        bool
-	lastCheckedAt    time.Time
-	lastDelay        uint16
-	lastError        string
+	recentFailTimes   []time.Time
+	lastFailAt        time.Time
+	available         bool
+	lastCheckedAt     time.Time
+	lastDelay         uint16
+	lastError         string
 }
 
 type scorer struct {
-	mu           sync.RWMutex
-	order        []string
-	members      map[string]*memberState
-	cfg          normalizedConfig
-	hasTiers     bool
-	tierCount    int
+	mu            sync.RWMutex
+	order         []string
+	members       map[string]*memberState
+	cfg           normalizedConfig
+	hasTiers      bool
+	tierCount     int
 	activeTag     string
 	prevActiveTag string
 	pinnedTag     string
-	lastSwitchAt time.Time
-	switchReason string
+	lastSwitchAt  time.Time
+	switchReason  string
 
 	rotationIndex int
 	lastRotateAt  time.Time
@@ -1060,7 +1060,7 @@ func (s *scorer) candidateOrderWithFailures(
 	}
 
 	// 1. Site sticky preferred healthy node (only when load-balancing is disabled and node remains competitive vs active)
-	if !s.cfg.balanceEnabled && s.cfg.learnFromConnections && passive != nil && siteKey != "" {
+	if !s.cfg.balanceEnabled && s.cfg.siteTTL > 0 && passive != nil && siteKey != "" {
 		if pref := passive.PreferredSiteNode(siteKey, now); pref != "" &&
 			healthyMap[pref] &&
 			!passive.ShouldAvoidSite(pref, siteKey, now) &&

@@ -187,6 +187,12 @@
             </group>
             <group android:id="@+id/group_actions_settings">
                 <item
+                    android:id="@+id/action_show_hidden_profiles"
+                    android:title="@string/preview_hidden_profiles"
+                    android:checkable="true"
+                    android:checked="false"
+                    app:showAsAction="never" />
+                <item
                     android:id="@+id/action_hide_unavailable"
                     android:title="@string/hide_unavailable_profiles"
                     android:checkable="true"

@@ -167,6 +167,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         val state = reportState(listener)
         synchronized(state) {
             state.closed = true
+            state.generation++
             state.retryJob?.cancel()
             state.retryJob = null
         }
@@ -185,8 +186,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         var index: Int = Int.MIN_VALUE
         var network: Network? = null
         var addressSignature: String? = null
-        var suppressed: Int = 0
-        var lastCheckTime: Long = 0L
+        var generation = 0L
         var retryJob: Job? = null
         var closed: Boolean = false
     }
@@ -200,117 +200,63 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             ifaceReportStates.getOrPut(listener) { IfaceReportState() }
         }
 
-    private fun checkDefaultInterfaceUpdate(
-        listener: InterfaceUpdateListener,
-        network: Network?,
-        allowRetry: Boolean = true
-    ) {
-        // 诊断：入口线程 + 全程耗时（验证事件链是否跑在主线程、单次事件成本）
-        val start = SystemClock.elapsedRealtime()
-        Logs.d("checkDefaultInterfaceUpdate enter network=$network thread=${Thread.currentThread().name}")
-        // 同步「网络变化时重置出站」开关到 Go：控制 name/index/IP 变化时是否
-        // callback → 官方 ResetNetwork（见 libcore/interface_monitor.go）。
-        Libcore.setNetworkChangeResetConnections(DataStore.networkChangeResetConnections)
+    private fun checkDefaultInterfaceUpdate(listener: InterfaceUpdateListener, network: Network?) {
         val state = reportState(listener)
-        synchronized(state) {
+        val generation = synchronized(state) {
             if (state.closed) return
             state.retryJob?.cancel()
             state.retryJob = null
+            state.generation++
+            state.generation
         }
+        Libcore.setNetworkChangeResetConnections(DataStore.networkChangeResetConnections)
         if (network == null) {
-            Logs.i("checkDefaultInterfaceUpdate network=null -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
             synchronized(state) {
+                if (state.closed || state.generation != generation) return
                 state.name = null
                 state.index = Int.MIN_VALUE
                 state.network = null
                 state.addressSignature = null
-                state.suppressed = 0
-                state.lastCheckTime = 0L
+                clearInterfaceCache()
+                listener.updateDefaultInterface("", -1)
             }
-            cachedInterfaces = null
-            listener.updateDefaultInterface("", -1)
             return
         }
-        val now = SystemClock.elapsedRealtime()
-        val canDebounce = synchronized(state) {
-            state.network == network && state.name != null && state.index >= 0 && now - state.lastCheckTime < 500L
-        }
-        if (canDebounce) {
-            val quickAddrSig = runCatching {
-                NetworkIPv6Detector.buildAddressSignature(SagerNet.connectivity.getLinkProperties(network))
-            }.getOrNull()
-            if (quickAddrSig != null && quickAddrSig == state.addressSignature) {
-                state.suppressed++
-                return
-            }
-        }
-        state.lastCheckTime = now
-        // LinkProperties / NetworkInterface 可能短暂未就绪，参考 husi/SFA 重试
-        repeat(10) { attempt ->
-            if (state.closed) return
-            val linkProperties = SagerNet.connectivity.getLinkProperties(network)
-            if (linkProperties == null) {
-                Logs.d("checkDefaultInterfaceUpdate attempt=${attempt + 1} linkProperties=null network=$network")
-                Thread.sleep(100)
-                return@repeat
-            }
-            val interfaceIndex = try {
-                NetworkInterface.getByName(linkProperties.interfaceName).index
-            } catch (e: Exception) {
-                Logs.d("checkDefaultInterfaceUpdate attempt=${attempt + 1} getByName failed name=${linkProperties.interfaceName}: $e")
-                Thread.sleep(100)
-                return@repeat
-            }
-            val addrSignature = NetworkIPv6Detector.buildAddressSignature(linkProperties)
-            // 结果与上次完全相同（含同网卡 IP 签名）：短路，不调 Go。
-            // Go 侧 unchanged 路径本就只是 UpdateInterfaces 刷缓存后 skip ResetNetwork，
-            // 不上报零语义损失（下次真实变化时全链照跑、缓存照刷）。
-            // 批量测速时每个 test box 挂一个监听器，onCapabilitiesChanged 风暴 ×
-            // N 个 box × (JNI + Go UpdateInterfaces 全量枚举) 曾把主线程按秒阻塞。
-            if (state.name == linkProperties.interfaceName &&
-                state.index == interfaceIndex &&
-                state.network == network &&
-                state.addressSignature == addrSignature
-            ) {
-                state.suppressed++
-                if (state.suppressed == 1 || state.suppressed % 20 == 0) {
-                    Logs.d("checkDefaultInterfaceUpdate duplicate #${state.suppressed} name=${linkProperties.interfaceName} index=$interfaceIndex network=$network elapsed=${SystemClock.elapsedRealtime() - start}ms (unchanged, skip Go)")
-                }
-                return
-            }
-            Logs.i("checkDefaultInterfaceUpdate ok name=${linkProperties.interfaceName} index=$interfaceIndex network=$network addrChanged=${state.addressSignature != addrSignature} attempt=${attempt + 1} suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
+
+        // The first attempt must be synchronous for short-lived URLTest boxes.
+        // No sleeping on the shared callback thread when Android is still assigning an interface.
+        fun reportIfReady(): Boolean {
+            val link = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull() ?: return false
+            val name = link.interfaceName?.takeIf { it.isNotBlank() } ?: return false
+            val index = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull()
+                ?.takeIf { it > 0 } ?: return false
+            val signature = NetworkIPv6Detector.buildAddressSignature(link)
             synchronized(state) {
-                state.name = linkProperties.interfaceName
-                state.index = interfaceIndex
+                if (state.closed || state.generation != generation) return true
+                if (state.network == network && state.name == name &&
+                    state.index == index && state.addressSignature == signature
+                ) return true
+                clearInterfaceCache()
+                NetworkIPv6Detector.syncToCore(link)
+                listener.updateDefaultInterface(name, index)
+                state.name = name
+                state.index = index
                 state.network = network
-                state.addressSignature = addrSignature
-                state.suppressed = 0
+                state.addressSignature = signature
+                return true
             }
-            clearInterfaceCache()
-            NetworkIPv6Detector.syncToCore(linkProperties)
-            listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex)
-            return
         }
-        Logs.w("checkDefaultInterfaceUpdate exhausted retries network=$network allowRetry=$allowRetry -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
+
+        if (reportIfReady()) return
         synchronized(state) {
-            state.name = null
-            state.index = Int.MIN_VALUE
-            state.network = null
-            state.addressSignature = null
-            state.suppressed = 0
-        }
-        clearInterfaceCache()
-        listener.updateDefaultInterface("", -1)
-        if (allowRetry) {
-            synchronized(state) {
-                if (!state.closed) {
-                    state.retryJob = ifaceRetryScope.launch {
-                        delay(1500L)
-                        if (state.closed) return@launch
-                        val targetNetwork = SagerNet.underlyingNetwork ?: network
-                        checkDefaultInterfaceUpdate(listener, targetNetwork, allowRetry = false)
-                    }
+            if (state.closed || state.generation != generation) return
+            state.retryJob = ifaceRetryScope.launch {
+                for (waitMs in longArrayOf(100L, 300L, 1600L, 4000L)) {
+                    delay(waitMs)
+                    if (reportIfReady()) return@launch
                 }
+                // Only onLost can confirm a loss. An address callback or wake can try again.
+                Logs.w("Default interface still pending for network=$network")
             }
         }
     }

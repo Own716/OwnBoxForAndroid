@@ -758,8 +758,8 @@
     <string name="please_update_force">Your APP is too old (%s). And has been stopped working at %s.
         Please update!</string>
     <string name="connection_test_delete_unavailable">Clear unavailable</string>
-    <string name="hide_unavailable_profiles">Hide unavailable profiles</string>
-    <string name="hide_unavailable_profiles_sum">Automatically soft-hide profiles that failed connection test; restore when re-tested reachable</string>
+    <string name="hide_unavailable_profiles">Automatically hide unavailable profiles</string>
+    <string name="hide_unavailable_profiles_sum">Hide failed profiles after a test. All profiles are retested and reachable ones reappear.</string>
     <string name="move">Move</string>
     <string name="exe_prefer_provider">Plugin Preferred Provider</string>
     <string name="create_shortcut">Create Shortcut</string>
@@ -1626,7 +1626,7 @@
     <string name="balancer_interrupt_on_failback">Interrupt Connections on Failback</string>
     <string name="balancer_interrupt_on_failback_sum">Priority mode only. Off: open connections remain while new flows move back up. On: all connections move immediately.</string>
     <string name="balancer_learn_from_connections">Learn from Real Connections</string>
-    <string name="balancer_learn_from_connections_sum">Remembers the last working profile per site, temporarily avoids ones that failed for it (~10m recovery), and switches away when active connections fail repeatedly without altering routing rules, check intervals, or tolerance.</string>
+    <string name="balancer_learn_from_connections_sum">Use real connection outcomes to assess node quality. Basic failure recovery remains active when disabled.</string>
     <string name="balancer_site_sticky_minutes">Site Memory Duration</string>
     <string name="balancer_balance_mode_title">Mode</string>
     <string name="balancer_balance_mode_timed">Timed Rotation (Session Stable)</string>
@@ -1650,7 +1650,7 @@
     <string name="strategy_header_counts">%1$d profiles: %2$d available</string>
     <string name="strategy_meta_last_check">Last check %s.</string>
     <string name="strategy_meta_next_check">Next check in %ds.</string>
-    <string name="strategy_meta_learned_sites">Learning from real connections: %d sites remembered.</string>
+    <string name="strategy_meta_learned_sites">Remembered sites: %d</string>
     <string name="strategy_meta_last_switch">Last switch %1$s (%2$s).</string>
     <string name="strategy_meta_last_switch_no_reason">Last switch %s.</string>
     <string name="strategy_role_carrying_traffic">Carrying traffic</string>
@@ -2395,4 +2395,13 @@
     <string name="toolbox_speed_search_web_detail">Check mainland test servers on SpeedTest.cn in your browser</string>
     <string name="dns_leak_direct_dns">Local DNS · %1$s</string>
     <string name="dns_leak_direct_egress">Local public IP · %1$s</string>
+    <string name="balancer_site_memory">Website memory</string>
+    <string name="balancer_site_memory_summary">Remember a working node for each site in this group and briefly avoid failed nodes for that site. Turning this off clears the records when applied.</string>
+    <string name="balancer_site_memory_range">1–1440 minutes</string>
+    <string name="egress_ip_unavailable">IP unavailable · Retry</string>
+    <string name="preview_hidden_profiles">Temporarily show hidden profiles</string>
+    <string name="no_failed_profiles">No failed profiles to hide</string>
+    <string name="already_hidden_profiles">Failed profiles are already hidden</string>
+    <string name="hidden_profiles_count">Hidden %d failed profiles. Retest to restore.</string>
+    <string name="all_profiles_hidden">All %d profiles are hidden. Retest to restore reachable profiles.</string>
 </resources>

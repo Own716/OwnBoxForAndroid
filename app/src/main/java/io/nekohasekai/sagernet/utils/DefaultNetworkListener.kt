@@ -13,6 +13,7 @@ import android.os.SystemClock
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ object DefaultNetworkListener {
         class Put(val network: Network) : NetworkMessage()
         class Update(val network: Network) : NetworkMessage()
         class Lost(val network: Network) : NetworkMessage()
+        object Refresh : NetworkMessage()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -77,6 +79,9 @@ object DefaultNetworkListener {
                 listeners.values.forEach { it(network) }
                 Logs.i("DefaultNetworkListener Put network=${message.network} listeners=${listeners.size} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
             }
+            NetworkMessage.Refresh -> network?.let { current ->
+                listeners.values.forEach { it(current) }
+            }
             is NetworkMessage.Update -> if (network == message.network) {
                 // 切网/信号抖动时此事件会风暴（onCapabilitiesChanged），降为 debug
                 val start = SystemClock.elapsedRealtime()
@@ -111,6 +116,10 @@ object DefaultNetworkListener {
     } else NetworkMessage.Get().run {
         networkActor.send(this)
         response.await()
+    }
+
+    fun refreshAfterWake() {
+        scope.launch(Dispatchers.Default) { networkActor.send(NetworkMessage.Refresh) }
     }
 
     suspend fun stop(key: Any) = networkActor.send(NetworkMessage.Stop(key))

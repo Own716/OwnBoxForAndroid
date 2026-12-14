@@ -131,6 +131,7 @@ type AutoSelect struct {
 	history            *singUrltest.HistoryStorage
 	interruptGroup     *interrupt.Group
 	dialFailMu         sync.Mutex
+	saveMu             sync.Mutex
 	dialFails          map[string]dialFailState
 	noRespFails        map[string]dialFailState
 	lastTrafficMu      sync.RWMutex
@@ -157,24 +158,25 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 
 	cfg := options.normalized()
 	var passive *passiveTracker
-	if cfg.learnFromConnections {
-		passive = newPassiveTracker(defaultSiteStickyTTL)
+	if cfg.learnFromConnections || cfg.siteTTL > 0 {
+		passive = newPassiveTracker(cfg.siteTTL)
+		passive.siteOnly = !cfg.learnFromConnections
 	}
 
 	g := &AutoSelect{
-		Adapter:        outbound.NewAdapter(TypeAutoSelect, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
-		ctx:            ctx,
-		router:         router,
-		outbound:       outboundMgr,
-		connection:     service.FromContext[adapter.ConnectionManager](ctx),
-		logger:         logger,
-		cfg:            cfg,
-		tags:           append([]string(nil), options.Outbounds...),
-		outbounds:      make(map[string]adapter.Outbound, len(options.Outbounds)),
-		scorer:         newScorer(options.Outbounds, cfg),
-		passive:        passive,
-		history:        history,
-		interruptGroup: interrupt.NewGroup(),
+		Adapter:            outbound.NewAdapter(TypeAutoSelect, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
+		ctx:                ctx,
+		router:             router,
+		outbound:           outboundMgr,
+		connection:         service.FromContext[adapter.ConnectionManager](ctx),
+		logger:             logger,
+		cfg:                cfg,
+		tags:               append([]string(nil), options.Outbounds...),
+		outbounds:          make(map[string]adapter.Outbound, len(options.Outbounds)),
+		scorer:             newScorer(options.Outbounds, cfg),
+		passive:            passive,
+		history:            history,
+		interruptGroup:     interrupt.NewGroup(),
 		dialFails:          make(map[string]dialFailState),
 		noRespFails:        make(map[string]dialFailState),
 		lastTrafficSuccess: make(map[string]time.Time),
@@ -211,7 +213,10 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 				}
 			}
 		}
-		if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
+		if cfg.siteTTL == 0 && len(persisted.Sites) > 0 {
+			persisted.Sites = nil
+			savePersistedGroupState(cfg.cacheKey, persisted)
+		} else if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
 			g.passive.ImportSites(persisted.Sites, validMembers, now)
 		}
 	}
@@ -324,14 +329,13 @@ func (g *AutoSelect) saveState() {
 	if g == nil || g.cfg.cacheKey == "" || g.scorer == nil {
 		return
 	}
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
 	activeTag, delays := g.scorer.exportState()
 	now := g.now()
 	var sites []persistedSiteRecord
 	if g.passive != nil {
 		sites = g.passive.ExportSites(now)
-	}
-	if activeTag == "" && len(delays) == 0 && len(sites) == 0 {
-		return
 	}
 	savePersistedGroupState(g.cfg.cacheKey, persistedGroupState{
 		ActiveTag:     activeTag,
@@ -506,11 +510,7 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		if g.passive != nil {
 			g.passive.ClearLearned()
 		}
-		g.dialFailMu.Lock()
-		g.dialFails = make(map[string]dialFailState)
-		g.noRespFails = make(map[string]dialFailState)
-		g.dialFailMu.Unlock()
-		g.scorer.evaluate(g.now(), g.passive)
+		g.saveState()
 		if g.history != nil {
 			g.history.NotifyUpdated()
 		}
@@ -544,15 +544,16 @@ func (g *AutoSelect) resetFailedOutbound(tag string) {
 	if tag == "" {
 		return
 	}
-	customUrltest.ResetFailedOutbound(g.ctx, g.outboundByTag(tag))
+	ob := g.outboundByTag(tag)
+	if g.cfg.interruptOnSwitch {
+		customUrltest.ResetFailedOutbound(g.ctx, ob)
+	} else if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
+		// A transport reset can also close healthy multiplexed streams.
+		keeper.CloseIdleConnections()
+	}
 }
 
 func (g *AutoSelect) onActiveNodeSwitched() {
-	if g.passive != nil {
-		if active := g.scorer.activeTagSnapshot(); active != "" {
-			g.passive.InvalidateSitesForOtherNodes(active)
-		}
-	}
 	prevTag, _, reason := g.scorer.lastTransition()
 	isFailover := strings.Contains(reason, "failover") || reason == "dial recovered"
 	if isFailover && prevTag != "" {
@@ -561,18 +562,11 @@ func (g *AutoSelect) onActiveNodeSwitched() {
 	if g.router != nil {
 		g.router.ResetNetwork()
 	}
-	g.interruptConnections(isFailover)
+	g.handleSwitchInterrupt()
 }
 
 func (g *AutoSelect) handleSwitchInterrupt() {
-	g.interruptConnections(false)
-}
-
-func (g *AutoSelect) interruptConnections(force bool) {
-	if g.interruptGroup == nil {
-		return
-	}
-	if force || g.cfg.interruptOnSwitch {
+	if g.cfg.interruptOnSwitch && g.interruptGroup != nil {
 		g.interruptGroup.Interrupt(true)
 	}
 }
@@ -603,6 +597,9 @@ func withAttemptTimeout(ctx context.Context, apply bool) (context.Context, conte
 }
 
 func (g *AutoSelect) isActiveFailureConfirmed(active string, now time.Time, threshold int) bool {
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() && g.prober != nil {
+		return false
+	}
 	if g.isDialRecentlyFailed(active, now, threshold) {
 		return true
 	}
@@ -670,7 +667,7 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
 		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
-		if g.cfg.learnFromConnections && g.passive != nil {
+		if g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
@@ -701,7 +698,7 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
 		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
-		if g.cfg.learnFromConnections && g.passive != nil {
+		if g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
@@ -789,7 +786,7 @@ func (g *AutoSelect) dialColdStartRace(
 		}
 		if res.err != nil {
 			lastErr = res.err
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && countDialFailure(res.err) {
 				g.onDialAttemptFailed(res.tag, siteHost, now)
 			}
 		}
@@ -893,7 +890,9 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		g.onDialAttemptFailed(tag, siteHost, now)
+		if countDialFailure(err) {
+			g.onDialAttemptFailed(tag, siteHost, now)
+		}
 	}
 	if lastErr == nil {
 		return nil, errors.New("no available outbound in autoselect group")
@@ -958,12 +957,19 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		g.onDialAttemptFailed(tag, siteHost, now)
+		if countDialFailure(err) {
+			g.onDialAttemptFailed(tag, siteHost, now)
+		}
 	}
 	if lastErr == nil {
 		return nil, errors.New("no available packet outbound in autoselect group")
 	}
 	return nil, lastErr
+}
+
+func countDialFailure(err error) bool {
+	var dnsErr *net.DNSError
+	return !errors.Is(err, context.Canceled) && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound)
 }
 
 func resetFailMapLocked(m map[string]dialFailState, tag string) bool {
@@ -1069,7 +1075,7 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 	g.dialFailMu.Unlock()
 
 	passiveFails := 0
-	if g.cfg.learnFromConnections && g.passive != nil {
+	if g.passive != nil {
 		g.passive.RecordFailure(tag, siteHost)
 		_, _, passiveFails = g.passive.NodeStats(tag, now)
 	}
@@ -1098,7 +1104,7 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 
 func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 	passiveFails := 0
-	if g.cfg.learnFromConnections && g.passive != nil {
+	if g.passive != nil {
 		g.passive.RecordFailure(tag, siteHost)
 		_, _, passiveFails = g.passive.NodeStats(tag, now)
 	}
@@ -1108,6 +1114,14 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 
 	threshold := g.failureThreshold()
 	if count >= threshold || passiveFails >= threshold {
+		// A failing website is not proof that the entire carrier has failed.
+		// Affected dials still try other members while the active probe runs.
+		if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() && g.prober != nil {
+			if tag == g.scorer.activeTagSnapshot() {
+				g.prober.TriggerUrgentProbe(tag)
+			}
+			return
+		}
 		if g.scorer.switchFromConnectionFailure(tag, "dial failover", now, g.passive, func(candTag string) bool {
 			return g.isDialOrNoRespRecentlyFailed(candTag, now, threshold)
 		}) {

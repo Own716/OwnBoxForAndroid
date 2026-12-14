@@ -744,3 +744,33 @@ func TestProberActiveBlipConfirmationPreventsFalseSwitchWhenTrafficRecent(t *tes
 		t.Fatalf("expected immediate failover to n2 when confirmation probe also failed, got %q", s.activeTagSnapshot())
 	}
 }
+
+func TestScheduledAllFailedRoundRetriedOnlyOnce(t *testing.T) {
+	now := time.Now()
+	names := []string{"a", "b", "c"}
+	cfg := AutoSelectOptions{Outbounds: names, CheckInterval: badoption.Duration(300 * time.Second)}.normalized()
+	s := newScorer(names, cfg)
+	for _, name := range names {
+		s.recordSample(name, 60, nil, now)
+	}
+	s.evaluate(now, nil)
+	p := newProber(cfg, s, nil, nil, nil, nil, nil)
+	p.nowFn = func() time.Time { return now }
+	p.checkTicker = time.NewTicker(cfg.checkInterval)
+	defer p.checkTicker.Stop()
+	p.probeFn = func(context.Context, string) (uint16, error) { return 0, errTestFail }
+	p.runProbeBatch(context.Background(), names, now)
+	if !s.isCurrentActiveHealthy() || p.NextCheckRemainingSec(now) != 8 {
+		t.Fatal("transient failure must keep the active carrier and schedule a retry")
+	}
+	now = now.Add(8 * time.Second)
+	p.runProbeBatch(context.Background(), names, now)
+	if _, fails, _ := s.sampleCounts("a"); fails == 0 || p.NextCheckRemainingSec(now) != 300 {
+		t.Fatal("confirmed failure must be recorded and restore normal cadence")
+	}
+	p.probeFn = func(context.Context, string) (uint16, error) { return 66, nil }
+	p.runProbeBatch(context.Background(), names, now.Add(time.Second))
+	if !s.isCurrentActiveHealthy() {
+		t.Fatal("recovery lost")
+	}
+}

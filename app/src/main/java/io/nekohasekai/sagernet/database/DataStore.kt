@@ -242,6 +242,27 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionUpdateConnectionMode by configurationStore.stringToInt(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE) { 0 }
 
     var hideUnavailableProfiles by configurationStore.boolean(Key.HIDE_UNAVAILABLE_PROFILES) { false }
+    private var hiddenAfterTest by configurationStore.stringSet("hiddenAfterTest") { emptySet() }
+
+    fun manuallyHiddenIds(): Set<Long> = hiddenAfterTest.mapNotNullTo(hashSetOf()) { it.toLongOrNull() }
+
+    @Synchronized
+    fun hideFailedTests(ids: Set<Long>): Set<Long> {
+        val before = manuallyHiddenIds()
+        val added = ids.intersect(SagerDatabase.proxyDao.failedTestIds().toSet()) - before
+        if (added.isNotEmpty()) hiddenAfterTest = (before + added).mapTo(hashSetOf()) { it.toString() }
+        return added
+    }
+
+    @Synchronized
+    fun restoreTestResults(undo: Set<Long> = emptySet()) {
+        val before = manuallyHiddenIds()
+        if (before.isEmpty()) return
+        val remaining = if (undo.isEmpty()) {
+            before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())
+        } else before - undo
+        if (remaining != before) hiddenAfterTest = remaining.mapTo(hashSetOf()) { it.toString() }
+    }
 
     private var migratedUaToClashMeta2115 by configurationStore.boolean("migratedUaToClashMeta2115") { false }
 
@@ -548,6 +569,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerToleranceUnit by profileCacheStore.string("balancerToleranceUnit") { "ms" }
     var balancerInterruptOnSwitch by profileCacheStore.boolean("balancerInterruptOnSwitch") { false }
     var balancerLearnFromConnections by profileCacheStore.boolean("balancerLearnFromConnections") { true }
+    var balancerSiteMemory by profileCacheStore.boolean("balancerSiteMemory") { true }
+    var balancerSiteMemoryMinutes by profileCacheStore.stringToInt("balancerSiteMemoryMinutes") { 60 }
     var balancerFallbackAutoRevert by profileCacheStore.boolean("balancerFallbackAutoRevert") { true }
     var balancerFallbackMaxFails by profileCacheStore.stringToInt("balancerFallbackMaxFails") { 2 }
     var balancerTestUrl by profileCacheStore.string("balancerTestUrl") { "" }

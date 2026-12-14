@@ -169,6 +169,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         DataStore.balancerToleranceUnit = "ms"
         DataStore.balancerInterruptOnSwitch = interruptOnSwitch
         DataStore.balancerLearnFromConnections = learnFromConnections
+        DataStore.balancerSiteMemory = siteMemory
+        DataStore.balancerSiteMemoryMinutes = siteMemoryMinutes
         DataStore.balancerFallbackAutoRevert = fallbackAutoRevert
         DataStore.balancerFallbackMaxFails = fallbackMaxFails.coerceIn(1, 20)
 
@@ -212,6 +214,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         toleranceUnit = "ms"
         interruptOnSwitch = DataStore.balancerInterruptOnSwitch
         learnFromConnections = DataStore.balancerLearnFromConnections
+        siteMemory = DataStore.balancerSiteMemory
+        siteMemoryMinutes = DataStore.balancerSiteMemoryMinutes.coerceIn(1, 1440)
         fallbackAutoRevert = DataStore.balancerFallbackAutoRevert
         fallbackMaxFails = DataStore.balancerFallbackMaxFails.coerceIn(1, 20)
 
@@ -710,6 +714,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val advancedTogglePref = findPreference<Preference>("balancerAdvancedToggle")
 
         bindIntPref("balancerInterval", 300, 5, R.string.balancer_unit_seconds)
+        bindIntPref("balancerSiteMemoryMinutes", 60, 1, R.string.balancer_unit_minutes, maxValue = 1440)
         val tolerancePref = bindIntPref("balancerTolerance", 30, 0, R.string.balancer_unit_ms)
         val toleranceSummaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
             val parsed = current.text?.trim()?.toIntOrNull()
@@ -846,6 +851,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         minValue: Int,
         unitResId: Int?,
         zeroAsUnlimited: Boolean = false,
+        maxValue: Int = Int.MAX_VALUE,
         onValidChange: ((Int) -> Unit)? = null,
     ): EditTextPreference? {
         val pref = findPreference<EditTextPreference>(key) ?: return null
@@ -861,7 +867,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         pref.setOnPreferenceChangeListener { _, newValue ->
             val parsed = (newValue as? String)?.trim()?.toIntOrNull()
-            if (parsed == null || parsed < minValue) {
+            if (parsed == null || parsed < minValue || parsed > maxValue) {
                 false
             } else {
                 onValidChange?.invoke(parsed)

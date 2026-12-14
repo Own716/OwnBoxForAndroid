@@ -118,7 +118,7 @@ object LandingIpManager {
     const val EXTRA_EGRESS_COUNTRY_CODE = "egress_country_code"
     const val EXTRA_PROFILE_ID = "profile_id"
     private const val IP_DETAIL_CACHE_TTL_MS = 300_000L
-    private const val AUTO_FAILURE_BACKOFF_MS = 8_000L
+    internal const val AUTO_FAILURE_BACKOFF_MS = 8_000L
 
     @Volatile
     private var currentCache: LandingIpInfo? = null
@@ -423,15 +423,6 @@ object LandingIpManager {
             lower.contains("中国") || lower.contains("china") || hasWord("cn") -> Pair("🇨🇳", "CN")
             else -> Pair("🌐", "节点出口")
         }
-    }
-
-    fun getProfileFallbackDisplay(profileId: Long): String {
-        val profile = runCatching {
-            io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId)
-        }.getOrNull()
-        val name = profile?.displayName().orEmpty()
-        val (flag, region) = parseProfileRegion(name)
-        return "$flag $region (点击重试)"
     }
 
     @Volatile

@@ -387,6 +387,14 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var selectedProxySnapshot = selectedItem?.id ?: 0L
 
     var currentSearchQuery: String = ""
+    private var showHiddenProfiles = false
+
+    private fun refreshHiddenProfiles(show: Boolean = false) {
+        showHiddenProfiles = show
+        if (isToolbarInitialized) toolbar.menu.findItem(R.id.action_show_hidden_profiles)?.isChecked = show
+        if (::adapter.isInitialized) adapter.groupFragments.values.toList().forEach { it.adapter?.reloadProfiles() }
+    }
+
     var hideUnavailableInSelect: Boolean = false
         private set
 
@@ -923,7 +931,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         val ctx = context ?: return
         val isDark = Theme.isBlackTheme(ctx) || Theme.usingNightMode(ctx)
-        styleDangerMenuItem(sub, R.id.action_connection_test_delete_unavailable, isDark)
         styleDangerMenuItem(sub, R.id.action_clear_traffic_statistics, isDark)
     }
 
@@ -2531,6 +2538,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onPrepareOptionsMenu(menu: Menu) {
         menu.findItem(R.id.action_hide_unavailable)?.isChecked = DataStore.hideUnavailableProfiles
+        menu.findItem(R.id.action_show_hidden_profiles)?.isChecked = showHiddenProfiles
         updateToolbarMenuTitles()
         super.onPrepareOptionsMenu(menu)
     }
@@ -2553,7 +2561,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
             } else if (key == Key.HIDE_UNAVAILABLE_PROFILES) {
-                adapter.groupFragments.values.forEach { it.adapter?.reloadProfiles() }
+                refreshHiddenProfiles()
             } else if (key == "activeLeafProfileName" || key == "activeBalancerId") {
                 refreshProfileState()
                 val activeIds = setOf(
@@ -3606,6 +3614,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     } else {
                         SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())
                     }
+                    DataStore.restoreTestResults()
                     onMainDispatcher {
                         adapter.groupFragments.values.forEach { it.adapter?.clearTestResults() }
                     }
@@ -3613,52 +3622,27 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_connection_test_delete_unavailable -> {
-                val isAll = isCurrentAllGroups()
+                val pos = if (::groupPager.isInitialized) groupPager.currentItem else adapter.selectedGroupIndex
+                val groupId = adapter.groupList.getOrNull(pos)?.id ?: return true
                 runOnDefaultDispatcher {
-                    val profiles = if (isAll) {
+                    val profiles = if (groupId == ALL_GROUPS_SENTINEL_ID) {
                         SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-                    } else {
-                        SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-                    }
-                    val toClear = mutableListOf<ProxyEntity>()
-                    if (profiles.isNotEmpty()) for (profile in profiles) {
-                        if (profile.status != 0 && profile.status != 1) {
-                            toClear.add(profile)
-                        }
-                    }
-                    if (toClear.isNotEmpty()) {
-                        onMainDispatcher {
-                            val ctx = context ?: return@onMainDispatcher
-                            MaterialAlertDialogBuilder(ctx).setTitle(R.string.confirm)
-                                .setMessage(R.string.delete_confirm_prompt)
-                                .setPositiveButton(R.string.yes) { _, _ ->
-                                    val removedIds = HashSet<Long>(toClear.size)
-                                    for (profile in toClear) removedIds.add(profile.id)
+                    } else SagerDatabase.proxyDao.getByGroup(groupId)
+                    val failed = profiles.filter { it.status == 2 || it.status == 3 }.mapTo(hashSetOf()) { it.id }
+                    val added = if (DataStore.hideUnavailableProfiles) emptySet() else DataStore.hideFailedTests(failed)
+                    onMainDispatcher {
+                        if (!isAdded || view == null) return@onMainDispatcher
+                        refreshHiddenProfiles()
+                        if (added.isEmpty()) {
+                            safeSnackbar(getString(if (failed.isEmpty()) R.string.no_failed_profiles else R.string.already_hidden_profiles))
+                        } else {
+                            snackbar(getString(R.string.hidden_profiles_count, added.size))
+                                .setAction(R.string.undo) {
                                     runOnDefaultDispatcher {
-                                        SagerDatabase.proxyDao.deleteProxy(toClear)
-                                        if (removedIds.contains(DataStore.selectedProxy)) {
-                                            DataStore.selectedProxy = 0L
-                                        }
-                                        onMainDispatcher {
-                                            if (!isAdded) return@onMainDispatcher
-                                            adapter.groupFragments.values.forEach { groupFragment ->
-                                                val groupAdapter = groupFragment.adapter ?: return@forEach
-                                                val visibleRemoved = groupAdapter.configurationIdList.removeAll(removedIds)
-                                                val allRemoved = groupAdapter.allConfigurationIdList.removeAll(removedIds)
-                                                groupAdapter.configurationList.keys.removeAll(removedIds)
-                                                if (visibleRemoved) {
-                                                    groupAdapter.notifyDataSetChanged()
-                                                    groupFragment.updateEmptySearchState()
-                                                    groupFragment.updateSubscriptionInfoCard()
-                                                } else if (allRemoved) {
-                                                    groupFragment.updateSubscriptionInfoCard()
-                                                }
-                                            }
-                                        }
+                                        DataStore.restoreTestResults(added)
+                                        onMainDispatcher { if (isAdded && view != null) refreshHiddenProfiles() }
                                     }
-                                }
-                                .setNegativeButton(R.string.no, null)
-                                .show()
+                                }.show()
                         }
                     }
                 }
@@ -3875,10 +3859,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                 tcpPingTest()
             }
 
+            R.id.action_show_hidden_profiles -> {
+                refreshHiddenProfiles(!showHiddenProfiles)
+                return true
+            }
+
             R.id.action_hide_unavailable -> {
                 item.isChecked = !item.isChecked
                 DataStore.hideUnavailableProfiles = item.isChecked
-                adapter.groupFragments.values.forEach { it.adapter?.reloadProfiles() }
+                refreshHiddenProfiles()
                 return true
             }
 
@@ -4357,7 +4346,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             runOnMainDispatcher {
                 try {
                     mainJob.join()
+                    withContext(Dispatchers.IO) { DataStore.restoreTestResults() }
                     if (!isAdded || view == null || !::adapter.isInitialized) return@runOnMainDispatcher
+                    if (showHiddenProfiles) {
+                        refreshHiddenProfiles()
+                    }
                     // Use the group that started the test, even after switching tabs.
                     adapter.groupFragments.values.toList().forEach { page ->
                         if (page.isAdded && page.view != null && (groupId == ALL_GROUPS_SENTINEL_ID ||
@@ -4430,7 +4423,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
 
                     2 -> {
-                        profileStatusText = profile.error
+                        profileStatusText = getString(R.string.unavailable)
                         profileStatusColor = context.getColour(R.color.material_red_500)
                     }
 
@@ -4481,6 +4474,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             } catch (e: PluginManager.PluginNotFoundException) {
                 profile.status = 2
                 profile.error = e.readableMessage
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 profile.status = 3
                 profile.error = e.readableMessage
@@ -4491,7 +4486,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (profile.id == DataStore.selectedProxy) {
                     io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
                 }
+                DataStore.restoreTestResults()
                 ProfileManager.postUpdate(profile, false)
+                onMainDispatcher {
+                    if (isAdded && view != null) refreshHiddenProfiles()
+                }
             } catch (e: Exception) {
                 Logs.w(e)
             }
@@ -5582,15 +5581,21 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             val pf = parentFragment as? ConfigurationFragment ?: return
             val query = pf.currentSearchQuery.trim()
-            val showSearchEmpty = ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect))
+            val allHidden = !select && ad.hiddenProfileCount > 0 && ad.allConfigurationIdList.isEmpty() && query.isEmpty()
+            val showSearchEmpty = allHidden || (ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect)))
             val showProfileEmpty = !select && !showSearchEmpty && ad.configurationIdList.isEmpty()
             emptyContainer?.isVisible = showSearchEmpty
             emptyProfilesContainer?.isVisible = showProfileEmpty
             configurationListView.isVisible = !(showSearchEmpty || showProfileEmpty)
             if (showSearchEmpty) {
                 val emptyText = root.findViewById<TextView>(R.id.empty_search_text)
-                val clearBtn = root.findViewById<View>(R.id.btn_empty_clear_search)
-                if (query.isNotEmpty()) {
+                val clearBtn = root.findViewById<TextView>(R.id.btn_empty_clear_search)
+                if (allHidden) {
+                    emptyText?.text = getString(R.string.all_profiles_hidden, ad.hiddenProfileCount)
+                    clearBtn?.isVisible = true
+                    clearBtn?.setText(R.string.connection_test_url_test)
+                    clearBtn?.setOnClickListener { pf.urlTest() }
+                } else if (query.isNotEmpty()) {
                     emptyText?.text = getString(R.string.select_empty_search_title, query)
                     clearBtn?.isVisible = select
                 } else {
@@ -6807,6 +6812,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             override suspend fun groupRemoved(groupId: Long) = Unit
 
             @Volatile
+            var hiddenProfileCount = 0
             var hasLoadedOnce: Boolean = false
             @Volatile
             var hasTriggeredLoad: Boolean = false
@@ -6888,6 +6894,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val firstMultiSelected = if (isMultiSelect) pf?.multiSelectedIds?.firstOrNull() else null
                 val selectedItemId = selectedItem?.id
                 val shouldScrollToSelected = selected
+                val revealHidden = pf?.showHiddenProfiles == true
 
                 runOnDefaultDispatcher {
                     var newProfiles = if (isAll) {
@@ -6936,14 +6943,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                         }
                     }
 
-                    if (!select && DataStore.hideUnavailableProfiles) {
-                        val selectedProxy = selectedItemId ?: DataStore.selectedProxy
-                        val available = newProfiles.filter { it.status == 0 || it.status == 1 || it.id == selectedProxy }
-                        // 兜底策略：若某个分组内所有节点均测试不通，需有合理的空状态或全部展示兜底逻辑，避免列表直接变成空白界面。
-                        if (available.isNotEmpty()) {
-                            newProfiles = available
+                    val totalBeforeHiding = newProfiles.size
+                    if (!select && !revealHidden) {
+                        val automatic = DataStore.hideUnavailableProfiles
+                        val manual = if (automatic) emptySet() else DataStore.manuallyHiddenIds()
+                        newProfiles = newProfiles.filterNot {
+                            (it.status == 2 || it.status == 3) && (automatic || it.id in manual)
                         }
                     }
+                    val hiddenCount = totalBeforeHiding - newProfiles.size
 
                     if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
 
@@ -6983,6 +6991,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             return@onMainDispatcher
                         }
                         fun applyProfiles() {
+                            hiddenProfileCount = hiddenCount
                             hasLoadedOnce = true
                             configurationList.clear()
                             configurationList.putAll(newProfileMap)
@@ -7542,8 +7551,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 val color = when {
                                     ping <= 0 -> secondary
                                     ping < 300 -> snap.greenColor
-                                    ping < 800 -> snap.amberColor
-                                    else -> snap.redColor
+                                    else -> snap.amberColor
                                 }
                                 appendPart("$ping ms", color)
                             }
@@ -7571,11 +7579,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 when (proxyEntity.status) {
                     1 -> appendPart(
                         getString(R.string.available, proxyEntity.ping),
-                        snap.greenColor,
+                        if (proxyEntity.ping >= 300) snap.amberColor else snap.greenColor,
                     )
 
                     2 -> appendPart(
-                        proxyEntity.error,
+                        getString(R.string.unavailable),
                         snap.redColor,
                     )
 

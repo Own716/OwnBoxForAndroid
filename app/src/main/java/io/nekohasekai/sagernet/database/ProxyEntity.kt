@@ -661,6 +661,9 @@ data class ProxyEntity(
         @Update
         fun updateProxy(proxies: List<ProxyEntity>): Int
 
+        @Query("SELECT id FROM proxy_entities WHERE status IN (2, 3)")
+        fun failedTestIds(): List<Long>
+
         @Query("UPDATE proxy_entities SET status = :status, ping = :ping, error = :error WHERE id = :proxyId")
         fun updatePingResult(proxyId: Long, status: Int, ping: Int, error: String?): Int
 

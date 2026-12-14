@@ -1659,6 +1659,17 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
+                "activeLeafProfileId" -> {
+                    if (DataStore.serviceState.connected && DataStore.activeBalancerId > 0L &&
+                        DataStore.activeLeafProfileId > 0L && DataStore.currentProfile == DataStore.selectedProxy
+                    ) {
+                        LandingIpManager.clearCache(resetBackoff = true)
+                        binding.stats.resetForPendingSwitch()
+                        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            binding.stats.refreshDisplay()
+                        }
+                    }
+                }
                 Key.SHOW_LANDING_IP -> {
                     binding.stats.refreshDisplay()
                 }

@@ -149,6 +149,8 @@ class ConfigBuilderAutoSelectTest {
         assertEquals(0, (map["tolerance"] as Number).toInt())
         assertEquals(false, map["interrupt_exist_connections"])
         assertEquals(true, map["learn_from_connections"])
+        assertEquals(true, map["site_memory"])
+        assertEquals(60, (map["site_memory_minutes"] as Number).toInt())
         assertFalse(map.containsKey("connectivity_url"))
         assertFalse(map.containsKey("initial_delays_ms"))
     }

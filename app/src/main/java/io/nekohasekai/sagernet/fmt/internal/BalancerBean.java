@@ -76,6 +76,8 @@ public class BalancerBean extends InternalBean {
     public String countryMatchMode = COUNTRY_MATCH_SMART;
     public boolean interruptOnSwitch = false;
     public boolean learnFromConnections = true;
+    public boolean siteMemory = true;
+    public int siteMemoryMinutes = 60;
     // v7 priority tiers
     public List<PriorityTier> tiers = new ArrayList<>();
     // v9 fallback fields
@@ -248,6 +250,8 @@ public class BalancerBean extends InternalBean {
         countryMatchMode = COUNTRY_MATCH_SMART;
         interruptOnSwitch = false;
         learnFromConnections = true;
+        siteMemory = true;
+        siteMemoryMinutes = 60;
         tiers = new ArrayList<>();
         fallbackAutoRevert = true;
         fallbackMaxFails = 2;
@@ -324,7 +328,7 @@ public class BalancerBean extends InternalBean {
                 : (SELECTION_PRIORITY.equals(selectionMode) ? SELECTION_PRIORITY : SELECTION_LATENCY);
         strategy = effectiveSelection;
 
-        output.writeInt(10); // version
+        output.writeInt(11); // version
         output.writeInt(balancerType);
         output.writeLong(targetGroupId);
         output.writeString(strategy);
@@ -371,6 +375,8 @@ public class BalancerBean extends InternalBean {
         output.writeBoolean(fallbackAutoRevert);
         output.writeInt(fallbackMaxFails > 0 ? fallbackMaxFails : 2);
         output.writeString(normalizeCountryMatchMode(countryMatchMode));
+        output.writeBoolean(siteMemory);
+        output.writeInt(siteMemoryMinutes >= 1 && siteMemoryMinutes <= 1440 ? siteMemoryMinutes : 60);
     }
 
     @Override
@@ -445,6 +451,9 @@ public class BalancerBean extends InternalBean {
                 } else {
                     countryMatchMode = COUNTRY_MATCH_SMART;
                 }
+                siteMemory = version >= 11 ? input.readBoolean() : learnFromConnections;
+                siteMemoryMinutes = version >= 11 ? input.readInt() : 60;
+                if (siteMemoryMinutes < 1 || siteMemoryMinutes > 1440) siteMemoryMinutes = 60;
                 return;
             }
 
@@ -505,6 +514,8 @@ public class BalancerBean extends InternalBean {
             fallbackMaxFails = 2;
             countryMatchMode = COUNTRY_MATCH_SMART;
             tiers = new ArrayList<>();
+            siteMemory = learnFromConnections;
+            siteMemoryMinutes = 60;
             if (version >= 7) {
                 readTiers(input);
             }

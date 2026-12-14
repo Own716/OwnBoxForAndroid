@@ -35,6 +35,8 @@ type AutoSelectOptions struct {
 	Tolerance                 *uint16            `json:"tolerance,omitempty"`
 	InterruptExistConnections bool               `json:"interrupt_exist_connections,omitempty"`
 	LearnFromConnections      *bool              `json:"learn_from_connections,omitempty"`
+	SiteMemory                *bool              `json:"site_memory,omitempty"`
+	SiteMemoryMinutes         int                `json:"site_memory_minutes,omitempty"`
 	Tiers                     [][]string         `json:"tiers,omitempty"`
 	InitialDelays             map[string]uint16  `json:"initial_delays,omitempty"`
 	FallbackAutoRevert        *bool              `json:"fallback_auto_revert,omitempty"`
@@ -54,6 +56,7 @@ type normalizedConfig struct {
 	tolerance            uint16
 	interruptOnSwitch    bool
 	learnFromConnections bool
+	siteTTL              time.Duration
 	tiers                [][]string
 	fallbackAutoRevert   bool
 	fallbackMaxFails     int
@@ -103,6 +106,18 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		learn = *o.LearnFromConnections
 	}
 
+	// Legacy groups used a single switch for both features.
+	remember := learn
+	if o.SiteMemory != nil {
+		remember = *o.SiteMemory
+	}
+	var siteTTL time.Duration
+	if remember {
+		siteTTL = defaultSiteStickyTTL
+		if o.SiteMemoryMinutes >= 1 && o.SiteMemoryMinutes <= 1440 {
+			siteTTL = time.Duration(o.SiteMemoryMinutes) * time.Minute
+		}
+	}
 	var tiers [][]string
 	if len(o.Tiers) > 0 {
 		tiers = make([][]string, len(o.Tiers))
@@ -145,6 +160,7 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		tolerance:            tolerance,
 		interruptOnSwitch:    o.InterruptExistConnections,
 		learnFromConnections: learn,
+		siteTTL:              siteTTL,
 		tiers:                tiers,
 		fallbackAutoRevert:   fallbackAutoRevert,
 		fallbackMaxFails:     fallbackMaxFails,

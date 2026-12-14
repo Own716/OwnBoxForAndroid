@@ -137,6 +137,21 @@
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:iconSpaceReserved="false"
+            app:key="balancerSiteMemory"
+            app:summary="@string/balancer_site_memory_summary"
+            app:title="@string/balancer_site_memory" />
+
+        <EditTextPreference
+            app:defaultValue="60"
+            app:dependency="balancerSiteMemory"
+            app:dialogMessage="@string/balancer_site_memory_range"
+            app:iconSpaceReserved="false"
+            app:key="balancerSiteMemoryMinutes"
+            app:title="@string/balancer_site_sticky_minutes" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
             app:isPreferenceVisible="false"
             app:key="balancerFallbackAutoRevert"
             app:summary="@string/balancer_fallback_auto_revert_summary"

@@ -587,8 +587,8 @@
     <string name="please_update">您的 APP (%s) 太旧了喵，%s 再不更新就没的用了喵～</string>
     <string name="please_update_force">您的 APP (%s) 版本过旧，已于 %s 停止工作，请立即升级。</string>
     <string name="connection_test_delete_unavailable">清理不可用配置</string>
-    <string name="hide_unavailable_profiles">自动隐藏失效节点</string>
-    <string name="hide_unavailable_profiles_sum">延迟测试失败或超时的节点将在列表中自动软隐藏，重新测试联通后自动恢复</string>
+    <string name="hide_unavailable_profiles">自动隐藏失效配置</string>
+    <string name="hide_unavailable_profiles_sum">测速失败的配置会隐藏，仍参加下次全组测速，测通后自动恢复。</string>
     <string name="packet_encoding">包编码</string>
     <string name="action_switch">切换</string>
     <string name="action_reset">重置</string>
@@ -1548,7 +1548,7 @@
     <string name="balancer_interrupt_on_failback">移回时断开连接</string>
     <string name="balancer_interrupt_on_failback_sum">仅优先级顺序生效。关：已打开的连接留在原配置上，只有新连接移到更高顺位。开：所有连接立即移动。</string>
     <string name="balancer_learn_from_connections">从真实连接中学习</string>
-    <string name="balancer_learn_from_connections_sum">记住每个网站上次可用的配置，并暂时避开对它失败的配置（约 10 分钟后自动恢复尝试）；当当前使用中配置连续建立真实连接失败时也会主动切换备用配置，不影响分流规则、检查间隔或切换容差。</string>
+    <string name="balancer_learn_from_connections_sum">用真实连接结果评估节点质量。关闭后仍保留基础故障切换。</string>
     <string name="balancer_site_sticky_minutes">网站选择记忆时长</string>
     <string name="balancer_balance_mode_title">模式</string>
     <string name="balancer_balance_mode_timed">按时间轮换 (保持会话稳定)</string>
@@ -1572,7 +1572,7 @@
     <string name="strategy_header_counts">%1$d个配置: %2$d个可用</string>
     <string name="strategy_meta_last_check">上次检查轮次%s。</string>
     <string name="strategy_meta_next_check">%d秒后下次检查。</string>
-    <string name="strategy_meta_learned_sites">正在从真实连接中学习: %d个网站记住了配置。</string>
+    <string name="strategy_meta_learned_sites">已记住 %d 个网站的节点</string>
     <string name="strategy_meta_last_switch">上次切换%1$s(%2$s)。</string>
     <string name="strategy_meta_last_switch_no_reason">上次切换%s。</string>
     <string name="strategy_role_carrying_traffic">正在承载流量</string>
@@ -2317,4 +2317,13 @@
     <string name="toolbox_speed_search_web_detail">在浏览器里查看测速网的国内测点</string>
     <string name="dns_leak_direct_dns">本机 DNS　%1$s</string>
     <string name="dns_leak_direct_egress">本机出口 IP　%1$s</string>
+    <string name="balancer_site_memory">网站记忆</string>
+    <string name="balancer_site_memory_summary">按网站记住本组可用节点，暂时避开对该网站失效的节点。关闭并应用后清除本组网站记忆。</string>
+    <string name="balancer_site_memory_range">请输入 1 至 1440 分钟</string>
+    <string name="egress_ip_unavailable">出口 IP 未查到，点此重试</string>
+    <string name="preview_hidden_profiles">临时显示已隐藏配置</string>
+    <string name="no_failed_profiles">没有需要隐藏的失效配置</string>
+    <string name="already_hidden_profiles">失效配置已隐藏</string>
+    <string name="hidden_profiles_count">已隐藏 %d 个失效配置，复测成功后恢复</string>
+    <string name="all_profiles_hidden">已隐藏全部 %d 个配置，复测成功后自动恢复</string>
 </resources>
