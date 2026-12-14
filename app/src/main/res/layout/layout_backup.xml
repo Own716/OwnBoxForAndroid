@@ -2,193 +2,426 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
+    android:layout_height="match_parent"
+    android:background="@color/panel_ground"
+    android:clipToPadding="false"
+    android:fillViewport="true">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <!-- 本地备份部分 -->
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="64dp">
         <com.google.android.material.card.MaterialCardView
+            style="@style/PanelCard"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="8dp"
-            android:clickable="true"
-            android:focusable="true">
-
+            android:layout_height="wrap_content">
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
-
+                android:orientation="vertical"
+                android:padding="16dp">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        app:srcCompat="@drawable/solar_database_linear"
+                        app:tint="@color/panel_accent" />
+                    <Space
+                        android:layout_width="8dp"
+                        android:layout_height="1dp" />
                     <TextView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/panel_local"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/backup_count"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/backup_local"
-                        android:textAppearance="?attr/textAppearanceHeadline6" />
-
+                        android:textColor="@color/panel_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panel_backup_help"
+                    android:textColor="@color/panel_muted"
+                    android:textSize="13sp"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="3dp" />
+                <LinearLayout
+                    android:id="@+id/backup_configurations_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:minHeight="54dp">
+                    <LinearLayout
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/backup_groups_and_configurations"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/panel_profiles"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="12sp"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
                     <CheckBox
                         android:id="@+id/backup_configurations"
-                        android:layout_width="match_parent"
+                        android:layout_width="32dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
                         android:checked="true"
-                        android:text="@string/backup_groups_and_configurations" />
-
+                        android:buttonTint="@color/panel_accent"
+                        android:focusable="false"
+                        android:clickable="false"
+                        android:importantForAccessibility="no"
+                        android:background="@null" />
+                </LinearLayout>
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/panel_line" />
+                <LinearLayout
+                    android:id="@+id/backup_rules_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:minHeight="54dp">
+                    <LinearLayout
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/backup_rules"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/panel_routes"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="12sp"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
                     <CheckBox
                         android:id="@+id/backup_rules"
-                        android:layout_width="match_parent"
+                        android:layout_width="32dp"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="@string/backup_rules" />
-
+                        android:buttonTint="@color/panel_accent"
+                        android:focusable="false"
+                        android:clickable="false"
+                        android:importantForAccessibility="no"
+                        android:background="@null" />
+                </LinearLayout>
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/panel_line" />
+                <LinearLayout
+                    android:id="@+id/backup_settings_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:minHeight="54dp">
+                    <LinearLayout
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/backup_settings"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/panel_settings"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="12sp"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
                     <CheckBox
                         android:id="@+id/backup_settings"
-                        android:layout_width="match_parent"
+                        android:layout_width="32dp"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="@string/backup_settings" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/backup_summary"
-                        android:textAppearance="?attr/textAppearanceBody2"
-                        android:textColor="?android:attr/textColorSecondary" />
-
+                        android:buttonTint="@color/panel_accent"
+                        android:focusable="false"
+                        android:clickable="false"
+                        android:importantForAccessibility="no"
+                        android:background="@null" />
                 </LinearLayout>
-
+                <TextView
+                    android:id="@+id/backup_pick"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panel_pick"
+                    android:textColor="@color/panel_danger"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="20dp"
-                    android:layout_marginVertical="8dp"
-                    android:orientation="vertical">
-
-                    <!-- 本地备份部分的按钮 -->
-                    <Button
-                        android:id="@+id/action_share"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/share"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textAllCaps="false"
-                        android:gravity="start|center_vertical" />
-
-                    <Button
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="10dp">
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/action_export"
-                        style="@style/Widget.SagerNet.Button"
-                        android:layout_width="match_parent"
+                        style="@style/PanelAction"
+                        android:layout_weight="3"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
                         android:text="@string/action_export_file"
-                        android:textColor="?attr/colorOnPrimary" />
-
-                    <Button
-                        android:id="@+id/action_import_file"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="match_parent"
+                        app:icon="@drawable/ic_baseline_download_24" />
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/action_share"
+                        style="@style/PanelNeutral"
+                        android:layout_weight="2"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/action_import_file"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textAllCaps="false"
-                        android:gravity="start|center_vertical" />
-
-                    <Button
-                        android:id="@+id/action_import_throne_desktop"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/action_import_throne_desktop"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textAllCaps="false"
-                        android:gravity="start|center_vertical" />
-
+                        android:text="@string/share"
+                        app:icon="@drawable/ic_social_share" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
-        <!-- WebDAV 备份部分 -->
         <com.google.android.material.card.MaterialCardView
+            style="@style/PanelCard"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="8dp"
-            android:clickable="true"
-            android:focusable="true">
-
+            android:layout_height="wrap_content">
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
-
+                android:orientation="vertical"
+                android:padding="16dp">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <TextView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/panel_import"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/action_import_file"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:minHeight="50dp">
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        app:srcCompat="@drawable/ic_baseline_folder_open_24"
+                        app:tint="@color/panel_muted" />
+                    <Space
+                        android:layout_width="9dp"
+                        android:layout_height="1dp" />
+                    <TextView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/action_import_file"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="14sp" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/backup_webdav"
-                        android:textAppearance="?attr/textAppearanceHeadline6" />
-
+                        android:text="JSON / ZIP"
+                        android:textColor="@color/panel_muted"
+                        android:textSize="12sp" />
+                    <Space
+                        android:layout_width="4dp"
+                        android:layout_height="1dp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        app:srcCompat="@drawable/ic_chevron_right_24"
+                        app:tint="@color/panel_muted" />
                 </LinearLayout>
-
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/panel_line" />
                 <LinearLayout
+                    android:id="@+id/action_import_throne_desktop"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="20dp"
-                    android:layout_marginVertical="8dp"
-                    android:orientation="vertical">
-
-                    <!-- WebDAV 备份部分的按钮 -->
-                    <Button
-                        android:id="@+id/webdav_settings"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="match_parent"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:minHeight="50dp">
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        app:srcCompat="@drawable/solar_code_square_linear"
+                        app:tint="@color/panel_muted" />
+                    <Space
+                        android:layout_width="9dp"
+                        android:layout_height="1dp" />
+                    <TextView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/webdav_settings"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textAllCaps="false"
-                        android:gravity="start|center_vertical" />
-
-                    <Button
-                        android:id="@+id/backup_to_webdav"
-                        style="@style/Widget.SagerNet.Button"
-                        android:layout_width="match_parent"
+                        android:text="@string/panel_throne"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="14sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/backup_to_webdav"
-                        android:textColor="?attr/colorOnPrimary" />
-
-                    <Button
-                        android:id="@+id/restore_from_webdav"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cornerRadius="24dp"
-                        android:text="@string/restore_from_webdav"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textAllCaps="false"
-                        android:gravity="start|center_vertical" />
-
+                        android:text=".thrbackup"
+                        android:textColor="@color/panel_muted"
+                        android:textSize="12sp" />
+                    <Space
+                        android:layout_width="4dp"
+                        android:layout_height="1dp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        app:srcCompat="@drawable/ic_chevron_right_24"
+                        app:tint="@color/panel_muted" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
+        <com.google.android.material.card.MaterialCardView
+            style="@style/PanelCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        app:srcCompat="@drawable/ic_file_cloud_queue"
+                        app:tint="@color/panel_accent" />
+                    <Space
+                        android:layout_width="8dp"
+                        android:layout_height="1dp" />
+                    <TextView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/backup_webdav"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                    <LinearLayout
+                        android:id="@+id/webdav_settings"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="?attr/selectableItemBackground"
+                        android:focusable="true"
+                        android:clickable="true"
+                        android:minHeight="44dp">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/webdav_settings"
+                            android:textColor="@color/panel_accent"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            app:srcCompat="@drawable/ic_chevron_right_24"
+                            app:tint="@color/panel_muted" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panel_remote"
+                    android:textColor="@color/panel_muted"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="10dp">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/backup_to_webdav"
+                        style="@style/PanelAction"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/backup_to_webdav"
+                        app:icon="@drawable/ic_baseline_upload_24" />
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/restore_from_webdav"
+                        style="@style/PanelSecondary"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/restore_from_webdav"
+                        app:icon="@drawable/ic_baseline_refresh_24" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 </ScrollView>

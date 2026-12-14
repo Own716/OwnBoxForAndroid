@@ -6,11 +6,8 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.Editable
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import android.text.TextWatcher
 import android.text.format.Formatter
-import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -150,11 +147,13 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     private lateinit var btnTabActive: Chip
     private lateinit var btnTabClosed: Chip
-    private lateinit var btnPauseResume: ImageView
+    private lateinit var btnPauseResume: MaterialButton
     private lateinit var btnCloseAll: MaterialButton
-    private lateinit var tvTotalTraffic: TextView
+    private lateinit var tvDownTotal: TextView
+    private lateinit var tvUpTotal: TextView
     private lateinit var tvPausedBadge: TextView
-    private lateinit var tvTotalSpeed: TextView
+    private lateinit var tvDownSpeed: TextView
+    private lateinit var tvUpSpeed: TextView
     private lateinit var tvSortSelector: TextView
     private lateinit var btnSortOrder: ImageView
     private lateinit var etSearch: EditText
@@ -204,9 +203,11 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         btnTabClosed = view.findViewById(R.id.btn_tab_closed)
         btnPauseResume = view.findViewById(R.id.btn_pause_resume)
         btnCloseAll = view.findViewById(R.id.btn_close_all)
-        tvTotalTraffic = view.findViewById(R.id.tv_total_traffic)
+        tvDownTotal = view.findViewById(R.id.tv_down_total)
+        tvUpTotal = view.findViewById(R.id.tv_up_total)
         tvPausedBadge = view.findViewById(R.id.tv_paused_badge)
-        tvTotalSpeed = view.findViewById(R.id.tv_total_speed)
+        tvDownSpeed = view.findViewById(R.id.tv_down_speed)
+        tvUpSpeed = view.findViewById(R.id.tv_up_speed)
         tvSortSelector = view.findViewById(R.id.tv_sort_selector)
         btnSortOrder = view.findViewById(R.id.btn_sort_order)
         etSearch = view.findViewById(R.id.et_search)
@@ -219,6 +220,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         recyclerConnections.layoutManager = LinearLayoutManager(requireContext())
         recyclerConnections.adapter = adapter
         recyclerConnections.itemAnimator = null
+        recyclerConnections.decoratePanelRows()
+        currentFilterChipKeys = emptyList()
+        updateTotalStatsUi()
+        placePanelActions(view, toolbar)
         ViewCompat.setOnApplyWindowInsetsListener(recyclerConnections, ListListener)
 
         btnTabActive.text = getString(R.string.connections_tab_active, 0)
@@ -358,10 +363,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     }
 
     private fun updatePauseUi() {
-        btnPauseResume.setImageResource(
+        btnPauseResume.setIconResource(
             if (isPaused) R.drawable.ic_baseline_play_arrow_24 else R.drawable.ic_baseline_pause_24
         )
-        btnPauseResume.contentDescription = getString(
+        btnPauseResume.setText(
             if (isPaused) R.string.connections_resume else R.string.connections_pause
         )
         tvPausedBadge.isVisible = isPaused
@@ -369,8 +374,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     private fun updateSortOrderIcon() {
         btnSortOrder.setImageResource(
-            if (sortDescending) R.drawable.ic_baseline_keyboard_arrow_down_24
-            else R.drawable.ic_baseline_keyboard_arrow_up_24
+            if (sortDescending) R.drawable.ic_baseline_arrow_downward_24
+            else R.drawable.ic_baseline_arrow_upward_24
         )
     }
 
@@ -395,9 +400,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     }
 
     private fun updateRegexButtonUi() {
-        btnRegexToggle.setTextColor(
-            if (isRegexEnabled) resolvePrimaryAttrColor() else resolveSecondaryTextColor()
-        )
+        btnRegexToggle.isSelected = isRegexEnabled
+        btnRegexToggle.setTextColor(ContextCompat.getColor(
+            requireContext(), if (isRegexEnabled) R.color.panel_accent else R.color.panel_muted
+        ))
         btnRegexToggle.alpha = if (isRegexEnabled) 1.0f else 0.7f
     }
 
@@ -908,19 +914,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         val ctx = context ?: return
         val downStr = Formatter.formatFileSize(ctx, totalDownload)
         val upStr = Formatter.formatFileSize(ctx, totalUpload)
-        tvTotalTraffic.text = "累计 ▼ $downStr  ▲ $upStr"
-
-        val downSpd = "${Formatter.formatFileSize(ctx, totalDownloadSpeed)}/s"
-        val upSpd = "${Formatter.formatFileSize(ctx, totalUploadSpeed)}/s"
-        val sb = SpannableStringBuilder()
-        val s1 = sb.length
-        sb.append("▼ $downSpd")
-        sb.setSpan(ForegroundColorSpan(COLOR_GREEN), s1, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        sb.append("  ")
-        val s2 = sb.length
-        sb.append("▲ $upSpd")
-        sb.setSpan(ForegroundColorSpan(COLOR_BLUE), s2, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tvTotalSpeed.text = sb
+        tvDownTotal.text = getString(R.string.panel_total, downStr)
+        tvUpTotal.text = getString(R.string.panel_total, upStr)
+        tvDownSpeed.text = "${Formatter.formatFileSize(ctx, totalDownloadSpeed)}/s"
+        tvUpSpeed.text = "${Formatter.formatFileSize(ctx, totalUploadSpeed)}/s"
     }
 
     private fun isDirectItem(item: ConnectionItem): Boolean {
@@ -965,7 +962,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         var checkedChipId = View.NO_ID
 
         for ((key, label) in desired) {
-            val chip = inflater.inflate(R.layout.item_doc_category_chip, chipGroupFilter, false) as Chip
+            val chip = inflater.inflate(R.layout.item_panel_filter, chipGroupFilter, false) as Chip
             chip.id = View.generateViewId()
             chip.tag = key
             chip.text = label
@@ -978,9 +975,11 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         if (checkedChipId != View.NO_ID) {
             chipGroupFilter.check(checkedChipId)
         }
+        chipGroupFilter.findViewById<Chip>(checkedChipId)?.revealInStrip()
         chipGroupFilter.setOnCheckedStateChangeListener { group, checkedIds ->
             val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val chip = group.findViewById<Chip>(id) ?: return@setOnCheckedStateChangeListener
+            chip.revealInStrip()
             val newKey = chip.tag as? String ?: FILTER_ALL
             if (newKey != selectedFilterKey) {
                 selectedFilterKey = newKey
@@ -1215,7 +1214,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             val chipInflater = LayoutInflater.from(safeCtx)
             detailProxyChips.removeAllViews()
             item.chainsList.forEachIndexed { idx, hop ->
-                val chip = chipInflater.inflate(R.layout.item_doc_category_chip, detailProxyChips, false) as Chip
+                val chip = chipInflater.inflate(R.layout.item_panel_filter, detailProxyChips, false) as Chip
                 chip.isCheckable = false
                 chip.isClickable = false
                 chip.isChecked = idx == item.chainsList.lastIndex

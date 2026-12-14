@@ -11,6 +11,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
@@ -156,8 +160,7 @@ internal object WebdavBackupPaths {
 class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
     private lateinit var binding: LayoutBackupBinding
-    private lateinit var backupData: ByteArray
-    private var isWebDAVBackup = false
+    private var pendingExport: ByteArray? = null
     private var isBackupInProgress = false
     private var isRestoreInProgress = false
     private var currentJob: kotlinx.coroutines.Job? = null
@@ -187,12 +190,14 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
     var content = ""
     private val exportSettings = registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
-        if (data != null) {
+        val bytes = pendingExport
+        pendingExport = null
+        if (data != null && bytes != null) {
             runOnDefaultDispatcher {
                 try {
                     val resolver = (context ?: MessageStore.getCurrentActivity() ?: SagerNet.application).contentResolver
                     resolver.openOutputStream(data)!!.use { os ->
-                        os.write(backupData)
+                        os.write(bytes)
                     }
                     onMainDispatcher {
                         safeSnackbar(R.string.action_export_msg)
@@ -210,51 +215,63 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val binding = LayoutBackupBinding.bind(view)
+        binding = LayoutBackupBinding.bind(view)
+        val options = listOf(
+            binding.backupConfigurationsRow to binding.backupConfigurations,
+            binding.backupRulesRow to binding.backupRules,
+            binding.backupSettingsRow to binding.backupSettings,
+        )
+        var preparing = false
+        fun updateSelection() {
+            val count = options.count { it.second.isChecked }
+            binding.backupCount.text = getString(R.string.panel_selection, count)
+            binding.backupPick.isVisible = count == 0
+            binding.actionExport.isEnabled = count > 0 && !preparing
+            binding.actionShare.isEnabled = count > 0 && !preparing
+            options.forEach { (row, check) -> row.isSelected = check.isChecked }
+        }
+        options.forEach { (row, check) ->
+            row.setOnClickListener { check.toggle() }
+            check.setOnCheckedChangeListener { _, _ -> updateSelection() }
+        }
+        updateSelection()
 
-        binding.actionExport.setOnClickListener {
-            runOnDefaultDispatcher {
-                backupData = doBackup(
-                    binding.backupConfigurations.isChecked,
-                    binding.backupRules.isChecked,
-                    binding.backupSettings.isChecked
-                )
-                onMainDispatcher {
-                    startFilesForResult(
-                        exportSettings, "OwnBox_backup_${Date().toLocaleString()}.json"
-                    )
+        fun prepareLocal(share: Boolean) {
+            if (preparing) return
+            val (profiles, rules, settings) = options.map { it.second.isChecked }
+            if (!profiles && !rules && !settings) return
+            preparing = true
+            updateSelection()
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val name = "OwnBox_backup_" +
+                        java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".json"
+                    val bytes = withContext(Dispatchers.IO) { doBackup(profiles, rules, settings) }
+                    if (share) {
+                        val file = withContext(Dispatchers.IO) {
+                            File(app.cacheDir, name).apply { writeBytes(bytes) }
+                        }
+                        val uri = FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", file)
+                        val intent = Intent(Intent.ACTION_SEND).setType("application/json")
+                            .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                        startActivity(Intent.createChooser(intent, getString(R.string.share)))
+                    } else {
+                        pendingExport = bytes
+                        startFilesForResult(exportSettings, name)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    safeSnackbar(e.readableMessage)
+                } finally {
+                    preparing = false
+                    if (this@BackupFragment.view === view) updateSelection()
                 }
             }
         }
-
-        binding.actionShare.setOnClickListener {
-            runOnDefaultDispatcher {
-                backupData = doBackup(
-                    binding.backupConfigurations.isChecked,
-                    binding.backupRules.isChecked,
-                    binding.backupSettings.isChecked
-                )
-                app.cacheDir.mkdirs()
-                val cacheFile = File(
-                    app.cacheDir, "OwnBox_backup_${Date().toLocaleString()}.json"
-                )
-                cacheFile.writeBytes(backupData)
-                onMainDispatcher {
-                    startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("application/json")
-                                .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .putExtra(
-                                    Intent.EXTRA_STREAM, FileProvider.getUriForFile(
-                                        app, BuildConfig.APPLICATION_ID + ".cache", cacheFile
-                                    )
-                                ), app.getString(R.string.abc_shareactionprovider_share_with)
-                        )
-                    )
-                }
-
-            }
-        }
+        binding.actionExport.setOnClickListener { prepareLocal(share = false) }
+        binding.actionShare.setOnClickListener { prepareLocal(share = true) }
 
         binding.actionImportFile.setOnClickListener {
             startFilesForResult(importFile, "*/*")
@@ -271,22 +288,52 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         binding.webdavSettings.setOnClickListener {
             startActivity(Intent(requireContext(), WebDAVSettingsActivity::class.java))
         }
-        
-        binding.backupToWebdav.setOnClickListener {
-            if (DataStore.webdavServer.isNullOrEmpty()) {
-                showMessage(R.string.webdav_server_empty)
-                return@setOnClickListener
+
+        fun withServer(action: () -> Unit) {
+            if (isBackupInProgress || isRestoreInProgress) return
+            if (DataStore.webdavServer.isNullOrBlank()) {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.panel_setup)
+                    .setMessage(R.string.panel_setup_hint)
+                    .setPositiveButton(R.string.panel_go) { _, _ -> binding.webdavSettings.performClick() }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            } else {
+                action()
             }
-            backupToWebDAV()
         }
-        
-        binding.restoreFromWebdav.setOnClickListener {
-            if (DataStore.webdavServer.isNullOrEmpty()) {
-                showMessage(R.string.webdav_server_empty)
-                return@setOnClickListener
+        binding.backupToWebdav.setOnClickListener { withServer(::backupToWebDAV) }
+        binding.restoreFromWebdav.setOnClickListener { withServer(::restoreFromWebDAV) }
+        updateWebDavActions()
+    }
+
+    private fun updateWebDavActions() {
+        if (view == null) return
+        val enabled = !isBackupInProgress && !isRestoreInProgress
+        binding.backupToWebdav.isEnabled = enabled
+        binding.restoreFromWebdav.isEnabled = enabled
+        binding.webdavSettings.isEnabled = enabled
+    }
+
+    private fun bindImportScope(dialog: AlertDialog, choices: LayoutImportBinding) {
+        // A hidden checkbox is checked by default in the XML. Never import such a category.
+        val all = listOf(choices.backupConfigurations, choices.backupRules, choices.backupSettings)
+        all.filterNot { it.isVisible }.forEach { it.isChecked = false }
+        val available = all.filter { it.isVisible }
+        fun update() {
+            val (selected, kept) = all.partition { it.isChecked }
+            val separator = if (Locale.getDefault().language == "zh") "、" else ", "
+            val names = selected.joinToString(separator) { it.text }
+            choices.importScope.text = when {
+                available.isEmpty() -> getString(R.string.panel_empty)
+                selected.isEmpty() -> getString(R.string.panel_import_pick)
+                else -> getString(R.string.panel_replace, names) + if (kept.isEmpty()) "" else
+                    " " + getString(R.string.panel_keep, kept.joinToString(separator) { it.text })
             }
-            restoreFromWebDAV()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = selected.isNotEmpty()
         }
+        available.forEach { it.setOnCheckedChangeListener { _, _ -> update() } }
+        update()
     }
 
     private fun backupToWebDAV() {
@@ -295,16 +342,16 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             return
         }
         isBackupInProgress = true
+        updateWebDavActions()
         val activity = requireActivity()
         runOnDefaultDispatcher {
             try {
-                isWebDAVBackup = true
                 val backupData = doBackup(
                     true,  // 备份配置和分组
                     true,  // 备份路由规则
-                    true   // 备份设置
+                    true,  // 备份设置
+                    zip = true
                 )
-                isWebDAVBackup = false
                 
                 val client = WebdavBackupPaths.buildHttpClient()
 
@@ -415,7 +462,6 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     MessageStore.showMessage(activity, R.string.webdav_backup_success)
                 }
             } catch (e: Exception) {
-                isWebDAVBackup = false  // 确保发生异常时也重置标志
                 Logs.w(e)
 
                 val errorMessage = try {
@@ -432,7 +478,10 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     MessageStore.showMessage(activity, errorMessage)
                 }
             } finally {
-                isBackupInProgress = false
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                    isBackupInProgress = false
+                    updateWebDavActions()
+                }
             }
         }
     }
@@ -443,6 +492,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             return
         }
         isRestoreInProgress = true
+        updateWebDavActions()
         val activity = requireActivity()
         restoreJob = runOnDefaultDispatcher {
             try {
@@ -578,7 +628,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 val json = JSONObject(backupContent)
                 onMainDispatcher {
                     // 如果 Fragment 已经被销毁，取消恢复操作
-                    if (!isAdded) {
+                    if (!isAdded || view == null) {
                         MessageStore.showMessage(activity, R.string.restore_cancelled)
                         return@onMainDispatcher
                     }
@@ -596,7 +646,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
                     MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
                         .setView(import.root)
-                        .setPositiveButton(R.string.backup_import) { _, _ ->
+                        .setPositiveButton(R.string.panel_import_confirm) { _, _ ->
                             SagerNet.stopService()
 
                             val binding = LayoutProgressBinding.inflate(layoutInflater)
@@ -635,6 +685,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
+                        .also { bindImportScope(it, import) }
                 }
             } catch (e: Exception) {
                 Logs.w(e)
@@ -642,7 +693,10 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     MessageStore.showMessage(activity, e.readableMessage)
                 }
             } finally {
-                isRestoreInProgress = false
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                    isRestoreInProgress = false
+                    updateWebDavActions()
+                }
             }
         }
     }
@@ -660,7 +714,8 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
     private fun doBackup(
         profile: Boolean,
         rule: Boolean,
-        setting: Boolean
+        setting: Boolean,
+        zip: Boolean = false,
     ): ByteArray {
         val out = JSONObject().apply {
             put("version", 1)
@@ -698,7 +753,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
 
         val jsonContent = out.toStringPretty()
-        return if (isWebDAVBackup) {
+        return if (zip) {
             ByteArrayOutputStream().use { bos ->
                 ZipOutputStream(bos).use { zos ->
                     zos.setLevel(Deflater.BEST_COMPRESSION)
@@ -780,7 +835,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     .setTitle(R.string.action_import_throne_desktop)
                     .setMessage(R.string.backup_import_throne_desktop_summary)
                     .setView(import.root)
-                    .setPositiveButton(R.string.backup_import) { _, _ ->
+                    .setPositiveButton(R.string.panel_import_confirm) { _, _ ->
                         SagerNet.stopService()
                         val progress = LayoutProgressBinding.inflate(layoutInflater)
                         progress.content.text = getString(R.string.backup_importing)
@@ -814,6 +869,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                         parsed.dbFile.delete()
                     }
                     .show()
+                    .also { bindImportScope(it, import) }
             }
         } catch (e: Exception) {
             Logs.w(e)
@@ -854,6 +910,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
             val json = JSONObject(content)
             onMainDispatcher {
+                if (!isAdded || view == null) return@onMainDispatcher
                 val import = LayoutImportBinding.inflate(layoutInflater)
                 if (io.nekohasekai.sagernet.utils.BackupCodec.resolveProfilesKey(json) == null) {
                     import.backupConfigurations.isVisible = false
@@ -866,7 +923,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 }
                 MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
                     .setView(import.root)
-                    .setPositiveButton(R.string.backup_import) { _, _ ->
+                    .setPositiveButton(R.string.panel_import_confirm) { _, _ ->
                         SagerNet.stopService()
 
                         val binding = LayoutProgressBinding.inflate(layoutInflater)
@@ -895,6 +952,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
+                    .also { bindImportScope(it, import) }
             }
         } catch (e: Exception) {
             Logs.w(e)

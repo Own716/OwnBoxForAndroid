@@ -1,38 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    tools:context=".ui.ToolsFragment">
-
+    android:background="@color/panel_ground">
     <include
-        layout="@layout/layout_appbar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-
+        layout="@layout/layout_appbar" />
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tools_tab"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?android:attr/colorBackground"
+        android:background="@drawable/bg_panel_track"
         android:elevation="0dp"
-        app:tabIndicatorColor="?attr/tabIndicatorColor"
-        app:tabIndicatorHeight="3dp"
-        app:tabIndicatorFullWidth="false"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginTop="6dp"
+        android:padding="3dp"
+        app:tabIndicatorHeight="0dp"
+        app:tabBackground="@drawable/bg_panel_tab_state"
         app:tabMode="fixed"
-        app:tabPaddingStart="16dp"
-        app:tabPaddingEnd="16dp"
-        app:tabRippleColor="?tabRippleColor"
-        app:tabSelectedTextColor="?attr/tabSelectedTextColor"
-        app:tabTextColor="?attr/tabTextColor"
-        app:tabTextAppearance="@style/Widget.SagerNet.TabLayout.TextAppearance"
-        app:tabUnboundedRipple="false" />
-
+        app:tabPaddingStart="4dp"
+        app:tabPaddingEnd="4dp"
+        app:tabSelectedTextColor="@color/panel_accent"
+        app:tabTextColor="@color/panel_muted"
+        app:tabTextAppearance="@style/Widget.SagerNet.TabLayout.TextAppearance" />
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/tools_pager"
+        android:layout_weight="1"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
+        android:layout_height="0dp" />
 </LinearLayout>

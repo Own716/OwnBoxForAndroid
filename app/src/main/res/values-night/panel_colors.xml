@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="panel_ground">#101115</color>
+    <color name="panel_surface">#1C1E25</color>
+    <color name="panel_ink">#F2F4FA</color>
+    <color name="panel_muted">#BAC4D8</color>
+    <color name="panel_line">#303541</color>
+    <color name="panel_accent">#FFA1C2</color>
+    <color name="panel_on_accent">#32101E</color>
+    <color name="panel_soft">#402431</color>
+    <color name="panel_track">#252730</color>
+    <color name="panel_active">#39333F</color>
+    <color name="panel_danger">#FFA0B2</color>
+    <color name="panel_teal">#50DFBC</color>
+    <color name="panel_blue">#8BB5FF</color>
+    <color name="panel_amber">#F9BB63</color>
+</resources>

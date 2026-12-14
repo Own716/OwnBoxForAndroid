@@ -8,7 +8,7 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="36dp"
+    android:minHeight="40dp"
     android:orientation="horizontal"
     android:paddingStart="4dp"
     android:paddingEnd="4dp">
@@ -26,31 +26,36 @@
         android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:ellipsize="end"
-        android:singleLine="true"
+        android:textSize="13sp"
+        android:textStyle="bold"
         android:textAppearance="?android:attr/textAppearanceSmall"
-        android:textColor="?android:attr/textColorPrimary"
+        android:textColor="@color/panel_ink"
         tools:text="Proxy" />
 
     <TextView
         android:id="@+id/live_legend_down"
-        android:layout_width="88dp"
+        android:layout_width="0dp"
+        android:layout_weight="1.15"
         android:layout_height="wrap_content"
         android:fontFeatureSettings="tnum"
         android:gravity="end"
-        android:singleLine="true"
+        android:textSize="13sp"
+        android:textStyle="bold"
         android:textAppearance="?android:attr/textAppearanceSmall"
-        android:textColor="?android:attr/textColorPrimary"
+        android:textColor="@color/panel_ink"
         tools:text="1.25 MB/s" />
 
     <TextView
         android:id="@+id/live_legend_up"
-        android:layout_width="88dp"
+        android:layout_width="0dp"
+        android:layout_weight="1.15"
         android:layout_height="wrap_content"
         android:fontFeatureSettings="tnum"
         android:gravity="end"
-        android:singleLine="true"
+        android:textSize="13sp"
+        android:textStyle="bold"
         android:textAppearance="?android:attr/textAppearanceSmall"
-        android:textColor="?android:attr/textColorPrimary"
+        android:textColor="@color/panel_ink"
         tools:text="32.0 kB/s" />
 
 </LinearLayout>

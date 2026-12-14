@@ -8,8 +8,8 @@
     android:focusable="true"
     android:orientation="vertical"
     android:paddingHorizontal="6dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="9dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -39,8 +39,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="?android:attr/textColorPrimary"
+                android:maxLines="2"
+                android:textColor="@color/panel_ink"
                 android:textSize="12.5sp"
                 android:textStyle="bold"
                 tools:text="Telegram" />
@@ -50,8 +50,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="?android:attr/textColorSecondary"
+                android:maxLines="2"
+                android:textColor="@color/panel_muted"
                 android:textSize="10.5sp"
                 android:visibility="gone"
                 tools:text="VLESS · Reality"
@@ -66,8 +66,8 @@
             android:layout_weight="0.85"
             android:fontFeatureSettings="tnum"
             android:gravity="end"
-            android:maxLines="1"
-            android:textColor="?android:attr/textColorSecondary"
+            android:maxLines="2"
+            android:textColor="@color/panel_muted"
             android:textSize="11.5sp"
             tools:text="124 MB" />
 
@@ -78,8 +78,8 @@
             android:layout_weight="0.85"
             android:fontFeatureSettings="tnum"
             android:gravity="end"
-            android:maxLines="1"
-            android:textColor="?android:attr/textColorSecondary"
+            android:maxLines="2"
+            android:textColor="@color/panel_muted"
             android:textSize="11.5sp"
             tools:text="18 MB" />
 
@@ -90,8 +90,8 @@
             android:layout_weight="0.9"
             android:fontFeatureSettings="tnum"
             android:gravity="end"
-            android:maxLines="1"
-            android:textColor="?android:attr/textColorPrimary"
+            android:maxLines="2"
+            android:textColor="@color/panel_ink"
             android:textSize="12sp"
             android:textStyle="bold"
             tools:text="142 MB" />

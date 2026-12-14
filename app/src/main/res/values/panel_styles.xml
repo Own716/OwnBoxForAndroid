@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PanelCard" parent="Widget.MaterialComponents.CardView">
+        <item name="cardElevation">0dp</item>
+        <item name="cardBackgroundColor">@color/panel_surface</item>
+        <item name="cardCornerRadius">18dp</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="android:layout_marginTop">12dp</item>
+    </style>
+    <style name="PanelAction" parent="Widget.MaterialComponents.Button">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textColor">@color/panel_action_text</item>
+        <item name="backgroundTint">@color/panel_action</item>
+        <item name="cornerRadius">14dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">17dp</item>
+        <item name="iconPadding">5dp</item>
+        <item name="iconTint">@color/panel_action_text</item>
+        <item name="elevation">0dp</item>
+    </style>
+    <style name="PanelNeutral" parent="PanelAction">
+        <item name="backgroundTint">@color/panel_ground</item>
+        <item name="android:textColor">@color/panel_ink</item>
+        <item name="iconTint">@color/panel_ink</item>
+        <item name="rippleColor">@color/panel_track</item>
+    </style>
+    <style name="PanelSecondary" parent="PanelAction">
+        <item name="backgroundTint">@color/panel_soft</item>
+        <item name="android:textColor">@color/panel_accent</item>
+        <item name="iconTint">@color/panel_accent</item>
+        <item name="rippleColor">@color/panel_track</item>
+    </style>
+    <style name="PanelPlain" parent="PanelAction">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:textColor">@color/panel_ink</item>
+        <item name="iconTint">@color/panel_ink</item>
+        <item name="rippleColor">@color/panel_track</item>
+    </style>
+    <style name="PanelDanger" parent="PanelAction">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:textColor">@color/panel_danger</item>
+        <item name="iconTint">@color/panel_danger</item>
+        <item name="rippleColor">@color/panel_track</item>
+    </style>
+    <style name="PanelChip" parent="Widget.MaterialComponents.Chip.Choice">
+        <item name="android:textAppearance">@style/PanelLabel</item>
+        <item name="android:textColor">@color/panel_filter_text</item>
+        <item name="android:textSize">12sp</item>
+        <item name="chipBackgroundColor">@color/panel_filter</item>
+        <item name="chipCornerRadius">15dp</item>
+        <item name="chipMinHeight">31dp</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipStartPadding">5dp</item>
+        <item name="chipEndPadding">5dp</item>
+        <item name="textStartPadding">6dp</item>
+        <item name="textEndPadding">6dp</item>
+        <item name="ensureMinTouchTargetSize">true</item>
+        <item name="chipMinTouchTargetSize">44dp</item>
+    </style>
+    <style name="PanelLabel" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/panel_filter_text</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <style name="PanelSegment" parent="PanelChip">
+        <item name="chipBackgroundColor">@color/panel_segment</item>
+        <item name="chipCornerRadius">9dp</item>
+        <item name="chipStartPadding">1dp</item>
+        <item name="chipEndPadding">1dp</item>
+        <item name="chipMinHeight">32dp</item>
+        <item name="chipMinTouchTargetSize">38dp</item>
+    </style>
+    <style name="PanelToggle" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:minHeight">40dp</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:paddingStart">5dp</item>
+        <item name="android:paddingEnd">5dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/panel_segment_text</item>
+        <item name="backgroundTint">@color/panel_segment</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="cornerRadius">10dp</item>
+    </style>
+</resources>

@@ -261,7 +261,11 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val cHairline = withAlpha(ink, 92)
     private val cStopped = withAlpha(ink, 10)
     private val cHatch = withAlpha(ink, 56)
-    private val cPanel = withAlpha(ink, 12)
+    private val gridStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = cGrid
+        strokeWidth = dp(0.8f)
+        pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
+    }
     private val cFocus = withAlpha(ink, 18)
     private val cLabel = withAlpha(ink, 150)
 
@@ -315,7 +319,6 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val flagH = max(dp(17f), textHeight(pSmall) + dp(3f))
     private val cardRowH = max(dp(19f), textHeight(pBase) + dp(3f))
     private val compactRowH = max(dp(16f), textHeight(pSmall) + dp(2f))
-    private val gridLabelGap = max(dp(9f), ceil(textHeight(pSmall) / 2) + dp(2f))
     private val messageLineH = max(dp(17f), textHeight(pBase) + dp(1f))
     private val messageTitleH = max(dp(20f), textHeight(pTitle) + dp(3f))
 
@@ -625,7 +628,8 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         valid = false
         val w = width.toFloat()
         val h = height.toFloat()
-        plot.set(dp(4f), dp(10f), w - dp(8f), h - axisH)
+        val gutter = min(w * 0.31f, pSmall.measureText("999 MB/s") + dp(10f))
+        plot.set(gutter, max(dp(10f), textHeight(pSmall) / 2), w - dp(8f), h - axisH)
         if (plot.width() < dp(40f) || plot.height() < dp(24f)) return
         if (!prepare(series)) {
             drawMessage(canvas, emptyTitle, emptyBody)
@@ -674,8 +678,6 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         valid = false
         panel.set(dp(1.5f), dp(1.5f), width - dp(1.5f), height - dp(1.5f))
         if (panel.width() <= dp(2f) || panel.height() <= dp(2f)) return
-        fill.color = cPanel
-        canvas.drawRoundRect(panel, dp(4f), dp(4f), fill)
         val strip = min(textHeight(pLabel), panel.height() / 3)
         val padX = dp(5f)
         plot.set(panel.left + padX, panel.top + strip, panel.right - padX, panel.bottom - strip)
@@ -727,13 +729,17 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             val yy = yOf(g)
             if (yy < plot.top - 0.5f) break
             val y = yy.roundToInt().toFloat()
-            flat.color = if (i == 0) cAxis else cGrid
-            canvas.drawRect(plot.left, y, plot.right, y + hairline, flat)
-            if (i == 0) continue
-            val mid = y + hairline / 2
-            val labelMid = if (mid - gridLabelGap < plot.top) mid + gridLabelGap else mid - gridLabelGap
+            if (i == 0) {
+                flat.color = cAxis
+                canvas.drawRect(plot.left, y, plot.right, y + hairline, flat)
+            } else {
+                canvas.drawLine(plot.left, y, plot.right, y, gridStroke)
+            }
             val label = gridLabels[i] ?: scale.label(g).also { gridLabels[i] = it }
-            drawHaloText(canvas, pSmall, label, plot.left + dp(3f), labelMid, Paint.Align.LEFT, cMuted)
+            val available = plot.left - dp(6f)
+            pSmall.textScaleX = min(1f, available / pSmall.measureText(label).coerceAtLeast(1f))
+            drawText(canvas, pSmall, label, available, y, Paint.Align.RIGHT, cMuted)
+            pSmall.textScaleX = 1f
         }
     }
 

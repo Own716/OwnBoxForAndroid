@@ -3,8 +3,6 @@ package io.nekohasekai.sagernet.ui
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -17,12 +15,13 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.TileService
 import io.nekohasekai.sagernet.databinding.LayoutCustomIconBinding
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.getColorAttr
-import io.nekohasekai.sagernet.ktx.onMainDispatcher
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.utils.CustomIconManager
-import io.nekohasekai.sagernet.utils.ToolboxUiHelper
 import android.service.quicksettings.TileService as BaseTileService
 
 class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
@@ -34,28 +33,28 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
 
     private val pickZipPack = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            runOnDefaultDispatcher {
-                val result = try {
-                    requireContext().contentResolver.openInputStream(uri)?.use { stream ->
-                        CustomIconManager.importIconPack(stream, requireContext())
-                    } ?: CustomIconManager.ImportResult.Error("无法打开所选文件流")
-                } catch (e: Exception) {
-                    CustomIconManager.ImportResult.Error(e.message ?: "导入失败")
-                }
-
-                onMainDispatcher {
+            val context = requireContext().applicationContext
+            viewLifecycleOwner.lifecycleScope.launch {
+                binding.btnImportPack.isEnabled = false
+                binding.btnResetDefault.isEnabled = false
+                binding.btnApplyPack.isEnabled = false
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            CustomIconManager.importIconPack(stream, context)
+                        } ?: CustomIconManager.ImportResult.Error(context.getString(R.string.action_import_err))
+                    }
                     when (result) {
                         is CustomIconManager.ImportResult.Success -> {
-                            snackbar(getString(R.string.custom_icon_import_success)).show()
-                            refreshPreview()
+                            snackbar(getString(R.string.panel_imported)).show()
                         }
                         is CustomIconManager.ImportResult.MissingFile -> {
-                            snackbar(getString(R.string.custom_icon_error_missing, result.fileName)).show()
+                            snackbar(getString(R.string.panel_missing, result.fileName)).show()
                         }
                         is CustomIconManager.ImportResult.InvalidDimension -> {
                             snackbar(
                                 getString(
-                                    R.string.custom_icon_error_dimension,
+                                    R.string.panel_bad_size,
                                     result.fileName,
                                     result.width,
                                     result.height
@@ -63,7 +62,7 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
                             ).show()
                         }
                         is CustomIconManager.ImportResult.NotPng -> {
-                            snackbar(getString(R.string.custom_icon_error_not_png, result.fileName)).show()
+                            snackbar(getString(R.string.panel_bad_png, result.fileName)).show()
                         }
                         is CustomIconManager.ImportResult.SecurityError -> {
                             snackbar(getString(R.string.custom_icon_error_security, result.reason)).show()
@@ -71,6 +70,16 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
                         is CustomIconManager.ImportResult.Error -> {
                             snackbar(result.message).show()
                         }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    snackbar(e.message ?: getString(R.string.action_import_err)).show()
+                } finally {
+                    if (view != null) {
+                        binding.btnImportPack.isEnabled = true
+                        binding.btnResetDefault.isEnabled = true
+                        refreshPreview()
                     }
                 }
             }
@@ -89,10 +98,11 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         binding.btnResetDefault.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.custom_icon_reset)
-                .setMessage(R.string.custom_icon_reset_confirm)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    CustomIconManager.reset(requireContext())
-                    snackbar(getString(R.string.custom_icon_reset_success)).show()
+                .setMessage(R.string.panel_reset)
+                .setPositiveButton(R.string.custom_icon_reset) { _, _ ->
+                    val reset = CustomIconManager.reset(requireContext())
+                    isTileActive = false
+                    snackbar(getString(if (reset) R.string.custom_icon_reset_success else R.string.panel_reset_failed)).show()
                     refreshPreview()
                     notifyTileUpdate()
                 }
@@ -120,7 +130,10 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         }
 
         // 1. 生效 tile.png，通知系统快捷设置磁贴更新
-        CustomIconManager.setTileApplied(context, true)
+        if (!CustomIconManager.applyTile(context)) {
+            snackbar(getString(R.string.panel_apply_failed)).show()
+            return
+        }
         notifyTileUpdate()
 
         // 2. 用自定义 icon.png 创建桌面入口快捷方式（无需重启）
@@ -137,13 +150,15 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
                     .setIntent(shortcutIntent)
                     .build()
 
-                ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
-                snackbar(getString(R.string.custom_icon_apply_success)).show()
+                val requested = runCatching {
+                    ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+                }.getOrDefault(false)
+                snackbar(getString(if (requested) R.string.panel_pin else R.string.panel_no_pin)).show()
             } else {
-                snackbar(getString(R.string.custom_icon_pin_shortcut_not_supported)).show()
+                snackbar(getString(R.string.panel_no_pin)).show()
             }
         } else {
-            snackbar(getString(R.string.custom_icon_apply_success)).show()
+            snackbar(getString(R.string.panel_no_pin)).show()
         }
     }
 
@@ -172,45 +187,26 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         }
 
         // 2. 磁贴图标加载（提取 Alpha 蒙版）
-        val customTileBitmap = CustomIconManager.loadTileAlphaBitmap(context)
+        val customTileBitmap = CustomIconManager.loadTileAlphaBitmap(context, preview = true)
         if (customTileBitmap != null) {
             binding.ivSimulatedTileIcon.setImageBitmap(customTileBitmap)
         } else {
             binding.ivSimulatedTileIcon.setImageResource(R.drawable.ic_throne_tile)
         }
 
-        // 3. 刷新磁贴模拟状态表现
+        binding.btnApplyPack.isEnabled = customAppBitmap != null && customTileBitmap != null
         updateSimulatedTileUi(isTileActive)
     }
 
     private fun updateSimulatedTileUi(active: Boolean) {
         val context = context ?: return
-        val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-
-        val primaryColor = try {
-            context.getColorAttr(androidx.appcompat.R.attr.colorPrimary)
-        } catch (e: Throwable) {
-            Color.parseColor("#1976D2")
-        }
-
-        if (active) {
-            val fg = ToolboxUiHelper.resolveHighContrastForeground(primaryColor)
-            binding.cardSimulatedTile.setCardBackgroundColor(primaryColor)
-            binding.tvSimulatedTileName.setTextColor(fg)
-            binding.tvSimulatedTileState.setTextColor(fg)
-            binding.tvSimulatedTileState.setText(R.string.custom_icon_tile_state_active)
-            binding.ivSimulatedTileIcon.imageTintList = ColorStateList.valueOf(fg)
-        } else {
-            // Inactive 状态：仿 Android 真实 QS Tile 关闭状态
-            val inactiveBgColor = if (isNight) Color.parseColor("#2D3038") else Color.parseColor("#E2E2E6")
-            val titleTextColor = if (isNight) Color.parseColor("#E3E2E6") else Color.parseColor("#1A1C1E")
-            val subtitleTextColor = if (isNight) Color.parseColor("#C4C6D0") else Color.parseColor("#44474E")
-
-            binding.cardSimulatedTile.setCardBackgroundColor(inactiveBgColor)
-            binding.tvSimulatedTileName.setTextColor(titleTextColor)
-            binding.tvSimulatedTileState.setTextColor(subtitleTextColor)
-            binding.tvSimulatedTileState.setText(R.string.custom_icon_tile_state_inactive)
-            binding.ivSimulatedTileIcon.imageTintList = ColorStateList.valueOf(titleTextColor)
-        }
+        val bg = if (active) R.color.panel_accent else R.color.panel_track
+        val fg = ContextCompat.getColor(context, if (active) R.color.panel_on_accent else R.color.panel_ink)
+        binding.cardSimulatedTile.setCardBackgroundColor(ContextCompat.getColor(context, bg))
+        binding.tvSimulatedTileName.setTextColor(fg)
+        binding.tvSimulatedTileState.setTextColor(if (active) fg else ContextCompat.getColor(context, R.color.panel_muted))
+        binding.tvSimulatedTileState.setText(if (active) R.string.panel_on else R.string.panel_off)
+        binding.ivSimulatedTileIcon.imageTintList = ColorStateList.valueOf(fg)
+        binding.previewSwitch.isChecked = active
     }
 }

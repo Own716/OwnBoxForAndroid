@@ -387,6 +387,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         fun showPeriod(id: Int) {
             val chip = binding.statsPeriodChips.findViewById<android.widget.TextView>(id) ?: return
+            chip.revealInStrip()
             binding.historyPeriodTitle.text = getString(R.string.traffic_stats_title) + " · " + chip.text
         }
         binding.statsPeriodChips.check(initialPeriodId)
@@ -514,8 +515,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         val arrow = if (sortDescending) " ▼" else " ▲"
         val totalLabel = getString(R.string.live_graph_total)
-        val primaryColor = requireContext().getColorAttr(android.R.attr.textColorPrimary)
-        val secondaryColor = requireContext().getColorAttr(android.R.attr.textColorSecondary)
+        val primaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_accent)
+        val secondaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_muted)
 
         binding.tvTableColName.text = nameLabel
         binding.tvTableCol1.text = if (sortField == SortField.COL1) col1Label + arrow else col1Label
@@ -1158,7 +1159,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private fun confirmClearStats() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.traffic_stats_clear_title)
-            .setMessage(R.string.traffic_stats_clear_message)
+            .setMessage(R.string.panel_clear_stats)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     val service = (activity as? MainActivity)?.connection?.service

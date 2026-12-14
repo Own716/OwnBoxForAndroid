@@ -1,9 +1,9 @@
 package io.nekohasekai.sagernet.ui
 
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.widget.FrameLayout
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.isVisible
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -22,11 +22,12 @@ import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.ServiceCategory
 import io.nekohasekai.sagernet.utils.ServiceDiagnosticsManager
 import io.nekohasekai.sagernet.utils.ServiceStatusItem
-import io.nekohasekai.sagernet.utils.Theme
+import io.nekohasekai.sagernet.utils.ServiceTestState
 import io.nekohasekai.sagernet.widget.LandingIpBottomSheet
 import io.nekohasekai.sagernet.widget.PinnedDiagnosticsBottomSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,11 +41,12 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
     private lateinit var layoutIpBar: LinearLayout
     private lateinit var tvOverviewFlag: TextView
+    private lateinit var location: TextView
     private lateinit var tvOverviewSummary: TextView
     private lateinit var btnOverviewDetails: TextView
 
     private lateinit var chipGroupCategory: ChipGroup
-    private lateinit var btnPinnedSettings: FrameLayout
+    private lateinit var btnPinnedSettings: MaterialButton
     private lateinit var btnRetestAll: MaterialButton
     private lateinit var recyclerServices: RecyclerView
 
@@ -66,6 +68,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
         layoutIpBar = view.findViewById(R.id.layout_ip_bar)
         tvOverviewFlag = view.findViewById(R.id.tv_overview_flag)
+        location = view.findViewById(R.id.tv_overview_location)
         tvOverviewSummary = view.findViewById(R.id.tv_overview_summary)
         btnOverviewDetails = view.findViewById(R.id.btn_overview_details)
 
@@ -74,25 +77,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         btnRetestAll = view.findViewById(R.id.btn_retest_all)
         recyclerServices = view.findViewById(R.id.recycler_services)
 
-        // Theme adjustments
-        val isNight = Theme.usingNightMode(requireContext())
-        val isWhite = Theme.isWhiteTheme(requireContext())
-        val cardBg = when {
-            isNight -> Color.parseColor("#1B1B1E")
-            isWhite -> Color.parseColor("#F7F8FA")
-            else -> null
-        }
-        val strokeColor = when {
-            isNight -> Color.parseColor("#2C2C30")
-            isWhite -> Color.parseColor("#E8E9EC")
-            else -> null
-        }
-        if (cardBg != null) {
-            cardSummary.setCardBackgroundColor(cardBg)
-        }
-        if (strokeColor != null) {
-            cardSummary.strokeColor = strokeColor
-        }
+        placePanelActions(view, toolbar)
 
         // Initialize Services
         serviceList.clear()
@@ -112,27 +97,34 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         recyclerServices.layoutManager = LinearLayoutManager(requireContext())
         recyclerServices.adapter = adapter
 
-        mapOf(
+        val categories = mapOf(
             R.id.chip_all to ServiceCategory.ALL, R.id.chip_ai to ServiceCategory.AI,
             R.id.chip_streaming to ServiceCategory.STREAMING, R.id.chip_social to ServiceCategory.SOCIAL,
             R.id.chip_gaming_dev to ServiceCategory.GAMING_DEV, R.id.chip_crypto to ServiceCategory.CRYPTO,
-        ).forEach { (id, category) ->
+        )
+        categories.forEach { (id, category) ->
             val chip = view.findViewById<android.widget.TextView>(id)
             val count = serviceList.count { category == ServiceCategory.ALL || it.category == category }
-            val name = if (category == ServiceCategory.ALL) getString(R.string.ui_all_services) else chip.text
+            val name = if (category == ServiceCategory.AI) "AI" else chip.text
             chip.text = "$name · $count"
         }
 
-        // Setup Categories
-        chipGroupCategory.setOnCheckedStateChangeListener { _, checkedIds ->
-            when (checkedIds.firstOrNull()) {
-                R.id.chip_ai -> adapter.filterByCategory(ServiceCategory.AI)
-                R.id.chip_streaming -> adapter.filterByCategory(ServiceCategory.STREAMING)
-                R.id.chip_social -> adapter.filterByCategory(ServiceCategory.SOCIAL)
-                R.id.chip_gaming_dev -> adapter.filterByCategory(ServiceCategory.GAMING_DEV)
-                R.id.chip_crypto -> adapter.filterByCategory(ServiceCategory.CRYPTO)
-                else -> adapter.filterByCategory(ServiceCategory.ALL)
+        view.findViewById<View>(R.id.diag_more).setOnClickListener { anchor ->
+            val popup = PopupMenu(requireContext(), anchor)
+            categories.keys.forEach { id ->
+                popup.menu.add(0, id, 0, view.findViewById<TextView>(id).text)
             }
+            popup.setOnMenuItemClickListener {
+                chipGroupCategory.check(it.itemId)
+                true
+            }
+            popup.show()
+        }
+        chipGroupCategory.setOnCheckedStateChangeListener { _, ids ->
+            val id = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            adapter.filterByCategory(categories[id] ?: ServiceCategory.ALL)
+            chipGroupCategory.findViewById<View>(id)?.revealInStrip()
+            updateRetestLabel()
         }
 
         // IP Overview click listeners
@@ -185,6 +177,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
     private fun refreshIpOverview(force: Boolean) {
         ipOverviewJob?.cancel()
+        location.isVisible = false
         val profileId = activeProfileId()
         if (profileId <= 0L) {
             tvOverviewFlag.text = "🌐"
@@ -217,9 +210,21 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
     private fun bindIpInfo(info: LandingIpInfo) {
         tvOverviewFlag.text = info.countryFlag.ifBlank { "🌐" }
-        val location = info.locationText.split(",").firstOrNull()?.trim() ?: info.locationText
-        val type = if (info.typeLabel.isNotBlank()) info.typeLabel else info.networkType
-        tvOverviewSummary.text = listOf(info.ip, location, type).filter { it.isNotBlank() }.joinToString(" · ")
+        tvOverviewSummary.text = info.ip
+        val region = info.locationText.removePrefix(info.countryFlag).trim()
+        val type = info.typeLabel.ifBlank { info.networkType }
+        location.text = listOf(region, type).filter { it.isNotBlank() }.joinToString("\n")
+        location.isVisible = location.text.isNotBlank()
+    }
+
+    private fun updateRetestLabel() {
+        if (!btnRetestAll.isEnabled) return
+        val id = chipGroupCategory.checkedChipId
+        btnRetestAll.text = if (id == R.id.chip_all || id == View.NO_ID) {
+            getString(R.string.diagnostics_retest_all)
+        } else {
+            getString(R.string.panel_test_scope, chipGroupCategory.findViewById<TextView>(id).text)
+        }
     }
 
     private fun showFullIpDetails() {
@@ -240,61 +245,54 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
             return
         }
 
-        val targetItems = serviceList.filter { pinnedIds.contains(it.id) }
-        testJob?.cancel()
-        testJob = viewLifecycleOwner.lifecycleScope.launch {
-            for (item in targetItems) {
-                launch {
-                    ServiceDiagnosticsManager.testService(item) { updated ->
-                        activity?.runOnUiThread {
-                            adapter.updateItem(updated)
-                        }
-                    }
-                }
-            }
-        }
+        serviceList.filter { it.id in pinnedIds }.forEach { testSingleService(it) }
     }
 
     private fun startTestAllServices() {
         if (!DataStore.serviceState.connected) {
-            Toast.makeText(requireContext(), getString(R.string.diagnostics_not_connected), Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.diagnostics_not_connected, Toast.LENGTH_SHORT).show()
             return
         }
-
-        testJob?.cancel()
+        if (testJob?.isActive == true) return
+        val targets = adapter.getCurrentCategoryItems()
         testJob = viewLifecycleOwner.lifecycleScope.launch {
             btnRetestAll.isEnabled = false
-            btnRetestAll.text = "检测中..."
+            btnRetestAll.setText(R.string.panel_testing)
             try {
-                val targets = adapter.getCurrentCategoryItems()
-                for (item in targets) {
-                    launch {
-                        ServiceDiagnosticsManager.testService(item) { updated ->
-                            activity?.runOnUiThread {
-                                adapter.updateItem(updated)
-                            }
-                        }
-                    }
+                coroutineScope {
+                    targets.forEach { item -> launch { test(item) } }
                 }
             } finally {
-                btnRetestAll.isEnabled = true
-                btnRetestAll.text = getString(R.string.diagnostics_retest_all)
+                if (view != null) {
+                    btnRetestAll.isEnabled = true
+                    updateRetestLabel()
+                }
             }
         }
     }
 
     private fun testSingleService(item: ServiceStatusItem) {
         if (!DataStore.serviceState.connected) {
-            Toast.makeText(requireContext(), getString(R.string.diagnostics_not_connected), Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.diagnostics_not_connected, Toast.LENGTH_SHORT).show()
             return
         }
-        viewLifecycleOwner.lifecycleScope.launch {
-            ServiceDiagnosticsManager.testService(item) { updated ->
-                activity?.runOnUiThread {
-                    adapter.updateItem(updated)
-                }
-            }
+        viewLifecycleOwner.lifecycleScope.launch { test(item) }
+    }
+
+    // Claim the row on the main thread before the test switches to IO.
+    private suspend fun test(item: ServiceStatusItem) {
+        if (item.state == ServiceTestState.TESTING) return
+        item.state = ServiceTestState.TESTING
+        adapter.updateItem(item)
+        try {
+            ServiceDiagnosticsManager.testService(item)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            item.state = ServiceTestState.UNAVAILABLE
+            item.subtitle = "-"
         }
+        adapter.updateItem(item)
     }
 
     override fun onDestroyView() {

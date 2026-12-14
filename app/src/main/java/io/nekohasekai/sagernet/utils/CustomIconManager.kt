@@ -47,20 +47,17 @@ object CustomIconManager {
 
     fun isTileApplied(context: Context = app): Boolean = getAppliedFile(context).exists() && hasCustomTile(context)
 
-    fun setTileApplied(context: Context = app, applied: Boolean) {
+    // Keep the applied image independent of later previews. Older versions used an empty marker.
+    fun applyTile(context: Context): Boolean {
         val marker = getAppliedFile(context)
-        if (applied) {
-            if (!marker.exists()) {
-                try {
-                    marker.createNewFile()
-                } catch (e: Throwable) {
-                    // ignore
-                }
-            }
-        } else {
-            if (marker.exists()) {
-                marker.delete()
-            }
+        val temp = File(marker.parentFile, "tile_applied.tmp")
+        return try {
+            getTileFile(context).copyTo(temp, overwrite = true)
+            temp.renameTo(marker)
+        } catch (_: java.io.IOException) {
+            false
+        } finally {
+            temp.delete()
         }
     }
 
@@ -69,7 +66,8 @@ object CustomIconManager {
      */
     fun reset(context: Context = app): Boolean {
         var success = true
-        setTileApplied(context, false)
+        val marker = getAppliedFile(context)
+        if (marker.exists() && !marker.delete()) success = false
         val iconFile = getIconFile(context)
         if (iconFile.exists() && !iconFile.delete()) success = false
         val tileFile = getTileFile(context)
@@ -149,15 +147,18 @@ object CustomIconManager {
                 return ImportResult.InvalidDimension(FILE_TILE, tileDim.first, tileDim.second)
             }
 
-            // 全部校验成功，原子覆盖保存到应用私有目录
+            for (image in listOf(tempIcon, tempTile)) {
+                val decoded = BitmapFactory.decodeFile(image.absolutePath) ?: return ImportResult.NotPng(image.name)
+                decoded.recycle()
+            }
+            if (isTileApplied(context) && getAppliedFile(context).length() == 0L && !applyTile(context)) {
+                return ImportResult.Error(context.getString(io.nekohasekai.sagernet.R.string.panel_apply_failed))
+            }
             val targetIcon = getIconFile(context)
             val targetTile = getTileFile(context)
 
             tempIcon.copyTo(targetIcon, overwrite = true)
             tempTile.copyTo(targetTile, overwrite = true)
-
-            // 导入后仅在本地预览，不自动生效 tile，等待用户显式应用
-            setTileApplied(context, false)
 
             return ImportResult.Success
         } catch (e: Exception) {
@@ -231,8 +232,9 @@ object CustomIconManager {
     /**
      * 加载磁贴图标并提取单色 Alpha 蒙版（RGB 置为纯白，透明度保持不变）
      */
-    fun loadTileAlphaBitmap(context: Context = app): Bitmap? {
-        val file = getTileFile(context)
+    fun loadTileAlphaBitmap(context: Context = app, preview: Boolean = false): Bitmap? {
+        val applied = getAppliedFile(context)
+        val file = if (!preview && applied.length() > 0L) applied else getTileFile(context)
         if (!file.exists()) return null
         val rawBitmap = try {
             BitmapFactory.decodeFile(file.absolutePath)

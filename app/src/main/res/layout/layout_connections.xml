@@ -1,294 +1,313 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
-
+    android:orientation="vertical"
+    android:background="@color/panel_ground">
     <include
-        layout="@layout/layout_appbar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-
+        layout="@layout/layout_appbar" />
     <LinearLayout
-        android:layout_width="match_parent"
+        android:id="@+id/panel_actions"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="4dp">
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_stats"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingEnd="6dp">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_pause_resume"
+            style="@style/PanelPlain"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/connections_pause"
+            app:icon="@drawable/ic_baseline_pause_24" />
+        <View
+            android:layout_width="1dp"
+            android:layout_height="16dp"
+            android:background="@color/panel_line" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_close_all"
+            style="@style/PanelDanger"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/connections_close_all" />
+    </LinearLayout>
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_weight="1"
+        android:layout_width="match_parent"
+        android:layout_height="0dp">
+        <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="@dimen/card_corner_radius"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/card_stroke"
-            app:strokeWidth="1dp">
-
+            android:background="@color/panel_ground"
+            app:elevation="0dp">
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp">
-
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                app:layout_scrollFlags="scroll|enterAlways">
                 <LinearLayout
+                    android:id="@+id/card_stats"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:layout_width="0dp"
+                    android:orientation="vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="13dp"
+                    android:paddingTop="3dp"
+                    android:background="@drawable/bg_panel_surface"
+                    android:layout_marginTop="8dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        app:chipSpacingHorizontal="6dp"
-                        app:selectionRequired="true"
-                        app:singleLine="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/btn_tab_active"
-                            style="@style/Widget.MaterialComponents.Chip.Choice"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+                        <HorizontalScrollView
+                            android:layout_weight="1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:scrollbars="none"
+                            android:overScrollMode="never">
+                            <com.google.android.material.chip.ChipGroup
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                app:singleLine="true"
+                                app:singleSelection="true"
+                                app:selectionRequired="true"
+                                app:chipSpacingHorizontal="6dp">
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/btn_tab_active"
+                                    style="@style/PanelSegment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:checked="true" />
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/btn_tab_closed"
+                                    style="@style/PanelSegment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content" />
+                            </com.google.android.material.chip.ChipGroup>
+                        </HorizontalScrollView>
+                        <TextView
+                            android:id="@+id/tv_sort_selector"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:checked="true"
+                            android:text="@string/connections_sort_time"
+                            android:textColor="@color/panel_ink"
                             android:textSize="12sp"
-                            app:ensureMinTouchTargetSize="false"
-                            tools:text="活跃 16" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/btn_tab_closed"
-                            style="@style/Widget.MaterialComponents.Chip.Choice"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textSize="12sp"
-                            app:ensureMinTouchTargetSize="false"
-                            tools:text="历史 24" />
-
-                    </com.google.android.material.chip.ChipGroup>
-
-                    <ImageView
-                        android:id="@+id/btn_pause_resume"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:layout_marginEnd="4dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
-                        android:clickable="true"
-                        android:contentDescription="@string/connections_pause"
-                        android:focusable="true"
-                        android:padding="6dp"
-                        android:src="@drawable/ic_baseline_pause_24"
-                        app:tint="?android:attr/textColorPrimary" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_close_all"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:text="@string/connections_close_all"
-                        android:textColor="?attr/colorError"
-                        android:textSize="12sp" />
-
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tv_total_traffic"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11.5sp"
-                        tools:text="总计 ▼ 12.5 MB  ▲ 1.8 MB" />
-
+                            android:textStyle="bold"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:focusable="true"
+                            app:drawableEndCompat="@drawable/ic_baseline_expand_more_24"
+                            app:drawableTint="@color/panel_muted"
+                            android:minHeight="44dp"
+                            android:gravity="center" />
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="14dp"
+                            android:background="@color/panel_line" />
+                        <ImageView
+                            android:id="@+id/btn_sort_order"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            app:srcCompat="@drawable/ic_baseline_arrow_upward_24"
+                            app:tint="@color/panel_ink"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:contentDescription="@string/group_order"
+                            android:padding="12dp" />
+                    </LinearLayout>
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/panel_line" />
                     <TextView
                         android:id="@+id/tv_paused_badge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
                         android:text="@string/connections_paused_banner"
-                        android:textColor="?attr/colorError"
-                        android:textSize="11sp"
+                        android:textColor="@color/panel_amber"
+                        android:textSize="12sp"
                         android:textStyle="bold"
+                        android:layout_marginTop="4dp"
                         android:visibility="gone" />
-
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="8dp">
+                        <LinearLayout
+                            android:layout_weight="1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/live_graph_down"
+                                android:textColor="@color/panel_teal"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:drawablePadding="2dp"
+                                app:drawableTint="@color/panel_teal"
+                                app:drawableStartCompat="@drawable/ic_baseline_arrow_downward_24" />
+                            <TextView
+                                android:id="@+id/tv_down_speed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/panel_ink"
+                                android:textSize="21sp"
+                                android:textStyle="bold"
+                                android:fontFeatureSettings="tnum" />
+                            <TextView
+                                android:id="@+id/tv_down_total"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/panel_muted"
+                                android:textSize="12sp"
+                                android:layout_marginTop="1dp" />
+                        </LinearLayout>
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="52dp"
+                            android:background="@color/panel_line" />
+                        <LinearLayout
+                            android:layout_weight="1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/live_graph_up"
+                                android:textColor="@color/panel_blue"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:drawablePadding="2dp"
+                                app:drawableTint="@color/panel_blue"
+                                app:drawableStartCompat="@drawable/ic_baseline_arrow_upward_24" />
+                            <TextView
+                                android:id="@+id/tv_up_speed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/panel_ink"
+                                android:textSize="21sp"
+                                android:textStyle="bold"
+                                android:fontFeatureSettings="tnum" />
+                            <TextView
+                                android:id="@+id/tv_up_total"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/panel_muted"
+                                android:textSize="12sp"
+                                android:layout_marginTop="1dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_panel_surface"
+                    android:paddingStart="12dp">
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        app:srcCompat="@drawable/ic_baseline_search_24"
+                        app:tint="@color/panel_muted" />
+                    <Space
+                        android:layout_width="6dp"
+                        android:layout_height="1dp" />
+                    <EditText
+                        android:id="@+id/et_search"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:background="@null"
+                        android:hint="@string/panel_search"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:singleLine="true"
+                        android:textColor="@color/panel_ink"
+                        android:textColorHint="@color/panel_muted"
+                        android:textSize="13sp"
+                        android:minHeight="48dp" />
+                    <ImageView
+                        android:id="@+id/btn_clear_search"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        app:srcCompat="@drawable/ic_navigation_close"
+                        app:tint="@color/panel_muted"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="11dp"
+                        android:contentDescription="@string/delete"
+                        android:visibility="gone" />
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="20dp"
+                        android:background="@color/panel_line" />
                     <TextView
-                        android:id="@+id/tv_total_speed"
+                        android:id="@+id/btn_regex_toggle"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:text=".*"
+                        android:textColor="@color/panel_muted"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:fontFamily="monospace"
+                        android:contentDescription="@string/panel_regex" />
+                </LinearLayout>
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:overScrollMode="never">
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chip_group_filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold"
-                        tools:text="▼ 128 KB/s  ▲ 12 KB/s" />
-
-                </LinearLayout>
-
+                        app:singleLine="true"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:chipSpacingHorizontal="6dp" />
+                </HorizontalScrollView>
             </LinearLayout>
-
-        </com.google.android.material.card.MaterialCardView>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tv_sort_selector"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_spinner_dropdown"
-                android:clickable="true"
-                android:drawablePadding="4dp"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:paddingHorizontal="10dp"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="12sp"
-                app:drawableEndCompat="@drawable/ic_spinner_dropdown_arrow"
-                tools:text="连接时间" />
-
-            <ImageView
-                android:id="@+id/btn_sort_order"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_spinner_dropdown"
-                android:clickable="true"
-                android:contentDescription="@string/group_order"
-                android:focusable="true"
-                android:padding="8dp"
-                android:src="@drawable/ic_baseline_keyboard_arrow_down_24"
-                app:tint="?android:attr/textColorPrimary" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_spinner_dropdown"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:contentDescription="@string/connections_search_hint_regex"
-                    android:src="@drawable/ic_baseline_search_24"
-                    app:tint="?android:attr/textColorSecondary" />
-
-                <EditText
-                    android:id="@+id/et_search"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@null"
-                    android:hint="@string/connections_search_hint_regex"
-                    android:imeOptions="actionDone"
-                    android:importantForAutofill="no"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingVertical="0dp"
-                    android:singleLine="true"
-                    android:textSize="12.5sp" />
-
-                <TextView
-                    android:id="@+id/btn_regex_toggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="26dp"
-                    android:layout_marginStart="2dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:minWidth="26dp"
-                    android:paddingHorizontal="4dp"
-                    android:text=".*"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/btn_clear_search"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/delete"
-                    android:focusable="true"
-                    android:padding="4dp"
-                    android:src="@drawable/ic_navigation_close"
-                    android:visibility="gone"
-                    app:tint="?android:attr/textColorSecondary" />
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:scrollbars="none">
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:chipSpacingHorizontal="6dp"
-                app:selectionRequired="true"
-                app:singleLine="true"
-                app:singleSelection="true" />
-
-        </HorizontalScrollView>
-
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recycler_connections"
+        </com.google.android.material.appbar.AppBarLayout>
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingVertical="4dp" />
-
-        <TextView
-            android:id="@+id/tv_empty"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:lineSpacingExtra="4dp"
-            android:text="@string/connections_empty"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-    </FrameLayout>
-
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_connections"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp" />
+            <TextView
+                android:id="@+id/tv_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/connections_empty"
+                android:textColor="@color/panel_muted"
+                android:textSize="14sp"
+                android:layout_gravity="center"
+                android:visibility="gone" />
+        </FrameLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </LinearLayout>

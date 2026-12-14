@@ -5,18 +5,15 @@
     android:id="@+id/card_service_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="16dp"
-    android:layout_marginEnd="16dp"
-    android:layout_marginTop="3dp"
-    android:layout_marginBottom="3dp"
+    android:layout_marginBottom="1dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?android:attr/selectableItemBackground"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="0dp"
     app:cardElevation="0dp"
-    app:strokeWidth="0.6dp"
+    app:strokeWidth="0dp"
     app:strokeColor="@color/card_stroke"
-    app:cardBackgroundColor="?android:attr/colorBackground">
+    app:cardBackgroundColor="@color/panel_surface">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -24,7 +21,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingEnd="10dp"
+        android:paddingEnd="3dp"
         android:paddingTop="9dp"
         android:paddingBottom="9dp">
 
@@ -64,7 +61,7 @@
                 android:layout_height="wrap_content"
                 android:textSize="14.5sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="@color/panel_ink"
                 tools:text="OpenAI" />
 
             <TextView
@@ -73,9 +70,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="3"
                 android:textSize="11.5sp"
-                android:textColor="?android:attr/textColorSecondary"
+                android:textColor="@color/panel_muted"
                 tools:text="🇸🇬 SG 290ms" />
 
         </LinearLayout>
@@ -123,8 +120,9 @@
         <!-- Rightmost: Refresh Action Button -->
         <FrameLayout
             android:id="@+id/btn_item_refresh"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/diagnostics_retest"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true">
@@ -136,7 +134,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@string/diagnostics_retest"
                 android:src="@drawable/ic_baseline_refresh_24"
-                app:tint="?android:attr/textColorSecondary" />
+                app:tint="@color/panel_muted" />
 
         </FrameLayout>
 
