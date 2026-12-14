@@ -1,4 +1,4 @@
-# OwnBox for Android v26.12.12.1-preview
+# OwnBox for Android v26.12.12.2-preview
 
 基于正式版 26.12.12 单独构建，沿用 sing-box v1.15.0-beta.1。本次仅供预览测试，正式版保持不变。建议先备份配置。
 
