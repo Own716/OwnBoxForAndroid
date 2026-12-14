@@ -248,7 +248,7 @@ class SpeedTestAndroidContractTest {
     }
 
     @Test
-    fun urlTestQueueResultClearingAndUnavailableDeletionRemainWired() {
+    fun urlTestQueueResultClearingAndRecoverableHidingRemainWired() {
         val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
         val urlTest = fragment
             .substringAfter("fun urlTest(targetProfileIds:")
@@ -274,12 +274,31 @@ class SpeedTestAndroidContractTest {
 
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
-        assertTrue(actions.contains("profile.status != 0 && profile.status != 1"))
-        assertTrue(
-            actions.contains("SagerDatabase.proxyDao.deleteProxy(toClear)") ||
-                actions.contains("ProfileManager.deleteProfile2("),
-        )
-        assertTrue(actions.contains("groupFragment.updateSubscriptionInfoCard()"))
+        val cleanup = actions.substringAfter("R.id.action_connection_test_delete_unavailable ->")
+        assertTrue(cleanup.contains("it.status == 2 || it.status == 3"))
+        assertTrue(cleanup.contains("DataStore.hideFailedTests(failed)"))
+        assertTrue(cleanup.contains("DataStore.restoreTestResults(added)"))
+        assertTrue(cleanup.contains("refreshHiddenProfiles()"))
+        assertFalse(cleanup.contains("deleteProxy("))
+        assertFalse(cleanup.contains("deleteProfile"))
+        assertFalse(cleanup.contains("DataStore.selectedProxy ="))
+
+        // Tests must read the full group even when the list currently hides every row.
+        val queue = urlTest.substringBefore("test.proxyN =")
+        assertTrue(queue.contains("SagerDatabase.proxyDao.getByGroup(group.id)"))
+        assertTrue(queue.contains("SagerDatabase.proxyDao.getAll()"))
+        assertFalse(queue.contains("manuallyHiddenIds"))
+        assertFalse(queue.contains("hideUnavailableProfiles"))
+        assertTrue(testDialog.indexOf("mainJob.join()") in 0 until testDialog.indexOf("DataStore.restoreTestResults()"))
+        val reload = fragment.substringAfter("fun reloadProfiles(afterLatencyTest:")
+        assertTrue(reload.contains("DataStore.hideUnavailableProfiles"))
+        assertTrue(reload.contains("DataStore.manuallyHiddenIds()"))
+        assertTrue(reload.contains("(it.status == 2 || it.status == 3) && (automatic || it.id in manual)"))
+        assertTrue(reload.contains("updateSubscriptionInfoCard()"))
+        val store = source("main/java/io/nekohasekai/sagernet/database/DataStore.kt")
+        val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
+        assertTrue(store.contains("before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())"))
+        assertTrue(entity.contains("SELECT id FROM proxy_entities WHERE status IN (2, 3)"))
     }
 
     private fun source(relativePath: String): String = File("src/$relativePath").readText()
