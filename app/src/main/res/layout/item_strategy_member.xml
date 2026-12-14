@@ -1,140 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/row_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center_vertical"
-    android:minHeight="52dp"
-    android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingTop="7dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="7dp">
+    android:foreground="?attr/selectableItemBackground">
 
-    <TextView
-        android:id="@+id/text_member_index"
-        android:layout_width="28dp"
-        android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="14sp"
-        tools:text="1" />
+    <View
+        android:id="@+id/member_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="38dp"
+        android:layout_marginEnd="14dp"
+        android:background="@color/card_stroke" />
+
+    <View
+        android:id="@+id/current_stripe"
+        android:layout_width="3dp"
+        android:layout_height="match_parent"
+        android:background="?attr/colorPrimary"
+        android:visibility="gone" />
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:paddingEnd="12dp">
+        android:gravity="center_vertical"
+        android:minHeight="60dp"
+        android:paddingStart="6dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/text_member_index"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:gravity="center"
+            android:minWidth="26dp"
+            android:textSize="13sp" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:id="@+id/img_member_pin"
-                android:layout_width="14dp"
-                android:layout_height="14dp"
-                android:layout_marginEnd="5dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_baseline_lock_24"
-                android:visibility="gone"
-                app:tint="?attr/colorPrimary"
-                tools:visibility="visible" />
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingEnd="6dp">
 
             <TextView
                 android:id="@+id/text_member_name"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:drawablePadding="4dp"
                 android:includeFontPadding="false"
-                android:maxLines="2"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="14.5sp"
-                tools:text="🇯🇵 日本·移联02" />
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:drawableTint="?attr/colorPrimary" />
 
             <TextView
-                android:id="@+id/text_member_badge"
-                android:layout_width="wrap_content"
+                android:id="@+id/text_member_meta"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:paddingStart="6dp"
-                android:paddingTop="1dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="1dp"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:visibility="gone"
-                tools:text="使用中"
-                tools:visibility="visible" />
-
+                android:layout_marginTop="3dp"
+                android:includeFontPadding="false"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/text_member_group"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:singleLine="true"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="11.5sp"
-            android:visibility="gone"
-            tools:text="Kitty Network."
-            tools:visibility="visible" />
-
-        <TextView
-            android:id="@+id/text_member_error"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="3"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="Head &quot;http://cp.cloudflare.com/&quot;: context deadline exceeded"
-            tools:visibility="visible" />
-
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:gravity="end|center_vertical"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/text_member_delay"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:singleLine="true"
-            android:textSize="14sp"
-            tools:text="537 毫秒" />
+            android:gravity="end"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/text_member_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:singleLine="true"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="12sp"
-            tools:text="5 小时前" />
+            <TextView
+                android:id="@+id/text_member_delay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
+            <TextView
+                android:id="@+id/text_member_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxWidth="116dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

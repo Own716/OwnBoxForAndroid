@@ -12,6 +12,64 @@ import org.junit.Test
 class StrategySnapshotTest {
 
     @Test
+    fun lowestLatencyIgnoresSavedStrategyOrderAndKeepsTiesStable() {
+        val group = StrategySnapshot.parse(
+            """
+            {
+              "active":true, "strategyType":"autoselect", "selectionMode":"latency",
+              "activeTag":"sg-5", "pinnedTag":"sg-5", "pinnedProfileId":5,
+              "members":[
+                {"tag":"down","error":"timeout","delay":1},
+                {"tag":"sg-5","profileId":5,"active":true,"pinned":true,"delay":127},
+                {"tag":"new"},
+                {"tag":"tie2","delay":123},
+                {"tag":"tie1","delay":123},
+                {"tag":"first","delay":114}
+              ]
+            }
+            """.trimIndent()
+        )!!
+        val order = listOf("first", "tie2", "tie1", "sg-5", "new", "down")
+        assertEquals(order, group.membersForDisplay(false).map { it.tag })
+        assertEquals(order, group.membersForDisplay(true).map { it.tag })
+        assertEquals("sg-5", group.displayedMember()?.tag)
+        assertEquals("down", group.members.first().tag)
+    }
+
+    @Test
+    fun locateUsesIdentityAcrossDuplicateNamesReorderingAndUnpinning() {
+        val group = StrategySnapshot.parse(
+            """
+            {
+              "active":true, "activeTag":"a", "activeProfileId":1,
+              "pinnedTag":"b", "pinnedProfileId":2,
+              "members":[
+                {"name":"Singapore","tag":"a","profileId":1,"active":true},
+                {"name":"Singapore","tag":"b","profileId":2,"pinned":true}
+              ]
+            }
+            """.trimIndent()
+        )!!
+        assertEquals(2L, group.displayedMember()?.profileId)
+        assertEquals(2L, group.copy(members = group.members.reversed()).displayedMember()?.profileId)
+        assertEquals(2L, group.copy(pinnedTag = "").displayedMember()?.profileId)
+        assertNull(group.copy(members = group.members.take(1)).displayedMember())
+        assertEquals(1L, group.copy(pinnedTag = "", pinnedProfileId = 0).displayedMember()?.profileId)
+    }
+
+    @Test
+    fun onlyLatencyGroupsHideTheSortToggle() {
+        val group = StrategySnapshot.parse("""{"active":true,"strategyType":"autoselect"}""")!!
+        assertTrue(group.latencyOnly)
+        assertTrue(group.copy(strategyType = "leastPing").latencyOnly)
+        assertTrue(group.copy(strategyType = "least_ping").latencyOnly)
+        assertFalse(group.copy(selectionMode = "priority").latencyOnly)
+        assertFalse(group.copy(selectionMode = "fallback").latencyOnly)
+        assertFalse(group.copy(strategyType = "failover").latencyOnly)
+        assertFalse(group.copy(strategyType = "random").latencyOnly)
+    }
+
+    @Test
     fun parseReturnsNullOnEmptyMalformedOrInactiveJson() {
         assertNull(StrategySnapshot.parse(null))
         assertNull(StrategySnapshot.parse(""))

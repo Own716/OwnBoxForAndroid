@@ -57,6 +57,34 @@ data class StrategyGroupSnapshot(
     val learnEnabled: Boolean = false,
     val localOffline: Boolean = false,
 ) {
+    val latencyOnly: Boolean
+        get() = when (selectionMode.trim().ifBlank { strategyType.trim() }.lowercase()) {
+            "latency", "leastping", "least_ping", "autoselect" -> true
+            else -> false
+        }
+
+    fun membersForDisplay(sortByLatency: Boolean): List<StrategyMemberSnapshot> {
+        val order = if (latencyOnly || sortByLatency) {
+            StrategySnapshot.MemberDisplaySort.LATENCY_ASC
+        } else {
+            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER
+        }
+        return StrategySnapshot.sortMembersForDisplay(members, order, selectionMode.ifBlank { strategyType })
+    }
+
+    fun displayedMember(): StrategyMemberSnapshot? {
+        val targetTag = if (isPinned) pinnedTag else activeTag
+        val targetId = if (isPinned) pinnedProfileId else activeProfileId
+        return members.firstOrNull { member ->
+            when {
+                targetTag.isNotBlank() -> member.tag == targetTag
+                targetId > 0L -> member.profileId == targetId
+                isPinned -> member.pinned
+                else -> member.active
+            }
+        }
+    }
+
     val isPinned: Boolean get() = pinnedProfileId > 0L || pinnedTag.isNotBlank()
     val canEdit: Boolean get() = editProfileId > 0L || editGroupId > 0L
 }

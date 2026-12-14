@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="strategy_auto_mode">Auto-select</string>
+    <string name="strategy_manual_mode">Manually locked</string>
+    <string name="strategy_counts">%1$d profiles · %2$d available</string>
+    <string name="strategy_switched">Last switch  %1$s</string>
+    <string name="strategy_last_checked">Last check  %1$s</string>
+    <string name="strategy_next_check">Next check  %1$ds</string>
+    <string name="strategy_waiting">Awaiting update</string>
+    <string name="strategy_auto_paused">Automatic switching paused</string>
+    <string name="strategy_nodes">Nodes</string>
+    <string name="strategy_latency_order">Latency ↑</string>
+    <string name="strategy_locate">Locate %1$s, %2$s</string>
+    <string name="strategy_missing_member">The current node is no longer in this list.</string>
+    <string name="strategy_check_failed">Check failed. Tap Check All Now to retry.</string>
+    <string name="strategy_empty_members">No members in this strategy group.</string>
+</resources>

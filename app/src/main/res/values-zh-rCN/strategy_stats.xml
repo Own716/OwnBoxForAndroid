@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="strategy_auto_mode">自动选择使用</string>
+    <string name="strategy_manual_mode">已手动锁定</string>
+    <string name="strategy_counts">%1$d 个配置 · %2$d 个可用</string>
+    <string name="strategy_switched">上次切换　%1$s</string>
+    <string name="strategy_last_checked">上次检查轮次  %1$s</string>
+    <string name="strategy_next_check">下次检查  %1$d 秒后</string>
+    <string name="strategy_waiting">等待更新</string>
+    <string name="strategy_auto_paused">自动切换已暂停</string>
+    <string name="strategy_nodes">节点列表</string>
+    <string name="strategy_latency_order">按延迟升序</string>
+    <string name="strategy_locate">定位到 %1$s，%2$s</string>
+    <string name="strategy_missing_member">当前节点已不在列表中</string>
+    <string name="strategy_check_failed">检查失败，请点“立即全部检查”重试</string>
+    <string name="strategy_empty_members">该策略组暂无节点</string>
+</resources>
