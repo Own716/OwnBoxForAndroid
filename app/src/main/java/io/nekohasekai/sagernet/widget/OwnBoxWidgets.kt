@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.text.format.Formatter
 import android.view.View
@@ -13,6 +14,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.ActiveOutboundTracker
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.bg.ServiceToggleActivity
 import io.nekohasekai.sagernet.database.DataStore
@@ -39,7 +41,7 @@ object OwnBoxWidgetHelper {
 
     // Full state changes and partial speed updates must be applied in order.
     @Synchronized
-    fun updateAllWidgets(context: Context) {
+    internal fun updateAllWidgets(context: Context, exit: WidgetExit? = null) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = providers.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }
         hasSpeedWidgets = ids.getValue(OwnBoxWidget2x2::class.java).isNotEmpty() ||
@@ -53,8 +55,14 @@ object OwnBoxWidgetHelper {
             lastNotification = null
             lastProfileId = null
         }
+        val hasExitWidgets = hasSpeedWidgets || ids.getValue(OwnBoxWidget4x1::class.java).isNotEmpty()
+        val address = WidgetExit.resolve(
+            exit, profile?.id ?: 0L, ActiveOutboundTracker.activeLeafProfileId,
+            hasExitWidgets && service?.state == BaseService.State.Connected && profile?.id == DataStore.selectedProxy,
+            DataStore.showLandingIp, DataStore.hideLandingIpAddress
+        )
         if (ids.values.all { it.isEmpty() }) return
-        val data = getCommonData(context)
+        val data = getCommonData(context, address)
         update1x1(context, manager, ids.getValue(OwnBoxWidget1x1::class.java), data)
         update2x2(context, manager, ids.getValue(OwnBoxWidget2x2::class.java), data)
         update4x1(context, manager, ids.getValue(OwnBoxWidget4x1::class.java), data)
@@ -90,14 +98,14 @@ object OwnBoxWidgetHelper {
         val direct = DataStore.showDirectSpeed
         val tx = stats.txRateProxy + if (direct) stats.txRateDirect else 0L
         val rx = stats.rxRateProxy + if (direct) stats.rxRateDirect else 0L
-        return "↑ ${Formatter.formatFileSize(context, tx)}/s  ↓ ${Formatter.formatFileSize(context, rx)}/s"
+        return "↑ ${Formatter.formatShortFileSize(context, tx)}/s  ↓ ${Formatter.formatShortFileSize(context, rx)}/s"
     }
 
     private fun totalText(context: Context, stats: SpeedDisplayData) =
         context.getString(R.string.widget_traffic_total, Formatter.formatFileSize(context, stats.txTotal + stats.rxTotal))
 
     private fun getPendingIntents(context: Context): Triple<PendingIntent, PendingIntent, PendingIntent> {
-        val togglePending = ServiceToggleActivity.pendingIntent(context)
+        val togglePending = ServiceToggleActivity.widgetPendingIntent(context)
         val switchIntent = Intent(context, NodeSelectDialogActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -117,7 +125,7 @@ object OwnBoxWidgetHelper {
         return Triple(togglePending, switchPending, launchPending)
     }
 
-    private fun getCommonData(context: Context): WidgetCommonData {
+    private fun getCommonData(context: Context, address: String): WidgetCommonData {
         val state = DataStore.liveServiceState
         val isConnected = state == BaseService.State.Connected
         val isConnecting = state == BaseService.State.Connecting
@@ -157,6 +165,7 @@ object OwnBoxWidgetHelper {
 
         return WidgetCommonData(
             title = profileTitle,
+            address = if (isConnected) address else "",
             type = profileType,
             statusText = statusText,
             planeIcon = planeIcon,
@@ -171,6 +180,7 @@ object OwnBoxWidgetHelper {
 
     data class WidgetCommonData(
         val title: String,
+        val address: String,
         val type: String,
         val statusText: String,
         val planeIcon: Int,
@@ -200,13 +210,33 @@ object OwnBoxWidgetHelper {
         }
     }
 
+    private fun RemoteViews.bindAddress(value: String) {
+        // Always replace the previous value, including on privacy changes or disconnect.
+        setTextViewText(R.id.widget_address, value)
+        setViewVisibility(R.id.widget_address, if (value.isEmpty()) View.GONE else View.VISIBLE)
+    }
+
     private fun update2x2(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetCommonData) {
         try {
             if (ids.isEmpty()) return
             val (togglePending, switchPending, launchPending) = getPendingIntents(context)
 
             for (id in ids) {
+                val options = manager.getAppWidgetOptions(id)
+                val config = context.resources.configuration
+                val portrait = config.orientation != Configuration.ORIENTATION_LANDSCAPE
+                val height = options.getInt(
+                    if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                    else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130
+                )
+                val width = options.getInt(
+                    if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+                    else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 130
+                )
+                // Reserve the header, padding and 48dp action row before fitting three text lines.
+                val available = height >= 82 + 40 * config.fontScale && width >= 115 * config.fontScale
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_2x2).apply {
+                    bindAddress(if (available) data.address else "")
                     setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_brand_logo)
                     setTextViewText(R.id.widget_title, data.title)
                     setTextViewText(R.id.widget_status, data.statusText)
@@ -234,6 +264,7 @@ object OwnBoxWidgetHelper {
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_4x1).apply {
+                    bindAddress(data.address)
                     setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_brand_logo)
                     setTextViewText(R.id.widget_title, data.title)
                     setTextViewText(R.id.widget_status, data.statusText)
@@ -264,6 +295,7 @@ object OwnBoxWidgetHelper {
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_proxy_4x2).apply {
+                    bindAddress(data.address)
                     setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_brand_logo)
                     setTextViewText(R.id.widget_title, data.title)
                     setTextViewText(R.id.widget_status, data.statusText)

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.ui
 
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,6 +11,8 @@ import android.view.Gravity
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -17,6 +20,7 @@ import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
@@ -32,7 +36,15 @@ import kotlin.math.roundToInt
 
 class UiScaleSettingsActivity : ThemedActivity() {
 
+    private lateinit var previewCard: View
+    private lateinit var previewTopBar: LinearLayout
+    private lateinit var previewTabs: LinearLayout
+    private lateinit var previewBottom: LinearLayout
+    private lateinit var trackingPanel: LinearLayout
     private lateinit var activePreview: TextView
+    private lateinit var mirror: View
+    private var mirrorSource: View? = null
+    private var trackingSlider: SeekBar? = null
     private lateinit var previewToolbarTitle: TextView
     private val previewToolbarIcons = mutableListOf<ImageView>()
     private lateinit var previewTabText1: TextView
@@ -110,12 +122,11 @@ class UiScaleSettingsActivity : ThemedActivity() {
             visibility = View.GONE
             setPadding(dp2px(12), dp2px(10), dp2px(12), dp2px(10))
         }
-        root.addView(activePreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val viewport = FrameLayout(this)
+        root.addView(viewport, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val scroll = NestedScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
             clipToPadding = false
             setPadding(dp2px(14), dp2px(10), dp2px(14), dp2px(28))
@@ -129,14 +140,36 @@ class UiScaleSettingsActivity : ThemedActivity() {
             )
         }
         scroll.addView(content)
-        root.addView(scroll)
+        viewport.addView(scroll)
+        // Mirror the actual row, without inflating a second set of controls or shifting the slider.
+        mirror = object : View(this) {
+            override fun onDraw(canvas: Canvas) {
+                val source = mirrorSource ?: return
+                canvas.save()
+                canvas.translate((width - source.width) / 2f, 0f)
+                source.draw(canvas)
+                canvas.restore()
+            }
+        }
+        trackingPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(surfaceColor)
+            visibility = View.GONE
+            elevation = dp2px(4).toFloat()
+            addView(activePreview)
+            addView(mirror, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+        }
+        viewport.addView(trackingPanel, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         // 1. Live Preview Card
-        content.addView(buildSectionTitle("实时效果预览", primaryColor))
-        content.addView(buildLivePreviewCard(surfaceColor, primaryColor, textPrimary, textSecondary))
+        content.addView(buildSectionTitle(getString(R.string.ui_size_preview), primaryColor))
+        previewCard = buildLivePreviewCard(surfaceColor, textPrimary, textSecondary)
+        content.addView(previewCard)
 
         // 2. Global Control Section
-        content.addView(buildSectionTitle("全局总控（字体与界面整体缩放）", primaryColor))
+        content.addView(buildSectionTitle(getString(R.string.ui_size_global), primaryColor))
         val globalCard = buildCard(surfaceColor)
         val globalBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -154,13 +187,13 @@ class UiScaleSettingsActivity : ThemedActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         switchTextCol.addView(TextView(this).apply {
-            text = "忽略手机系统大字体"
+            text = getString(R.string.ui_size_ignore)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setTypeface(null, Typeface.BOLD)
             setTextColor(textPrimary)
         })
         switchTextCol.addView(TextView(this).apply {
-            text = "开启后无视手机系统字体放大倍率，APP 内以标准 100% 字号为基准"
+            text = getString(R.string.ui_size_ignore_hint)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(textSecondary)
             setPadding(0, dp2px(2), dp2px(8), 0)
@@ -177,17 +210,22 @@ class UiScaleSettingsActivity : ThemedActivity() {
         globalBox.addView(switchRow)
 
         // Preset Row
-        val presetRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val presets = listOf(
+            getString(R.string.ui_size_minimal) to 85,
+            getString(R.string.ui_size_compact) to 90,
+            getString(R.string.ui_size_standard) to 100,
+            getString(R.string.ui_size_large) to 110
+        )
+        val presetPaint = android.text.TextPaint().apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11.5f, resources.displayMetrics)
+        }
+        val widest = presets.maxOf { (label, _) -> label.lines().maxOf { presetPaint.measureText(it) } }
+        val columns = if (4 * (widest + dp2px(6)) + dp2px(18) > resources.displayMetrics.widthPixels - dp2px(56)) 2 else 4
+        val presetRow = GridLayout(this).apply {
+            columnCount = columns
             setPadding(0, dp2px(4), 0, dp2px(10))
         }
-        val presets = listOf(
-            "极简 85%" to 85,
-            "紧凑 90%" to 90,
-            "标准 100%" to 100,
-            "大号 110%" to 110
-        )
         presets.forEachIndexed { index, (label, pct) ->
             val btn = MaterialButton(
                 this,
@@ -195,14 +233,21 @@ class UiScaleSettingsActivity : ThemedActivity() {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle
             ).apply {
                 text = label
+                isAllCaps = false
+                letterSpacing = 0f
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 insetTop = 0
                 insetBottom = 0
                 minimumHeight = dp2px(34)
                 minHeight = dp2px(34)
-                setPadding(dp2px(6), 0, dp2px(6), 0)
-                layoutParams = LinearLayout.LayoutParams(0, dp2px(34), 1f).apply {
-                    if (index > 0) marginStart = dp2px(6)
+                setPadding(dp2px(2), dp2px(3), dp2px(2), dp2px(3))
+                layoutParams = GridLayout.LayoutParams(
+                    GridLayout.spec(index / columns), GridLayout.spec(index % columns, 1f)
+                ).apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    if (index % columns != 0) marginStart = dp2px(6)
+                    if (index >= columns) topMargin = dp2px(6)
                 }
                 setOnClickListener {
                     UiScaleManager.applyPreset(pct)
@@ -216,8 +261,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         globalBox.addView(
             buildScaleSlider(
-                title = "全局界面与 Logo 按钮大小",
-                subtitle = "同时缩放全软件文字、图标、按钮及控件边距",
+                title = getString(R.string.ui_size_ui),
+                target = previewCard,
+                subtitle = getString(R.string.ui_size_ui_hint),
                 minPct = 75,
                 maxPct = 125,
                 step = 5,
@@ -231,8 +277,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         globalBox.addView(
             buildScaleSlider(
-                title = "全局文字大小",
-                subtitle = "单独调节全软件所有文字的字号比例",
+                title = getString(R.string.ui_size_text),
+                target = previewCard,
+                subtitle = getString(R.string.ui_size_text_hint),
                 minPct = 75,
                 maxPct = 130,
                 step = 5,
@@ -248,7 +295,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
         content.addView(globalCard)
 
         // 3. Regional Fine-Tuning Section
-        content.addView(buildSectionTitle("分区独立微调（想让哪里变小/变大可单独调）", primaryColor))
+        content.addView(buildSectionTitle(getString(R.string.ui_size_sections), primaryColor))
         val regionCard = buildCard(surfaceColor)
         val regionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -257,8 +304,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "顶栏品牌名 (OwnBox / 标题) 大小",
-                subtitle = "左上角 OwnBox 品牌名及二级页面标题文字大小",
+                title = getString(R.string.ui_size_title),
+                target = previewTopBar,
+                subtitle = getString(R.string.ui_size_title_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -272,8 +320,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "顶栏右上角 Logo 按钮大小",
-                subtitle = "顶栏搜索、添加、闪电测速、带宽测速、菜单等图标按钮大小",
+                title = getString(R.string.ui_size_icons),
+                target = previewTopBar,
+                subtitle = getString(R.string.ui_size_icons_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -287,8 +336,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "订阅分组切换栏 (Tab) 大小",
-                subtitle = "顶部订阅分组标签栏的文字大小与高度",
+                title = getString(R.string.ui_size_tabs),
+                target = previewTabs,
+                subtitle = getString(R.string.ui_size_tabs_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -302,8 +352,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "左侧抽屉菜单大小",
-                subtitle = "侧边栏菜单（配置、分组、路由、设置等）图标、文字与行高大小",
+                title = getString(R.string.ui_size_drawer),
+                target = previewDrawerRow,
+                subtitle = getString(R.string.ui_size_drawer_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -317,8 +368,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "节点列表卡片与按钮大小",
-                subtitle = "节点名称、协议标签、延迟数字、右侧操作按钮与卡片紧凑度",
+                title = getString(R.string.ui_size_node),
+                target = previewNodeContainer,
+                subtitle = getString(R.string.ui_size_node_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -332,8 +384,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
         regionBox.addView(
             buildScaleSlider(
-                title = "底部状态栏与纸飞机按钮大小",
-                subtitle = "底部卡片速率、握手延迟、落地 IP 文字及中间连接悬浮球大小",
+                title = getString(R.string.ui_size_bottom),
+                target = previewBottom,
+                subtitle = getString(R.string.ui_size_bottom_hint),
                 minPct = 70,
                 maxPct = 130,
                 step = 5,
@@ -360,8 +413,11 @@ class UiScaleSettingsActivity : ThemedActivity() {
             null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle
         ).apply {
-            text = "恢复默认 (100%)"
-            layoutParams = LinearLayout.LayoutParams(0, dp2px(44), 1f).apply {
+            text = getString(R.string.ui_size_reset)
+            isAllCaps = false
+            minimumHeight = dp2px(44)
+            setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp2px(8)
             }
             setOnClickListener {
@@ -373,8 +429,11 @@ class UiScaleSettingsActivity : ThemedActivity() {
         }
 
         val applyBtn = MaterialButton(this).apply {
-            text = "保存并应用"
-            layoutParams = LinearLayout.LayoutParams(0, dp2px(44), 1f).apply {
+            text = getString(R.string.ui_size_apply)
+            isAllCaps = false
+            minimumHeight = dp2px(44)
+            setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp2px(8)
             }
             setOnClickListener {
@@ -424,7 +483,6 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
     private fun buildLivePreviewCard(
         surfaceColor: Int,
-        primaryColor: Int,
         textPrimary: Int,
         textSecondary: Int
     ): MaterialCardView {
@@ -476,6 +534,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
             previewToolbarIcons.add(iv)
             topBarRow.addView(iv)
         }
+        previewTopBar = topBarRow
         box.addView(topBarRow)
 
         // Preview Tab Row
@@ -485,17 +544,18 @@ class UiScaleSettingsActivity : ThemedActivity() {
             setPadding(dp2px(6), dp2px(2), dp2px(6), dp2px(6))
         }
         previewTabText1 = TextView(this).apply {
-            text = "默认分组"
+            text = getString(R.string.ui_size_group)
             setTypeface(null, Typeface.BOLD)
             setTextColor(textPrimary)
             setPadding(0, 0, dp2px(14), 0)
         }
         previewTabText2 = TextView(this).apply {
-            text = "主力订阅 (24)"
+            text = getString(R.string.ui_size_subscription)
             setTextColor(textSecondary)
         }
-        tabRow.addView(previewTabText1)
-        tabRow.addView(previewTabText2)
+        previewTabs = tabRow
+        tabRow.addView(previewTabText1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.4f))
+        tabRow.addView(previewTabText2, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f))
         box.addView(tabRow)
 
         // Preview Drawer Row + Node Card Row
@@ -522,7 +582,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
             }
         }
         previewDrawerText = TextView(this).apply {
-            text = "侧边栏菜单示例 · 路由与规则"
+            text = getString(R.string.ui_size_routing)
             setTextColor(textPrimary)
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         }
@@ -552,10 +612,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         previewNodeName = TextView(this).apply {
-            text = "🇭🇰 香港 IEPL 专线 01"
+            text = getString(R.string.ui_size_hk)
             setTextColor(textPrimary)
             setTypeface(null, Typeface.BOLD)
-            maxLines = 1
         }
         previewNodeType = TextView(this).apply {
             text = "VLESS"
@@ -616,12 +675,12 @@ class UiScaleSettingsActivity : ThemedActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         previewBottomLatencyTitle = TextView(this).apply {
-            text = "HTTPS 握手延迟"
+            text = getString(R.string.ui_size_https)
             setTextColor(textSecondary)
             gravity = Gravity.END
         }
         previewBottomLatencyValue = TextView(this).apply {
-            text = "168ms"
+            text = getString(R.string.ui_size_latency)
             setTextColor(textPrimary)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.END
@@ -632,6 +691,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
         bottomRow.addView(previewBottomTxRx)
         bottomRow.addView(previewBottomFab)
         bottomRow.addView(bottomRight)
+        previewBottom = bottomRow
         box.addView(bottomRow)
 
         card.addView(box)
@@ -640,6 +700,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
 
     private fun buildScaleSlider(
         title: String,
+        target: View,
         subtitle: String,
         minPct: Int,
         maxPct: Int,
@@ -697,19 +758,23 @@ class UiScaleSettingsActivity : ThemedActivity() {
                         setter(pct)
                         refreshLivePreview()
                         updateTrackingPreview(pct)
+                        if (sb != null && trackingSlider === sb) showTrackingPreview(sb, target)
                     }
                 }
 
                 private fun updateTrackingPreview(pct: Int) {
                     activePreview.text = "$title   ·   $pct%"
-                    activePreview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (14f * pct / 100f).coerceIn(11f, 23f))
+                    activePreview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {
                     updateTrackingPreview(getter())
-                    activePreview.visibility = View.VISIBLE
+                    trackingSlider = sb
+                    if (sb != null) showTrackingPreview(sb, target)
                 }
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    activePreview.visibility = View.GONE
+                    trackingSlider = null
+                    mirrorSource = null
+                    trackingPanel.visibility = View.GONE
                 }
             })
         }
@@ -722,48 +787,82 @@ class UiScaleSettingsActivity : ThemedActivity() {
         return wrapper
     }
 
-    private fun refreshLivePreview() {
-        val globalFactor = UiScaleManager.globalScalePct() / 100f
-        val fontFactor = UiScaleManager.fontScalePct() / 100f
-        val textBase = globalFactor * fontFactor
-
-        val titleFactor = UiScaleManager.toolbarTitleFactor()
-        val iconFactor = UiScaleManager.toolbarIconFactor()
-        val tabFactor = UiScaleManager.tabBarFactor()
-        val drawerFactor = UiScaleManager.drawerFactor()
-        val cardFactor = UiScaleManager.profileCardFactor()
-        val bottomFactor = UiScaleManager.bottomBarFactor()
-
-        previewToolbarTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17.5f * textBase * titleFactor)
-        previewToolbarIcons.forEach { iv ->
-            val s = (globalFactor * iconFactor).coerceIn(0.6f, 1.5f)
-            iv.scaleX = s
-            iv.scaleY = s
+    private fun showTrackingPreview(slider: SeekBar, target: View) {
+        slider.doOnPreDraw {
+            if (trackingSlider !== slider) return@doOnPreDraw
+            val viewport = trackingPanel.parent as View
+            fun top(view: View): Int {
+                val xy = IntArray(2)
+                view.getLocationInWindow(xy)
+                return xy[1]
+            }
+            val topEdge = top(viewport)
+            val rowTop = top(target) - topEdge
+            if (rowTop >= 0 && rowTop + target.height <= viewport.height) {
+                trackingPanel.visibility = View.GONE
+                return@doOnPreDraw
+            }
+            val above = top(slider) - topEdge
+            val below = viewport.height - above - slider.height
+            val space = maxOf(above, below) - dp2px(60)
+            val source = if (target === previewCard && target.height > space) previewNodeContainer else target
+            if (source.height > space) {
+                trackingPanel.visibility = View.GONE
+                return@doOnPreDraw
+            }
+            mirrorSource = source
+            activePreview.visibility = View.VISIBLE
+            val lp = trackingPanel.layoutParams as FrameLayout.LayoutParams
+            val side = if (source.height + dp2px(60) <= above) Gravity.TOP else Gravity.BOTTOM
+            if (lp.gravity != side) {
+                lp.gravity = side
+                trackingPanel.layoutParams = lp
+            }
+            if (mirror.layoutParams.height != source.height) {
+                mirror.layoutParams = mirror.layoutParams.apply { height = source.height }
+            }
+            trackingPanel.visibility = View.VISIBLE
+            mirror.invalidate()
         }
+        slider.invalidate()
+    }
 
-        previewTabText1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f * textBase * tabFactor)
-        previewTabText2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f * textBase * tabFactor)
+    private fun refreshLivePreview() {
+        val ui = UiScaleManager.globalScalePct()
+        val metrics = UiScaleManager.scaledContext(
+            this, UiScaleManager.ignoreSystemFontScale(), ui, UiScaleManager.fontScalePct()
+        ).resources.displayMetrics
+        fun TextView.previewSize(sp: Float) {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics))
+        }
+        fun View.scaleIcon(factor: Float) {
+            scaleX = (ui / 100f * factor).coerceIn(0.6f, 1.5f)
+            scaleY = scaleX
+        }
+        val title = UiScaleManager.toolbarTitleFactor()
+        val icons = UiScaleManager.toolbarIconFactor()
+        val tabs = UiScaleManager.tabBarFactor()
+        val drawer = UiScaleManager.drawerFactor()
+        val card = UiScaleManager.profileCardFactor()
+        val bottom = UiScaleManager.bottomBarFactor()
 
-        previewDrawerText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f * textBase * drawerFactor)
-        val dScale = (globalFactor * drawerFactor).coerceIn(0.6f, 1.5f)
-        previewDrawerIcon.scaleX = dScale
-        previewDrawerIcon.scaleY = dScale
-
-        previewNodeName.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f * textBase * cardFactor)
-        previewNodeType.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f * textBase * cardFactor)
-        previewNodePing.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f * textBase * cardFactor)
-        val cScale = (globalFactor * cardFactor).coerceIn(0.6f, 1.5f)
-        previewNodeMenu.scaleX = cScale
-        previewNodeMenu.scaleY = cScale
-        val vPad = (dp2px(8) * cScale).roundToInt().coerceAtLeast(dp2px(4))
-        previewNodeContainer.setPadding(dp2px(10), vPad, dp2px(10), vPad)
-
-        previewBottomTxRx.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f * textBase * bottomFactor)
-        previewBottomLatencyTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f * textBase * bottomFactor)
-        previewBottomLatencyValue.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f * textBase * bottomFactor)
-        val bScale = (globalFactor * bottomFactor).coerceIn(0.6f, 1.5f)
-        previewBottomFab.scaleX = bScale
-        previewBottomFab.scaleY = bScale
+        previewToolbarTitle.previewSize(17.5f * title)
+        previewToolbarIcons.forEach { it.scaleIcon(icons) }
+        previewTabText1.previewSize(13f * tabs)
+        previewTabText2.previewSize(13f * tabs)
+        previewDrawerText.previewSize(14.5f * drawer)
+        previewDrawerIcon.scaleIcon(drawer)
+        previewNodeName.previewSize(14.5f * card)
+        previewNodeType.previewSize(11f * card)
+        previewNodePing.previewSize(12.5f * card)
+        previewNodeMenu.scaleIcon(card)
+        val pad = (dp2px(8) * previewNodeMenu.scaleY).roundToInt().coerceAtLeast(dp2px(4))
+        previewNodeContainer.setPadding(dp2px(10), pad, dp2px(10), pad)
+        previewBottomTxRx.previewSize(11.5f * bottom)
+        previewBottomLatencyTitle.previewSize(10.5f * bottom)
+        previewBottomLatencyValue.previewSize(12.5f * bottom)
+        previewBottomFab.scaleIcon(bottom)
+        previewBottom.minimumHeight = (dp2px(32) * previewBottomFab.scaleY).roundToInt() + dp2px(12)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

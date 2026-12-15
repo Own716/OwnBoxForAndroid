@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.isIpAddress
+import io.nekohasekai.sagernet.widget.WidgetExit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -188,8 +189,10 @@ object LandingIpManager {
     }
 
     private fun notifyLiveUpdateEgress(info: LandingIpInfo, profileId: Long = cachedProfileId) {
-        if (!SagerNet.isInitialized() || !DataStore.liveUpdateEnabled) return
-        if (SagerNet.application.isBgProcess) return
+        if (!SagerNet.isInitialized()) return
+        // Widgets can consume an existing lookup even when live notifications are off.
+        runCatching { WidgetExit.publish(app, profileId, info) }
+        if (!DataStore.liveUpdateEnabled || SagerNet.application.isBgProcess) return
         val country = info.country.ifBlank { localizeCountry(info.countryCode, info.countryCode) }
         if (info.ip.isBlank() && country.isBlank()) return
         runCatching {
@@ -336,6 +339,9 @@ object LandingIpManager {
         evictConnectionPool()
         currentCache = null
         cachedProfileId = -1L
+        if (SagerNet.isInitialized() && SagerNet.application.isBgProcess) {
+            WidgetExit.invalidate(app)
+        }
         activeQueryProfileId = -1L
         isQuerying = false
         if (resetBackoff) {

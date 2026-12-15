@@ -108,23 +108,33 @@ object UiScaleManager {
             if (!ignoreSysFont && globalPct == 100 && fontPct == 100) {
                 return base
             }
-            val sysConfig = Resources.getSystem().configuration
-            val sysMetrics = Resources.getSystem().displayMetrics
-            val baseDensityDpi = sysConfig.densityDpi.takeIf { it > 0 }
-                ?: sysMetrics.densityDpi.takeIf { it > 0 }
-                ?: base.resources.displayMetrics.densityDpi
-            val sysFontScale = sysConfig.fontScale.takeIf { it > 0f } ?: 1.0f
-            val baseFontScale = if (ignoreSysFont) 1.0f else sysFontScale
-
-            val uiFactor = globalPct / 100f
-            val fontFactor = fontPct / 100f
-
-            val newConfig = Configuration()
-            newConfig.densityDpi = (baseDensityDpi * uiFactor).roundToInt().coerceIn(120, 960)
-            newConfig.fontScale = (baseFontScale * fontFactor).coerceIn(0.5f, 2.0f)
-            base.createConfigurationContext(newConfig)
+            scaledContext(base, ignoreSysFont, globalPct, fontPct)
         } catch (_: Throwable) {
             base
         }
+    }
+
+    // A preview uses the same system baseline even when the activity was already scaled.
+    internal fun scaledContext(
+        base: Context,
+        ignoreSysFont: Boolean,
+        globalPct: Int,
+        fontPct: Int,
+    ): Context {
+        val sysConfig = Resources.getSystem().configuration
+        val sysMetrics = Resources.getSystem().displayMetrics
+        val baseDensityDpi = sysConfig.densityDpi.takeIf { it > 0 }
+            ?: sysMetrics.densityDpi.takeIf { it > 0 }
+            ?: base.resources.displayMetrics.densityDpi
+        val sysFontScale = sysConfig.fontScale.takeIf { it > 0f } ?: 1.0f
+        val baseFontScale = if (ignoreSysFont) 1.0f else sysFontScale
+
+        val uiFactor = globalPct / 100f
+        val fontFactor = fontPct / 100f
+
+        val newConfig = Configuration()
+        newConfig.densityDpi = (baseDensityDpi * uiFactor).roundToInt().coerceIn(120, 960)
+        newConfig.fontScale = (baseFontScale * fontFactor).coerceIn(0.5f, 2.0f)
+        return base.createConfigurationContext(newConfig)
     }
 }

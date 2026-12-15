@@ -1670,8 +1670,11 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
-                Key.SHOW_LANDING_IP -> {
-                    binding.stats.refreshDisplay()
+                Key.SHOW_LANDING_IP, "hide_landing_ip_address" -> {
+                    if (key == Key.SHOW_LANDING_IP) binding.stats.refreshDisplay()
+                    runOnDefaultDispatcher {
+                        io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
+                    }
                 }
                 Key.BOTTOM_BAR_STYLE -> {
                     applyBottomBarLayoutStyle()

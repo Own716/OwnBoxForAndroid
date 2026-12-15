@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_size_preview">实时效果预览</string>
+    <string name="ui_size_global">全局总控（字体与界面整体缩放）</string>
+    <string name="ui_size_ignore">忽略手机系统大字体</string>
+    <string name="ui_size_ignore_hint">开启后无视手机系统字体放大倍率，APP 内以标准 100% 字号为基准</string>
+    <string name="ui_size_minimal">极简 85%</string>
+    <string name="ui_size_compact">紧凑 90%</string>
+    <string name="ui_size_standard">标准 100%</string>
+    <string name="ui_size_large">大号 110%</string>
+    <string name="ui_size_ui">全局界面与 Logo 按钮大小</string>
+    <string name="ui_size_ui_hint">同时缩放全软件文字、图标、按钮及控件边距</string>
+    <string name="ui_size_text">全局文字大小</string>
+    <string name="ui_size_text_hint">单独调节全软件所有文字的字号比例</string>
+    <string name="ui_size_sections">分区独立微调（想让哪里变小/变大可单独调）</string>
+    <string name="ui_size_title">顶栏品牌名 (OwnBox / 标题) 大小</string>
+    <string name="ui_size_title_hint">左上角 OwnBox 品牌名及二级页面标题文字大小</string>
+    <string name="ui_size_icons">顶栏右上角 Logo 按钮大小</string>
+    <string name="ui_size_icons_hint">顶栏搜索、添加、闪电测速、带宽测速、菜单等图标按钮大小</string>
+    <string name="ui_size_tabs">订阅分组切换栏 (Tab) 大小</string>
+    <string name="ui_size_tabs_hint">顶部订阅分组标签栏的文字大小与高度</string>
+    <string name="ui_size_drawer">左侧抽屉菜单大小</string>
+    <string name="ui_size_drawer_hint">侧边栏菜单（配置、分组、路由、设置等）图标、文字与行高大小</string>
+    <string name="ui_size_node">节点列表卡片与按钮大小</string>
+    <string name="ui_size_node_hint">节点名称、协议标签、延迟数字、右侧操作按钮与卡片紧凑度</string>
+    <string name="ui_size_bottom">底部状态栏与纸飞机按钮大小</string>
+    <string name="ui_size_bottom_hint">底部卡片速率、握手延迟、落地 IP 文字及中间连接悬浮球大小</string>
+    <string name="ui_size_reset">恢复默认 (100%)</string>
+    <string name="ui_size_apply">保存并应用</string>
+    <string name="ui_size_group">默认分组</string>
+    <string name="ui_size_subscription">主力订阅 (24)</string>
+    <string name="ui_size_routing">侧边栏菜单示例 · 路由与规则</string>
+    <string name="ui_size_hk">🇭🇰 香港 IEPL 专线 01</string>
+    <string name="ui_size_https">HTTPS 握手延迟</string>
+    <string name="ui_size_latency">168ms</string>
+</resources>

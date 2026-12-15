@@ -8,9 +8,9 @@ import io.nekohasekai.sagernet.bg.ServiceToggleActivity
 class OwnBoxWidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            OwnBoxWidgetProvider.ACTION_REFRESH -> refreshAsync(context)
+            OwnBoxWidgetProvider.ACTION_REFRESH -> refreshAsync(context, intent)
             // PendingIntents retained by launchers during an in-place upgrade.
-            OwnBoxWidgetProvider.ACTION_TOGGLE -> ServiceToggleActivity.toggle(context)
+            OwnBoxWidgetProvider.ACTION_TOGGLE -> ServiceToggleActivity.toggle(context, fromWidget = true)
         }
     }
 }
