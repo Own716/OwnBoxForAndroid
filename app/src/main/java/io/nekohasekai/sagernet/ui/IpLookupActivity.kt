@@ -23,6 +23,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -730,8 +731,8 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                     ),
                 )
             }
-            if (isProxyEntry && info.riskScore > 0) {
-                val badgeText = "${info.typeLabel} · ${info.levelLabel} (${info.riskScore})"
+            if (isProxyEntry && info.typeLabel.isNotBlank()) {
+                val badgeText = info.typeLabel
                 rootCol.addView(
                     buildKvLine(
                         getString(R.string.toolbox_ip_lookup_type),
@@ -808,77 +809,93 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         secondary: Int,
         primaryText: Int,
     ) {
-        val displayScore = risk.scamalyticsScore ?: risk.score
-        val displaySeverity = if (risk.scamalyticsScore != null) {
-            when {
-                displayScore < 25 -> IpRiskSeverity.LOW
-                displayScore < 50 -> IpRiskSeverity.MEDIUM
-                displayScore < 75 -> IpRiskSeverity.HIGH
-                else -> IpRiskSeverity.VERY_HIGH
-            }
-        } else {
-            risk.severity
-        }
-        val riskColor = Color.parseColor(displaySeverity.colorHex)
-        val severityLabel = when (displaySeverity) {
-            IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
-            IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
-            IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
-            IpRiskSeverity.VERY_HIGH -> getString(R.string.toolbox_ip_risk_very_high)
-        }
-
-        // Score label + big number + pill badge
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headerRow.addView(TextView(this).apply {
-            text = "$displayScore"
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(riskColor)
-        })
-        headerRow.addView(TextView(this).apply {
-            text = " / 100"
-            textSize = 13f
-            setTextColor(secondary)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        headerRow.addView(TextView(this).apply {
-            text = severityLabel
+        val rating = risk.displayRating
+        val displayScore = rating?.value
+        val displaySeverity = rating?.severity
+        val heading = if (rating?.isFraud == false) R.string.toolbox_ip_lookup_risk_score else R.string.panel_ip_min_fraud
+        rootCol.addView(TextView(this).apply {
+            text = if (rating == null) getString(R.string.landing_ip_fraud_score) + " · —"
+                else getString(heading) + " · " + rating.source
+            if (risk.hasHigherRiskWarning) append("\n" + getString(R.string.panel_ip_warning))
             textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(riskColor)
-            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(riskColor, 28), dp2px(10).toFloat())
-            setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
+            setTextColor(secondary)
+            if (risk.scoreBreakdownNote.isNotBlank()) {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_baseline_info_24, 0)
+                androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(this, ColorStateList.valueOf(secondary))
+                minimumHeight = dp2px(44)
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    MaterialAlertDialogBuilder(this@IpLookupActivity)
+                        .setTitle(R.string.landing_ip_fraud_note_title)
+                        .setMessage(risk.scoreBreakdownNote)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
         })
-        rootCol.addView(headerRow)
 
-        // Gradient bar
-        rootCol.addView(RiskGradientBarView(this).apply {
-            setScore(displayScore, riskColor)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
-                topMargin = dp2px(6)
+        if (displayScore != null && displaySeverity != null) {
+            val riskColor = Color.parseColor(displaySeverity.colorHex)
+            val severityLabel = when (displaySeverity) {
+                IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
+                IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
+                IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
+                IpRiskSeverity.VERY_HIGH -> getString(R.string.toolbox_ip_risk_very_high)
             }
-        })
-        val axisRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp2px(10)
+
+            // Score label + big number + pill badge
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            addView(TextView(context).apply {
-                text = getString(R.string.toolbox_ip_risk_low)
-                textSize = 11f
+            headerRow.addView(TextView(this).apply {
+                text = "$displayScore"
+                textSize = 26f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(riskColor)
+            })
+            headerRow.addView(TextView(this).apply {
+                text = " / 100"
+                textSize = 13f
                 setTextColor(secondary)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(TextView(context).apply {
-                text = getString(R.string.toolbox_ip_risk_high)
-                textSize = 11f
-                setTextColor(secondary)
+            headerRow.addView(TextView(this).apply {
+                text = severityLabel
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(riskColor)
+                background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(riskColor, 28), dp2px(10).toFloat())
+                setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
             })
+            rootCol.addView(headerRow)
+
+            // Gradient bar
+            rootCol.addView(RiskGradientBarView(this).apply {
+                setScore(displayScore, riskColor)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
+                    topMargin = dp2px(6)
+                }
+            })
+            val axisRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp2px(10)
+                }
+                addView(TextView(context).apply {
+                    text = getString(R.string.toolbox_ip_risk_low)
+                    textSize = 11f
+                    setTextColor(secondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(context).apply {
+                    text = getString(R.string.toolbox_ip_risk_high)
+                    textSize = 11f
+                    setTextColor(secondary)
+                })
+            }
+            rootCol.addView(axisRow)
         }
-        rootCol.addView(axisRow)
 
         // Hosting / Proxy status
         val dcHit = risk.checks.any { it.group == IpRiskGroup.DATACENTER && it.key == "Datacenter" && it.hit == true }
@@ -888,21 +905,21 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             textSize = 12f
             setTextColor(secondary)
         })
-        val badgeText: String
-        val badgeColor: Int
-        when {
-            resHit -> {
-                badgeText = getString(R.string.toolbox_ip_risk_res_proxy)
-                badgeColor = Color.parseColor("#D97706")
+        val labels = buildList {
+            if (risk.isBroadcastIp == false) add(getString(R.string.landing_ip_native_ip))
+            if (risk.isBroadcastIp == true) add(getString(R.string.landing_ip_broadcast_ip))
+            risk.isResidentialIp?.let { residential ->
+                add(getString(if (residential) R.string.panel_ip_residential else R.string.panel_ip_non_residential))
             }
-            dcHit -> {
-                badgeText = getString(R.string.toolbox_ip_risk_datacenter)
-                badgeColor = Color.parseColor("#6366F1")
-            }
-            else -> {
-                badgeText = "\u2713 ${getString(R.string.toolbox_ip_risk_native_ip)}"
-                badgeColor = Color.parseColor("#16A34A")
-            }
+            if (resHit) add(getString(R.string.toolbox_ip_risk_res_proxy))
+            if (dcHit) add(getString(R.string.toolbox_ip_risk_datacenter))
+        }
+        val badgeText = labels.joinToString(" · ").ifBlank { getString(R.string.unknown) }
+        val badgeColor = when {
+            resHit -> Color.parseColor("#D97706")
+            dcHit -> Color.parseColor("#6366F1")
+            risk.isBroadcastIp == false -> Color.parseColor("#16A34A")
+            else -> secondary
         }
         rootCol.addView(TextView(this).apply {
             text = badgeText

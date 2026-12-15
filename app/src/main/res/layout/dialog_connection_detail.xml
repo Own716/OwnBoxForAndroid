@@ -241,29 +241,30 @@
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
-                            <View
+                            <LinearLayout
                                 android:layout_width="0dp"
-                                android:layout_height="0dp"
-                                android:layout_weight="1" />
-
-                            <ImageView
-                                android:id="@+id/detail_app_icon"
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_marginEnd="6dp"
-                                android:contentDescription="@string/app_name"
-                                android:src="@drawable/ic_navigation_apps" />
-
-                            <TextView
-                                android:id="@+id/detail_process"
-                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:gravity="end"
-                                android:maxLines="2"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="12.5sp"
-                                tools:text="QQ (com.tencent.mobileqq / 10384)" />
+                                android:layout_weight="1"
+                                android:gravity="end|center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:id="@+id/detail_app_icon"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_navigation_apps" />
+
+                                <TextView
+                                    android:id="@+id/detail_process"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="end"
+                                    android:textColor="?android:attr/textColorPrimary"
+                                    android:textSize="12.5sp"
+                                    tools:text="QQ (com.tencent.mobileqq / 10384)" />
+                            </LinearLayout>
                         </LinearLayout>
 
                     </LinearLayout>
@@ -784,52 +785,42 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:baselineAligned="false"
+        android:minHeight="60dp"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp">
+        android:paddingVertical="6dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_create_rule"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            style="@style/PanelDetailAction"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
+            android:layout_height="match_parent"
+            android:layout_weight="1.2"
             android:text="@string/connections_create_rule"
-            android:textSize="12sp"
-            app:icon="@drawable/ic_baseline_add_road_24"
-            app:iconSize="16dp" />
+            app:icon="@drawable/ic_baseline_add_road_24" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_copy"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
+            style="@style/PanelDetailAction"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="7dp"
+            android:layout_weight="0.86"
             android:text="@string/connections_copy"
-            android:textSize="12sp"
-            app:icon="@drawable/ic_content_copy"
-            app:iconSize="16dp" />
+            app:icon="@drawable/ic_content_copy" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_close_conn"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
+            style="@style/PanelDetailAction"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="7dp"
+            android:layout_weight="1"
             android:text="@string/connections_close_one"
-            android:textColor="?attr/colorError"
-            android:textSize="12sp" />
-
+            android:textColor="@color/panel_danger"
+            app:backgroundTint="@color/panel_soft"
+            app:strokeWidth="0dp" />
     </LinearLayout>
 
 </LinearLayout>

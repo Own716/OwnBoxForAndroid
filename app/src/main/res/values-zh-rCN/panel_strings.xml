@@ -50,4 +50,8 @@
     <string name="panel_games">游戏开发</string>
     <string name="panel_crypto">金融加密</string>
     <string name="panel_clear_stats">将清空本次会话及所有时间范围的每日、节点和分应用流量记录。节点配置保持不变。</string>
+    <string name="panel_ip_min_fraud">最低欺诈值</string>
+    <string name="panel_ip_warning">其他风险信号较高</string>
+    <string name="panel_ip_residential">住宅 IP</string>
+    <string name="panel_ip_non_residential">非住宅 IP</string>
 </resources>

@@ -53,7 +53,28 @@ data class IpRiskReport(
     val isBroadcastIp: Boolean? = null,
     val isResidentialIp: Boolean? = null,
     val scoreBreakdownNote: String = "",
-)
+) {
+    val hasHigherRiskWarning: Boolean
+        get() = severity >= IpRiskSeverity.HIGH && (displayRating?.severity ?: IpRiskSeverity.LOW) < IpRiskSeverity.HIGH
+
+    // Only compare provider fraud scores. A risk-only response has a different label.
+    val displayRating: IpDisplayRating?
+        get() {
+            val scam = scamalyticsScore?.takeIf { it in 0..100 }
+            val pure = ippureScore?.takeIf { it in 0..100 }
+            return when {
+                scam != null && (pure == null || scam <= pure) -> IpDisplayRating(scam, "Scamalytics")
+                pure != null -> IpDisplayRating(pure, "IPPure")
+                proxyCheckScore != null && proxyCheckScore in 0..100 ->
+                    IpDisplayRating(proxyCheckScore, "ProxyCheck", isFraud = false)
+                else -> null
+            }
+        }
+}
+
+data class IpDisplayRating(val value: Int, val source: String, val isFraud: Boolean = true) {
+    val severity: IpRiskSeverity get() = IpRiskParser.parseSeverity("", value)
+}
 
 data class IpPureRiskSignal(
     val ip: String,
@@ -80,7 +101,7 @@ data class ProxyCheckSignal(
 object IpRiskParser {
 
     private val COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
-    private val SCORE_REGEX = Regex("""Fraud Score:\s*(\d+)""")
+    private val SCORE_REGEX = Regex("""Fraud Score:\s*(\d+)(?![.\d])""")
     private val JSON_SCORE_REGEX = Regex("\"score\"\\s*:\\s*\"(\\d+)\"")
     private val JSON_RISK_REGEX = Regex("\"risk\"\\s*:\\s*\"([^\"]+)\"")
     private val PANEL_RISK_REGEX = Regex("""class="panel_title[^"]*"[^>]*>([^<]+)<""")
@@ -154,7 +175,7 @@ object IpRiskParser {
         val rawScore = SCORE_REGEX.find(body)?.groupValues?.getOrNull(1)
             ?: JSON_SCORE_REGEX.find(body)?.groupValues?.getOrNull(1)
             ?: return null
-        val score = rawScore.toIntOrNull()?.coerceIn(0, 100) ?: return null
+        val score = rawScore.toIntOrNull()?.takeIf { it in 0..100 } ?: return null
 
         val riskText = JSON_RISK_REGEX.find(body)?.groupValues?.getOrNull(1)
             ?: PANEL_RISK_REGEX.find(body)?.groupValues?.getOrNull(1)
@@ -265,10 +286,10 @@ object IpRiskParser {
     ): IpRiskReport? {
         if (scamalytics == null && ipPure == null && proxyCheck == null) return null
 
-        val scamScore = scamalytics?.scamalyticsScore ?: scamalytics?.score
+        val scamScore = scamalytics?.scamalyticsScore?.takeIf { it in 0..100 }
         val resProxyScore = scamalytics?.residentialProxyScore
-        val ipPureScore = ipPure?.fraudScore?.coerceIn(0, 100)
-        val pcScore = proxyCheck?.risk?.coerceIn(0, 100)
+        val ipPureScore = ipPure?.fraudScore?.takeIf { it in 0..100 }
+        val pcScore = proxyCheck?.risk?.takeIf { it in 0..100 }
         val pcIsProxy = proxyCheck?.isProxy == true
         val pcTypeLower = proxyCheck?.type.orEmpty().lowercase(Locale.US)
 
@@ -280,11 +301,11 @@ object IpRiskParser {
             (pcTypeLower == "residential" && !pcIsProxy)
         val trustedBasicHosting = basicInfo?.isHosting == true &&
             !basicInfo.source.equals("geojs.io", ignoreCase = true) &&
+            !basicInfo.source.equals("ippure.com", ignoreCase = true) &&
             !explicitNotDc
         val isDcOrServer = (checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == true) ||
             (checkMap[IpRiskGroup.PROXY to "Server"] == true) ||
             trustedBasicHosting ||
-            (ipPure?.isResidential == false && !explicitNotDc) ||
             pcDcOrVpn
 
         if (isDcOrServer && checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == null) {
@@ -424,14 +445,17 @@ object IpRiskParser {
         }.joinToString(" · ")
 
         val breakdown = buildString {
-            append("综合风险评分：$fused / 100（${severity.zhLabel}）")
+            append("主卡优先展示同一 IP 的最低有效欺诈分，机房属性单独列出。")
+            if (scamScore != null || ipPureScore != null || pcScore != null) {
+                append("\n综合风险评分（含代理和黑名单信号）：$fused / 100（${severity.zhLabel}）")
+            }
             append("\n各数据源原始检测明细：")
             ipPure?.let {
-                val scorePart = it.fraudScore?.toString() ?: "未知"
+                val scorePart = ipPureScore?.toString() ?: "未知"
                 val typeParts = buildList {
                     when (it.isResidential) {
                         true -> add("住宅 IP")
-                        false -> add("机房/非住宅 IP")
+                        false -> add("非住宅 IP")
                         null -> {}
                     }
                     when (it.isBroadcast) {
@@ -441,15 +465,15 @@ object IpRiskParser {
                     }
                 }
                 val suffix = if (typeParts.isNotEmpty()) "（${typeParts.joinToString(" · ")}）" else ""
-                append("\n• IPPure 纯净度分：$scorePart$suffix")
+                append("\n• IPPure 欺诈分：$scorePart$suffix")
             }
             proxyCheck?.let {
-                val scorePart = it.risk?.toString() ?: "未知"
+                val scorePart = pcScore?.toString() ?: "未知"
                 val typePart = it.type.takeIf { t -> t.isNotBlank() }?.let { t -> "（类型：$t）" }.orEmpty()
                 append("\n• ProxyCheck 风险分：$scorePart$typePart")
             }
             scamalytics?.let {
-                append("\n• Scamalytics 欺诈分：$scamScore")
+                append("\n• Scamalytics 欺诈分：${scamScore ?: "未知"}")
                 resProxyScore?.let { rp ->
                     val prov = it.residentialProxyProvider.takeIf { p -> p.isNotBlank() }?.let { p -> " · $p" }.orEmpty()
                     append("（住宅代理子分：$rp$prov）")
@@ -588,7 +612,7 @@ object IpRiskParser {
         return expectedOverseasCountryCode(profileName, groupName).isNotEmpty()
     }
 
-    private fun parseSeverity(text: String, score: Int): IpRiskSeverity {
+    internal fun parseSeverity(text: String, score: Int): IpRiskSeverity {
         val value = text.lowercase(Locale.US)
         return when {
             value.contains("very high") -> IpRiskSeverity.VERY_HIGH

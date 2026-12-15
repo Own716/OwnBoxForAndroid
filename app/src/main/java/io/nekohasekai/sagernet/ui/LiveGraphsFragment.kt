@@ -278,10 +278,9 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         binding.liveColumnUp.setOnClickListener { toggleColumn(COLUMN_UP) }
 
         binding.liveRange.check(RANGES[range].button)
-        binding.liveRange.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
+        binding.liveRange.setOnCheckedChangeListener { _, id ->
             val index = RANGES.indexOfFirst { it.button == id }
-            if (index < 0 || index == range) return@addOnButtonCheckedListener
+            if (index < 0 || index == range) return@setOnCheckedChangeListener
             range = index
             DataStore.liveGraphRange = index
             applyState()
@@ -392,8 +391,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         binding.statsPeriodChips.check(initialPeriodId)
         showPeriod(initialPeriodId)
-        binding.statsPeriodChips.setOnCheckedStateChangeListener { _, checkedIds ->
-            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+        binding.statsPeriodChips.setOnCheckedChangeListener { _, checkedId ->
             val nextPeriod = when (checkedId) {
                 R.id.chip_period_session -> StatsPeriod.SESSION
                 R.id.chip_period_today -> StatsPeriod.TODAY
@@ -419,8 +417,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             StatsDimension.APP -> R.id.btn_dim_app
         }
         binding.statsDimensionGroup.check(initialDimId)
-        binding.statsDimensionGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        binding.statsDimensionGroup.setOnCheckedChangeListener { _, checkedId ->
             val nextDim = when (checkedId) {
                 R.id.btn_dim_daily -> StatsDimension.DAILY
                 R.id.btn_dim_profile -> StatsDimension.PROFILE
@@ -1177,7 +1174,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     }
 
     private fun formatCellBytes(context: android.content.Context, bytes: Long): String {
-        return if (bytes <= 0L) "0 B" else Formatter.formatFileSize(context, bytes)
+        return if (bytes <= 0L) "0 B" else Formatter.formatShortFileSize(context, bytes)
     }
 
     private fun formatDayLabel(day: String): String {
@@ -1371,7 +1368,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 getString(
                     R.string.live_graph_ram_with_pss,
                     coreStr,
-                    Formatter.formatShortFileSize(requireContext(), bgProcessPssBytes),
+                    Formatter.formatShortFileSize(requireContext(), bgProcessPssBytes).replace(' ', '\u00a0'),
                 )
             } else {
                 coreStr

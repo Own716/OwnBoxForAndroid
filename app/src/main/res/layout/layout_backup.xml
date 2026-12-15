@@ -266,19 +266,25 @@
                     <Space
                         android:layout_width="9dp"
                         android:layout_height="1dp" />
-                    <TextView
-                        android:layout_weight="1"
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="@string/action_import_file"
-                        android:textColor="@color/panel_ink"
-                        android:textSize="14sp" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="JSON / ZIP"
-                        android:textColor="@color/panel_muted"
-                        android:textSize="12sp" />
+                        android:layout_weight="1"
+                        android:paddingVertical="7dp"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/action_import_file"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="14sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="JSON / ZIP"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
                     <Space
                         android:layout_width="4dp"
                         android:layout_height="1dp" />
@@ -310,19 +316,25 @@
                     <Space
                         android:layout_width="9dp"
                         android:layout_height="1dp" />
-                    <TextView
-                        android:layout_weight="1"
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="@string/panel_throne"
-                        android:textColor="@color/panel_ink"
-                        android:textSize="14sp" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text=".thrbackup"
-                        android:textColor="@color/panel_muted"
-                        android:textSize="12sp" />
+                        android:layout_weight="1"
+                        android:paddingVertical="7dp"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/panel_throne"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="14sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text=".thrbackup"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
                     <Space
                         android:layout_width="4dp"
                         android:layout_height="1dp" />
@@ -400,13 +412,19 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:minHeight="48dp"
                     android:layout_marginTop="10dp">
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/backup_to_webdav"
                         style="@style/PanelAction"
                         android:layout_weight="1"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="match_parent"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:textSize="12sp"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp"
                         android:text="@string/backup_to_webdav"
                         app:icon="@drawable/ic_baseline_upload_24" />
                     <Space
@@ -417,7 +435,12 @@
                         style="@style/PanelSecondary"
                         android:layout_weight="1"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="match_parent"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:textSize="12sp"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp"
                         android:text="@string/restore_from_webdav"
                         app:icon="@drawable/ic_baseline_refresh_24" />
                 </LinearLayout>

@@ -11,6 +11,35 @@ import org.junit.Test
 class IpRiskParserTest {
 
     @Test
+    fun lowestFraudScoreDoesNotInheritTheHostingFloor() {
+        val ip = "203.0.113.6"
+        val scam = IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 0")!!
+        val pure = IpPureRiskSignal(ip, fraudScore = 10, isResidential = false, isBroadcast = false)
+        val report = IpRiskParser.fuseRiskReport(ip, scam, pure, ProxyCheckSignal(ip, risk = 0, type = "hosting"))!!
+        assertEquals(35, report.score)
+        assertEquals(IpDisplayRating(0, "Scamalytics"), report.displayRating)
+        assertEquals(IpRiskSeverity.LOW, report.displayRating?.severity)
+        assertTrue(report.checks.any { it.key == "Datacenter" && it.hit == true })
+        val nonResidential = IpRiskParser.fuseRiskReport(ip, scam, pure, null)!!
+        assertFalse(nonResidential.checks.any { it.key == "Datacenter" && it.hit == true })
+    }
+
+    @Test
+    fun fraudScoresAndRiskOnlySignalsStayDistinct() {
+        val ip = "203.0.113.7"
+        val scam = IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 92")!!
+        val report = IpRiskParser.fuseRiskReport(ip, scam, IpPureRiskSignal(ip, 8), ProxyCheckSignal(ip, risk = 0))!!
+        assertEquals(IpDisplayRating(8, "IPPure"), report.displayRating)
+        assertTrue(report.hasHigherRiskWarning)
+        assertTrue(report.scoreBreakdownNote.contains("92"))
+        assertEquals(IpDisplayRating(0, "ProxyCheck", isFraud = false),
+            IpRiskParser.fuseRiskReport(ip, null, null, ProxyCheckSignal(ip, risk = 0))?.displayRating)
+        assertNull(IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 101"))
+        assertNull(IpRiskParser.fuseRiskReport(ip, null, IpPureRiskSignal(ip, -1), ProxyCheckSignal(ip, 120))!!.displayRating)
+        assertNull(IpRiskParser.fuseRiskReport(ip, null, IpPureRiskSignal(ip), null)!!.displayRating)
+    }
+
+    @Test
     fun `resolvePreferredCountryCode always prioritizes authoritative GeoIP DB over trace guess`() {
         assertEquals("SG", IpRiskParser.resolvePreferredCountryCode("SG", "HK"))
         assertEquals("GB", IpRiskParser.resolvePreferredCountryCode("uk", "HK"))

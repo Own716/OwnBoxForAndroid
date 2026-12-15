@@ -7,24 +7,36 @@
     android:background="@color/panel_ground">
     <include
         layout="@layout/layout_appbar" />
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tools_tab"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_panel_track"
-        android:elevation="0dp"
         android:layout_marginStart="14dp"
         android:layout_marginEnd="14dp"
         android:layout_marginTop="6dp"
-        android:padding="3dp"
-        app:tabIndicatorHeight="0dp"
-        app:tabBackground="@drawable/bg_panel_tab_state"
-        app:tabMode="fixed"
-        app:tabPaddingStart="4dp"
-        app:tabPaddingEnd="4dp"
-        app:tabSelectedTextColor="@color/panel_accent"
-        app:tabTextColor="@color/panel_muted"
-        app:tabTextAppearance="@style/Widget.SagerNet.TabLayout.TextAppearance" />
+        android:paddingStart="3dp"
+        android:paddingEnd="3dp">
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tools_tab"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@android:color/transparent"
+            android:elevation="0dp"
+            app:tabIndicator="@drawable/bg_panel_tab"
+            app:tabIndicatorGravity="center"
+            app:tabIndicatorHeight="38dp"
+            app:tabIndicatorFullWidth="true"
+            app:tabIndicatorColor="@color/panel_active"
+            app:tabMode="fixed"
+            app:tabGravity="fill"
+            app:tabPaddingStart="3dp"
+            app:tabPaddingEnd="3dp"
+            app:tabPaddingTop="0dp"
+            app:tabPaddingBottom="0dp"
+            app:tabSelectedTextColor="@color/panel_accent"
+            app:tabTextColor="@color/panel_muted"
+            app:tabTextAppearance="@style/Widget.SagerNet.TabLayout.TextAppearance.Compact" />
+    </FrameLayout>
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/tools_pager"
         android:layout_weight="1"

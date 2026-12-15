@@ -50,4 +50,8 @@
     <string name="panel_games">Games and dev</string>
     <string name="panel_crypto">Finance and crypto</string>
     <string name="panel_clear_stats">This clears traffic for this session and all saved daily, node and app records across all periods. Node configurations are kept.</string>
+    <string name="panel_ip_min_fraud">Lowest fraud score</string>
+    <string name="panel_ip_warning">Other risk signals are high</string>
+    <string name="panel_ip_residential">Residential IP</string>
+    <string name="panel_ip_non_residential">Non-residential IP</string>
 </resources>

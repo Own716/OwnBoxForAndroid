@@ -24,6 +24,7 @@ class ToolsFragment : ToolbarFragment(R.layout.layout_tools) {
 
         TabLayoutMediator(binding.toolsTab, binding.toolsPager) { tab, position ->
             tab.text = tools[position].name()
+            tab.view.setBackgroundResource(R.drawable.bg_panel_tab_state)
             tab.view.setOnLongClickListener { // clear toast
                 true
             }

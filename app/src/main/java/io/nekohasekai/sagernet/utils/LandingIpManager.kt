@@ -979,21 +979,9 @@ object LandingIpManager {
             if (ip.isBlank() || !ip.isIpAddress()) return null
             val asnNum = json.optLong("asn", 0L)
             val asn = if (asnNum > 0L) "AS$asnNum" else json.optString("asn").trim()
-            val fraudScore = if (json.has("fraudScore") && !json.isNull("fraudScore")) {
-                json.optInt("fraudScore").coerceIn(0, 100)
-            } else {
-                null
-            }
-            val isResidential = if (json.has("isResidential") && !json.isNull("isResidential")) {
-                json.optBoolean("isResidential")
-            } else {
-                null
-            }
-            val isBroadcast = if (json.has("isBroadcast") && !json.isNull("isBroadcast")) {
-                json.optBoolean("isBroadcast")
-            } else {
-                null
-            }
+            val fraudScore = json.optString("fraudScore").trim().toIntOrNull()?.takeIf { it in 0..100 }
+            val isResidential = json.optString("isResidential").lowercase(Locale.US).toBooleanStrictOrNull()
+            val isBroadcast = json.optString("isBroadcast").lowercase(Locale.US).toBooleanStrictOrNull()
             val signal = IpPureRiskSignal(
                 ip = ip,
                 fraudScore = fraudScore,
@@ -1028,7 +1016,11 @@ object LandingIpManager {
         val country = localizeCountry(countryCode, rawCountry)
         val flag = countryCodeToFlagEmoji(countryCode)
         val isRes = sig.isResidential == true
-        val typeLabel = if (isRes) "住宅" else "机房"
+        val typeLabel = when (sig.isResidential) {
+            true -> "住宅"
+            false -> "非住宅"
+            null -> "未知"
+        }
         val fScore = sig.fraudScore ?: if (isRes) 10 else 40
         val levelLabel = when {
             fScore >= 60 -> "风险"
@@ -1064,7 +1056,7 @@ object LandingIpManager {
             riskScore = fScore,
             networkType = typeLabel,
             threatTags = if (hitTags.isEmpty()) listOf(typeLabel) else hitTags,
-            isHosting = !isRes,
+            isHosting = false,
         )
     }
 
@@ -1086,11 +1078,7 @@ object LandingIpManager {
             val status = json.optString("status").lowercase(Locale.US)
             if (status != "ok" && status != "warning") return null
             val ipObj = json.optJSONObject(cleanIp) ?: return null
-            val risk = if (ipObj.has("risk") && !ipObj.isNull("risk")) {
-                ipObj.optInt("risk").coerceIn(0, 100)
-            } else {
-                null
-            }
+            val risk = ipObj.optString("risk").trim().toIntOrNull()?.takeIf { it in 0..100 }
             val isProxy = ipObj.optCleanString("proxy").equals("yes", ignoreCase = true)
             val type = ipObj.optCleanString("type")
             val provider = ipObj.optCleanString("provider")

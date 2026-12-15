@@ -170,6 +170,7 @@ object LandingIpBottomSheet {
         val btnRiskRetry = view.findViewById<MaterialButton>(R.id.btn_risk_retry)
 
         val btnFraudInfo = view.findViewById<ImageView>(R.id.btn_fraud_info)
+        val tvFraudLabel = view.findViewById<TextView>(R.id.tv_label_fraud_score)
         val tvFraudScoreValue = view.findViewById<TextView>(R.id.tv_fraud_score_value)
         val tvFraudScoreMax = view.findViewById<TextView>(R.id.tv_fraud_score_max)
         val tvRiskBadge = view.findViewById<TextView>(R.id.tv_risk_badge)
@@ -368,9 +369,9 @@ object LandingIpBottomSheet {
             }
         }
 
-        fun createCleanNativePill(): View = createStyledPill(
+        fun createNativePill(): View = createStyledPill(
             badgeSymbol = "✓",
-            labelText = activity.getString(R.string.landing_ip_clean_native),
+            labelText = activity.getString(R.string.landing_ip_native_ip),
             bgHex = if (isNight) "#163324" else "#E8F7EE",
             borderHex = if (isNight) "#1F4D34" else "#BBF7D0",
             textHex = if (isNight) "#4ADE80" else "#15803D",
@@ -397,59 +398,64 @@ object LandingIpBottomSheet {
         }
 
         fun bindRiskView() {
-            val report = currentRiskReport
-            val basic = currentBasicInfo
+            val report = currentRiskReport?.takeIf { it.ip == activeIp }
+            val basic = currentBasicInfo?.takeIf { it.ip == activeIp }
             val unknownText = activity.getString(R.string.unknown)
-
-            if (report != null) {
-                val accent = Color.parseColor(report.severity.colorHex)
-                val badgeBg = Color.parseColor(if (isNight) report.severity.badgeBgDarkHex else report.severity.badgeBgLightHex)
-                tvFraudScoreValue.text = report.score.toString()
+            val rating = report?.displayRating
+            val visibility = if (rating == null) View.GONE else View.VISIBLE
+            tvFraudScoreMax.visibility = visibility
+            tvRiskBadge.visibility = visibility
+            gaugeRiskScore.visibility = visibility
+            view.findViewById<View>(R.id.tv_gauge_low).visibility = visibility
+            view.findViewById<View>(R.id.tv_gauge_high).visibility = visibility
+            tvFraudScoreValue.text = rating?.value?.toString() ?: "—"
+            tvFraudScoreValue.setTextColor(primaryTextColor)
+            tvFraudLabel.setText(R.string.landing_ip_fraud_score)
+            if (rating != null) {
+                val label = if (rating.isFraud) R.string.panel_ip_min_fraud else R.string.toolbox_ip_lookup_risk_score
+                tvFraudLabel.text = activity.getString(label) + " · " + rating.source
+                val severity = rating.severity
+                val accent = Color.parseColor(severity.colorHex)
                 tvFraudScoreValue.setTextColor(accent)
-                tvRiskBadge.visibility = View.VISIBLE
-                tvRiskBadge.text = report.severity.zhLabel
+                tvRiskBadge.setText(when (severity) {
+                    IpRiskSeverity.LOW -> R.string.landing_ip_risk_low
+                    IpRiskSeverity.MEDIUM -> R.string.landing_ip_risk_medium
+                    IpRiskSeverity.HIGH -> R.string.landing_ip_risk_high
+                    IpRiskSeverity.VERY_HIGH -> R.string.landing_ip_risk_very_high
+                })
                 tvRiskBadge.setTextColor(accent)
                 tvRiskBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
                     cornerRadius = 8f * density
-                    setColor(badgeBg)
+                    setColor(Color.parseColor(if (isNight) severity.badgeBgDarkHex else severity.badgeBgLightHex))
                 }
-                gaugeRiskScore.setScore(report.score, accent, cardBgColor)
+                gaugeRiskScore.setScore(rating.value, accent, cardBgColor)
+            }
 
-                groupDcProxy.removeAllViews()
-                groupBlacklists.removeAllViews()
-                groupProxyTypes.removeAllViews()
-                val isCleanNative = report.score < 30 &&
-                    report.isBroadcastIp != true &&
-                    report.checks.none { it.hit == true }
-                if (isCleanNative) {
-                    groupDcProxy.addView(createCleanNativePill())
+            if (report?.hasHigherRiskWarning == true) {
+                tvFraudLabel.append("\n" + activity.getString(R.string.panel_ip_warning))
+            }
+            groupDcProxy.removeAllViews()
+            groupBlacklists.removeAllViews()
+            groupProxyTypes.removeAllViews()
+            if (report != null) {
+                if (report.isBroadcastIp == false) groupDcProxy.addView(createNativePill())
+                if (report.isBroadcastIp == true) {
+                    groupDcProxy.addView(createCheckPill(IpRiskCheckItem(IpRiskGroup.DATACENTER,
+                        "Broadcast IP", activity.getString(R.string.landing_ip_broadcast_ip), true)))
                 }
+                report.isResidentialIp?.let { residential ->
+                    val label = if (residential) R.string.panel_ip_residential else R.string.panel_ip_non_residential
+                    groupDcProxy.addView(createCheckPill(IpRiskCheckItem(IpRiskGroup.DATACENTER,
+                        "IPPure", activity.getString(label) + " · IPPure", false)))
+                }
+                val showUnknownTypes = groupDcProxy.childCount == 0
                 for (item in report.checks) {
                     when (item.group) {
-                        IpRiskGroup.DATACENTER -> if (!isCleanNative) groupDcProxy.addView(createCheckPill(item))
+                        IpRiskGroup.DATACENTER -> if (item.hit == true || showUnknownTypes) {
+                            groupDcProxy.addView(createCheckPill(item))
+                        }
                         IpRiskGroup.BLACKLIST -> groupBlacklists.addView(createCheckPill(item))
                         IpRiskGroup.PROXY -> groupProxyTypes.addView(createCheckPill(item))
-                    }
-                }
-                if (!isCleanNative) {
-                    report.isBroadcastIp?.let { isBroadcast ->
-                        val nativeOrBroadcastItem = if (isBroadcast) {
-                            IpRiskCheckItem(
-                                group = IpRiskGroup.DATACENTER,
-                                key = "Broadcast IP",
-                                label = activity.getString(R.string.landing_ip_broadcast_ip),
-                                hit = true,
-                            )
-                        } else {
-                            IpRiskCheckItem(
-                                group = IpRiskGroup.DATACENTER,
-                                key = "Native IP",
-                                label = activity.getString(R.string.landing_ip_native_ip),
-                                hit = false,
-                            )
-                        }
-                        groupDcProxy.addView(createCheckPill(nativeOrBroadcastItem))
                     }
                 }
 
@@ -482,29 +488,6 @@ object LandingIpBottomSheet {
                     .ifBlank { unknownText }
                 tvRiskSource.text = activity.getString(R.string.landing_ip_source_prefix, report.source)
             } else {
-                val fallbackScore = basic?.riskScore ?: 0
-                val sev = when {
-                    fallbackScore >= 90 -> IpRiskSeverity.VERY_HIGH
-                    fallbackScore >= 60 -> IpRiskSeverity.HIGH
-                    fallbackScore >= 30 -> IpRiskSeverity.MEDIUM
-                    else -> IpRiskSeverity.LOW
-                }
-                val accent = Color.parseColor(sev.colorHex)
-                tvFraudScoreValue.text = if (basic != null) basic.riskScore.toString() else "--"
-                tvFraudScoreValue.setTextColor(if (basic != null) accent else primaryTextColor)
-                tvRiskBadge.visibility = if (basic != null) View.VISIBLE else View.GONE
-                tvRiskBadge.text = sev.zhLabel
-                tvRiskBadge.setTextColor(accent)
-                tvRiskBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 8f * density
-                    setColor(Color.parseColor(if (isNight) sev.badgeBgDarkHex else sev.badgeBgLightHex))
-                }
-                gaugeRiskScore.setScore(fallbackScore, accent, cardBgColor)
-
-                groupDcProxy.removeAllViews()
-                groupBlacklists.removeAllViews()
-                groupProxyTypes.removeAllViews()
                 val dcHit: Boolean? = basic?.isHosting
                 listOf(
                     IpRiskCheckItem(IpRiskGroup.DATACENTER, "Datacenter", "数据中心", dcHit),
@@ -544,7 +527,7 @@ object LandingIpBottomSheet {
                 tvRiskIsp.text = basic?.isp.orEmpty().ifBlank { unknownText }
                 tvRiskSource.text = activity.getString(
                     R.string.landing_ip_source_prefix,
-                    basic?.source?.ifBlank { "Scamalytics" } ?: "Scamalytics",
+                    basic?.source?.ifBlank { unknownText } ?: unknownText,
                 )
             }
         }
@@ -628,6 +611,7 @@ object LandingIpBottomSheet {
                 }
                 if (!dialog.isShowing) return@launch
                 res.onSuccess { info ->
+                    if (activeIp != info.ip) currentRiskReport = LandingIpManager.getCachedRiskReport(info.ip)
                     activeIp = info.ip
                     currentBasicInfo = info
                     renderHeader()

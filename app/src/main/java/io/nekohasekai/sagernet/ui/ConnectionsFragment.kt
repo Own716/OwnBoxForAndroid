@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.PopupMenu
@@ -145,8 +146,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         .readTimeout(2, TimeUnit.SECONDS)
         .build()
 
-    private lateinit var btnTabActive: Chip
-    private lateinit var btnTabClosed: Chip
+    private lateinit var btnTabActive: RadioButton
+    private lateinit var btnTabClosed: RadioButton
     private lateinit var btnPauseResume: MaterialButton
     private lateinit var btnCloseAll: MaterialButton
     private lateinit var tvDownTotal: TextView
@@ -412,10 +413,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         btnTabClosed.text = getString(R.string.connections_tab_closed, closedConnections.size)
         if (showClosed) {
             btnTabClosed.isChecked = true
+            btnTabClosed.revealInStrip()
             btnCloseAll.setText(R.string.connections_clear_history)
             btnCloseAll.isEnabled = closedConnections.isNotEmpty()
         } else {
             btnTabActive.isChecked = true
+            btnTabActive.revealInStrip()
             btnCloseAll.setText(R.string.connections_close_all)
             btnCloseAll.isEnabled = activeConnections.isNotEmpty()
         }

@@ -54,51 +54,40 @@
                             android:textColor="@color/panel_ink"
                             android:textStyle="bold"
                             android:textSize="16sp" />
-                        <com.google.android.material.button.MaterialButtonToggleGroup
+                        <RadioGroup
+                            style="@style/PanelStrip"
                             android:id="@+id/live_range"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:selectionRequired="true"
-                            app:singleSelection="true"
-                            android:background="@drawable/bg_panel_track"
-                            android:padding="2dp">
-                            <com.google.android.material.button.MaterialButton
+                            android:layout_height="wrap_content">
+                            <RadioButton
                                 android:id="@+id/live_range_1m"
-                                style="@style/PanelToggle"
+                                style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="1m"
-                                android:textAllCaps="false"
-                                android:textSize="12sp"
                                 tools:ignore="HardcodedText" />
-                            <com.google.android.material.button.MaterialButton
+                            <RadioButton
                                 android:id="@+id/live_range_2m"
-                                style="@style/PanelToggle"
+                                style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="2m"
-                                android:textAllCaps="false"
-                                android:textSize="12sp"
                                 tools:ignore="HardcodedText" />
-                            <com.google.android.material.button.MaterialButton
+                            <RadioButton
                                 android:id="@+id/live_range_5m"
-                                style="@style/PanelToggle"
+                                style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="5m"
-                                android:textAllCaps="false"
-                                android:textSize="12sp"
                                 tools:ignore="HardcodedText" />
-                            <com.google.android.material.button.MaterialButton
+                            <RadioButton
                                 android:id="@+id/live_range_10m"
-                                style="@style/PanelToggle"
+                                style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="10m"
-                                android:textAllCaps="false"
-                                android:textSize="12sp"
                                 tools:ignore="HardcodedText" />
-                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                        </RadioGroup>
                     </LinearLayout>
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -359,55 +348,50 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:scrollbars="none"
-                        android:background="@drawable/bg_panel_track"
-                        android:paddingStart="2dp"
-                        android:paddingEnd="2dp">
-                        <com.google.android.material.chip.ChipGroup
+                        android:fillViewport="true"
+                        android:scrollbarStyle="outsideOverlay"
+                        android:scrollbars="horizontal">
+                        <RadioGroup
+                            style="@style/PanelStrip"
                             android:id="@+id/stats_period_chips"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:chipSpacingHorizontal="1dp"
-                            app:selectionRequired="true"
-                            app:singleLine="true"
-                            app:singleSelection="true">
-                            <com.google.android.material.chip.Chip
+                            android:layout_height="wrap_content">
+                            <RadioButton
                                 android:id="@+id/chip_period_session"
                                 style="@style/PanelSegment"
+                                android:layout_weight="1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/traffic_stats_period_session"
-                                android:textSize="12sp" />
-                            <com.google.android.material.chip.Chip
+                                android:text="@string/traffic_stats_period_session" />
+                            <RadioButton
                                 android:id="@+id/chip_period_today"
                                 style="@style/PanelSegment"
+                                android:layout_weight="1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="@string/traffic_stats_period_today"
-                                android:textSize="12sp" />
-                            <com.google.android.material.chip.Chip
+                                android:text="@string/traffic_stats_period_today" />
+                            <RadioButton
                                 android:id="@+id/chip_period_7d"
                                 style="@style/PanelSegment"
+                                android:layout_weight="1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/traffic_stats_period_7d"
-                                android:textSize="12sp" />
-                            <com.google.android.material.chip.Chip
+                                android:text="@string/traffic_stats_period_7d" />
+                            <RadioButton
                                 android:id="@+id/chip_period_30d"
                                 style="@style/PanelSegment"
+                                android:layout_weight="1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/traffic_stats_period_30d"
-                                android:textSize="12sp" />
-                            <com.google.android.material.chip.Chip
+                                android:text="@string/traffic_stats_period_30d" />
+                            <RadioButton
                                 android:id="@+id/chip_period_all"
                                 style="@style/PanelSegment"
+                                android:layout_weight="1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/traffic_stats_period_all"
-                                android:textSize="12sp" />
-                        </com.google.android.material.chip.ChipGroup>
+                                android:text="@string/traffic_stats_period_all" />
+                        </RadioGroup>
                     </HorizontalScrollView>
                     <!-- Summary Overview -->
                     <LinearLayout
@@ -579,43 +563,34 @@
                         android:visibility="gone"
                         tools:visibility="visible" />
                     <!-- Dimension Switcher -->
-                    <com.google.android.material.button.MaterialButtonToggleGroup
+                    <RadioGroup
+                        style="@style/PanelStrip"
                         android:id="@+id/stats_dimension_group"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true"
-                        android:background="@drawable/bg_panel_track"
-                        android:padding="2dp">
-                        <com.google.android.material.button.MaterialButton
+                        android:layout_marginTop="10dp">
+                        <RadioButton
                             android:id="@+id/btn_dim_daily"
-                            style="@style/PanelToggle"
+                            style="@style/PanelSegment"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/traffic_stats_dim_daily"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
-                        <com.google.android.material.button.MaterialButton
+                            android:text="@string/traffic_stats_dim_daily" />
+                        <RadioButton
                             android:id="@+id/btn_dim_profile"
-                            style="@style/PanelToggle"
+                            style="@style/PanelSegment"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/traffic_stats_dim_profile"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
-                        <com.google.android.material.button.MaterialButton
+                            android:text="@string/traffic_stats_dim_profile" />
+                        <RadioButton
                             android:id="@+id/btn_dim_app"
-                            style="@style/PanelToggle"
+                            style="@style/PanelSegment"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/traffic_stats_dim_app"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                            android:text="@string/traffic_stats_dim_app" />
+                    </RadioGroup>
                     <!-- Sortable Table Column Headers -->
                     <LinearLayout
                         android:layout_width="match_parent"
