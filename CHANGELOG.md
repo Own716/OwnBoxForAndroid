@@ -1,5 +1,14 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.5-preview
+
+## 修复 TCP Ping 将可用节点标为不可用的问题
+
+- **双栈回退** 按节点的 IP 策略尝试多个地址。首选地址拒绝连接时立即换下一个，响应慢时错开尝试。仅 IPv4 或仅 IPv6 模式仍遵守原有限制。
+- **域名解析** TCP Ping 沿用订阅指定的 DNS、直连 DNS 和 Hosts 设置。延迟只计算成功建立 TCP 连接的耗时。
+- **自动复核** TCP 尝试全部失败后，自动通过内核进行 URLTest。复核通过的节点显示「延迟 · URL」，保留在可用列表中，不弹出失败提示。
+- **测试详情** 点节点右侧的延迟或「不可用」，可查看 TCP Ping 和 URLTest 各自最近的测试时间、结果和失败原因。清空测试结果时一并清除对应记录。
+
 # OwnBox for Android v26.12.12.4-preview
 
 ## 五个页面的布局与操作优化

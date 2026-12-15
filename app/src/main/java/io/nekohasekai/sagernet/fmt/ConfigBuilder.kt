@@ -1149,9 +1149,29 @@ class ConfigBuildResult(
     data class AmneziaWGAdapter(val config: String, val password: String, val prepare: Boolean)
 }
 
-private fun sanitizeDnsEntry(value: String): String {
+internal fun sanitizeDnsEntry(value: String): String {
     return value.filterNot { it.isISOControl() }.trim()
 }
+
+internal fun directResolverAddress(directDNS: List<String>, ipv6Mode: Int, forExport: Boolean): String {
+    val rawDirectAddress = directDNS.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://223.5.5.5/dns-query"
+    return if (ipv6Mode == IPv6Mode.ONLY && !forExport && rawDirectAddress.trim() == "https://223.5.5.5/dns-query") {
+        val netCaps = runCatching { NetworkIPv6Detector.inspectDefaultPhysicalNetwork() }.getOrNull()
+        if (netCaps != null && netCaps.hasPublicIPv6 && !netCaps.hasIPv4) {
+            "https://[2400:3200::1]/dns-query"
+        } else {
+            rawDirectAddress
+        }
+    } else {
+        rawDirectAddress
+    }
+}
+
+internal fun configuredDirectDns(): List<String> = DataStore.directDns.lineSequence()
+    .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+
+internal fun configuredDnsHosts(): Map<String, List<String>> =
+    BUILTIN_DNS_BOOTSTRAP_HOSTS + parseDnsHosts(DataStore.dnsHosts)
 
 private fun parseDnsHosts(value: String): Map<String, List<String>> {
     val hosts = linkedMapOf<String, MutableList<String>>()
@@ -1258,14 +1278,8 @@ fun buildConfig(
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val remoteDns = DataStore.remoteDns.split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val directDNS = DataStore.directDns.split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val dnsHosts by lazy {
-        val merged = linkedMapOf<String, List<String>>()
-        merged.putAll(BUILTIN_DNS_BOOTSTRAP_HOSTS)
-        merged.putAll(parseDnsHosts(DataStore.dnsHosts))
-        merged
-    }
+    val directDNS = configuredDirectDns()
+    val dnsHosts by lazy { configuredDnsHosts() }
     val enableDnsRouting = DataStore.enableDnsRouting
     val useFakeDns = shouldUseFakeDns(
         enableFakeDns = DataStore.enableFakeDns,
@@ -2266,17 +2280,7 @@ fun buildConfig(
             detour = TAG_DIRECT
         })
 
-        val rawDirectAddress = directDNS.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://223.5.5.5/dns-query"
-        val directAddress = if (ipv6Mode == IPv6Mode.ONLY && !forExport && rawDirectAddress.trim() == "https://223.5.5.5/dns-query") {
-            val netCaps = runCatching { NetworkIPv6Detector.inspectDefaultPhysicalNetwork() }.getOrNull()
-            if (netCaps != null && netCaps.hasPublicIPv6 && !netCaps.hasIPv4) {
-                "https://[2400:3200::1]/dns-query"
-            } else {
-                rawDirectAddress
-            }
-        } else {
-            rawDirectAddress
-        }
+        val directAddress = directResolverAddress(directDNS, ipv6Mode, forExport)
         val normalizedDirect = normalizeDnsAddress(directAddress)
         dns.servers.add(
             buildDnsServer(

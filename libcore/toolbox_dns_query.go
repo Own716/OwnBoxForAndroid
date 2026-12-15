@@ -35,6 +35,7 @@ const (
 )
 
 type DnsQueryParams struct {
+	TimeoutMillis int      `json:"timeout-ms,omitempty"`
 	Domain        string   `json:"domain"`
 	Type          string   `json:"type"`
 	Mode          string   `json:"mode"`
@@ -569,7 +570,12 @@ func runDnsQuery(ctx context.Context, params DnsQueryParams, box *BoxInstance) D
 	msg.SetQuestion(D.Fqdn(host), kind)
 	msg.RecursionDesired = true
 
-	queryCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	// A latency probe has a shorter DNS budget than the standalone DNS tool.
+	timeout := 8 * time.Second
+	if params.TimeoutMillis > 0 && params.TimeoutMillis < 8000 {
+		timeout = time.Duration(params.TimeoutMillis) * time.Millisecond
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var (

@@ -90,10 +90,13 @@ import io.nekohasekai.sagernet.bg.StrategySnapshot
 import io.nekohasekai.sagernet.bg.proto.AndroidSpeedTestSession
 import io.nekohasekai.sagernet.bg.proto.SpeedTestQueueRunner
 import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
+import io.nekohasekai.sagernet.bg.proto.LatencyOutcome
+import io.nekohasekai.sagernet.bg.proto.ProbeSample
 import io.nekohasekai.sagernet.bg.proto.UrlTest
 import io.nekohasekai.sagernet.bg.proto.completedSpeedTestCount
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
+import io.nekohasekai.sagernet.database.LatencyHistory
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
@@ -3608,11 +3611,14 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_connection_test_clear_results -> {
                 val isAll = isCurrentAllGroups()
+                val groupId = DataStore.currentGroupId()
                 runOnDefaultDispatcher {
                     if (isAll) {
                         SagerDatabase.proxyDao.clearAllTestResults()
+                        LatencyHistory.clear()
                     } else {
-                        SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())
+                        SagerDatabase.proxyDao.clearTestResults(groupId)
+                        LatencyHistory.clear(groupId)
                     }
                     DataStore.restoreTestResults()
                     onMainDispatcher {
@@ -4418,7 +4424,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
 
                     1 -> {
-                        profileStatusText = getString(R.string.available, profile.ping)
+                        profileStatusText = LatencyHistory.label(profile, getString(R.string.available, profile.ping))
                         profileStatusColor = context.getColour(R.color.material_green_500)
                     }
 
@@ -4481,8 +4487,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profile.error = e.readableMessage
             }
             try {
-                SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
-                DataStore.recordProfileTestTimestamp(profile.id)
+                LatencyHistory.save(profile)
                 if (profile.id == DataStore.selectedProxy) {
                     io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
                 }
@@ -4566,8 +4571,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                         if (!isActive) break
                         try {
-                            SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
-                            DataStore.recordProfileTestTimestamp(profile.id)
+                            LatencyHistory.save(profile)
                             if (profile.id == DataStore.selectedProxy) {
                                 io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
                             }
@@ -4630,27 +4634,24 @@ class ConfigurationFragment @JvmOverloads constructor(
                 testJobs.add(launch(Dispatchers.IO) {
                     while (isActive) {
                         val profile = profiles.poll() ?: break
-                        profile.status = 0
-                        try {
-                            val result = kotlinx.coroutines.withTimeoutOrNull(tcpPing.totalTimeoutMillis(profile)) {
-                                tcpPing.doTest(profile)
-                            } ?: throw java.util.concurrent.TimeoutException("TCP ping timeout")
-                            profile.status = 1
-                            profile.ping = result
-                            profile.error = null
-                            Logs.d("TcpPing ${profile.displayName()}: done, ping=${result}ms")
+                        val outcome = try {
+                            tcpPing.doTest(profile)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            profile.status = 3
-                            profile.error = e.readableMessage
-                            Logs.w("TcpPing ${profile.displayName()} failed error=${e.readableMessage}")
+                            // An unreadable profile must not cancel the rest of the batch.
+                            Logs.w(e)
+                            LatencyOutcome(
+                                tcp = ProbeSample(error = e.readableMessage),
+                            )
                         }
-
                         if (!isActive) break
+                        val result = outcome.finalSample
+                        profile.status = if (result.ms > 0) 1 else 3
+                        profile.ping = result.ms
+                        profile.error = result.error
                         try {
-                            SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
-                            DataStore.recordProfileTestTimestamp(profile.id)
+                            LatencyHistory.save(profile, outcome)
                             if (profile.id == DataStore.selectedProxy) {
                                 io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
                             }
@@ -7266,8 +7267,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 profileStatus.setOnClickListener {
                     val proxyEntity = entity
-                    if (proxyEntity.status == 3) {
-                        alert(proxyEntity.error ?: "<?>" ).tryToShow()
+                    val details = LatencyHistory.details(it.context, proxyEntity)
+                    if (details != null) {
+                        alert(details).tryToShow()
+                    } else if (proxyEntity.status == 3) {
+                        alert(Protocols.genFriendlyMsg(proxyEntity.error.orEmpty())).tryToShow()
                     }
                 }
                 profileStatus.isFocusable = false
@@ -7553,7 +7557,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     ping < 300 -> snap.greenColor
                                     else -> snap.amberColor
                                 }
-                                appendPart("$ping ms", color)
+                                appendPart(LatencyHistory.label(proxyEntity, "$ping ms"), color)
                             }
                             2, 3 -> {
                                 appendPart(getString(R.string.unavailable), snap.redColor)
@@ -7578,7 +7582,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 when (proxyEntity.status) {
                     1 -> appendPart(
-                        getString(R.string.available, proxyEntity.ping),
+                        LatencyHistory.label(proxyEntity, getString(R.string.available, proxyEntity.ping)),
                         if (proxyEntity.ping >= 300) snap.amberColor else snap.greenColor,
                     )
 
