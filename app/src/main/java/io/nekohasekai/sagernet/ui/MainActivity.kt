@@ -1635,6 +1635,11 @@ class MainActivity : ThemedActivity(),
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         runOnMainDispatcher {
             if (isDestroyed || isFinishing) return@runOnMainDispatcher
+            if (key == Key.SHOW_LANDING_IP || key == "hide_landing_ip_address") {
+                runOnDefaultDispatcher {
+                    io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
+                }
+            }
             when (key) {
                 Key.SERVICE_MODE -> onBinderDied()
                 Key.ENABLE_CLASH_API, Key.ENABLE_CONNECTIONS_MONITOR -> {
@@ -1670,11 +1675,8 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
-                Key.SHOW_LANDING_IP, "hide_landing_ip_address" -> {
-                    if (key == Key.SHOW_LANDING_IP) binding.stats.refreshDisplay()
-                    runOnDefaultDispatcher {
-                        io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
-                    }
+                Key.SHOW_LANDING_IP -> {
+                    binding.stats.refreshDisplay()
                 }
                 Key.BOTTOM_BAR_STYLE -> {
                     applyBottomBarLayoutStyle()
