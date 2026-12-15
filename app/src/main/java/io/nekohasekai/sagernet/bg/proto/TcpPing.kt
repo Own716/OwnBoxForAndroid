@@ -4,19 +4,13 @@ import android.os.Build
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.IPv6Mode
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.configuredDirectDns
 import io.nekohasekai.sagernet.fmt.configuredDnsHosts
 import io.nekohasekai.sagernet.fmt.directResolverAddress
-import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
-import io.nekohasekai.sagernet.fmt.juicity.JuicityBean
-import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.sanitizeDnsEntry
-import io.nekohasekai.sagernet.fmt.tuic.TuicBean
-import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import kotlinx.coroutines.CancellationException
@@ -38,9 +32,8 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 
 /** One instance per batch. Never reuse resolved addresses across batches or networks. */
-internal class TcpPing(service: ISagerNetService? = null) {
+internal class TcpPing {
     private val timeout = DataStore.connectionTestTimeout.coerceAtLeast(1)
-    private val urlTest = UrlTest(service = service)
     private val mode = DataStore.ipv6Mode
     private val strategy = SingBoxOptionsUtil.domainStrategy("server").ifBlank {
         if (mode == IPv6Mode.PREFER) "prefer_ipv6" else "prefer_ipv4"
@@ -49,31 +42,19 @@ internal class TcpPing(service: ISagerNetService? = null) {
     private val hosts by lazy { configuredDnsHosts() }
     private val resolvers = ConcurrentHashMap<Long, String>()
 
-    private fun usesUrlTest(profile: ProxyEntity): Boolean = when (val bean = profile.requireBean()) {
-        is HysteriaBean, is TuicBean, is WireGuardBean, is JuicityBean -> true
-        is MieruBean -> bean.protocol.equals("UDP", ignoreCase = true)
-        else -> profile.type == ProxyEntity.TYPE_CHAIN || profile.type == ProxyEntity.TYPE_BALANCER ||
-                profile.type == ProxyEntity.TYPE_CONFIG
-    }
-
-    suspend fun doTest(profile: ProxyEntity): LatencyOutcome = withContext(Dispatchers.IO) {
-        val probe: suspend () -> TcpHandshake = {
-            withTimeoutOrNull(timeout + 1500L) { connect(profile) }
-                ?: throw SocketTimeoutException("TCP timeout")
-        }
-        measureLatency(if (usesUrlTest(profile)) null else probe) {
-            currentCoroutineContext().ensureActive()
-            Logs.d("TcpPing id=${profile.id}: verifying via URLTest")
-            withTimeoutOrNull(urlTest.totalTimeoutMillis(profile)) { urlTest.doTest(profile) }
-                ?: throw SocketTimeoutException("URLTest timeout")
-        }
+    suspend fun doTest(profile: ProxyEntity): Int = withContext(Dispatchers.IO) {
+        // Composite profiles have no single TCP endpoint. Never probe a placeholder loopback port.
+        require(profile.type != ProxyEntity.TYPE_CHAIN && profile.type != ProxyEntity.TYPE_BALANCER &&
+                profile.type != ProxyEntity.TYPE_CONFIG) { "No TCP endpoint" }
+        withTimeoutOrNull(timeout + 1500L) { connect(profile).ms }
+            ?: throw SocketTimeoutException("TCP timeout")
     }
 
     private suspend fun connect(profile: ProxyEntity): TcpHandshake {
         val bean = profile.requireBean()
         val host = (bean.finalAddress?.takeIf { it.isNotBlank() } ?: bean.serverAddress)
             ?.trim()?.removeSurrounding("[", "]").orEmpty()
-        val port = if (bean.finalPort != 0) bean.finalPort else bean.serverPort ?: 443
+        val port = if (bean.finalPort != 0) bean.finalPort else bean.serverPort ?: 0
         require(host.isNotBlank() && port in 1..65535)
         val network = SagerNet.underlyingNetwork
         val addresses = when {

@@ -1,12 +1,11 @@
 package io.nekohasekai.sagernet.bg.proto
 
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.net.ConnectException
+import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -60,63 +59,51 @@ class TcpProbeTest {
         }
     }
 
-    @Test fun successfulTcpSkipsVerification() = runBlocking {
-        val result = measureLatency({ TcpHandshake(37, "IPv4") }) { error("Unexpected URLTest") }
-        assertEquals(37, result.finalSample.ms)
-        assertEquals("IPv4", result.finalSample.family)
-        assertNull(result.url)
-    }
-
-    @Test fun refusalKeepsBothMeasurementsButPublishesOnlyTheVerifiedLatency() = runBlocking {
-        var count = 0
-        val result = measureLatency({ throw ConnectException("ECONNREFUSED") }) { count++; 331 }
-        assertEquals(1, count)
-        assertEquals("ECONNREFUSED", result.tcp?.error)
-        assertEquals(0, result.tcp?.ms)
-        assertTrue(result.tcp!!.at > 0 && result.url!!.at > 0)
-        assertEquals(331, result.finalSample.ms)
-        assertNull(result.finalSample.error)
-    }
-
-    @Test fun failedDnsStillAllowsCoreVerification() = runBlocking {
-        val result = measureLatency({ throw UnknownHostException("DNS lookup failed") }) { 307 }
-        assertEquals("DNS lookup failed", result.tcp?.error)
-        assertEquals(307, result.finalSample.ms)
-    }
-
-    @Test fun dualFailureNeverDisplaysStaleLatency() = runBlocking {
-        val result = measureLatency({ throw ConnectException("Connection refused") }) {
-            throw SocketTimeoutException("URLTest timeout")
-        }
-        assertEquals(0, result.finalSample.ms)
-        assertEquals("Connection refused", result.tcp?.error)
-        assertEquals("URLTest timeout", result.finalSample.error)
-    }
-
-    @Test fun datagramProfilesOnlyRunUrlTestOnce() = runBlocking {
-        var calls = 0
-        val result = measureLatency(null) { calls++; 93 }
-        assertNull(result.tcp)
-        assertEquals(1, calls)
-        assertEquals(93, result.finalSample.ms)
-    }
-
-    @Test fun cancellationIsNotConvertedIntoAnUnavailableResult() = runBlocking {
-        var verified = false
-        try {
-            measureLatency({ throw CancellationException() }) { verified = true; 150 }
-            fail("Cancelled probe returned a result")
-        } catch (_: CancellationException) {
-            assertTrue(!verified)
-        }
-        try {
-            measureLatency({ throw ConnectException() }) {
-                verified = true
-                throw CancellationException()
+    @Test fun handshakeClosesWithoutSendingApplicationData() {
+        ServerSocket(0, 1, four).use { server ->
+            val result = tcpHandshake(listOf(four), server.localPort, 1500, {}, {}, { _, _ -> })
+            assertTrue(result.ms > 0)
+            server.soTimeout = 1500
+            server.accept().use { peer ->
+                peer.soTimeout = 1500
+                assertEquals(-1, peer.getInputStream().read())
             }
-            fail("Cancelled URLTest returned a result")
-        } catch (_: CancellationException) {
-            assertTrue(verified)
         }
+    }
+
+    @Test fun exhaustedCandidatesPropagateTheConnectionFailure() {
+        val port = ServerSocket(0, 1, four).use { it.localPort }
+        var rejected = 0
+        try {
+            tcpHandshake(listOf(four, another), port, 1500, {}, {}, { _, _ -> rejected++ })
+            fail("Expected closed ports to fail")
+        } catch (e: IOException) {
+            assertTrue(e !is SocketTimeoutException)
+            assertEquals(2, rejected)
+        }
+    }
+
+    @Test(expected = UnknownHostException::class)
+    fun noAllowedAddressDoesNotOpenASocket() {
+        tcpHandshake(orderedCandidates(listOf(six), "ipv4_only"), 443, 1000,
+            { fail("Must not dial a forbidden family") }, {}, { _, _ -> })
+    }
+
+    @Test(expected = CancellationException::class)
+    fun cancellationStopsBeforeTheFirstConnect() {
+        tcpHandshake(listOf(four, six), 443, 1000,
+            { fail("Cancelled") }, { throw CancellationException() }, { _, _ -> })
+    }
+
+    @Test fun tcpActionHasNoOtherTestOrLatencyBadge() {
+        val root = File("src/main/java/io/nekohasekai/sagernet")
+        val ui = root.resolve("ui/ConfigurationFragment.kt").readText()
+        val batch = ui.substringAfter("fun tcpPingTest(").substringBefore("inner class GroupPagerAdapter")
+        val sources = listOf(batch, root.resolve("bg/proto/TcpPing.kt").readText(),
+            root.resolve("bg/proto/TcpProbe.kt").readText())
+        assertTrue(batch.contains("tcpPing.doTest(profile)"))
+        assertTrue(batch.contains("profile.ping = 0"))
+        assertTrue(sources.none { it.contains("urltest", ignoreCase = true) || it.contains("TestInstance(") })
+        assertTrue(!ui.contains("· URL") && !ui.contains("LatencyHistory"))
     }
 }

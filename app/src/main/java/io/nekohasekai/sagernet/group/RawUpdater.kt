@@ -460,7 +460,6 @@ object RawUpdater : GroupUpdater() {
                 DataStore.selectedProxy = 0L
             }
             SagerDatabase.proxyDao.deleteProxy(toDelete).also {
-                io.nekohasekai.sagernet.database.LatencyHistory.remove(proxyGroup.id, toDelete.map { node -> node.id })
                 Logs.d("Deleted profiles: $it")
             }
         }

@@ -12,7 +12,6 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.nio.channels.UnsupportedAddressTypeException
-import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** The address policy applies to literals too. Preserve DNS order within each family. */
@@ -117,42 +116,4 @@ internal fun tcpHandshake(
             pending.forEach { runCatching { it.close() } }
         }
     }
-}
-
-internal data class ProbeSample(
-    val ms: Int = 0,
-    val error: String? = null,
-    val family: String = "",
-    val at: Long = System.currentTimeMillis(),
-)
-
-internal data class LatencyOutcome(val tcp: ProbeSample? = null, val url: ProbeSample? = null) {
-    val finalSample: ProbeSample get() = requireNotNull(url ?: tcp)
-}
-
-/** Cancellation is never a failure and must not start another test or commit a partial result. */
-internal suspend fun measureLatency(
-    tcp: (suspend () -> TcpHandshake)?,
-    url: suspend () -> Int,
-): LatencyOutcome {
-    val failed = if (tcp != null) {
-        try {
-            val result = tcp()
-            return LatencyOutcome(tcp = ProbeSample(result.ms, family = result.family))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ProbeSample(error = e.message ?: e.javaClass.simpleName)
-        }
-    } else null
-    val verified = try {
-        val ms = url()
-        if (ms <= 0) throw IOException("No URLTest latency")
-        ProbeSample(ms)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        ProbeSample(error = e.message ?: e.javaClass.simpleName)
-    }
-    return LatencyOutcome(failed, verified)
 }

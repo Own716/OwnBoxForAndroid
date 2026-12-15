@@ -109,7 +109,6 @@ object ProfileManager {
 
     suspend fun deleteProfile2(groupId: Long, profileId: Long) {
         if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
-        LatencyHistory.remove(groupId, listOf(profileId))
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }
@@ -117,7 +116,6 @@ object ProfileManager {
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {
         if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
-        LatencyHistory.remove(groupId, listOf(profileId))
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }

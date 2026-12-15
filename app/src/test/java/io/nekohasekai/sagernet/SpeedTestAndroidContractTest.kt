@@ -272,10 +272,7 @@ class SpeedTestAndroidContractTest {
         assertTrue(testDialog.contains("reloadProfiles(afterLatencyTest = true)"))
         assertTrue(testDialog.contains("DataStore.runningTest = false"))
 
-        assertTrue(actions.contains("val groupId = DataStore.currentGroupId()"))
-        assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(groupId)"))
-        assertTrue(actions.contains("LatencyHistory.clear(groupId)"))
-        assertTrue(actions.contains("LatencyHistory.clear()"))
+        assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
         val cleanup = actions.substringAfter("R.id.action_connection_test_delete_unavailable ->")
         assertTrue(cleanup.contains("it.status == 2 || it.status == 3"))

@@ -348,11 +348,7 @@ object StrategySnapshot {
 
     fun formatReadableError(context: Context, raw: String): String {
         val trimmed = raw.trim()
-        return formatErrorKind(context, classifyError(trimmed), trimmed)
-    }
-
-    internal fun formatErrorKind(context: Context, kind: ErrorKind, original: String = ""): String {
-        return when (kind) {
+        return when (classifyError(trimmed)) {
             ErrorKind.NONE -> context.getString(R.string.unavailable)
             ErrorKind.TIMEOUT -> context.getString(R.string.strategy_err_timeout)
             ErrorKind.REFUSED -> context.getString(R.string.strategy_err_connection_refused)
@@ -362,11 +358,7 @@ object StrategySnapshot {
             ErrorKind.UNREACHABLE -> context.getString(R.string.strategy_err_unreachable)
             ErrorKind.EOF -> context.getString(R.string.strategy_err_eof)
             ErrorKind.PROBE_FAILED -> context.getString(R.string.strategy_err_probe_failed)
-            ErrorKind.UNKNOWN -> when {
-                original.isBlank() -> context.getString(R.string.strategy_err_probe_failed)
-                original.length > 48 -> original.take(45) + "..."
-                else -> original
-            }
+            ErrorKind.UNKNOWN -> if (trimmed.length > 48) trimmed.take(45) + "..." else trimmed
         }
     }
 
