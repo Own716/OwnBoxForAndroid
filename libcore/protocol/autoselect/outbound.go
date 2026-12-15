@@ -186,6 +186,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	}
 
 	g.resolveOutboundsLocked()
+	g.scorer.liveData = g.hasRecentLiveData
 	now := g.now()
 	validMembers := make(map[string]bool, len(options.Outbounds))
 	for _, memberTag := range options.Outbounds {
@@ -201,6 +202,16 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 		activeToRestore := ""
 		if modeMatches {
 			activeToRestore = persisted.ActiveTag
+			if cfg.selectionMode == SelectionModeLatency {
+				if validMembers[persisted.LastGoodTag] {
+					g.scorer.lastGoodTag = persisted.LastGoodTag
+					activeToRestore = persisted.LastGoodTag
+				}
+				if validMembers[persisted.FastestTag] && persisted.Delays[persisted.FastestTag] > 0 {
+					g.scorer.fastestTag = persisted.FastestTag
+					activeToRestore = persisted.FastestTag
+				}
+			}
 		}
 		persistedLoaded = g.scorer.restorePersisted(activeToRestore, persisted.Delays, now)
 		if history != nil {
@@ -331,19 +342,13 @@ func (g *AutoSelect) saveState() {
 	}
 	g.saveMu.Lock()
 	defer g.saveMu.Unlock()
-	activeTag, delays := g.scorer.exportState()
+	state := g.scorer.exportState()
 	now := g.now()
-	var sites []persistedSiteRecord
 	if g.passive != nil {
-		sites = g.passive.ExportSites(now)
+		state.Sites = g.passive.ExportSites(now)
 	}
-	savePersistedGroupState(g.cfg.cacheKey, persistedGroupState{
-		ActiveTag:     activeTag,
-		SelectionMode: g.cfg.selectionMode,
-		Delays:        delays,
-		Sites:         sites,
-		SavedAtMs:     now.UnixMilli(),
-	})
+	state.SavedAtMs = now.UnixMilli()
+	savePersistedGroupState(g.cfg.cacheKey, state)
 }
 
 func (g *AutoSelect) Close() error {
@@ -373,6 +378,9 @@ func (g *AutoSelect) Now() string {
 }
 
 func (g *AutoSelect) PerformUpdateCheck() {
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() {
+		return // only completed probe rounds can optimize a live carrier
+	}
 	g.scorer.evaluate(g.now(), g.passive)
 }
 
@@ -627,6 +635,11 @@ func (g *AutoSelect) candidateFailurePredicate(now time.Time, threshold int) fun
 func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	now := g.now()
 	hadDialFail := g.resetDialFail(tag)
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() {
+		// Lazy transports can open a socket without reaching the destination.
+		// Wait for the first response or a verified probe before promoting it.
+		return
+	}
 	threshold := g.failureThreshold()
 	if g.isNoRespRecentlyFailed(tag, now, threshold) {
 		return

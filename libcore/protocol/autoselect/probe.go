@@ -33,6 +33,8 @@ type probeOutcome struct {
 }
 
 type probeBatchOptions struct {
+	verifyOnly              bool
+	startup                 bool
 	confirmActiveBlip       bool
 	deferOptimizationIfBusy bool
 }
@@ -77,6 +79,7 @@ type prober struct {
 	pendingInterfaceCtx    context.Context
 	checkDoneMu            sync.Mutex
 	checkDoneCh            chan struct{}
+	checkingAll            bool
 
 	massFailurePending bool // protected by probeMu
 	checkTicker        *time.Ticker
@@ -206,6 +209,12 @@ func (p *prober) Start(parent context.Context) {
 			confirmActiveBlip:       true,
 			deferOptimizationIfBusy: true,
 		}
+		if p.cfg.selectionMode == SelectionModeLatency {
+			// Order warm candidates first but let all workers share one decision.
+			startupOpts.startup = true
+			p.runProbeBatchWithOpts(ctx, append(phase1, phase2...), time.Time{}, startupOpts)
+			return
+		}
 		p.runProbeBatchWithOpts(ctx, phase1, time.Time{}, startupOpts)
 		if len(phase2) > 0 && ctx.Err() == nil {
 			p.runProbeBatchWithOpts(ctx, phase2, time.Time{}, startupOpts)
@@ -266,6 +275,10 @@ func (p *prober) startSchedulers(ctx context.Context) {
 				case <-closeCh:
 					return
 				case <-checkT.C:
+					if p.cfg.selectionMode == SelectionModeLatency {
+						p.runScheduledLatencyCheck(ctx)
+						continue
+					}
 					p.runProbeBatchWithOpts(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
 						confirmActiveBlip:       true,
 						deferOptimizationIfBusy: true,
@@ -368,10 +381,7 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 					if deferredCtx == nil {
 						deferredCtx = context.Background()
 					}
-					p.runProbeBatchWithOpts(deferredCtx, p.allTargets(), time.Time{}, probeBatchOptions{
-						confirmActiveBlip:       true,
-						deferOptimizationIfBusy: true,
-					})
+					p.checkAfterInterfaceChange(deferredCtx)
 				})
 			}
 		}
@@ -392,11 +402,19 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 		baseCtx = ctx
 	}
 	go func() {
-		p.runProbeBatchWithOpts(baseCtx, p.allTargets(), time.Time{}, probeBatchOptions{
-			confirmActiveBlip:       true,
-			deferOptimizationIfBusy: true,
-		})
+		p.checkAfterInterfaceChange(baseCtx)
 	}()
+}
+
+func (p *prober) checkAfterInterfaceChange(ctx context.Context) {
+	if p.cfg.selectionMode == SelectionModeLatency && !p.localOffline.Load() && p.scorer.isCurrentActiveHealthy() {
+		p.verifyActiveHealth(ctx, p.scorer.activeTagSnapshot())
+		return
+	}
+	p.runProbeBatchWithOpts(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
+		confirmActiveBlip:       true,
+		deferOptimizationIfBusy: true,
+	})
 }
 
 func (p *prober) TriggerUrgentProbe(focusTag string) bool {
@@ -470,6 +488,18 @@ func (p *prober) CheckAllNow(ctx context.Context) {
 		ctx = p.ctx
 		if ctx == nil {
 			ctx = context.Background()
+		}
+	}
+	if p.cfg.selectionMode == SelectionModeLatency {
+		p.checkDoneMu.Lock()
+		done, full := p.checkDoneCh, p.checkingAll
+		p.checkDoneMu.Unlock()
+		if done != nil && full {
+			select {
+			case <-ctx.Done():
+			case <-done:
+			}
+			return
 		}
 	}
 	p.runProbeBatch(ctx, p.allTargets(), time.Time{})
@@ -552,13 +582,17 @@ func (p *prober) runProbeBatchWithOpts(ctx context.Context, targets []string, no
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
 
+	if opts.startup && !p.LastCheckTime().IsZero() {
+		return nil // manual full check already finished before the startup timer
+	}
 	return p.runProbeBatchLocked(ctx, targets, now, opts)
 }
 
-func (p *prober) beginCheckingLocked() chan struct{} {
+func (p *prober) beginCheckingLocked(full bool) chan struct{} {
 	p.checkDoneMu.Lock()
 	doneCh := make(chan struct{})
 	p.checkDoneCh = doneCh
+	p.checkingAll = full
 	p.checking.Store(true)
 	p.checkDoneMu.Unlock()
 	return doneCh
@@ -604,8 +638,16 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 		return
 	}
 
-	doneCh := p.beginCheckingLocked()
+	doneCh := p.beginCheckingLocked(false)
 	defer p.endCheckingLocked(doneCh)
+
+	if p.cfg.selectionMode == SelectionModeLatency {
+		if focusTag != "" && activeTag != focusTag {
+			return
+		}
+		p.runLatencyRound(ctx, p.allTargets(), time.Time{}, activeTag, probeBatchOptions{verifyOnly: true})
+		return
+	}
 
 	delay, err := p.probeFn(ctx, activeTag)
 	if (err != nil || delay == 0) && p.recentTrafficSuccessFn != nil && p.recentTrafficSuccessFn(activeTag, p.now()) && ctx.Err() == nil {
@@ -798,8 +840,12 @@ func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now 
 		}
 	}
 
-	doneCh := p.beginCheckingLocked()
+	doneCh := p.beginCheckingLocked(true)
 	defer p.endCheckingLocked(doneCh)
+
+	if p.cfg.selectionMode == SelectionModeLatency {
+		return p.runLatencyRound(ctx, uniq, now, activeAtStart, opts)
+	}
 
 	var earlyMu sync.Mutex
 	recordedEarly := make(map[string]bool, len(uniq))

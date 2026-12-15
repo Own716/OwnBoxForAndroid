@@ -20,6 +20,8 @@ type persistedSiteRecord struct {
 }
 
 type persistedGroupState struct {
+	FastestTag    string                `json:"fastest_tag,omitempty"`
+	LastGoodTag   string                `json:"last_good_tag,omitempty"`
 	ActiveTag     string                `json:"active_tag,omitempty"`
 	SelectionMode string                `json:"selection_mode,omitempty"`
 	Delays        map[string]uint16     `json:"delays,omitempty"`

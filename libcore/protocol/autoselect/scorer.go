@@ -29,6 +29,7 @@ type memberState struct {
 	lastCheckedAt     time.Time
 	lastDelay         uint16
 	lastError         string
+	lastResponseAt    time.Time
 }
 
 type scorer struct {
@@ -48,6 +49,9 @@ type scorer struct {
 	lastRotateAt  time.Time
 	connCounter   atomic.Uint64
 	warmRestored  bool
+	fastestTag    string // fastest measured member of the last completed latency round
+	lastGoodTag   string // last automatic carrier with a real response
+	liveData      func(string, time.Time, time.Duration) bool
 }
 
 func newScorer(order []string, cfg normalizedConfig) *scorer {
@@ -150,6 +154,10 @@ func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.recordSampleLocked(tag, delay, err, now)
+}
+
+func (s *scorer) recordSampleLocked(tag string, delay uint16, err error, now time.Time) {
 	st, ok := s.members[tag]
 	if !ok {
 		return
@@ -207,11 +215,22 @@ func (s *scorer) recordTrafficVerified(tag string, ttfb time.Duration, now time.
 	if !ok {
 		return
 	}
-	if st.available && st.lastDelay > 0 {
-		return
-	}
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if s.cfg.selectionMode == SelectionModeLatency {
+		// First response verifies reachability, never use its TTFB as a URLTest delay.
+		st.lastResponseAt = now
+		if tag == s.activeTag && s.pinnedTag == "" {
+			s.lastGoodTag = tag
+		}
+		st.available = true
+		st.consecutiveFails = 0
+		st.lastError = ""
+		return
+	}
+	if st.available && st.lastDelay > 0 {
+		return
 	}
 	ms := ttfb.Milliseconds()
 	if ms < 1 {
@@ -291,7 +310,7 @@ func (s *scorer) isCurrentActiveHealthy() bool {
 		return false
 	}
 	st, ok := s.members[s.activeTag]
-	return ok && st.available && st.lastDelay > 0
+	return ok && st.available && (st.lastDelay > 0 || !st.lastResponseAt.IsZero())
 }
 
 func (s *scorer) hasMemberDelay(tag string) bool {
@@ -382,7 +401,10 @@ func (s *scorer) restorePersisted(activeTag string, delays map[string]uint16, no
 		}
 	}
 	if activeTag != "" {
-		if st, ok := s.members[activeTag]; ok && (st.available || len(delays) == 0) {
+		if st, ok := s.members[activeTag]; ok && (st.available || len(delays) == 0 || activeTag == s.lastGoodTag) {
+			if activeTag == s.lastGoodTag {
+				st.available = true
+			}
 			s.setActiveLocked(activeTag, "cached resume", now)
 			restoredAny = true
 		}
@@ -403,14 +425,14 @@ func (s *scorer) hasAnyVerifiedHealthy() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, st := range s.members {
-		if st.available && st.lastDelay > 0 {
+		if st.available && (st.lastDelay > 0 || !st.lastResponseAt.IsZero()) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *scorer) exportState() (string, map[string]uint16) {
+func (s *scorer) exportState() persistedGroupState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	delays := make(map[string]uint16, len(s.members))
@@ -419,7 +441,19 @@ func (s *scorer) exportState() (string, map[string]uint16) {
 			delays[tag] = st.lastDelay
 		}
 	}
-	return s.activeTag, delays
+	state := persistedGroupState{ActiveTag: s.activeTag, SelectionMode: s.cfg.selectionMode, Delays: delays}
+	if s.cfg.selectionMode == SelectionModeLatency {
+		if delays[s.fastestTag] > 0 {
+			state.FastestTag = s.fastestTag
+		}
+		if st := s.members[s.lastGoodTag]; st != nil && st.available {
+			state.LastGoodTag = s.lastGoodTag
+		}
+		if s.pinnedTag != "" || delays[s.activeTag] == 0 {
+			state.ActiveTag = ""
+		}
+	}
+	return state
 }
 
 func (s *scorer) evaluate(now time.Time, passive *passiveTracker) (string, string) {
@@ -926,6 +960,9 @@ func (s *scorer) advanceRotation(now time.Time, passive *passiveTracker) string 
 	if now.IsZero() {
 		now = time.Now()
 	}
+	if s.cfg.selectionMode == SelectionModeLatency && s.pinnedTag != "" {
+		return s.pinnedTag
+	}
 	pool := s.verifiedPoolLocked(now, passive)
 	if len(pool) == 0 {
 		return s.activeTag
@@ -1101,6 +1138,14 @@ func (s *scorer) candidateOrderWithFailures(
 		if len(healthyMap) == 0 || healthyMap[carrier] {
 			addUnique(carrier)
 		}
+	}
+
+	// If the warm winner fails to dial, try the previous working carrier before
+	// other hints. Never override site avoidance or balance preferences.
+	if !s.cfg.balanceEnabled && s.switchReason == "cached resume" && s.lastGoodTag != "" &&
+		healthyMap[s.lastGoodTag] && !recentFailMap[s.lastGoodTag] &&
+		(passive == nil || siteKey == "" || !passive.ShouldAvoidSite(s.lastGoodTag, siteKey, now)) {
+		addUnique(s.lastGoodTag)
 	}
 
 	// Sort remaining candidates deterministically: non-failed nodes first, then availability/avoid/mode/delay

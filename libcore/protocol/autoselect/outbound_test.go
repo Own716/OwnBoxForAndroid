@@ -1020,8 +1020,8 @@ func TestAutoSelectColdStartRaceDoesNotMarkLazyDialVerifiedUntilResponse(t *test
 	if !ob.scorer.hasAnyVerifiedHealthy() {
 		t.Fatalf("expected lazy-2 verified healthy once real response bytes arrived")
 	}
-	if !ob.scorer.hasMemberDelay("lazy-2") {
-		t.Fatalf("expected positive TTFB delay recorded after response bytes arrived")
+	if ob.scorer.hasMemberDelay("lazy-2") {
+		t.Fatalf("a real response must not create a synthetic URLTest delay")
 	}
 }
 

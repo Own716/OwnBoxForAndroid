@@ -88,7 +88,7 @@ func TestProberSingleFailureMarksUnavailableImmediatelyAndClearsHistory(t *testi
 	}
 }
 
-func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testing.T) {
+func TestProberInterfaceUpdatedDebouncesStartupThenPreservesCheckSchedule(t *testing.T) {
 	cur := time.Unix(1700000000, 0)
 	var mu sync.Mutex
 	getNow := func() time.Time {
@@ -107,10 +107,13 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, opts)
+	// This test observes n1. A cold race between equal results can pick either member.
+	s.recordSample("n1", 40, nil, cur)
+	s.evaluate(cur, nil)
 	p := newProber(opts, s, nil, nil, nil, nil, nil)
 	p.nowFn = getNow
 
-	var probeRounds atomic.Int64
+	var probeRounds, backupChecks atomic.Int64
 	doneCh := make(chan struct{}, 10)
 	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
 		if tag == "n1" {
@@ -119,6 +122,8 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 			case doneCh <- struct{}{}:
 			default:
 			}
+		} else {
+			backupChecks.Add(1)
 		}
 		return 40, nil
 	}
@@ -140,7 +145,7 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 		t.Fatalf("expected startup InterfaceUpdated inside 15s debounce to be ignored, got %d rounds", rounds)
 	}
 
-	// Advance past 15s debounce (e.g. genuine Wi-Fi <-> 5G switch at +120s) -> triggers 1 recheck and resets 300s countdown!
+	// Advance past 15s debounce (e.g. genuine Wi-Fi <-> 5G switch at +120s) -> checks only the active member and preserves the original deadline.
 	advance(120 * time.Second)
 	p.InterfaceUpdated(context.Background())
 	select {
@@ -148,12 +153,16 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for real InterfaceUpdated probe batch")
 	}
-	time.Sleep(50 * time.Millisecond)
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
+	if backupChecks.Load() != 1 {
+		t.Fatal("healthy interface change repeated the backup probe")
+	}
 	if rounds := probeRounds.Load(); rounds != 2 {
 		t.Fatalf("expected exactly 1 recheck after real network switch, got %d rounds", rounds)
 	}
-	if rem := p.NextCheckRemainingSec(getNow()); rem != 300 {
-		t.Fatalf("expected NextCheckRemainingSec reset to full 300s after network switch check, got %d", rem)
+	if rem := p.NextCheckRemainingSec(getNow()); rem != 180 {
+		t.Fatalf("healthy interface check moved the scheduled round, got %d seconds left", rem)
 	}
 }
 
@@ -488,6 +497,9 @@ func TestProberDefersInterfaceUpdatedAfterOfflineRecovery(t *testing.T) {
 		t.Fatalf("timed out waiting for startup probe")
 	}
 
+	// The callback precedes commit. Set the offline flag only after startup has published its state.
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
 	// Simulate post-offline state inside the 15s debounce window (with 120ms remaining).
 	p.localOffline.Store(true)
 	advance(minInterfaceDebounce - 120*time.Millisecond)
@@ -758,13 +770,15 @@ func TestScheduledAllFailedRoundRetriedOnlyOnce(t *testing.T) {
 	p.nowFn = func() time.Time { return now }
 	p.checkTicker = time.NewTicker(cfg.checkInterval)
 	defer p.checkTicker.Stop()
-	p.probeFn = func(context.Context, string) (uint16, error) { return 0, errTestFail }
-	p.runProbeBatch(context.Background(), names, now)
-	if !s.isCurrentActiveHealthy() || p.NextCheckRemainingSec(now) != 8 {
-		t.Fatal("transient failure must keep the active carrier and schedule a retry")
+	var attempts atomic.Int32
+	p.probeFn = func(context.Context, string) (uint16, error) {
+		attempts.Add(1)
+		return 0, errTestFail
 	}
-	now = now.Add(8 * time.Second)
 	p.runProbeBatch(context.Background(), names, now)
+	if attempts.Load() != 2*int32(len(names)) || s.activeTagSnapshot() != "a" {
+		t.Fatal("failed members must be retried once in-round without jumping to a dead backup")
+	}
 	if _, fails, _ := s.sampleCounts("a"); fails == 0 || p.NextCheckRemainingSec(now) != 300 {
 		t.Fatal("confirmed failure must be recorded and restore normal cadence")
 	}
