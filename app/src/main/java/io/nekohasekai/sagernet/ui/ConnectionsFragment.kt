@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
@@ -221,7 +222,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         recyclerConnections.layoutManager = LinearLayoutManager(requireContext())
         recyclerConnections.adapter = adapter
         recyclerConnections.itemAnimator = null
-        recyclerConnections.decoratePanelRows()
+        view.findViewById<AppBarLayout>(R.id.appbar).apply {
+            isLiftOnScroll = false
+            setBackgroundResource(R.color.panel_surface)
+        }
         currentFilterChipKeys = emptyList()
         updateTotalStatsUi()
         placePanelActions(view, toolbar)
@@ -1449,17 +1453,19 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             chains.text = item.chainsDisplay
 
             val ctx = itemView.context
-            download.text = "▼ ${Formatter.formatFileSize(ctx, item.download)}"
-            upload.text = "▲ ${Formatter.formatFileSize(ctx, item.upload)}"
+            download.text = "↓ ${Formatter.formatFileSize(ctx, item.download)}"
+            upload.text = "↑ ${Formatter.formatFileSize(ctx, item.upload)}"
 
             if (item.active && (item.downloadSpeed > 0L || item.uploadSpeed > 0L)) {
                 val mainSpd = if (item.downloadSpeed >= item.uploadSpeed) {
-                    "▼ ${Formatter.formatFileSize(ctx, item.downloadSpeed)}/s"
+                    "↓ ${Formatter.formatFileSize(ctx, item.downloadSpeed)}/s"
                 } else {
-                    "▲ ${Formatter.formatFileSize(ctx, item.uploadSpeed)}/s"
+                    "↑ ${Formatter.formatFileSize(ctx, item.uploadSpeed)}/s"
                 }
                 speed.text = mainSpd
-                speed.setTextColor(if (item.downloadSpeed >= item.uploadSpeed) COLOR_GREEN else COLOR_BLUE)
+                speed.setTextColor(
+                    if (item.downloadSpeed >= item.uploadSpeed) download.currentTextColor else upload.currentTextColor
+                )
                 speed.isVisible = true
             } else {
                 speed.isVisible = false

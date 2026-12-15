@@ -1,155 +1,159 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp"
-    android:paddingStart="12dp"
-    android:background="@color/panel_surface"
     android:foreground="?attr/selectableItemBackground"
     android:focusable="true"
     android:clickable="true">
     <ImageView
         android:id="@+id/conn_app_icon"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:layout_gravity="top"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="14dp"
         android:importantForAccessibility="no" />
-    <Space
-        android:layout_width="10dp"
-        android:layout_height="1dp" />
     <LinearLayout
-        android:layout_weight="1"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginStart="62dp"
+        android:layout_marginEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="13dp"
         android:orientation="vertical">
-        <LinearLayout
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
+            android:minHeight="24dp"
+            android:paddingEnd="36dp"
             android:gravity="center_vertical">
             <TextView
                 android:id="@+id/conn_app_name"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/panel_ink"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:maxLines="2"
                 android:ellipsize="end" />
-            <Space
-                android:layout_width="5dp"
-                android:layout_height="1dp" />
-            <TextView
-                android:id="@+id/conn_network"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/panel_muted"
-                android:textSize="10sp"
-                android:background="@drawable/bg_panel_tag"
-                android:paddingStart="5dp"
-                android:paddingEnd="5dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:maxWidth="115dp"
-                android:ellipsize="end"
-                android:maxLines="2" />
-            <Space
-                android:layout_width="6dp"
-                android:layout_height="1dp" />
-            <TextView
-                android:id="@+id/conn_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/panel_muted"
-                android:textSize="11sp"
-                android:maxWidth="76dp" />
-        </LinearLayout>
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/conn_network"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/panel_muted"
+                    android:textSize="11sp"
+                    android:maxWidth="112dp"
+                    android:ellipsize="end"
+                    android:maxLines="2" />
+                <TextView
+                    android:id="@+id/conn_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:textColor="@color/panel_muted"
+                    android:textSize="11sp"
+                    android:maxWidth="64dp" />
+            </LinearLayout>
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
         <TextView
             android:id="@+id/conn_host"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textColor="@color/panel_ink"
-            android:textSize="14sp"
+            android:textSize="15sp"
             android:textStyle="bold"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="6dp"
             android:maxLines="2"
             android:ellipsize="end" />
-        <TextView
-            android:id="@+id/conn_rule"
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/panel_muted"
-            android:textSize="12sp"
-            android:layout_marginTop="3dp"
-            android:ellipsize="end"
-            android:maxLines="1" />
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginTop="3dp">
+            android:layout_marginTop="5dp">
+            <TextView
+                android:id="@+id/conn_rule"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:textColor="@color/panel_muted"
+                android:textSize="12sp"
+                android:ellipsize="end"
+                android:maxLines="1" />
             <TextView
                 android:id="@+id/conn_chains"
-                android:layout_weight="1"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/panel_accent"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:maxLines="2"
                 android:ellipsize="end" />
-            <Space
-                android:layout_width="5dp"
-                android:layout_height="1dp" />
-            <TextView
-                android:id="@+id/conn_speed"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/panel_muted"
-                android:textSize="11sp"
-                android:visibility="gone" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="wrap_content"
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginTop="4dp"
-            android:layout_gravity="end">
-            <TextView
-                android:id="@+id/conn_download"
+            android:layout_marginTop="5dp">
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/panel_teal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <Space
-                android:layout_width="14dp"
-                android:layout_height="1dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/conn_download"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/panel_teal"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/conn_upload"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="24dp"
+                    android:textColor="@color/panel_blue"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <TextView
-                android:id="@+id/conn_upload"
+                android:id="@+id/conn_speed"
                 android:layout_width="wrap_content"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
-                android:textColor="@color/panel_blue"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                android:layout_marginStart="8dp"
+                android:layout_gravity="end"
+                android:gravity="end"
+                android:textColor="@color/panel_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
     </LinearLayout>
     <ImageView
         android:id="@+id/conn_close_btn"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="6dp"
         app:srcCompat="@drawable/ic_navigation_close"
         app:tint="@color/panel_muted"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:clickable="true"
         android:focusable="true"
-        android:padding="14dp"
+        android:padding="13dp"
         android:contentDescription="@string/connections_close_one" />
-</LinearLayout>
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_gravity="bottom"
+        android:background="@color/panel_line" />
+</FrameLayout>

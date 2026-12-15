@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/panel_ground">
+    android:background="@color/panel_surface">
     <include
         layout="@layout/layout_appbar" />
     <LinearLayout
@@ -39,175 +39,126 @@
         <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/panel_ground"
+            android:background="@color/panel_surface"
             app:elevation="0dp">
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 app:layout_scrollFlags="scroll|enterAlways">
+                <TextView
+                    android:id="@+id/tv_paused_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/connections_paused_banner"
+                    android:textColor="@color/panel_amber"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="4dp"
+                    android:visibility="gone" />
                 <LinearLayout
                     android:id="@+id/card_stats"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="13dp"
-                    android:paddingTop="3dp"
-                    android:background="@drawable/bg_panel_surface"
-                    android:layout_marginTop="8dp">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="18dp">
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="10dp"
+                        android:importantForAccessibility="no"
+                        android:padding="6dp"
+                        android:background="@drawable/bg_connections_direction"
+                        android:backgroundTint="@color/connections_down_tint"
+                        app:srcCompat="@drawable/ic_baseline_arrow_downward_24"
+                        app:tint="@color/panel_teal" />
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-                        <HorizontalScrollView
-                            android:layout_weight="1"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:scrollbars="none"
-                            android:overScrollMode="never">
-                            <RadioGroup
-                                style="@style/PanelStrip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content">
-                                <RadioButton
-                                    android:id="@+id/btn_tab_active"
-                                    style="@style/PanelSegment"
-                                    android:paddingStart="8dp"
-                                    android:paddingEnd="8dp"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                                <RadioButton
-                                    android:id="@+id/btn_tab_closed"
-                                    style="@style/PanelSegment"
-                                    android:paddingStart="8dp"
-                                    android:paddingEnd="8dp"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                            </RadioGroup>
-                        </HorizontalScrollView>
+                        android:layout_marginEnd="4dp"
+                        android:orientation="vertical">
                         <TextView
-                            android:id="@+id/tv_sort_selector"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/connections_sort_time"
+                            android:text="@string/live_graph_down"
                             android:textColor="@color/panel_ink"
                             android:textSize="12sp"
+                            android:textStyle="bold" />
+                        <androidx.appcompat.widget.AppCompatTextView
+                            android:id="@+id/tv_down_speed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="20sp"
                             android:textStyle="bold"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:focusable="true"
-                            app:drawableEndCompat="@drawable/ic_baseline_expand_more_24"
-                            app:drawableTint="@color/panel_muted"
-                            android:minHeight="44dp"
-                            android:gravity="center" />
-                        <View
-                            android:layout_width="1dp"
-                            android:layout_height="14dp"
-                            android:background="@color/panel_line" />
-                        <ImageView
-                            android:id="@+id/btn_sort_order"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            app:srcCompat="@drawable/ic_baseline_arrow_upward_24"
-                            app:tint="@color/panel_ink"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:contentDescription="@string/group_order"
-                            android:padding="12dp" />
+                            android:maxLines="1"
+                            android:fontFeatureSettings="tnum"
+                            app:autoSizeTextType="uniform"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="20sp"
+                            app:autoSizeStepGranularity="1sp" />
+                        <TextView
+                            android:id="@+id/tv_down_total"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="12sp"
+                            android:layout_marginTop="1dp" />
                     </LinearLayout>
                     <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
+                        android:layout_width="1dp"
+                        android:layout_height="52dp"
                         android:background="@color/panel_line" />
-                    <TextView
-                        android:id="@+id/tv_paused_badge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/connections_paused_banner"
-                        android:textColor="@color/panel_amber"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:layout_marginTop="4dp"
-                        android:visibility="gone" />
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:importantForAccessibility="no"
+                        android:padding="6dp"
+                        android:background="@drawable/bg_connections_direction"
+                        android:backgroundTint="@color/connections_up_tint"
+                        app:srcCompat="@drawable/ic_baseline_arrow_upward_24"
+                        app:tint="@color/panel_blue" />
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="8dp">
-                        <LinearLayout
-                            android:layout_weight="1"
-                            android:layout_width="0dp"
+                        android:layout_marginEnd="4dp"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/live_graph_down"
-                                android:textColor="@color/panel_teal"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                android:drawablePadding="2dp"
-                                app:drawableTint="@color/panel_teal"
-                                app:drawableStartCompat="@drawable/ic_baseline_arrow_downward_24" />
-                            <TextView
-                                android:id="@+id/tv_down_speed"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/panel_ink"
-                                android:textSize="21sp"
-                                android:textStyle="bold"
-                                android:fontFeatureSettings="tnum" />
-                            <TextView
-                                android:id="@+id/tv_down_total"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/panel_muted"
-                                android:textSize="12sp"
-                                android:layout_marginTop="1dp" />
-                        </LinearLayout>
-                        <View
-                            android:layout_width="1dp"
-                            android:layout_height="52dp"
-                            android:background="@color/panel_line" />
-                        <LinearLayout
-                            android:layout_weight="1"
-                            android:layout_width="0dp"
+                            android:text="@string/live_graph_up"
+                            android:textColor="@color/panel_ink"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                        <androidx.appcompat.widget.AppCompatTextView
+                            android:id="@+id/tv_up_speed"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:paddingStart="16dp">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/live_graph_up"
-                                android:textColor="@color/panel_blue"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                android:drawablePadding="2dp"
-                                app:drawableTint="@color/panel_blue"
-                                app:drawableStartCompat="@drawable/ic_baseline_arrow_upward_24" />
-                            <TextView
-                                android:id="@+id/tv_up_speed"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/panel_ink"
-                                android:textSize="21sp"
-                                android:textStyle="bold"
-                                android:fontFeatureSettings="tnum" />
-                            <TextView
-                                android:id="@+id/tv_up_total"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/panel_muted"
-                                android:textSize="12sp"
-                                android:layout_marginTop="1dp" />
-                        </LinearLayout>
+                            android:textColor="@color/panel_ink"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            android:maxLines="1"
+                            android:fontFeatureSettings="tnum"
+                            app:autoSizeTextType="uniform"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="20sp"
+                            app:autoSizeStepGranularity="1sp" />
+                        <TextView
+                            android:id="@+id/tv_up_total"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/panel_muted"
+                            android:textSize="12sp"
+                            android:layout_marginTop="1dp" />
                     </LinearLayout>
                 </LinearLayout>
                 <LinearLayout
@@ -215,8 +166,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_panel_surface"
+                    android:background="@drawable/bg_connections_search"
                     android:paddingStart="12dp">
                     <ImageView
                         android:layout_width="20dp"
@@ -240,7 +190,7 @@
                         android:textColor="@color/panel_ink"
                         android:textColorHint="@color/panel_muted"
                         android:textSize="13sp"
-                        android:minHeight="48dp" />
+                        android:minHeight="44dp" />
                     <ImageView
                         android:id="@+id/btn_clear_search"
                         android:layout_width="42dp"
@@ -255,12 +205,12 @@
                         android:visibility="gone" />
                     <View
                         android:layout_width="1dp"
-                        android:layout_height="20dp"
+                        android:layout_height="16dp"
                         android:background="@color/panel_line" />
                     <TextView
                         android:id="@+id/btn_regex_toggle"
-                        android:layout_width="46dp"
-                        android:layout_height="46dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
                         android:text=".*"
                         android:textColor="@color/panel_muted"
                         android:textSize="16sp"
@@ -273,6 +223,7 @@
                         android:contentDescription="@string/panel_regex" />
                 </LinearLayout>
                 <HorizontalScrollView
+                    android:layout_marginTop="6dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:scrollbars="none"
@@ -284,8 +235,87 @@
                         app:singleLine="true"
                         app:singleSelection="true"
                         app:selectionRequired="true"
-                        app:chipSpacingHorizontal="6dp" />
+                        app:chipSpacingHorizontal="2dp" />
                 </HorizontalScrollView>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <HorizontalScrollView
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:overScrollMode="never">
+                        <RadioGroup
+                            android:orientation="horizontal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content">
+                            <RadioButton
+                                android:id="@+id/btn_tab_active"
+                                style="@style/PanelSegment"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:drawableBottom="@drawable/bg_connections_tab"
+                                android:drawablePadding="8dp"
+                                android:paddingTop="10dp"
+                                android:paddingStart="4dp"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:paddingEnd="4dp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                            <RadioButton
+                                android:id="@+id/btn_tab_closed"
+                                android:layout_marginStart="14dp"
+                                style="@style/PanelSegment"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:drawableBottom="@drawable/bg_connections_tab"
+                                android:drawablePadding="8dp"
+                                android:paddingTop="10dp"
+                                android:paddingStart="4dp"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:paddingEnd="4dp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </RadioGroup>
+                    </HorizontalScrollView>
+                    <TextView
+                        android:id="@+id/tv_sort_selector"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/connections_sort_time"
+                        android:textColor="@color/panel_ink"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:drawableEndCompat="@drawable/ic_baseline_expand_more_24"
+                        app:drawableTint="@color/panel_muted"
+                        android:minHeight="44dp"
+                        android:gravity="center" />
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="14dp"
+                        android:background="@color/panel_line" />
+                    <ImageView
+                        android:id="@+id/btn_sort_order"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        app:srcCompat="@drawable/ic_baseline_arrow_upward_24"
+                        app:tint="@color/panel_ink"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:contentDescription="@string/group_order"
+                        android:padding="12dp" />
+                </LinearLayout>
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/panel_line" />
             </LinearLayout>
         </com.google.android.material.appbar.AppBarLayout>
         <FrameLayout
@@ -297,8 +327,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
+                android:paddingTop="6dp" />
             <TextView
                 android:id="@+id/tv_empty"
                 android:layout_width="wrap_content"
