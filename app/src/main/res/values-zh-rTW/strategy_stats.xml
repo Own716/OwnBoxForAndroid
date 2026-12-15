@@ -14,4 +14,10 @@
     <string name="strategy_missing_member">目前節點已不在列表中</string>
     <string name="strategy_check_failed">檢查失敗，請點「立即全部檢查」重試</string>
     <string name="strategy_empty_members">此策略組暫無節點</string>
+    <string name="strategy_cached_resume">恢復上次使用的節點</string>
+    <string name="strategy_auto_resumed">已恢復自動選擇</string>
+    <string name="strategy_dial_recovered">連線已恢復</string>
+    <string name="strategy_best_available">選擇最佳可用節點</string>
+    <string name="strategy_failed_over">故障切換</string>
+    <string name="strategy_checked_ok">正常 · %1$s</string>
 </resources>

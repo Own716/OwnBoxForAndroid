@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -27,6 +28,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
@@ -50,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
@@ -115,9 +118,27 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
 
         val accent = getColorAttr(R.attr.colorPrimary)
-        binding.lockedPanel.background = GradientDrawable().apply {
+        binding.locateIcon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
             setColor(ColorUtils.setAlphaComponent(accent, 22))
-            cornerRadius = dp2px(13).toFloat()
+        }
+        binding.btnCheckAll.backgroundTintList = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(ColorUtils.setAlphaComponent(accent, 12), ColorUtils.setAlphaComponent(accent, 32)),
+        )
+        // Keep the summary fixed unless a short window or large text leaves less than two rows.
+        binding.summaryBar.addOnLayoutChangeListener { bar, _, _, _, _, _, _, _, _ ->
+            val content = binding.strategyContent
+            val room = content.height - content.paddingBottom - bar.height
+            val params = binding.summaryCard.layoutParams as AppBarLayout.LayoutParams
+            val flags = if (room < dp2px(104)) {
+                AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
+            } else 0
+            if (params.scrollFlags != flags) {
+                params.scrollFlags = flags
+                binding.summaryCard.layoutParams = params
+                if (flags == 0) binding.summaryBar.setExpanded(true, false)
+            }
         }
         binding.locateMember.setOnClickListener { locateCurrentMember() }
         memberAdapter = StrategyMemberAdapter(::onMemberClicked)
@@ -125,6 +146,11 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             layoutManager = LinearLayoutManager(this@StrategyStatsActivity)
             adapter = memberAdapter
             itemAnimator = null
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) alignFirstRow(recyclerView)
+                }
+            })
         }
 
         sortByLatency = DataStore.getStrategyStatsSortByLatency()
@@ -137,8 +163,6 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
         binding.btnCheckAll.setOnClickListener { triggerCheckAll() }
         binding.btnRestoreAuto.setOnClickListener { triggerRestoreAuto() }
-        binding.lockedPanel.setOnClickListener { binding.btnRestoreAuto.performClick() }
-        binding.lockedPanel.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
 
         connection.connect(this, this)
     }
@@ -336,7 +360,6 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         val version = ++actionVersion
         pinUpdating = true
         binding.btnRestoreAuto.isEnabled = false
-        binding.lockedPanel.isEnabled = false
         updateCheckButtonState(group.checking)
         lifecycleScope.launch {
             try {
@@ -360,7 +383,6 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             } finally {
                 pinUpdating = false
                 binding.btnRestoreAuto.isEnabled = true
-                binding.lockedPanel.isEnabled = true
                 updateCheckButtonState(currentSnapshot?.checking == true)
                 if (version != actionVersion) refreshSnapshot()
             }
@@ -384,8 +406,20 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         val details = mutableListOf<String>()
         if (snap.lastSwitchMs > 0L) {
             val time = StrategySnapshot.formatRelativeTime(this, snap.lastSwitchMs, now)
-            val reason = snap.switchReason.trim()
-            details += getString(R.string.strategy_switched, if (reason.isBlank()) time else "$time ($reason)")
+            details += getString(R.string.strategy_switched, time)
+        }
+        if (snap.isPinned) {
+            details += getString(R.string.strategy_auto_paused)
+        } else if (snap.lastSwitchMs > 0L) {
+            val reason = when (val raw = snap.switchReason.trim()) {
+                "cached resume" -> getString(R.string.strategy_cached_resume)
+                "auto resumed" -> getString(R.string.strategy_auto_resumed)
+                "dial recovered" -> getString(R.string.strategy_dial_recovered)
+                "best available" -> getString(R.string.strategy_best_available)
+                "failover" -> getString(R.string.strategy_failed_over)
+                else -> raw
+            }
+            if (reason.isNotBlank()) details += reason
         }
         if (snap.localOffline) details += getString(R.string.strategy_header_offline_suffix).trim()
         if (snap.learnEnabled) details += getString(R.string.strategy_meta_learned_sites, snap.learnedSiteCount)
@@ -412,7 +446,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         supportActionBar?.subtitle = StrategySnapshot.formatToolbarSubtitle(this, snap.groupName)
         binding.strategyContent.isVisible = true
         binding.textStrategyEmpty.isVisible = false
-        binding.lockedPanel.isVisible = snap.isPinned
+        binding.btnRestoreAuto.isVisible = snap.isPinned
         binding.emptyMembers.isVisible = snap.members.isEmpty()
         binding.recyclerStrategyMembers.isVisible = snap.members.isNotEmpty()
         val total = snap.totalCount.coerceAtLeast(snap.members.size)
@@ -427,7 +461,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
         binding.textStrategyHeadline.text = display
         binding.currentDelay.isVisible = member != null
-        binding.locateArrow.isVisible = member != null
+        binding.locateIcon.isVisible = member != null
         binding.locateMember.isEnabled = member != null
         binding.locateMember.contentDescription = if (member != null) {
             bindLatency(binding.currentDelay, member)
@@ -465,6 +499,14 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         memberAdapter.submitList(members.withIndex().toList())
     }
 
+    private fun alignFirstRow(list: RecyclerView) {
+        if (!list.canScrollVertically(1)) return
+        val first = list.getChildAt(0) ?: return
+        if (first.top >= 0 || first.height >= list.height) return
+        val offset = if (first.bottom < -first.top) first.bottom else first.top
+        list.scrollBy(0, offset)
+    }
+
     private fun locateCurrentMember() {
         val target = currentSnapshot?.displayedMember() ?: return
         val index = memberAdapter.currentList.indexOfFirst {
@@ -475,23 +517,26 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             return
         }
         val list = binding.recyclerStrategyMembers
-        fun highlight() {
+        list.stopScroll()
+        val manager = list.layoutManager as LinearLayoutManager
+        fun centerAndHighlight() {
             val latest = memberAdapter.currentList.getOrNull(index)?.value ?: return
             if (latest.tag != target.tag || latest.profileId != target.profileId) return
             val row = list.findViewHolderForAdapterPosition(index)?.itemView ?: return
+            val visible = Rect()
+            if (!list.getLocalVisibleRect(visible)) return
+            val offset = visible.top + ((visible.height() - row.height) / 2).coerceAtLeast(0)
+            list.scrollBy(0, row.top - offset)
+            if (visible.height() >= 2 * row.height) alignFirstRow(list)
             row.isPressed = true
             row.postDelayed({ row.isPressed = false }, 550L)
         }
-        val manager = list.layoutManager as LinearLayoutManager
-        // AppBarLayout can leave part of the measured list below the viewport.
-        val visible = Rect()
-        if (!list.getLocalVisibleRect(visible)) return
-        val row = manager.findViewByPosition(index)
-        if (row != null && row.top >= visible.top && row.bottom <= visible.bottom) {
-            highlight()
+        if (manager.findViewByPosition(index) != null) {
+            centerAndHighlight()
         } else {
-            list.doOnNextLayout { highlight() }
-            manager.scrollToPositionWithOffset(index, visible.top + visible.height() / 3)
+            // Measure the actual row before centering: long names can occupy multiple lines.
+            list.doOnNextLayout { centerAndHighlight() }
+            manager.scrollToPositionWithOffset(index, 0)
         }
     }
 
@@ -568,18 +613,20 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
                 val highlighted = item.pinned || item.active
                 binding.root.setBackgroundColor(
-                    if (highlighted) ColorUtils.setAlphaComponent(primaryColor, 22) else Color.TRANSPARENT
+                    if (highlighted) ColorUtils.setAlphaComponent(primaryColor, 16) else Color.TRANSPARENT
                 )
                 binding.currentStripe.isVisible = highlighted
                 binding.memberDivider.isVisible = position > 0 && !highlighted
                 binding.textMemberIndex.text = (position + 1).toString()
                 binding.textMemberIndex.setTextColor(if (highlighted) primaryColor else textSecondaryColor)
-                binding.textMemberName.text = if (item.pinned) {
-                    item.name + " · " + context.getString(R.string.strategy_badge_pinned)
-                } else item.name
+                binding.textMemberName.text = item.name
+                binding.textMemberName.setTypeface(null, if (highlighted) Typeface.BOLD else Typeface.NORMAL)
                 binding.textMemberName.setTextColor(if (highlighted) primaryColor else textPrimaryColor)
 
-                val subtitleKind = StrategySnapshot.resolveMemberSubtitleKind(item)
+                val subtitleKind = if (item.pinned && !item.isUnavailable && item.delay <= 0) {
+                    // A pin without a check result does not prove that traffic is flowing.
+                    StrategySnapshot.MemberSubtitleKind.NONE
+                } else StrategySnapshot.resolveMemberSubtitleKind(item)
                 val fluctuationText = if (StrategySnapshot.shouldShowPartialFailureWarning(item)) {
                     context.getString(R.string.strategy_role_frequent_fluctuations, item.checkCount, item.failCount)
                 } else {
@@ -612,6 +659,13 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                     StrategySnapshot.MemberSubtitleKind.NONE -> ""
                 }
                 val meta = SpannableStringBuilder(groupNameByProfileId[item.profileId].orEmpty())
+                if (item.pinned) {
+                    if (meta.isNotEmpty()) meta.append(" · ")
+                    val start = meta.length
+                    meta.append(context.getString(R.string.strategy_badge_pinned))
+                    meta.setSpan(ForegroundColorSpan(primaryColor), start, meta.length, 0)
+                    meta.setSpan(StyleSpan(Typeface.BOLD), start, meta.length, 0)
+                }
                 if (subtitleText.isNotBlank()) {
                     if (meta.isNotEmpty()) meta.append(" · ")
                     val start = meta.length
@@ -634,16 +688,14 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             fun bindTimeOnly(item: StrategyMemberSnapshot) {
                 val context = binding.root.context
                 binding.textMemberTime.text = when {
-                    item.lastCheckMs <= 0L -> context.getString(R.string.strategy_time_never)
-                    !item.isUnavailable && item.delay > 0 -> context.getString(
-                        R.string.strategy_member_time_ok,
-                        StrategySnapshot.formatRelativeTime(context, item.lastCheckMs),
-                    )
+                    item.lastCheckMs <= 0L -> ""
+                    item.isUnavailable || item.delay <= 0 -> StrategySnapshot.formatRelativeTime(context, item.lastCheckMs)
                     else -> context.getString(
-                        R.string.strategy_member_time_fail,
+                        R.string.strategy_checked_ok,
                         StrategySnapshot.formatRelativeTime(context, item.lastCheckMs),
                     )
                 }
+                binding.textMemberTime.isVisible = binding.textMemberTime.text.isNotEmpty()
             }
         }
 
@@ -653,6 +705,12 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 parent,
                 false,
             )
+            // Distribute spare pixels over whole rows, keeping wrap_content for larger labels.
+            val height = parent.height
+            val minHeight = binding.root.minimumHeight
+            if (minHeight > 0 && height >= 4 * minHeight) {
+                binding.root.minimumHeight = (height.toFloat() / (height / minHeight)).roundToInt()
+            }
             return ViewHolder(binding)
         }
 

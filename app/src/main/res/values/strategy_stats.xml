@@ -14,4 +14,18 @@
     <string name="strategy_missing_member">The current node is no longer in this list.</string>
     <string name="strategy_check_failed">Check failed. Tap Check All Now to retry.</string>
     <string name="strategy_empty_members">No members in this strategy group.</string>
+    <string name="strategy_cached_resume">Resumed the previous node</string>
+    <string name="strategy_auto_resumed">Automatic selection resumed</string>
+    <string name="strategy_dial_recovered">Connection restored</string>
+    <string name="strategy_best_available">Best available node</string>
+    <string name="strategy_failed_over">Failover</string>
+    <string name="strategy_checked_ok">OK · %1$s</string>
+
+    <style name="StrategyToolbarTitle" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="StrategyToolbarSubtitle" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textSize">12sp</item>
+    </style>
 </resources>
