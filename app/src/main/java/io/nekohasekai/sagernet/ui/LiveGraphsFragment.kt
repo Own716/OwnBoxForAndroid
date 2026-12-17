@@ -75,6 +75,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         COL1,
         COL2,
         TOTAL,
+        DATE, // Append only: the ordinal is stored in user preferences.
     }
 
     private class AppVisual(val label: String, val icon: Drawable?)
@@ -365,7 +366,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private fun setupStatsCard() {
         statsPeriod = StatsPeriod.values().getOrElse(DataStore.trafficStatsPeriod) { StatsPeriod.TODAY }
         statsDimension = StatsDimension.values().getOrElse(DataStore.trafficStatsDimension) { StatsDimension.DAILY }
-        sortField = SortField.values().getOrElse(DataStore.trafficStatsSortField) { SortField.TOTAL }
+        sortField = SortField.values().getOrNull(DataStore.trafficStatsSortField)
+            ?.takeIf { it != SortField.DATE || statsDimension == StatsDimension.DAILY } ?: SortField.TOTAL
         sortDescending = DataStore.trafficStatsSortDesc
 
         binding.dotSummaryProxy.background = dot(proxyColor, filled = true)
@@ -464,6 +466,9 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
         }
 
+        binding.tvTableColName.setOnClickListener {
+            if (statsDimension == StatsDimension.DAILY) onSortHeaderClicked(SortField.DATE)
+        }
         binding.tvTableCol1.setOnClickListener { onSortHeaderClicked(SortField.COL1) }
         binding.tvTableCol2.setOnClickListener { onSortHeaderClicked(SortField.COL2) }
         binding.tvTableColTotal.setOnClickListener { onSortHeaderClicked(SortField.TOTAL) }
@@ -515,7 +520,12 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         val primaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_accent)
         val secondaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_muted)
 
-        binding.tvTableColName.text = nameLabel
+        val daily = statsDimension == StatsDimension.DAILY
+        val byDate = daily && sortField == SortField.DATE
+        binding.tvTableColName.isClickable = daily
+        binding.tvTableColName.isFocusable = daily
+        binding.tvTableColName.text = if (byDate) nameLabel + arrow else nameLabel
+        binding.tvTableColName.setTextColor(if (byDate) primaryColor else secondaryColor)
         binding.tvTableCol1.text = if (sortField == SortField.COL1) col1Label + arrow else col1Label
         binding.tvTableCol2.text = if (sortField == SortField.COL2) col2Label + arrow else col2Label
         binding.tvTableColTotal.text = if (sortField == SortField.TOTAL) totalLabel + arrow else totalLabel
@@ -973,6 +983,12 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     private fun renderStatsRows(loaded: LoadedStats) {
         val sorted = when (sortField) {
+            // Daily keys are yyyy-MM-dd, independent of localized Today/Yesterday labels.
+            SortField.DATE -> if (sortDescending) {
+                loaded.rows.sortedByDescending { it.key }
+            } else {
+                loaded.rows.sortedBy { it.key }
+            }
             SortField.COL1 -> if (sortDescending) {
                 loaded.rows.sortedByDescending { it.col1Bytes }
             } else {

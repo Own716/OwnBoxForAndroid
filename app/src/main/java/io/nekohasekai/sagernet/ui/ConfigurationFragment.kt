@@ -3391,6 +3391,90 @@ class ConfigurationFragment @JvmOverloads constructor(
         return group.id == ALL_GROUPS_SENTINEL_ID
     }
 
+    private fun showUnavailableCleanup(groupId: Long) {
+        val allGroups = groupId == ALL_GROUPS_SENTINEL_ID
+        viewLifecycleOwner.lifecycleScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                val profiles = if (allGroups) {
+                    SagerDatabase.proxyDao.getAll().filterNot { DataStore.isGroupDisabled(it.groupId) }
+                } else SagerDatabase.proxyDao.getByGroup(groupId)
+                profiles.filter { it.status == 2 || it.status == 3 }.associate { it.id to it.groupId }
+            }
+            if (failed.isEmpty()) {
+                safeSnackbar(R.string.cleanup_none)
+                return@launch
+            }
+            val title = if (allGroups) R.string.cleanup_found_all else R.string.cleanup_found
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(title, failed.size))
+                .setItems(arrayOf(getString(R.string.cleanup_hide), getString(R.string.cleanup_delete))) { _, which ->
+                    if (!isAdded || view == null) return@setItems
+                    when (which) {
+                        0 -> hideFailedProfiles(failed.keys)
+                        1 -> confirmFailedDeletion(failed, allGroups)
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun hideFailedProfiles(failed: Set<Long>) {
+        runOnDefaultDispatcher {
+            val added = if (DataStore.hideUnavailableProfiles) emptySet() else DataStore.hideFailedTests(failed)
+            onMainDispatcher {
+                if (!isAdded || view == null) return@onMainDispatcher
+                refreshHiddenProfiles()
+                if (added.isEmpty()) {
+                    safeSnackbar(R.string.already_hidden_profiles)
+                } else {
+                    snackbar(getString(R.string.hidden_profiles_count, added.size))
+                        .setAction(R.string.undo) {
+                            runOnDefaultDispatcher {
+                                DataStore.restoreTestResults(added)
+                                onMainDispatcher { if (isAdded && view != null) refreshHiddenProfiles() }
+                            }
+                        }.show()
+                }
+            }
+        }
+    }
+
+    private fun confirmFailedDeletion(failed: Map<Long, Long>, allGroups: Boolean) {
+        val candidates = failed - ProfileManager.protectedCleanupIds()
+        if (candidates.isEmpty()) {
+            safeSnackbar(R.string.batch_skip_active_profile)
+            return
+        }
+        val skippedActive = candidates.size < failed.size
+        val protection = if (skippedActive) "\n\n" + getString(R.string.batch_skip_active_profile) else ""
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.batch_delete_confirm_title, candidates.size))
+            .setMessage(getString(R.string.cleanup_delete_message) + protection)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                runOnDefaultDispatcher {
+                    val (count, newlyActive) = try {
+                        ProfileManager.deleteFailedProfiles(candidates, allGroups)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                        onMainDispatcher { if (isAdded && view != null) safeSnackbar(R.string.cleanup_error) }
+                        return@runOnDefaultDispatcher
+                    }
+                    onMainDispatcher {
+                        if (!isAdded || view == null) return@onMainDispatcher
+                        refreshHiddenProfiles()
+                        var message = getString(R.string.batch_delete_completed, count)
+                        if (skippedActive || newlyActive) message += " · " + getString(R.string.batch_skip_active_profile)
+                        safeSnackbar(message)
+                    }
+                }
+            }
+            .show()
+    }
+
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_scan_qr_code -> {
@@ -3636,28 +3720,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             R.id.action_connection_test_delete_unavailable -> {
                 val pos = if (::groupPager.isInitialized) groupPager.currentItem else adapter.selectedGroupIndex
                 val groupId = adapter.groupList.getOrNull(pos)?.id ?: return true
-                runOnDefaultDispatcher {
-                    val profiles = if (groupId == ALL_GROUPS_SENTINEL_ID) {
-                        SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-                    } else SagerDatabase.proxyDao.getByGroup(groupId)
-                    val failed = profiles.filter { it.status == 2 || it.status == 3 }.mapTo(hashSetOf()) { it.id }
-                    val added = if (DataStore.hideUnavailableProfiles) emptySet() else DataStore.hideFailedTests(failed)
-                    onMainDispatcher {
-                        if (!isAdded || view == null) return@onMainDispatcher
-                        refreshHiddenProfiles()
-                        if (added.isEmpty()) {
-                            safeSnackbar(getString(if (failed.isEmpty()) R.string.no_failed_profiles else R.string.already_hidden_profiles))
-                        } else {
-                            snackbar(getString(R.string.hidden_profiles_count, added.size))
-                                .setAction(R.string.undo) {
-                                    runOnDefaultDispatcher {
-                                        DataStore.restoreTestResults(added)
-                                        onMainDispatcher { if (isAdded && view != null) refreshHiddenProfiles() }
-                                    }
-                                }.show()
-                        }
-                    }
-                }
+                showUnavailableCleanup(groupId)
             }
 
             R.id.action_remove_duplicate -> {

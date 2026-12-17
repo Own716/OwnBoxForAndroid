@@ -274,14 +274,23 @@ class SpeedTestAndroidContractTest {
 
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
-        val cleanup = actions.substringAfter("R.id.action_connection_test_delete_unavailable ->")
-        assertTrue(cleanup.contains("it.status == 2 || it.status == 3"))
-        assertTrue(cleanup.contains("DataStore.hideFailedTests(failed)"))
-        assertTrue(cleanup.contains("DataStore.restoreTestResults(added)"))
-        assertTrue(cleanup.contains("refreshHiddenProfiles()"))
-        assertFalse(cleanup.contains("deleteProxy("))
-        assertFalse(cleanup.contains("deleteProfile"))
-        assertFalse(cleanup.contains("DataStore.selectedProxy ="))
+        val action = actions.substringAfter("R.id.action_connection_test_delete_unavailable ->")
+        assertTrue(action.contains("showUnavailableCleanup(groupId)"))
+        val chooser = fragment.substringAfter("fun showUnavailableCleanup(").substringBefore("fun hideFailedProfiles(")
+        assertTrue(chooser.contains("it.status == 2 || it.status == 3"))
+        assertTrue(chooser.contains("DataStore.isGroupDisabled(it.groupId)"))
+        assertTrue(chooser.contains("0 -> hideFailedProfiles(failed.keys)"))
+        assertTrue(chooser.contains("1 -> confirmFailedDeletion(failed, allGroups)"))
+        val hide = fragment.substringAfter("fun hideFailedProfiles(").substringBefore("fun confirmFailedDeletion(")
+        assertTrue(hide.contains("DataStore.hideFailedTests(failed)"))
+        assertTrue(hide.contains("DataStore.restoreTestResults(added)"))
+        assertTrue(hide.contains("refreshHiddenProfiles()"))
+        for (step in listOf(action, chooser, hide)) {
+            assertFalse(step.contains("deleteProxy("))
+            assertFalse(step.contains("deleteProfile"))
+            assertFalse(step.contains("deleteFailedProfiles("))
+            assertFalse(step.contains("DataStore.selectedProxy ="))
+        }
 
         // Tests must read the full group even when the list currently hides every row.
         val queue = urlTest.substringBefore("test.proxyN =")
@@ -299,6 +308,23 @@ class SpeedTestAndroidContractTest {
         val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
         assertTrue(store.contains("before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())"))
         assertTrue(entity.contains("SELECT id FROM proxy_entities WHERE status IN (2, 3)"))
+    }
+
+    @Test
+    fun unavailableProfileDeletionRequiresConfirmationAndRechecksEligibility() {
+        val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+        val confirm = fragment.substringAfter("fun confirmFailedDeletion(").substringBefore("override fun onMenuItemClick")
+        assertTrue(confirm.contains("failed - ProfileManager.protectedCleanupIds()"))
+        assertTrue(confirm.contains(".setNegativeButton(android.R.string.cancel, null)"))
+        assertTrue(confirm.indexOf(".setPositiveButton(R.string.delete)") in
+            0 until confirm.indexOf("ProfileManager.deleteFailedProfiles(candidates, allGroups)"))
+        val manager = source("main/java/io/nekohasekai/sagernet/database/ProfileManager.kt")
+        val deletion = manager.substringAfter("fun deleteFailedProfiles(").substringBefore("fun deleteProfile2(")
+        assertTrue(deletion.contains("protectedCleanupIds()"))
+        assertTrue(deletion.contains("dao.deleteIfStillFailed(id, groupId)"))
+        assertTrue(deletion.contains("DataStore.restoreTestResults(removed)"))
+        val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
+        assertTrue(entity.contains("DELETE FROM proxy_entities WHERE id = :proxyId AND groupId = :groupId AND status IN (2, 3)"))
     }
 
     private fun source(relativePath: String): String = File("src/$relativePath").readText()

@@ -1687,4 +1687,11 @@
     <string name="dashboard_local_core_label">هستهٔ محلی OwnBox</string>
     <string name="dashboard_custom_label">داشبورد سفارشی</string>
     <string name="dashboard_builtin_yacd">YACD داخلی</string>
+    <string name="cleanup_found">تعداد گره‌های خارج از دسترس: %d</string>
+    <string name="cleanup_found_all">تعداد گره‌های خارج از دسترس در همهٔ گروه‌های فعال: %d</string>
+    <string name="cleanup_hide">فقط پنهان کردن</string>
+    <string name="cleanup_delete">حذف از دستگاه</string>
+    <string name="cleanup_delete_message">گره‌های پنهانی که هنوز در دسترس نیستند نیز حذف می‌شوند. این کار قابل بازگشت نیست. ممکن است با به‌روزرسانی اشتراک دوباره اضافه شوند.</string>
+    <string name="cleanup_none">هیچ گره‌ای خارج از دسترس نیست</string>
+    <string name="cleanup_error">پاک‌سازی کامل نشد. فهرست گره‌ها را بررسی و دوباره تلاش کنید.</string>
 </resources>

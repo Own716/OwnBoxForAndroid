@@ -1701,4 +1701,11 @@
     <string name="dashboard_builtin_yacd">Встроенная YACD</string>
     <string name="strategy_member_checking">Проверка…</string>
     <string name="strategy_no_delay">Нет данных о задержке</string>
+    <string name="cleanup_found">Недоступных узлов: %d</string>
+    <string name="cleanup_found_all">Недоступных узлов во всех включённых группах: %d</string>
+    <string name="cleanup_hide">Только скрыть</string>
+    <string name="cleanup_delete">Удалить с устройства</string>
+    <string name="cleanup_delete_message">Скрытые узлы, которые всё ещё недоступны, тоже будут удалены. Отменить это действие нельзя. При обновлении подписки узлы могут появиться снова.</string>
+    <string name="cleanup_none">Нет недоступных узлов</string>
+    <string name="cleanup_error">Не удалось завершить очистку. Проверьте список узлов и повторите попытку.</string>
 </resources>

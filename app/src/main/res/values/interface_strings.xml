@@ -208,4 +208,11 @@
     <string name="dashboard_local_core_label">OwnBox local core</string>
     <string name="dashboard_custom_label">Custom dashboard</string>
     <string name="dashboard_builtin_yacd">Built-in YACD</string>
+    <string name="cleanup_found">Unavailable profiles: %d</string>
+    <string name="cleanup_found_all">Unavailable profiles across enabled groups: %d</string>
+    <string name="cleanup_hide">Hide only</string>
+    <string name="cleanup_delete">Delete from this device</string>
+    <string name="cleanup_delete_message">This also deletes hidden profiles that are still unavailable. You cannot undo this action. A subscription update may add them back.</string>
+    <string name="cleanup_none">No unavailable profiles found</string>
+    <string name="cleanup_error">Could not complete cleanup. Check the list and try again.</string>
 </resources>

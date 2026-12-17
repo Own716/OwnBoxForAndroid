@@ -107,6 +107,39 @@ object ProfileManager {
         }
     }
 
+    fun protectedCleanupIds(): Set<Long> = if (DataStore.serviceState.canStop) {
+        setOf(DataStore.currentProfile, DataStore.activeLeafProfileId)
+    } else emptySet()
+
+    // Only the IDs and original groups from the confirmation may be deleted. The
+    // conditional DELETE also protects profiles that recovered while the dialog was open.
+    suspend fun deleteFailedProfiles(confirmed: Map<Long, Long>, allGroups: Boolean): Pair<Int, Boolean> {
+        val removed = hashSetOf<Long>()
+        val affectedGroups = hashSetOf<Long>()
+        var skippedActive = false
+        SagerDatabase.instance.runInTransaction {
+            val protectedIds = protectedCleanupIds()
+            val disabled = if (allGroups) confirmed.values.toSet().filterTo(hashSetOf()) {
+                DataStore.isGroupDisabled(it)
+            } else emptySet()
+            val dao = SagerDatabase.proxyDao
+            for ((id, groupId) in confirmed) {
+                if (id in protectedIds) {
+                    skippedActive = true
+                } else if (groupId !in disabled && dao.deleteIfStillFailed(id, groupId) > 0) {
+                    removed.add(id)
+                    affectedGroups.add(groupId)
+                }
+            }
+        }
+        if (removed.isNotEmpty()) {
+            if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
+            DataStore.restoreTestResults(removed)
+            affectedGroups.forEach { GroupManager.postReload(it) }
+        }
+        return removed.size to skippedActive
+    }
+
     suspend fun deleteProfile2(groupId: Long, profileId: Long) {
         if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
         if (DataStore.selectedProxy == profileId) {

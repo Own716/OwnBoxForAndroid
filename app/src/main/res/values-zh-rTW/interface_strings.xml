@@ -1262,4 +1262,11 @@
     <string name="dashboard_local_core_label">OwnBox 本機核心</string>
     <string name="dashboard_custom_label">自訂儀表板</string>
     <string name="dashboard_builtin_yacd">內建 YACD</string>
+    <string name="cleanup_found">找到 %d 個無法使用的節點</string>
+    <string name="cleanup_found_all">所有已啟用的群組中有 %d 個無法使用的節點</string>
+    <string name="cleanup_hide">僅隱藏</string>
+    <string name="cleanup_delete">從本機刪除</string>
+    <string name="cleanup_delete_message">已隱藏且仍無法使用的節點也會從本機刪除。此操作無法復原。更新訂閱後，訂閱來源仍提供的節點可能會再次出現。</string>
+    <string name="cleanup_none">沒有無法使用的節點</string>
+    <string name="cleanup_error">清理未完成，請檢查節點清單後再試一次。</string>
 </resources>

@@ -606,6 +606,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1.35"
+                            android:background="?attr/selectableItemBackground"
                             android:text="@string/traffic_stats_col_date"
                             android:textColor="@color/panel_muted"
                             android:textSize="11.5sp"

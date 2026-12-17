@@ -1695,4 +1695,11 @@
     <string name="dashboard_local_core_label">OwnBox 로컬 코어</string>
     <string name="dashboard_custom_label">사용자 지정 대시보드</string>
     <string name="dashboard_builtin_yacd">내장 YACD</string>
+    <string name="cleanup_found">사용할 수 없는 노드 %d개</string>
+    <string name="cleanup_found_all">활성화된 전체 그룹에서 사용할 수 없는 노드 %d개</string>
+    <string name="cleanup_hide">숨기기만 하기</string>
+    <string name="cleanup_delete">이 기기에서 삭제</string>
+    <string name="cleanup_delete_message">숨겨진 노드 중 사용할 수 없는 노드도 삭제합니다. 이 작업은 취소할 수 없습니다. 구독을 업데이트하면 다시 추가될 수 있습니다.</string>
+    <string name="cleanup_none">사용할 수 없는 노드가 없습니다</string>
+    <string name="cleanup_error">정리를 완료하지 못했습니다. 노드 목록을 확인한 후 다시 시도하세요.</string>
 </resources>
