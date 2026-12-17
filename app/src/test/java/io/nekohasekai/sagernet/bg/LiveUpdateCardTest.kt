@@ -35,14 +35,20 @@ class LiveUpdateCardTest {
         assertEquals("直连 ↑ 325 B/s\n代理 ↓ 4 MB/s", card.orderedBody)
         val params = JSONObject(card.focusParams(3)).getJSONObject("param_v2")
         val island = params.getJSONObject("param_island")
-        assertEquals("策略组", island.getJSONObject("bigIslandArea")
-            .getJSONObject("imageTextInfoLeft").getJSONObject("textInfo").getString("title"))
+        val left = island.getJSONObject("bigIslandArea").getJSONObject("imageTextInfoLeft")
+        assertEquals("策略组", left.getJSONObject("textInfo").getString("title"))
+        assertEquals(LiveUpdateCard.PICTURE, left.getJSONObject("picInfo").getString("pic"))
         assertEquals(LiveUpdateCard.PICTURE, island.getJSONObject("smallIslandArea")
             .getJSONObject("picInfo").getString("pic"))
         val base = params.getJSONObject("baseInfo")
         assertEquals("🇯🇵 日本 01", base.getString("title"))
         assertEquals("直连 ↑ 325 B/s", base.getString("content"))
         assertEquals("代理 ↓ 4 MB/s", base.getString("subContent"))
+        assertEquals("#FFFFFF", base.getString("colorTitleDark"))
+        assertEquals("#FFFFFF", base.getString("colorContentDark"))
+        assertEquals("#C5CAD3", base.getString("colorSubContentDark"))
+        assertFalse(base.has("colorTitle"))
+        assertFalse(base.has("colorContent"))
         assertFalse(params.toString().contains(info.ip))
         assertFalse(params.getBoolean("filterWhenNoPermission"))
         val actions = params.getJSONArray("actions")
@@ -57,8 +63,19 @@ class LiveUpdateCardTest {
         assertEquals("42 ms", card.orderedBody)
         val params = JSONObject(card.focusParams(0)).getJSONObject("param_v2")
         assertFalse(params.getJSONObject("baseInfo").has("subContent"))
+        assertFalse(params.getJSONObject("baseInfo").has("colorSubContentDark"))
         assertFalse(params.has("actions"))
         assertEquals("42 ms", t.copy(subText = "").render(info).orderedBody)
+    }
+
+    @Test
+    fun summaryOnlyKeepsThePrimaryTextColor() {
+        val card = LiveUpdateCard("JP", "日本", "", "自定义摘要")
+        val base = JSONObject(card.focusParams(0)).getJSONObject("param_v2").getJSONObject("baseInfo")
+        assertEquals("自定义摘要", base.getString("content"))
+        assertEquals("#FFFFFF", base.getString("colorContentDark"))
+        assertFalse(base.has("subContent"))
+        assertFalse(base.has("colorSubContentDark"))
     }
 
     @Test

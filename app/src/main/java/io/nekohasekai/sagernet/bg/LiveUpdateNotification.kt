@@ -3,12 +3,17 @@ package io.nekohasekai.sagernet.bg
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import androidx.core.app.NotificationCompat
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import kotlinx.coroutines.Job
@@ -31,12 +36,17 @@ internal data class LiveUpdateCard(
         // HyperOS places subText above bigText. Use one ordered body on that surface.
         val body = if (ordered) orderedBody else content
         val sub = summary.takeIf { !ordered && it.isNotEmpty() }
+        val expandedTitle = if (ordered && title.isNotEmpty()) {
+            SpannableString(title).apply {
+                setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        } else title
         target.setContentTitle(collapsed)
             .setContentText(body.ifEmpty { null })
             .setSubText(sub)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .setBigContentTitle(title)
+                    .setBigContentTitle(expandedTitle)
                     .bigText(body.ifEmpty { title })
                     .setSummaryText(sub)
             )
@@ -51,7 +61,10 @@ internal data class LiveUpdateCard(
             .put("smallIslandArea", JSONObject().put("picInfo", picture))
         val base = JSONObject().put("type", 1).put("title", title)
             .put("content", content.ifBlank { summary })
-        if (content.isNotBlank() && summary.isNotBlank()) base.put("subContent", summary)
+            .put("colorTitleDark", "#FFFFFF").put("colorContentDark", "#FFFFFF")
+        if (content.isNotBlank() && summary.isNotBlank()) {
+            base.put("subContent", summary).put("colorSubContentDark", "#C5CAD3")
+        }
         val params = JSONObject().put("protocol", 1).put("business", "network")
             .put("updatable", true).put("enableFloat", false).put("islandFirstFloat", false)
             .put("filterWhenNoPermission", false)
@@ -141,7 +154,16 @@ internal class LiveUpdateNotification(private val context: Context) {
             if (legacyPromotion == null) legacyPromotion = needsLegacyPromotion(notification)
             if (legacyPromotion == true) notification.extras.putBoolean(Notification.EXTRA_COLORIZED, true)
         }
-        if (!focusAllowed || !xiaomi || Build.VERSION.SDK_INT < 23 || allowed == false) return notification
+        if (!xiaomi || Build.VERSION.SDK_INT < 23 || allowed == false) return notification
+        // HyperOS can display the first update before the focus permission query returns.
+        // Keep the transparent four-bar glyph on both paths, without tinting the shared builder.
+        val glyph = if (Build.VERSION.SDK_INT >= 28) notification.smallIcon?.takeIf {
+            it.type == Icon.TYPE_RESOURCE && it.resId == R.drawable.ic_throne_tile
+        } else null
+        if (glyph != null && (Build.VERSION.SDK_INT >= 36 || focusAllowed)) {
+            notification.color = Notification.COLOR_DEFAULT
+        }
+        if (!focusAllowed) return notification
         // Attach only to the built notification, so a reused builder never keeps old
         // text or actions. Keep the exact PendingIntents and order of Android actions.
         runCatching {
@@ -149,7 +171,7 @@ internal class LiveUpdateNotification(private val context: Context) {
             val actions = Bundle()
             buttons.forEachIndexed { index, action -> actions.putParcelable(LiveUpdateCard.actionKey(index), action) }
             val pictures = Bundle().apply {
-                putParcelable(LiveUpdateCard.PICTURE, Icon.createWithResource(context, iconRes()))
+                putParcelable(LiveUpdateCard.PICTURE, glyph ?: Icon.createWithResource(context, iconRes()))
             }
             val params = card.focusParams(buttons.size)
             notification.extras.putBundle("miui.focus.pics", pictures)
