@@ -53,7 +53,15 @@ object LiveUpdateFormatter {
         val title: String,
         val content: String,
         val subText: String,
-    )
+    ) {
+        // Settings preview and all notification surfaces share the same four template fields.
+        internal fun render(info: LiveUpdateInfo, fallbackTitle: String = "") = LiveUpdateCard(
+            collapsed = format(collapsed, info).ifEmpty { fallbackTitle },
+            title = format(title, info).ifEmpty { fallbackTitle },
+            content = format(content, info),
+            summary = format(subText, info),
+        )
+    }
 
     data class LiveUpdateInfo(
         val profileName: String,

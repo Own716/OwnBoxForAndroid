@@ -10,11 +10,8 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.os.Build
-import android.os.Bundle
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -43,7 +40,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -56,6 +52,7 @@ class ServiceNotification(
     visible: Boolean = false,
 ) : BroadcastReceiver() {
 
+    private val liveUpdates = LiveUpdateNotification(service as Context)
     private val channelId = channel
     private val isVisible = visible
 
@@ -159,88 +156,6 @@ class ServiceNotification(
         target.setLargeIcon(null as Bitmap?)
     }
 
-    private fun applyLiveUpdateProperties(
-        builder: NotificationCompat.Builder,
-        showCapsule: Boolean,
-        collapsedTitle: String,
-        expandedTitle: String,
-        contentText: String,
-        subText: String?
-    ) {
-        builder.setOngoing(true)
-        applyNotificationBranding(builder)
-        val extras = builder.extras
-        if (showCapsule) {
-            builder.setCategory(NotificationCompat.CATEGORY_STATUS)
-            builder.priority = NotificationCompat.PRIORITY_LOW
-
-            try {
-                val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                method.invoke(builder, true)
-            } catch (_: Throwable) {}
-
-            extras.putBoolean("android.requestPromotedOngoing", true)
-            extras.putCharSequence("android.shortCriticalText", collapsedTitle)
-            extras.putString("capsule_text", collapsedTitle)
-            val liveIconRes = resolveLiveUpdateIconRes(service as Context)
-            try {
-                val baseInfo = JSONObject().apply {
-                    put("title", collapsedTitle)
-                    put("content", contentText)
-                    if (!subText.isNullOrEmpty()) {
-                        put("subTitle", subText)
-                    }
-                }
-                val focusParam = JSONObject().apply {
-                    put("type", 1)
-                    put("baseInfo", baseInfo)
-                    put("param_v2", JSONObject().apply {
-                        put("baseInfo", baseInfo)
-                        put("smallIsland", JSONObject().apply {
-                            put("picInfo", JSONObject().apply {
-                                put("type", 1)
-                                put("pic", "miui.focus.pic_app")
-                            })
-                        })
-                        put("bigIsland", JSONObject())
-                    })
-                }
-                extras.putString("miui.focus.param", focusParam.toString())
-            } catch (_: Throwable) {}
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try {
-                    val pics = Bundle().apply {
-                        putParcelable(
-                            "miui.focus.pic_app",
-                            Icon.createWithResource(service as Context, liveIconRes)
-                        )
-                    }
-                    extras.putBundle("miui.focus.pics", pics)
-                } catch (_: Throwable) {}
-            }
-        } else {
-            builder.setCategory(NotificationCompat.CATEGORY_SERVICE)
-            builder.priority = NotificationCompat.PRIORITY_LOW
-
-            try {
-                val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                method.invoke(builder, false)
-            } catch (_: Throwable) {}
-
-            extras.putBoolean("android.requestPromotedOngoing", false)
-            extras.remove("capsule_text")
-            extras.remove("android.shortCriticalText")
-            extras.remove("miui.focus.param")
-            extras.remove("miui.focus.pics")
-            try {
-                val focusParam = JSONObject().apply {
-                    put("type", 0)
-                }
-                extras.putString("miui.focus.param", focusParam.toString())
-            } catch (_: Throwable) {}
-        }
-    }
-
     suspend fun postStateUpdate(state: BaseService.State) {
         if (state == BaseService.State.Suspended || service.data.isSmartStopped) return
         if (DataStore.liveUpdateEnabled) {
@@ -282,10 +197,7 @@ class ServiceNotification(
                     1,
                 )
             )
-            it.extras.remove("capsule_text")
-            it.extras.remove("android.shortCriticalText")
-            it.extras.remove("miui.focus.param")
-            it.extras.remove("miui.focus.pics")
+            liveUpdates.clear(it)
         }
         update()
     }
@@ -306,35 +218,12 @@ class ServiceNotification(
 
     private fun applyFormattedLiveUpdate(
         target: NotificationCompat.Builder,
-        info: LiveUpdateFormatter.LiveUpdateInfo,
-        tpls: LiveUpdateFormatter.Templates,
+        card: LiveUpdateCard,
         showCapsule: Boolean,
-        formattedCollapsed: String,
-        fallbackTitle: String,
     ) {
-        val formattedTitle = LiveUpdateFormatter.format(tpls.title, info).ifEmpty { fallbackTitle }
-        val formattedContent = LiveUpdateFormatter.format(tpls.content, info)
-        val formattedSubText = LiveUpdateFormatter.format(tpls.subText, info)
-
-        target.setContentTitle(formattedCollapsed)
-        target.setContentText(formattedContent.ifEmpty { null })
-        target.setSubText(formattedSubText.ifEmpty { null })
-
-        val bigTextStyle = NotificationCompat.BigTextStyle()
-        bigTextStyle.setBigContentTitle(formattedTitle)
-        bigTextStyle.bigText(formattedContent.ifEmpty { formattedTitle })
-        bigTextStyle.setSummaryText(formattedSubText.ifEmpty { null })
-        target.setStyle(bigTextStyle)
-
-        applyLiveUpdateProperties(
-            target,
-            showCapsule,
-            formattedCollapsed,
-            formattedTitle,
-            formattedContent,
-            formattedSubText
-        )
-        lastCollapsedText = formattedCollapsed
+        applyNotificationBranding(target)
+        liveUpdates.apply(target, card, showCapsule)
+        lastCollapsedText = card.collapsed
         lastShowCapsule = showCapsule
     }
 
@@ -457,18 +346,23 @@ class ServiceNotification(
         if (DataStore.liveUpdateEnabled) {
             val showCapsule = DataStore.liveUpdateShowCapsule
             val info = buildLiveUpdateInfo(stats)
-            val tpls = LiveUpdateFormatter.getTemplates()
-            val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { currentTitle }
-            val target = if (formattedCollapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
+            val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+            val target = if (card.collapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
                 rebuildBuilderLocked(currentTitle)
             } else {
                 builder
             }
-            applyFormattedLiveUpdate(target, info, tpls, showCapsule, formattedCollapsed, currentTitle)
+            applyFormattedLiveUpdate(target, card, showCapsule)
         } else {
+            if (lastShowCapsule != null) {
+                liveUpdates.reset()
+                lastShowCapsule = null
+                lastCollapsedText = null
+                rebuildBuilderLocked(currentTitle)
+            }
             applyStandardSpeedContent(builder, withToolboxSpeed(stats))
         }
-        NotificationManagerCompat.from(service as Service).notify(notificationId, builder.build())
+        notifyLocked(builder)
     }
 
     suspend fun postNotificationTitle(newTitle: String) {
@@ -479,7 +373,7 @@ class ServiceNotification(
         currentTitle = newTitle
         buildLock.withLock {
             builder.setContentTitle(newTitle)
-            NotificationManagerCompat.from(service as Service).notify(notificationId, builder.build())
+            notifyLocked(builder)
         }
     }
 
@@ -497,16 +391,16 @@ class ServiceNotification(
             if (DataStore.liveUpdateEnabled) {
                 val showCapsule = DataStore.liveUpdateShowCapsule
                 val info = buildLiveUpdateInfo(lastStats)
-                val tpls = LiveUpdateFormatter.getTemplates()
-                val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { newTitle }
-                applyFormattedLiveUpdate(target, info, tpls, showCapsule, formattedCollapsed, newTitle)
+                val card = LiveUpdateFormatter.getTemplates().render(info, newTitle)
+                applyFormattedLiveUpdate(target, card, showCapsule)
             } else {
+                liveUpdates.reset()
                 target.setContentTitle(newTitle)
                 target.setContentText(null)
                 target.setSubText(null)
                 target.setStyle(null)
             }
-            NotificationManagerCompat.from(service as Service).notify(notificationId, target.build())
+            notifyLocked(target)
         }
         if (DataStore.liveUpdateEnabled) {
             probeEgress(forceRefresh = true, debounceMs = 350L, isAutoRefresh = true)
@@ -517,6 +411,7 @@ class ServiceNotification(
         lastCollapsedText = null
         lastShowCapsule = null
         buildLock.withLock {
+            liveUpdates.reset()
             rebuildBuilderLocked(currentTitle)
         }
         postNotificationSpeedUpdate(lastStats)
@@ -699,9 +594,8 @@ class ServiceNotification(
                 if (DataStore.liveUpdateEnabled) {
                     val showCapsule = DataStore.liveUpdateShowCapsule
                     val info = buildLiveUpdateInfo(lastStats)
-                    val tpls = LiveUpdateFormatter.getTemplates()
-                    val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { currentTitle }
-                    applyFormattedLiveUpdate(builder, info, tpls, showCapsule, formattedCollapsed, currentTitle)
+                    val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+                    applyFormattedLiveUpdate(builder, card, showCapsule)
                 }
             }
             show()
@@ -717,6 +611,7 @@ class ServiceNotification(
     private fun applyActionsLocked(target: NotificationCompat.Builder) {
         service as Context
         val actions = notificationActions()
+        val compact = liveUpdates.xiaomi && DataStore.liveUpdateEnabled && DataStore.liveUpdateShowCapsule
         val profileId = service.data.proxy?.profile?.id ?: DataStore.selectedProxy
         val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
 
@@ -742,7 +637,8 @@ class ServiceNotification(
 
             ACTION_SWITCH -> target.addAction(
                 NotificationCompat.Action.Builder(
-                    R.drawable.ic_notification_switch, service.getText(R.string.notification_switch),
+                    R.drawable.ic_notification_switch,
+                    service.getText(if (compact) R.string.action_switch else R.string.notification_switch),
                     PendingIntent.getActivity(
                         service, 4,
                         Intent(service, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -753,7 +649,8 @@ class ServiceNotification(
 
             ACTION_RESET -> target.addAction(
                 broadcastAction(
-                    R.drawable.ic_notification_reset, service.getText(R.string.reset_connections),
+                    R.drawable.ic_notification_reset,
+                    service.getText(if (compact) R.string.action_reset else R.string.reset_connections),
                     Action.RESET_UPSTREAM_CONNECTIONS, 5,
                 )
             )
@@ -802,15 +699,17 @@ class ServiceNotification(
     private suspend fun show() =
         useBuilder {
             try {
+                val notification = liveUpdates.build(it) { resolveLiveUpdateIconRes(service as Context) }
                 if (Build.VERSION.SDK_INT >= 34) {
                     (service as Service).startForeground(
                         notificationId,
-                        it.build(),
+                        notification,
                         FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
                     )
                 } else {
-                    (service as Service).startForeground(notificationId, it.build())
+                    (service as Service).startForeground(notificationId, notification)
                 }
+                liveUpdates.posted(notificationId)
             } catch (e: Exception) {
                 Toast.makeText(
                     SagerNet.application,
@@ -820,11 +719,16 @@ class ServiceNotification(
             }
         }
 
-    private suspend fun update() = useBuilder {
-        NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
+    private fun notifyLocked(target: NotificationCompat.Builder) {
+        val notification = liveUpdates.build(target) { resolveLiveUpdateIconRes(service as Context) }
+        NotificationManagerCompat.from(service as Service).notify(notificationId, notification)
+        liveUpdates.posted(notificationId)
     }
 
+    private suspend fun update() = useBuilder { notifyLocked(it) }
+
     fun detachWithoutCancel() {
+        liveUpdates.reset()
         listenPostSpeed = false
         egressProbeGeneration.incrementAndGet()
         egressProbeJob?.cancel()
@@ -836,6 +740,7 @@ class ServiceNotification(
     }
 
     fun destroy() {
+        liveUpdates.reset()
         widgetSamples.close()
         widgetJob?.cancel()
         listenPostSpeed = false

@@ -156,12 +156,8 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
 
         fun updateLiveUpdatePreview() {
             if (liveUpdatePreview == null) return
-            val mockInfo = previewInfo()
-            val tpls = LiveUpdateFormatter.getTemplates()
-            val renderedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, mockInfo)
-            val renderedTitle = LiveUpdateFormatter.format(tpls.title, mockInfo)
-            val renderedContent = LiveUpdateFormatter.format(tpls.content, mockInfo)
-            val renderedSub = LiveUpdateFormatter.format(tpls.subText, mockInfo)
+            val (renderedCollapsed, renderedTitle, renderedContent, renderedSub) =
+                LiveUpdateFormatter.getTemplates().render(previewInfo())
             val expanded = listOf(renderedTitle, renderedContent, renderedSub)
                 .filter { it.isNotBlank() }.joinToString(" · ")
             val unset = getString(R.string.ui_unset)
@@ -236,12 +232,9 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         bindFormatField(liveUpdateSubtext) { DataStore.liveUpdateSubtextFormat = it }
 
         liveUpdatePreview?.setOnPreferenceClickListener {
-            val mockInfo = previewInfo()
-            val tpls = LiveUpdateFormatter.getTemplates()
-            val renderedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, mockInfo)
-            val renderedTitle = LiveUpdateFormatter.format(tpls.title, mockInfo)
-            val renderedContent = LiveUpdateFormatter.format(tpls.content, mockInfo)
-            val renderedSub = LiveUpdateFormatter.format(tpls.subText, mockInfo).ifEmpty {
+            val (renderedCollapsed, renderedTitle, renderedContent, summary) =
+                LiveUpdateFormatter.getTemplates().render(previewInfo())
+            val renderedSub = summary.ifEmpty {
                 getString(androidx.preference.R.string.not_set)
             }
 
