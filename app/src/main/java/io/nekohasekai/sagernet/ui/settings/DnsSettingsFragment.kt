@@ -14,22 +14,22 @@ class DnsSettingsFragment : BaseSettingsPreferenceFragment() {
 
     override val preferenceResId = R.xml.settings_dns
 
-    private val remotePresets = listOf(
+    private val remotePresets get() = listOf(
         "Google DoH (8.8.8.8)" to "https://dns.google/dns-query",
         "Cloudflare DoH (1.1.1.1)" to "https://1.1.1.1/dns-query",
         "Cloudflare HTTP/3 (DoH3)" to "h3://cloudflare-dns.com/dns-query",
-        "AdGuard DoQ (QUIC 防广告)" to "quic://dns.adguard-dns.com",
-        "Quad9 DoH (抗污染)" to "https://dns.quad9.net/dns-query",
+        getString(R.string.dns_adguard_preset) to "quic://dns.adguard-dns.com",
+        getString(R.string.dns_quad9_preset) to "https://dns.quad9.net/dns-query",
         "OpenDNS DoH" to "https://doh.opendns.com/dns-query"
     )
 
-    private val directPresets = listOf(
-        "阿里公共 DNS DoH" to "https://223.5.5.5/dns-query",
-        "阿里公共 DNS DoQ (QUIC)" to "quic://dns.alidns.com",
-        "腾讯 DNSPod DoH" to "https://doh.pub/dns-query",
-        "360 安全 DNS DoH" to "https://doh.360.cn/dns-query",
-        "114 公共 DNS (UDP)" to "udp://114.114.114.114:53",
-        "阿里公共 DNS (UDP)" to "udp://223.5.5.5:53"
+    private val directPresets get() = listOf(
+        getString(R.string.dns_ali_doh_preset) to "https://223.5.5.5/dns-query",
+        getString(R.string.dns_ali_doq_preset) to "quic://dns.alidns.com",
+        getString(R.string.dns_dnspod_preset) to "https://doh.pub/dns-query",
+        getString(R.string.dns_360_preset) to "https://doh.360.cn/dns-query",
+        getString(R.string.dns_114_preset) to "udp://114.114.114.114:53",
+        getString(R.string.dns_ali_udp_preset) to "udp://223.5.5.5:53"
     )
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -54,11 +54,12 @@ class DnsSettingsFragment : BaseSettingsPreferenceFragment() {
         dnsHosts?.onPreferenceChangeListener = reloadListener
 
         findPreference<Preference>("remoteDnsPresets")?.setOnPreferenceClickListener {
-            val names = remotePresets.map { "${it.first}\n${it.second}" }.toTypedArray()
+            val presets = remotePresets
+            val names = presets.map { "${it.first}\n${it.second}" }.toTypedArray()
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.remote_dns_presets)
                 .setItems(names) { _, which ->
-                    val chosen = remotePresets[which].second
+                    val chosen = presets[which].second
                     remoteDnsPref?.text = chosen
                     remoteDnsPref?.let { reloadListener.onPreferenceChange(it, chosen) }
                     Toast.makeText(requireContext(), getString(R.string.dns_preset_applied, chosen), Toast.LENGTH_SHORT).show()
@@ -69,11 +70,12 @@ class DnsSettingsFragment : BaseSettingsPreferenceFragment() {
         }
 
         findPreference<Preference>("directDnsPresets")?.setOnPreferenceClickListener {
-            val names = directPresets.map { "${it.first}\n${it.second}" }.toTypedArray()
+            val presets = directPresets
+            val names = presets.map { "${it.first}\n${it.second}" }.toTypedArray()
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.direct_dns_presets)
                 .setItems(names) { _, which ->
-                    val chosen = directPresets[which].second
+                    val chosen = presets[which].second
                     directDnsPref?.text = chosen
                     directDnsPref?.let { reloadListener.onPreferenceChange(it, chosen) }
                     Toast.makeText(requireContext(), getString(R.string.dns_preset_applied, chosen), Toast.LENGTH_SHORT).show()

@@ -35,7 +35,7 @@
     <string name="panel_bad_size">%1$s is %2$d × %3$d pixels. Resize to 512 × 512 and import again.</string>
     <string name="panel_bad_png">%1$s is invalid. Export it as a PNG and try again.</string>
     <string name="panel_missing">Missing %1$s. Include both icon.png and tile.png in the ZIP.</string>
-    <string name="panel_search">Search domain, IP, app or rule</string>
+    <string name="panel_search">Domain, IP, app or rule</string>
     <string name="panel_total">Total %1$s</string>
     <string name="panel_regex">Use regular expressions</string>
     <string name="panel_pinned">Pinned tests</string>

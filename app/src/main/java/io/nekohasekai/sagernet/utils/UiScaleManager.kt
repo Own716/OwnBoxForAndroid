@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.utils
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import kotlin.math.roundToInt
 
@@ -76,15 +77,15 @@ object UiScaleManager {
         DataStore.uiBottomBarScale = 100
     }
 
-    fun formatSummary(): String {
+    fun formatSummary(context: Context): String {
         if (isDefault()) {
-            return "标准默认 (100%)"
+            return context.getString(R.string.ui_scale_default)
         }
         val parts = mutableListOf<String>()
-        parts.add("全局 ${globalScalePct()}%")
-        parts.add("字体 ${fontScalePct()}%")
+        parts.add(context.getString(R.string.ui_scale_global_value, globalScalePct()))
+        parts.add(context.getString(R.string.ui_scale_font_value, fontScalePct()))
         if (ignoreSystemFontScale()) {
-            parts.add("已忽略系统大字体")
+            parts.add(context.getString(R.string.ui_scale_ignore_system))
         }
         val customRegions = listOf(
             toolbarTitleScalePct(),
@@ -95,7 +96,7 @@ object UiScaleManager {
             bottomBarScalePct()
         ).count { it != 100 }
         if (customRegions > 0) {
-            parts.add("已微调 ${customRegions} 处分区")
+            parts.add(context.getString(R.string.ui_scale_custom_count, customRegions))
         }
         return parts.joinToString(" · ")
     }

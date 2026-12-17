@@ -3,7 +3,7 @@
     <string name="balancer_exclusions">Исключить узлы</string>
     <string name="balancer_exclusions_none">Не задано</string>
     <string name="balancer_exclusions_progress">Всего: %1$d · Исключено: %2$d · Осталось: %3$d</string>
-    <string name="balancer_exclusions_search">Страна, регион, город или код</string>
+    <string name="balancer_exclusions_search">Регион / код</string>
     <string name="balancer_exclusions_no_results">Регион не найден</string>
     <string name="balancer_exclusions_unknown">Регионы не распознаны. Можно использовать регулярное выражение.</string>
     <string name="balancer_exclusions_regex">Регулярное выражение</string>

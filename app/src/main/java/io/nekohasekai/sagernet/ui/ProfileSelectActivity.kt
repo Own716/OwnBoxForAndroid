@@ -264,7 +264,7 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_profile_select),
                         dragHandle.isVisible = false
 
                         nodeName.text = entity.displayName()
-                        nodeProtocol.text = entity.displayType()
+                        nodeProtocol.text = entity.typeLabel(nodeProtocol.context)
                         nodeProtocol.setTextColor(row.context.getProtocolColor(entity.type))
 
                         val groupName = groupNames[entity.groupId]?.takeIf { it.isNotBlank() }

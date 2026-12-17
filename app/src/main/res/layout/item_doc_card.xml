@@ -27,27 +27,34 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/doc_item_title"
+            <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textAppearance="?attr/textAppearanceSubtitle1"
-                android:textStyle="bold" />
+                android:gravity="center_vertical">
 
-            <TextView
-                android:id="@+id/doc_recommend_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_doc_badge"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp"
-                android:textAppearance="?attr/textAppearanceCaption"
-                android:textColor="?attr/primaryOrTextPrimary"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/doc_item_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textAppearance="?attr/textAppearanceSubtitle1"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/doc_recommend_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_doc_badge"
+                    android:paddingStart="8dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="3dp"
+                    android:textAppearance="?attr/textAppearanceCaption"
+                    android:textColor="?attr/primaryOrTextPrimary"
+                    android:textStyle="bold" />
+            </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
             <ImageView
                 android:id="@+id/doc_expand_icon"
@@ -85,7 +92,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="详细说明"
+                android:text="@string/msg_details"
                 android:textAppearance="?attr/textAppearanceCaption"
                 android:textColor="?attr/primaryOrTextPrimary"
                 android:textStyle="bold" />
@@ -102,7 +109,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="适用与注意"
+                android:text="@string/msg_notes"
                 android:textAppearance="?attr/textAppearanceCaption"
                 android:textColor="?attr/primaryOrTextPrimary"
                 android:textStyle="bold" />
@@ -119,7 +126,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="推荐设置"
+                android:text="@string/msg_recommend"
                 android:textAppearance="?attr/textAppearanceCaption"
                 android:textColor="?attr/primaryOrTextPrimary"
                 android:textStyle="bold" />

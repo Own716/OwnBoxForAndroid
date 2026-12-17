@@ -1347,7 +1347,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         listView.addItemDecoration(
             TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
         )
-        runOnDefaultDispatcher {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
             reloadExplicitNodes()
         }
     }

@@ -11,6 +11,7 @@
     <string name="ui_rr_protocol">每行一种协议，例如 tls 或 http</string>
     <string name="ui_inactive_hotspot">开启热点后显示</string>
     <string name="ui_unset">未设置</string>
+    <string name="ui_preview_hong_kong">香港</string>
     <string name="ui_preview_summary">收起胶囊　%1$s\n展开卡片　%2$s</string>
     <string name="ui_save">保存</string>
     <string name="ui_discard">放弃修改</string>

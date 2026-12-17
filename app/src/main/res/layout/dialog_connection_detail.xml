@@ -143,7 +143,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="状态"
+                                android:text="@string/msg_status"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -166,7 +166,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="类型"
+                                android:text="@string/landing_ip_label_type"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -189,7 +189,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="连接时间"
+                                android:text="@string/msg_connection_time"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -212,7 +212,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="规则"
+                                android:text="@string/rr_basic"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -237,7 +237,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="应用进程"
+                                android:text="@string/msg_process"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -276,7 +276,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:layout_marginBottom="6dp"
-                    android:text="来源与目的"
+                    android:text="@string/msg_endpoints"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
@@ -306,7 +306,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="源 IP"
+                                android:text="@string/msg_source_ip"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -330,7 +330,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="源端口"
+                                android:text="@string/msg_source_port"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -354,7 +354,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="主机"
+                                android:text="@string/connections_sort_host"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -378,7 +378,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="解析地址"
+                                android:text="@string/msg_resolved"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -402,7 +402,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="解析类型"
+                                android:text="@string/msg_resolve_type"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -426,7 +426,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:layout_marginBottom="6dp"
-                    android:text="归属信息"
+                    android:text="@string/msg_geo"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
@@ -489,7 +489,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:layout_marginBottom="6dp"
-                    android:text="流量"
+                    android:text="@string/live_graph_traffic"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
@@ -519,7 +519,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="下载"
+                                android:text="@string/msg_download"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -543,7 +543,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="上传"
+                                android:text="@string/msg_upload"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -567,7 +567,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="下载速度"
+                                android:text="@string/msg_download_speed"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -590,7 +590,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="上传速度"
+                                android:text="@string/msg_upload_speed"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -614,7 +614,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:layout_marginBottom="6dp"
-                    android:text="出站节点"
+                    android:text="@string/msg_outbound_node"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
@@ -643,7 +643,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="代理链"
+                                android:text="@string/msg_chain"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -666,7 +666,7 @@
                             <TextView
                                 android:layout_width="76dp"
                                 android:layout_height="wrap_content"
-                                android:text="出站节点"
+                                android:text="@string/msg_outbound_node"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="12.5sp" />
 
@@ -740,7 +740,9 @@
                         android:id="@+id/btn_copy_raw_json"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:minHeight="34dp"
+                        android:singleLine="false"
+                        android:layout_height="wrap_content"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:text="@string/connections_copy_json"
@@ -782,7 +784,7 @@
         android:layout_height="1dp"
         android:background="@color/card_stroke" />
 
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.AdaptiveActionRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"
@@ -795,8 +797,9 @@
             android:id="@+id/btn_detail_create_rule"
             style="@style/PanelDetailAction"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1.2"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/connections_create_rule"
             app:icon="@drawable/ic_baseline_add_road_24" />
 
@@ -804,9 +807,10 @@
             android:id="@+id/btn_detail_copy"
             style="@style/PanelDetailAction"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:layout_marginStart="7dp"
-            android:layout_weight="0.86"
+            android:layout_weight="1"
             android:text="@string/connections_copy"
             app:icon="@drawable/ic_content_copy" />
 
@@ -814,13 +818,14 @@
             android:id="@+id/btn_detail_close_conn"
             style="@style/PanelDetailAction"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:layout_marginStart="7dp"
             android:layout_weight="1"
             android:text="@string/connections_close_one"
             android:textColor="@color/panel_danger"
             app:backgroundTint="@color/panel_soft"
             app:strokeWidth="0dp" />
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
 </LinearLayout>

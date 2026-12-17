@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import io.nekohasekai.sagernet.ui.typeLabel
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -265,7 +266,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
         fun bind(proxyEntity: ProxyEntity) {
 
             profileName.text = proxyEntity.displayName()
-            profileType.text = proxyEntity.displayType()
+            profileType.text = proxyEntity.typeLabel(profileType.context)
             profileType.setTextColor(getProtocolColor(proxyEntity.type))
 
             val rx = proxyEntity.rx

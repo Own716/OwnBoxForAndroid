@@ -26,27 +26,25 @@ class UserAgentPreference
     )
 ) : Preference(context, attrs, defStyle) {
 
-    companion object {
-        val PRESETS = listOf(
-            "默认 (使用全局默认)",
-            "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
-            "sing-box/1.15.0",
-            "sing-box/1.14",
-            "sing-box/1.14.0",
-            "ClashMeta",
-            "Surge",
-            "v2rayN/7.8.2",
-            "Throne/1.0.0",
-            "NekoBox/Android/1.3.1 (sing-box v1.14.0)"
-        )
-    }
+    private val presets = listOf(
+        context.getString(R.string.msg_ua_default),
+        "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
+        "sing-box/1.15.0",
+        "sing-box/1.14",
+        "sing-box/1.14.0",
+        "ClashMeta",
+        "Surge",
+        "v2rayN/7.8.2",
+        "Throne/1.0.0",
+        "NekoBox/Android/1.3.1 (sing-box v1.14.0)"
+    )
 
     init {
         key = Key.SUBSCRIPTION_USER_AGENT
     }
 
     override fun getSummary(): CharSequence? {
-        val lockPrefix = if (DataStore.subscriptionLockUserAgent) "[已锁定] " else ""
+        val lockPrefix = if (DataStore.subscriptionLockUserAgent) context.getString(R.string.msg_ua_lock) + " " else ""
         val custom = DataStore.subscriptionUserAgent?.trim()
         val ua = if (custom.isNullOrBlank()) {
             DataStore.defaultSubscriptionUserAgent
@@ -72,7 +70,7 @@ class UserAgentPreference
         switchLock.isChecked = DataStore.subscriptionLockUserAgent
 
         val adapter = object : ArrayAdapter<String>(
-            dialogContext, android.R.layout.simple_spinner_dropdown_item, PRESETS,
+            dialogContext, android.R.layout.simple_spinner_dropdown_item, presets,
         ) {
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 return (super.getDropDownView(position, convertView, parent) as TextView).apply {
@@ -85,7 +83,7 @@ class UserAgentPreference
         }
         spinner.adapter = adapter
 
-        val presetIndex = PRESETS.indexOf(currentUa)
+        val presetIndex = presets.indexOf(currentUa)
         if (presetIndex >= 0) {
             spinner.setSelection(presetIndex)
         } else if (currentUa.isEmpty()) {
@@ -101,8 +99,8 @@ class UserAgentPreference
                 }
                 if (position == 0) {
                     editUa.setText("")
-                } else if (position in PRESETS.indices) {
-                    val chosen = PRESETS[position]
+                } else if (position in presets.indices) {
+                    val chosen = presets[position]
                     editUa.setText(chosen)
                     editUa.setSelection(chosen.length)
                 }

@@ -98,7 +98,7 @@ object MotionIntensityDialog {
             statusView.text = if (selected == 0) {
                 labelText
             } else {
-                "$selected 档 · $labelText"
+                context.getString(R.string.motion_selected_level, selected, labelText)
             }
             statusView.setTextColor(if (selected == 0) textSecondary else primary)
 
@@ -157,7 +157,6 @@ object MotionIntensityDialog {
                 text = stepLabels.getOrElse(i) { "$lvl" }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 gravity = Gravity.CENTER
-                maxLines = 1
             }
             col.addView(bar)
             col.addView(caption)

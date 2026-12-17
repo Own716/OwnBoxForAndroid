@@ -389,7 +389,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                     val compareTag = releaseCompareVersion?.trim().orEmpty()
                     val targetUrl = releaseUrl?.trim().orEmpty()
                     if (compareTag.isBlank() || targetUrl.isBlank()) {
-                        throw IllegalStateException("无法获取版本信息，请检查网络或稍后重试")
+                        throw IllegalStateException(getString(R.string.msg_version_failed))
                     }
 
                     val shownVersion = releaseDisplayName?.trim()?.ifBlank { compareTag } ?: compareTag

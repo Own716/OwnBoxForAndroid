@@ -598,16 +598,16 @@
     </string-array>
 
     <string-array name="tun_implementation">
-        <item>gVisor (兼容模式)</item>
-        <item>System (兼容模式)</item>
-        <item>Mixed (兼容模式)</item>
-        <item>Sing-Tun (官方最新 TUN / 推荐)</item>
+        <item>@string/tun_gvisor_label</item>
+        <item>@string/tun_system_label</item>
+        <item>@string/tun_mixed_label</item>
+        <item>@string/tun_sing_label</item>
     </string-array>
 
     <string-array name="hysteria_protocol">
         <item>UDP</item>
-        <item>FakeTCP (Root Required)</item>
-        <item>WeChat Video</item>
+        <item>@string/msg_root_needed</item>
+        <item>@string/msg_wechat</item>
     </string-array>
 
     <string-array name="packet_encoding_entry">
@@ -627,12 +627,12 @@
 
     <string-array name="mtu_select_entries">
         <item>1360</item>
-        <item>1400 (推荐)</item>
+        <item>@string/mtu_recommended_entry</item>
         <item>1420</item>
         <item>1480</item>
         <item>1500</item>
         <item>9000</item>
-        <item>自定义输入 (1280–9000)…</item>
+        <item>@string/mtu_custom_entry</item>
     </string-array>
 
     <string-array name="mtu_select_values">
@@ -750,8 +750,8 @@
         <item>1</item>
         <item>2</item>
         <item>3</item>
-        <item>4 (推荐 / 兼容 v5)</item>
-        <item>5 (自动以 v4 模式兼容运行)</item>
+        <item>@string/msg_snell_four</item>
+        <item>@string/msg_snell_five</item>
         <item>6</item>
     </string-array>
 
@@ -765,7 +765,7 @@
     </string-array>
 
     <string-array name="snell_obfs_modes_entry">
-        <item>None</item>
+        <item>@string/msg_snell_none</item>
         <item>HTTP</item>
         <item>TLS</item>
     </string-array>
@@ -777,7 +777,7 @@
     </string-array>
 
     <string-array name="snell_network_entry">
-        <item>Auto</item>
+        <item>@string/msg_snell_auto</item>
         <item>TCP</item>
         <item>UDP</item>
     </string-array>
@@ -789,9 +789,9 @@
     </string-array>
 
     <string-array name="snell_v6_modes_entry">
-        <item>Default</item>
-        <item>Unshaped</item>
-        <item>Unsafe Raw</item>
+        <item>@string/msg_snell_default</item>
+        <item>@string/msg_snell_unshaped</item>
+        <item>@string/msg_snell_raw</item>
     </string-array>
 
     <string-array name="snell_v6_modes_value">

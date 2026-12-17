@@ -8,7 +8,6 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.profile.ConfigEditActivity
 
 class EditConfigPreference : Preference {
@@ -49,9 +48,9 @@ class EditConfigPreference : Preference {
             (if (useConfigStore) DataStore.configurationStore.getString(configKey) else DataStore.serverConfig)
                 ?: ""
         return if (config.isBlank()) {
-            return app.resources.getString(androidx.preference.R.string.not_set)
+            context.getString(R.string.ui_unset)
         } else {
-            app.resources.getString(R.string.lines, config.split('\n').size)
+            context.getString(R.string.lines, config.split('\n').size)
         }
     }
 

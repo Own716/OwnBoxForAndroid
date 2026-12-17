@@ -32,6 +32,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.UiScaleManager
+import io.nekohasekai.sagernet.widget.AdaptiveActionRow
 import kotlin.math.roundToInt
 
 class UiScaleSettingsActivity : ThemedActivity() {
@@ -221,7 +222,9 @@ class UiScaleSettingsActivity : ThemedActivity() {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11.5f, resources.displayMetrics)
         }
         val widest = presets.maxOf { (label, _) -> label.lines().maxOf { presetPaint.measureText(it) } }
-        val columns = if (4 * (widest + dp2px(6)) + dp2px(18) > resources.displayMetrics.widthPixels - dp2px(56)) 2 else 4
+        val columns = listOf(4, 2, 1).firstOrNull { count ->
+            count * (widest + dp2px(6)) + (count - 1) * dp2px(6) <= resources.displayMetrics.widthPixels - dp2px(56)
+        } ?: 1
         val presetRow = GridLayout(this).apply {
             columnCount = columns
             setPadding(0, dp2px(4), 0, dp2px(10))
@@ -233,6 +236,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle
             ).apply {
                 text = label
+                setSingleLine(false)
                 isAllCaps = false
                 letterSpacing = 0f
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -402,7 +406,7 @@ class UiScaleSettingsActivity : ThemedActivity() {
         content.addView(regionCard)
 
         // 4. Bottom Action Row
-        val actionRow = LinearLayout(this).apply {
+        val actionRow = AdaptiveActionRow(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp2px(12), 0, dp2px(16))
@@ -417,9 +421,8 @@ class UiScaleSettingsActivity : ThemedActivity() {
             isAllCaps = false
             minimumHeight = dp2px(44)
             setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp2px(8)
-            }
+            setSingleLine(false)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 UiScaleManager.resetToDefaults()
                 ignoreSysFontSwitch.isChecked = false
@@ -433,9 +436,8 @@ class UiScaleSettingsActivity : ThemedActivity() {
             isAllCaps = false
             minimumHeight = dp2px(44)
             setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp2px(8)
-            }
+            setSingleLine(false)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 finish()
             }

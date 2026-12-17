@@ -40,9 +40,9 @@
     <string name="group_status_empty">空白群組</string>
     <string name="group_status_empty_subscription">尚未更新</string>
     <string name="group_status_proxies">%d 個代理</string>
-    <string name="group_status_proxies_subscription">%d 個代理 | 更新於 %s</string>
+    <string name="group_status_proxies_subscription">%1$d 個代理 | 更新於 %2$s</string>
     <string name="group_no_difference">%s: 沒有變化</string>
-    <string name="group_updated">%s: 更新了 %d 個代理</string>
+    <string name="group_updated">%1$s: 更新了 %2$d 個代理</string>
     <string name="group_show_diff">變化</string>
     <string name="group_delete_confirm_prompt">您真的希望刪除這個群組嗎？</string>
     <string name="group_added">新增：
@@ -106,7 +106,7 @@
     <string name="metered">計量付費提示</string>
     <string name="metered_summary">提示系統將 VPN 視為計量付費</string>
     <string name="menu_route">路由</string>
-    <string name="proxied_apps">應用程式 VPN 模式</string>
+    <string name="proxied_apps">應用程式 VPN</string>
     <string name="proxied_apps_summary">為被選取的應用程式設定 VPN 模式</string>
     <string name="on">啟用</string>
     <string name="off">停用</string>
@@ -115,7 +115,7 @@
     <string name="invert_selections">反向選取</string>
     <string name="clear_selections">清除選取</string>
     <string name="bypass_apps">略過</string>
-    <string name="show_system_apps">顯示系統應用程式</string>
+    <string name="show_system_apps">顯示系統應用</string>
     <string name="auto_connect">自動連線</string>
     <string name="auto_connect_summary">如果代理在開機或應用更新前正在執行則自動啟動</string>
     <string name="direct_boot_aware">允許螢幕鎖定時切換</string>
@@ -365,7 +365,7 @@
     <string name="ua_updated_toast">已更新預設訂閱 User-Agent</string>
     <string name="confirm">確認</string>
     <string name="missing_plugin">遺失外掛程式</string>
-    <string name="profile_requiring_plugin">設定檔 %s 需要外掛程式 %s，但其未被安裝。</string>
+    <string name="profile_requiring_plugin">設定檔 %1$s 需要外掛程式 %2$s，但其未被安裝。</string>
     <string name="action_learn_more">深入瞭解</string>
     <string name="action_download">下載</string>
     <string name="install_from_play_store">從 Play 商店安裝</string>
@@ -380,7 +380,7 @@
     <string name="subscription_update_message">正在更新 %s …</string>
     <string name="group_filter">篩選</string>
     <string name="subscription_used">已用 %s</string>
-    <string name="subscription_traffic">已用 %s / 剩餘 %s</string>
+    <string name="subscription_traffic">已用 %1$s / 剩餘 %2$s</string>
     <string name="subscription_import">匯入訂閱</string>
     <string name="subscription_import_message">您確定要匯入訂閱 %s 嗎？如果訂閱的來源不可信，您的 IP 和行為將被洩漏。</string>
     <string name="profile_import">匯入設定檔</string>
@@ -393,7 +393,7 @@
     <string name="menu_traffic">流量</string>
     <string name="shadowsocks_plugin_v2ray">V2Ray (Shadowsocks Android 外掛程式)</string>
     <string name="shadowsocks_plugin_simple_obfs">Simple Obfs (Shadowsocks Android 外掛程式)</string>
-    <string name="plugin_exists_but_on_shit_system">設定檔 %s 需要外掛程式 %s，但是您的專有設備提供商（通常也是監視資本主義巨頭和惡意軟體製造商）篡改了你的 Android 系統，使此外掛程式不可用。</string>
+    <string name="plugin_exists_but_on_shit_system">設定檔 %1$s 需要外掛程式 %2$s，但是您的專有設備提供商（通常也是監視資本主義巨頭和惡意軟體製造商）篡改了你的 Android 系統，使此外掛程式不可用。</string>
     <string name="ssh_private_key_passphrase">私密金鑰複雜密碼</string>
     <string name="ssh_private_key">私密金鑰</string>
     <string name="ssh_public_key">公開金鑰</string>
@@ -521,8 +521,8 @@
     <string name="tuic_disable_sni">禁用 SNI</string>
     <string name="tuic_reduce_rtt">啟用 0-RTT QUIC 握手</string>
     <string name="pinned_certchain_sha256">固定證書鏈雜湊</string>
-    <string name="please_update">您的 APP (%s) 太舊了喵，%s 再不更新就沒的用了喵～</string>
-    <string name="please_update_force">您的 APP (%s) 版本過舊，已於 %s 停止工作，請立即升級。</string>
+    <string name="please_update">您的 APP (%1$s) 太舊了喵，%2$s 再不更新就沒的用了喵～</string>
+    <string name="please_update_force">您的 APP (%1$s) 版本過舊，已於 %2$s 停止工作，請立即升級。</string>
     <string name="connection_test_delete_unavailable">清理不可用配置</string>
     <string name="hide_unavailable_profiles">自動隱藏失效設定</string>
     <string name="hide_unavailable_profiles_sum">測試失敗的設定會隱藏，仍參加下次全組測試，測通後自動恢復。</string>
@@ -545,7 +545,7 @@
     <string name="dashboard_preset_zashboard">Zashboard (現代推薦 · 介面精美)</string>
     <string name="dashboard_preset_yacd">內建 Yacd (官方離線 · 極速輕量)</string>
     <string name="dashboard_preset_custom">自訂連結 (手動輸入或貼上)</string>
-    <string name="dashboard_url_hint">儀表板 URL (HTTP / HTTPS)</string>
+    <string name="dashboard_url_hint">面板網址</string>
     <string name="dashboard_url_tips">支援輸入任何相容 Clash API 的 Web 儀表板。已放行混合通訊協定與跨域，開啟即自動連線本地核心。</string>
     <string name="dashboard_reset_default">重設預設</string>
     <string name="dashboard_switched_toast">已切換儀表板並重新載入</string>
@@ -581,9 +581,9 @@
     <string name="sniff_routing">探測結果用於路由判斷</string>
     <string name="sniff_override">探測結果用於目標地址</string>
     <string name="resolve_server">根據 IPv6 策略解析伺服器地址</string>
-    <string name="auto_select_proxy_apps">自動選擇需要代理的應用</string>
+    <string name="auto_select_proxy_apps">自動選擇代理應用</string>
     <string name="auto_select_proxy_apps_message">自動選擇需要代理的應用，這將清除您當前的選擇。</string>
-    <string name="auto_select_bypass_apps">自動選擇需要繞過的應用</string>
+    <string name="auto_select_bypass_apps">自動選擇直連應用</string>
     <string name="auto_select_action_replace">覆蓋重置</string>
     <string name="auto_select_action_append">追加選擇</string>
     <string name="auto_select_opt_intl_browsers">國際瀏覽器及變體（Chrome / Edge / Canary / Firefox 等）</string>
@@ -606,7 +606,7 @@
     <string name="group_not_subscription">組型別不是訂閱</string>
     <string name="allow_insecure_on_request_sum">更新訂閱的時候允許不安全的連線</string>
     <string name="global_allow_insecure">總是跳過 TLS 證書驗證</string>
-    <string name="fragment_settings">分片設定</string>
+    <string name="fragment_settings">TLS 分段設定</string>
     <string name="enable_tls_fragment">啟用TLS Client Hello分片</string>
     <string name="fragment_length">分片包長（最小-最大）</string>
     <string name="fragment_interval">分片間隔（最小-最大）</string>
@@ -671,7 +671,7 @@
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
     <string name="app_list_permission_denied">無法讀取已安裝的應用。\n這通常是由於系統限制了應用的讀取許可權（例如某些中國廠商系統）。\n請在系統設定中授予許可權。</string>
     <string name="open_app_settings">開啟系統設定</string>
-    <string name="kcp_seed">mKCP Seed</string>
+    <string name="kcp_seed">mKCP 種子</string>
     <string name="rules_geosite_url">geosite 網址</string>
     <string name="rules_geoip_url">geoip 網址</string>
     <string name="mux_preference">多路複用</string>
@@ -799,7 +799,7 @@
     <string name="widget_toggle">点击切换连接</string>
     <string name="balancer_custom_url_sum">針對此負載均衡節點的獨立探測位址（留空使用全域預設）</string>
     <string name="balancer_interval">觀測間隔 (s)</string>
-    <string name="menu_documentation">教學文檔</string>
+    <string name="menu_documentation">使用手冊</string>
     <string name="dashboard_tab_connections">連線</string>
     <string name="dashboard_tab_rules">規則</string>
     <string name="dashboard_tab_logs">日誌</string>
@@ -936,8 +936,8 @@
     <string name="settings_cat_basic">基礎體驗</string>
     <string name="settings_cat_core_network">核心引擎與網路</string>
     <string name="settings_cat_advanced">進階與診斷</string>
-    <string name="settings_ui_summary">主題外觀、卡片樣式、底欄樣式與觸覺回饋</string>
-    <string name="settings_vpn_summary">自動連線、分應用代理、繞過區域網路</string>
+    <string name="settings_ui_summary">外觀、卡片樣式、語言與觸覺回饋</string>
+    <string name="settings_vpn_summary">自動連線、個別應用程式 VPN、略過區域網路、嚴格路由與 MTU</string>
     <string name="settings_mode_summary">運作模式、混合埠與區域網路共用</string>
     <string name="settings_core_summary">智慧分流地區、流量探測與規則更新</string>
     <string name="settings_dns_summary">遠端與直連 DNS、快速預設與 FakeDNS</string>

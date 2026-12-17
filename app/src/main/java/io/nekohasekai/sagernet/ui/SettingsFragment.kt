@@ -82,8 +82,13 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
         val nested = childFragmentManager.backStackEntryCount > 0
         backCallback.isEnabled = nested
         val current = childFragmentManager.findFragmentById(R.id.settings)
-        toolbar.title = current?.arguments?.getCharSequence(AppearanceSettingsFragment.ARG_TITLE)
-            ?.takeIf { nested } ?: getString(R.string.settings)
+        // Resolve the title again when the activity is recreated after a language change.
+        toolbar.title = when {
+            !nested -> getString(R.string.settings)
+            current is AppearanceSettingsFragment -> getString(R.string.ui_settings)
+            else -> current?.arguments?.getCharSequence(AppearanceSettingsFragment.ARG_TITLE)
+                ?: getString(R.string.settings)
+        }
 
         val primaryTextColor = requireContext().getColorAttr(android.R.attr.textColorPrimary)
         toolbar.setTitleTextColor(primaryTextColor)

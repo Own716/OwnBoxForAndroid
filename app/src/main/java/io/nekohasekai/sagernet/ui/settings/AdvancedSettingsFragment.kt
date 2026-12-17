@@ -151,7 +151,7 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
                 setText(size.toString())
             }
 
-            MaterialAlertDialogBuilder(requireContext()).setTitle("Log buffer size (kb)")
+            MaterialAlertDialogBuilder(requireContext()).setTitle(getString(R.string.msg_log_buffer))
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     DataStore.logBufSize = view.text.toString().trim().toIntOrNull() ?: 50

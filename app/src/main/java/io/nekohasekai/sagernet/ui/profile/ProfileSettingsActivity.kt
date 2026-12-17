@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import io.nekohasekai.sagernet.ui.typeLabel
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.settings.enableMultiLineTitles
 
 import android.annotation.SuppressLint
@@ -122,7 +124,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         val bean = createEntity().applyDefaultValues()
                         bean.init()
                         createdType = runCatching {
-                            io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).displayType()
+                            io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).typeLabel(this@ProfileSettingsActivity)
                         }.getOrNull()
                     } else {
                         if (proxyEntity == null) {
@@ -136,7 +138,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     }
 
                     if (this@ProfileSettingsActivity !is BalancerSettingsActivity) {
-                        val type = createdType ?: proxyEntity?.displayType()
+                        val type = createdType ?: proxyEntity?.typeLabel(this@ProfileSettingsActivity)
                         if (!type.isNullOrBlank()) onMainDispatcher {
                             supportActionBar?.title = getString(if (editingId == 0L) R.string.ui_add_type else R.string.ui_edit_type, type)
                         }
@@ -151,7 +153,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     onMainDispatcher {
                         Toast.makeText(
                             this@ProfileSettingsActivity,
-                            "配置加载失败: ${e.readableMessage}",
+                            getString(R.string.msg_profile_error, e.readableMessage),
                             Toast.LENGTH_LONG
                         ).show()
                         finish()
@@ -190,7 +192,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             onMainDispatcher {
                 Toast.makeText(
                     this@ProfileSettingsActivity,
-                    "保存配置失败: ${e.readableMessage}",
+                    getString(R.string.msg_save_error, e.readableMessage),
                     Toast.LENGTH_LONG
                 ).show()
             }

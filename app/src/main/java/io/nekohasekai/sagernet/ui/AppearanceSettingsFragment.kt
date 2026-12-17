@@ -103,7 +103,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<Preference>("uiScaleSettings")?.apply {
-            summary = UiScaleManager.formatSummary()
+            summary = UiScaleManager.formatSummary(requireContext())
             setOnPreferenceClickListener {
                 startActivity(Intent(requireContext(), UiScaleSettingsActivity::class.java))
                 true
@@ -145,9 +145,18 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         val liveUpdateSubtext = findPreference<EditTextPreference>(Key.LIVE_UPDATE_SUBTEXT_FORMAT)
         val liveUpdatePreview = findPreference<Preference>("liveUpdatePreview")
 
+        fun previewInfo(): LiveUpdateFormatter.LiveUpdateInfo {
+            val city = getString(R.string.ui_preview_hong_kong)
+            return LiveUpdateFormatter.getMockInfo(requireContext()).copy(
+                profileName = "$city 01",
+                groupName = getString(R.string.balancer_settings_autoselect),
+                country = city,
+            )
+        }
+
         fun updateLiveUpdatePreview() {
             if (liveUpdatePreview == null) return
-            val mockInfo = LiveUpdateFormatter.getMockInfo(requireContext())
+            val mockInfo = previewInfo()
             val tpls = LiveUpdateFormatter.getTemplates()
             val renderedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, mockInfo)
             val renderedTitle = LiveUpdateFormatter.format(tpls.title, mockInfo)
@@ -227,7 +236,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         bindFormatField(liveUpdateSubtext) { DataStore.liveUpdateSubtextFormat = it }
 
         liveUpdatePreview?.setOnPreferenceClickListener {
-            val mockInfo = LiveUpdateFormatter.getMockInfo(requireContext())
+            val mockInfo = previewInfo()
             val tpls = LiveUpdateFormatter.getTemplates()
             val renderedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, mockInfo)
             val renderedTitle = LiveUpdateFormatter.format(tpls.title, mockInfo)
@@ -302,7 +311,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         super.onResume()
         findPreference<Preference>(Key.MOTION_EFFECT_LEVEL)?.summary =
             MotionIntensityDialog.formatSummary(requireContext(), DataStore.motionEffectLevel)
-        findPreference<Preference>("uiScaleSettings")?.summary = UiScaleManager.formatSummary()
+        findPreference<Preference>("uiScaleSettings")?.summary = UiScaleManager.formatSummary(requireContext())
         if (::notificationPermission.isInitialized) {
             notificationPermission.setSummary(
                 if (NotificationManagerCompat.from(requireContext()).areNotificationsEnabled()) {

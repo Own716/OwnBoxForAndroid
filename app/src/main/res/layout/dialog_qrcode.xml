@@ -118,7 +118,7 @@
         tools:text="标准协议链接格式（兼容各类通用客户端）" />
 
     <!-- Action Buttons Row -->
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.AdaptiveActionRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -129,7 +129,9 @@
             android:id="@+id/btn_copy_qrcode_link"
             style="@style/Widget.MaterialComponents.Button"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:minHeight="44dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/copy_current_link"
             android:textAllCaps="false"
@@ -142,20 +144,19 @@
             app:iconSize="18dp"
             app:iconTint="?attr/colorOnPrimary" />
 
-        <Space
-            android:layout_width="12dp"
-            android:layout_height="1dp" />
-
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_dismiss_qrcode"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_width="0dp"
+            android:minHeight="44dp"
+            android:singleLine="false"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
             android:text="@string/close"
             android:textAllCaps="false"
             android:textSize="13sp"
             app:cornerRadius="12dp" />
 
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
 </LinearLayout>

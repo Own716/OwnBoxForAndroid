@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_scale_default">Default (100%)</string>
+    <string name="ui_scale_global_value">Interface %1$d%%</string>
+    <string name="ui_scale_font_value">Text %1$d%%</string>
+    <string name="ui_scale_ignore_system">System font scaling ignored</string>
+    <string name="ui_scale_custom_count">Adjusted sections: %1$d</string>
+    <string name="motion_selected_level">Level %1$d · %2$s</string>
+    <string name="tun_native_summary">Sing-Tun (native stack)</string>
+    <string name="tun_gvisor_label">gVisor (compatibility)</string>
+    <string name="tun_system_label">System (compatibility)</string>
+    <string name="tun_mixed_label">Mixed (compatibility)</string>
+    <string name="tun_sing_label">Sing-Tun (recommended)</string>
+    <string name="mtu_recommended_entry">1400 (recommended)</string>
+    <string name="mtu_custom_entry">Custom (1280–9000)…</string>
+    <string name="dns_adguard_preset">AdGuard DoQ (QUIC, ad blocking)</string>
+    <string name="dns_quad9_preset">Quad9 DoH (DNS protection)</string>
+    <string name="dns_ali_doh_preset">Alibaba Public DNS DoH</string>
+    <string name="dns_ali_doq_preset">Alibaba Public DNS DoQ (QUIC)</string>
+    <string name="dns_dnspod_preset">Tencent DNSPod DoH</string>
+    <string name="dns_360_preset">360 Secure DNS DoH</string>
+    <string name="dns_114_preset">114 Public DNS (UDP)</string>
+    <string name="dns_ali_udp_preset">Alibaba Public DNS (UDP)</string>
+</resources>

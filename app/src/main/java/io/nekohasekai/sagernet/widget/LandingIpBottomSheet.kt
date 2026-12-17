@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.widget
 
+import io.nekohasekai.sagernet.ui.ipLabel
+import io.nekohasekai.sagernet.ui.ipBreakdown
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -324,7 +326,7 @@ object LandingIpBottomSheet {
             return when {
                 isWarnStyle -> createStyledPill(
                     badgeSymbol = "!",
-                    labelText = item.label,
+                    labelText = activity.ipLabel(item.label),
                     bgHex = if (isNight) "#382A14" else "#FEF3C7",
                     borderHex = if (isNight) "#78531D" else "#FDE68A",
                     textHex = if (isNight) "#FCD34D" else "#92400E",
@@ -335,7 +337,7 @@ object LandingIpBottomSheet {
                 )
                 isDangerStyle -> createStyledPill(
                     badgeSymbol = "!",
-                    labelText = item.label,
+                    labelText = activity.ipLabel(item.label),
                     bgHex = if (isNight) "#3E181B" else "#FEE2E2",
                     borderHex = if (isNight) "#7F272E" else "#FECACA",
                     textHex = if (isNight) "#FCA5A5" else "#B91C1C",
@@ -346,7 +348,7 @@ object LandingIpBottomSheet {
                 )
                 isUnknown -> createStyledPill(
                     badgeSymbol = "?",
-                    labelText = item.label,
+                    labelText = activity.ipLabel(item.label),
                     bgHex = if (isNight) "#252930" else "#F3F4F6",
                     borderHex = if (isNight) "#363B44" else "#E5E7EB",
                     textHex = neutralTextHex,
@@ -357,7 +359,7 @@ object LandingIpBottomSheet {
                 )
                 else -> createStyledPill(
                     badgeSymbol = "",
-                    labelText = item.label,
+                    labelText = activity.ipLabel(item.label),
                     bgHex = if (isNight) "#252930" else "#F3F4F6",
                     borderHex = if (isNight) "#363B44" else "#E5E7EB",
                     textHex = neutralTextHex,
@@ -546,9 +548,9 @@ object LandingIpBottomSheet {
                 return
             }
             tvBasicLocation.text = info.locationText.ifBlank { unknownText }
-            tvLevel.text = info.levelLabel.ifBlank { activity.getString(R.string.landing_ip_level_normal) }
-            tvType.text = info.typeLabel.ifBlank { activity.getString(R.string.landing_ip_type_datacenter) }
-            tvHitTag.text = info.hitTag.ifBlank { activity.getString(R.string.landing_ip_tag_none) }
+            tvLevel.text = activity.ipLabel(info.levelLabel).ifBlank { activity.getString(R.string.landing_ip_level_normal) }
+            tvType.text = activity.ipLabel(info.typeLabel).ifBlank { activity.getString(R.string.landing_ip_type_datacenter) }
+            tvHitTag.text = activity.ipLabel(info.hitTag).ifBlank { activity.getString(R.string.landing_ip_tag_none) }
             tvOrg.text = info.org.ifBlank { unknownText }
             tvAsn.text = info.asn.ifBlank { unknownText }
             tvSource.text = info.source.ifBlank { unknownText }
@@ -726,7 +728,7 @@ object LandingIpBottomSheet {
 
         btnFraudInfo.attachSmoothPress(isCompactButton = true)
         btnFraudInfo.setOnClickListener {
-            val note = currentRiskReport?.scoreBreakdownNote?.takeIf { it.isNotBlank() }
+            val note = currentRiskReport?.takeIf { it.scoreBreakdownNote.isNotBlank() }?.let { activity.ipBreakdown(it) }
                 ?: currentRiskReport?.analysisNote?.takeIf { it.isNotBlank() }
                 ?: activity.getString(R.string.landing_ip_fraud_note_default)
             MaterialAlertDialogBuilder(activity)

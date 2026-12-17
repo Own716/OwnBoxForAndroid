@@ -30,7 +30,8 @@
             <LinearLayout
                 android:id="@+id/ageOpTrack"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:padding="4dp">
@@ -75,7 +76,8 @@
                 <LinearLayout
                     android:id="@+id/ageKeyTypeTrack"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="42dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="4dp">
@@ -239,7 +241,9 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/ageGenKeyPairBtn"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:minHeight="48dp"
+                    android:singleLine="false"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/toolbox_age_generate_btn"
                     android:textAllCaps="false"
@@ -248,14 +252,16 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/ageDerivePublicBtn"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:minHeight="46dp"
+                    android:singleLine="false"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/toolbox_age_derive_btn"
                     android:textAllCaps="false"
                     app:cornerRadius="23dp"
                     app:elevation="0dp" />
 
-                <LinearLayout
+                <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -265,6 +271,7 @@
                         android:id="@+id/ageApplyEncryptBtn"
                         style="@style/Widget.MaterialComponents.Button.TextButton"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/toolbox_age_apply_encrypt"
@@ -274,11 +281,12 @@
                         android:id="@+id/ageApplyDecryptBtn"
                         style="@style/Widget.MaterialComponents.Button.TextButton"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/toolbox_age_apply_decrypt"
                         android:textAllCaps="false" />
-                </LinearLayout>
+                </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
             </LinearLayout>
 
             <!-- PANEL B: ENCRYPT / DECRYPT WORKSPACE -->
@@ -294,7 +302,8 @@
                 <LinearLayout
                     android:id="@+id/ageAuthTrack"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="42dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="4dp">
@@ -656,7 +665,9 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/ageExecuteBtn"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:minHeight="52dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:text="@string/toolbox_age_encrypt_cta"
             android:textAllCaps="false"
             android:textSize="15sp"

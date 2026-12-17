@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string-array name="rr_action_entries"><item>@string/rr_inherit</item><item>route</item><item>reject</item><item>sniff</item><item>resolve</item><item>hijack-dns</item><item>route-options</item></string-array>
+    <string-array name="rr_action_entries"><item>@string/rr_inherit</item><item>@string/msg_rr_route</item><item>@string/msg_rr_reject</item><item>@string/msg_rr_sniff</item><item>@string/msg_rr_resolve</item><item>@string/msg_rr_dns</item><item>@string/msg_rr_opts</item></string-array>
     <string-array name="rr_action_values"><item></item><item>route</item><item>reject</item><item>sniff</item><item>resolve</item><item>hijack-dns</item><item>route-options</item></string-array>
     <string-array name="rr_method_entries"><item>@string/rr_default</item><item>default</item><item>drop</item><item>reply</item></string-array>
     <string-array name="rr_method_values"><item></item><item>default</item><item>drop</item><item>reply</item></string-array>

@@ -25,6 +25,7 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
 
     private val displayItems = ArrayList<DocListItem>()
     private val expandedIds = HashSet<String>()
+    private lateinit var catalog: DocsCatalog
     private lateinit var adapter: DocsAdapter
 
     private var selectedCategoryId: String = DocsCatalog.CATEGORY_ALL
@@ -38,6 +39,7 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_documentation)
 
+        catalog = DocsCatalog { getString(it) }
         adapter = DocsAdapter()
         binding.docsRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.docsRecycler.adapter = adapter
@@ -71,8 +73,8 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
             return chip
         }
 
-        allChipId = addChip(DocsCatalog.CATEGORY_ALL, "全部", checked = true).id
-        for (category in DocsCatalog.categories) {
+        allChipId = addChip(DocsCatalog.CATEGORY_ALL, getString(R.string.toolbox_filter_all), checked = true).id
+        for (category in catalog.categories) {
             addChip(category.id, category.chipLabel, checked = false)
         }
 
@@ -132,7 +134,7 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
     }
 
     private fun applyFilters(scrollToTop: Boolean) {
-        val filtered = DocsCatalog.filter(selectedCategoryId, currentQuery)
+        val filtered = catalog.filter(selectedCategoryId, currentQuery)
         displayItems.clear()
         displayItems.addAll(filtered)
         adapter.notifyDataSetChanged()
@@ -170,15 +172,15 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
         binding.emptyState.isVisible = entryCount == 0
 
         binding.docsResultSummary.text = when {
-            entryCount == 0 -> "无匹配结果"
-            isFiltered -> "找到 $entryCount 条相关内容"
-            else -> "共 $entryCount 篇文档 · 点击卡片展开详情"
+            entryCount == 0 -> getString(R.string.msg_no_match)
+            isFiltered -> getString(R.string.msg_matches, entryCount)
+            else -> getString(R.string.msg_articles, entryCount)
         }
 
         binding.btnToggleExpandAll.isVisible = entryCount > 0
         if (entryCount > 0) {
             val allExpanded = visibleIds.all { it in expandedIds }
-            binding.btnToggleExpandAll.text = if (allExpanded) "全部收起" else "全部展开"
+            binding.btnToggleExpandAll.text = if (allExpanded) getString(R.string.msg_collapse) else getString(R.string.msg_expand)
         }
     }
 

@@ -10,7 +10,7 @@
         style="@style/Widget.SagerNet.Button"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Crash From Kt"
+        android:text="@string/msg_kt_crash"
         android:textColor="@color/white" />
 
     <Button
@@ -18,7 +18,7 @@
         style="@style/Widget.SagerNet.Button"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Reset Settings"
+        android:text="@string/msg_reset_settings"
         android:textColor="@color/white" />
 
 </LinearLayout>

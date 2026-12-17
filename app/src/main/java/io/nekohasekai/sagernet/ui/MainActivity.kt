@@ -202,16 +202,23 @@ class MainActivity : ThemedActivity(),
         val drawerRadius = resources.getDimension(R.dimen.drawer_corner_radius)
         drawerRoot.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(-drawerRadius.toInt(), 0, view.width, view.height, drawerRadius)
+                if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                    outline.setRoundRect(0, 0, view.width + drawerRadius.toInt(), view.height, drawerRadius)
+                } else {
+                    outline.setRoundRect(-drawerRadius.toInt(), 0, view.width, view.height, drawerRadius)
+                }
             }
         }
         drawerRoot.clipToOutline = true
         drawerRoot.elevation = dp(8).toFloat()
         if (drawerFactor != 1.0f) {
-            drawerSettingsButton.scaleX = drawerFactor
-            drawerSettingsButton.scaleY = drawerFactor
-            drawerAboutButton.scaleX = drawerFactor
-            drawerAboutButton.scaleY = drawerFactor
+            // Scale the contents before measurement so the buttons cannot overlap.
+            (drawerSettingsButton as com.google.android.material.button.MaterialButton).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * drawerFactor)
+                iconSize = (dp(24) * drawerFactor).toInt()
+            }
+            val inset = ((dp(48) - dp(24) * drawerFactor) / 2).toInt()
+            drawerAboutButton.setPadding(inset, inset, inset, inset)
         }
         navigation.setNavigationItemSelectedListener(this)
         rebuildDrawerItems()
@@ -840,7 +847,8 @@ class MainActivity : ThemedActivity(),
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), 0, dp(14), 0)
+                minimumHeight = rowHeight
+                setPadding(dp(14), dp(6), dp(14), dp(6))
                 isClickable = true
                 isFocusable = true
                 tag = item.itemId
@@ -849,7 +857,7 @@ class MainActivity : ThemedActivity(),
             }
             val rowParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                rowHeight,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginStart = dp(12)
                 marginEnd = dp(12)
@@ -873,8 +881,6 @@ class MainActivity : ThemedActivity(),
                 setTextColor(contentColor)
                 typeface = Typeface.create("sans-serif-medium", if (item.isChecked) Typeface.BOLD else Typeface.NORMAL)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
             }
             row.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = titleGap

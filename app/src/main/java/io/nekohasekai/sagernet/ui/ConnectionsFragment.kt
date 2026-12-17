@@ -436,7 +436,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             if (closedConnections.isEmpty()) return
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_clear_history)
-                .setMessage("确定要清空当前已记录的 ${closedConnections.size} 条历史连接吗？")
+                .setMessage(getString(R.string.msg_clear_history, closedConnections.size))
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     viewScope()?.launch(Dispatchers.IO) {
                         runCatching { service?.clearClosedConnections() }
@@ -459,8 +459,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
         if (filteredIds.isNotEmpty() && filteredIds.size < allActive.size) {
             val options = arrayOf(
-                "仅断开当前筛选的 ${filteredIds.size} 条连接",
-                "断开全部 ${allActive.size} 条活跃连接",
+                getString(R.string.msg_close_filtered, filteredIds.size),
+                getString(R.string.msg_close_active, allActive.size),
             )
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_close_all)
@@ -475,7 +475,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         } else {
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_close_all)
-                .setMessage("确定要断开当前全部 ${allActive.size} 条活跃连接吗？")
+                .setMessage(getString(R.string.msg_confirm_close, allActive.size))
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     closeAllActive(service)
                 }
@@ -541,7 +541,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             pkg = runCatching { pm.getPackagesForUid(uid)?.firstOrNull() }.getOrNull().orEmpty()
         }
         if (pkg.isEmpty()) {
-            val fallbackName = if (uid >= 0) "UID $uid" else "系统 / 本机内核"
+            val fallbackName = if (uid >= 0) "UID $uid" else getString(R.string.msg_system)
             return Triple(fallbackName, "", null)
         }
         appInfoCache[pkg]?.let { cached ->
@@ -615,7 +615,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             val isActive = obj.optBoolean("active", defaultActive)
             val network = obj.optString("network").ifBlank { "TCP" }.uppercase()
             val protocol = obj.optString("protocol").trim()
-            val rawHost = obj.optString("host").ifBlank { "未知目标" }
+            val rawHost = obj.optString("host").ifBlank { getString(R.string.msg_unknown_host) }
             val port = obj.optInt("port", 0)
             val fullHost = if (port > 0) {
                 if (rawHost.contains(":") && !rawHost.startsWith("[")) "[$rawHost]:$port" else "$rawHost:$port"
@@ -790,7 +790,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                             val inboundType = meta?.optString("type")?.trim().orEmpty().ifBlank { "tun" }
                             val rawHost = meta?.optString("host")?.takeIf { it.isNotBlank() }
                                 ?: meta?.optString("destinationIP")?.takeIf { it.isNotBlank() }
-                                ?: "未知目标"
+                                ?: getString(R.string.msg_unknown_host)
                             val port = meta?.optString("destinationPort")?.toIntOrNull() ?: 0
                             val fullHost = if (port > 0) {
                                 if (rawHost.contains(":") && !rawHost.startsWith("[")) "[$rawHost]:$port" else "$rawHost:$port"
@@ -1056,7 +1056,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         currentFiltered = sorted
 
         if (!DataStore.serviceState.started) {
-            tvEmpty.text = "VPN 未连接，连接后即可实时查看分流连接"
+            tvEmpty.text = getString(R.string.msg_vpn_off)
         } else if (showClosed) {
             tvEmpty.setText(R.string.connections_history_empty)
         } else {
@@ -1074,15 +1074,15 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             } else {
                 0L
             }
-            return if (durSec > 0L) "已关闭 · ${durSec}s" else "已关闭"
+            return if (durSec > 0L) getString(R.string.msg_closed_seconds, durSec) else getString(R.string.dashboard_tab_closed)
         }
-        if (item.startMs <= 0L) return "刚刚"
+        if (item.startMs <= 0L) return getString(R.string.strategy_time_just_now)
         val diffSec = ((now - item.startMs) / 1000L).coerceAtLeast(0L)
         return when {
-            diffSec < 5L -> "刚刚"
-            diffSec < 60L -> "${diffSec} 秒前"
-            diffSec < 3600L -> "${diffSec / 60L} 分钟前"
-            else -> "${diffSec / 3600L} 小时前"
+            diffSec < 5L -> getString(R.string.strategy_time_just_now)
+            diffSec < 60L -> getString(R.string.msg_seconds_ago, diffSec)
+            diffSec < 3600L -> getString(R.string.msg_minutes_ago, diffSec / 60L)
+            else -> getString(R.string.msg_hours_ago, diffSec / 3600L)
         }
     }
 
@@ -1172,7 +1172,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             val safeCtx = context ?: return
 
             detailId.text = item.id
-            detailStatus.text = if (item.active) "活跃连接" else "已关闭"
+            detailStatus.text = if (item.active) getString(R.string.msg_active) else getString(R.string.dashboard_tab_closed)
             detailStatus.setTextColor(if (item.active) COLOR_GREEN else resolveSecondaryTextColor())
 
             val typeLabel = buildString {
@@ -1268,23 +1268,23 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                 detailProxyHopsContainer.addView(card)
             }
 
-            addHopCard("入站：${item.inboundType.ifBlank { "tun" }}", "协议：${item.network}${if (item.protocol.isNotBlank()) " / ${item.protocol}" else ""}", false)
+            addHopCard(getString(R.string.msg_inbound, item.inboundType.ifBlank { "tun" }), getString(R.string.msg_protocol, item.network, if (item.protocol.isNotBlank()) " / ${item.protocol}" else ""), false)
             item.chainsList.forEachIndexed { idx, hop ->
                 val isLast = idx == item.chainsList.lastIndex
                 val sub = if (isLast && item.outboundType.isNotBlank()) {
-                    "最终出站 · 协议类型：${item.outboundType.uppercase()}"
+                    getString(R.string.msg_final_type, item.outboundType.uppercase())
                 } else if (isLast) {
-                    "最终出站"
+                    getString(R.string.msg_final_out)
                 } else {
-                    "策略组 / 中继路由第 ${idx + 1} 跳"
+                    getString(R.string.msg_relay_hop, idx + 1)
                 }
                 addHopCard("↳ $hop", sub, isLast)
             }
 
             detailProxyTrafficSummary.text =
-                "实时速度：▼ ${Formatter.formatFileSize(safeCtx, item.downloadSpeed)}/s  " +
+                getString(R.string.msg_live_rate, Formatter.formatFileSize(safeCtx, item.downloadSpeed)) + "  " +
                     "▲ ${Formatter.formatFileSize(safeCtx, item.uploadSpeed)}/s  ·  " +
-                    "累计：▼ ${Formatter.formatFileSize(safeCtx, item.download)}  " +
+                    getString(R.string.msg_total_data, Formatter.formatFileSize(safeCtx, item.download)) + "  " +
                     "▲ ${Formatter.formatFileSize(safeCtx, item.upload)}"
 
             // Tab 3: Raw JSON
@@ -1295,12 +1295,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             // Trigger on-demand geo lookup once per destination IP
             val destIp = item.destinationIp
             if (destIp.isBlank()) {
-                detailGeoIpAsn.text = "暂无解析 IP 归属信息"
+                detailGeoIpAsn.text = getString(R.string.msg_no_geo)
                 detailGeoLocation.isVisible = false
                 detailGeoOrg.isVisible = false
             } else if (geoLoadedForIp != destIp) {
                 geoLoadedForIp = destIp
-                detailGeoIpAsn.text = "$destIp（正在查询归属信息...）"
+                detailGeoIpAsn.text = getString(R.string.msg_geo_loading, destIp)
                 detailGeoLocation.isVisible = false
                 detailGeoOrg.isVisible = false
                 viewScope()?.launch {
@@ -1308,12 +1308,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                     if (!isAdded || !dialog.isShowing || currentItem.destinationIp != destIp) return@launch
                     if (geo == null) {
                         detailGeoIpAsn.text = destIp
-                        detailGeoLocation.text = "归属查询超时或暂不可用"
+                        detailGeoLocation.text = getString(R.string.msg_geo_timeout)
                         detailGeoLocation.isVisible = true
                         detailGeoOrg.isVisible = false
                     } else {
                         detailGeoIpAsn.text = if (geo.asn.isNotBlank()) "${geo.ip} (${geo.asn})" else geo.ip
-                        detailGeoLocation.text = geo.location
+                        detailGeoLocation.text = ctx.ipLabel(geo.location)
                         detailGeoLocation.isVisible = geo.location.isNotBlank()
                         detailGeoOrg.text = geo.org
                         detailGeoOrg.isVisible = geo.org.isNotBlank()
@@ -1350,22 +1350,22 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
         btnCopy.setOnClickListener {
             val copyItems = linkedMapOf<String, String>()
-            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != "未知目标") {
-                copyItems["主机地址 (${currentItem.host})"] = currentItem.rawHost
+            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != getString(R.string.msg_unknown_host)) {
+                copyItems[getString(R.string.msg_copy_host, currentItem.host)] = currentItem.rawHost
             }
             if (currentItem.destinationIp.isNotBlank()) {
-                copyItems["目标 IP (${currentItem.destinationIp})"] = currentItem.destinationIp
+                copyItems[getString(R.string.msg_copy_ip, currentItem.destinationIp)] = currentItem.destinationIp
             }
             if (currentItem.packageName.isNotBlank()) {
-                copyItems["应用包名 (${currentItem.packageName})"] = currentItem.packageName
+                copyItems[getString(R.string.msg_copy_package, currentItem.packageName)] = currentItem.packageName
             }
             if (currentItem.rule.isNotBlank()) {
-                copyItems["命中规则"] = currentItem.rule
+                copyItems[getString(R.string.msg_matched_rule)] = currentItem.rule
             }
             if (currentItem.chainsDisplay.isNotBlank()) {
-                copyItems["代理链路"] = currentItem.chainsDisplay
+                copyItems[getString(R.string.msg_copy_chain)] = currentItem.chainsDisplay
             }
-            copyItems["连接 ID"] = currentItem.id
+            copyItems[getString(R.string.msg_copy_id)] = currentItem.id
             val labels = copyItems.keys.toTypedArray()
             val values = copyItems.values.toTypedArray()
             MaterialAlertDialogBuilder(ctx)
@@ -1379,29 +1379,29 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
         btnCreateRule.setOnClickListener {
             val ruleChoices = ArrayList<Pair<String, Intent>>()
-            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != "未知目标" && !currentItem.rawHost.isIpAddress()) {
+            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != getString(R.string.msg_unknown_host) && !currentItem.rawHost.isIpAddress()) {
                 ruleChoices.add(
-                    "按域名创建：${currentItem.rawHost}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_domain, currentItem.rawHost) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_DOMAIN, currentItem.rawHost)
                     }
                 )
             }
             if (currentItem.destinationIp.isNotBlank() && currentItem.destinationIp.isIpAddress()) {
                 ruleChoices.add(
-                    "按目标 IP 创建：${currentItem.destinationIp}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_ip, currentItem.destinationIp) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_IP, currentItem.destinationIp)
                     }
                 )
             }
             if (currentItem.packageName.isNotBlank()) {
                 ruleChoices.add(
-                    "按应用创建：${currentItem.appName}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_app, currentItem.appName) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_PACKAGE_NAME, currentItem.packageName)
                     }
                 )
             }
             if (ruleChoices.isEmpty()) {
-                Toast.makeText(ctx, "该连接无可预填的规则条件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, getString(R.string.msg_empty_rule), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val labels = ruleChoices.map { it.first }.toTypedArray()

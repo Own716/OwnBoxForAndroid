@@ -20,7 +20,6 @@ import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutNetworkBinding
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.BackupHelper
@@ -34,7 +33,7 @@ import moe.matsuri.nb4a.utils.SendLog
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
     private var moreExpanded = false
 
-    override fun name0() = app.getString(R.string.tools_network)
+    override val nameRes = R.string.tools_network
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

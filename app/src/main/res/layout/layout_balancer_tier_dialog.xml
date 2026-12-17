@@ -36,7 +36,7 @@
         android:text="@string/node_filter_tier"
         app:icon="@drawable/ic_baseline_filter_list_24" />
 
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.AdaptiveActionRow
         android:id="@+id/tier_move_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -48,18 +48,22 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tier_move_up"
             style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:singleLine="false"
             android:layout_height="wrap_content"
             android:text="@string/balancer_tier_move_up" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tier_move_down"
             style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:singleLine="false"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/balancer_tier_move_down" />
 
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
 </LinearLayout>

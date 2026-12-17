@@ -149,7 +149,7 @@ class NodeSelectDialogActivity : AppCompatActivity() {
             val isSelected = item.id == DataStore.selectedProxy
 
             holder.name.text = item.displayName()
-            holder.type.text = item.displayType()
+            holder.type.text = item.typeLabel(holder.type.context)
 
             if (item.ping > 0) {
                 val color = when {

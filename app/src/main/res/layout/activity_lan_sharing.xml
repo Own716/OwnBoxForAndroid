@@ -208,30 +208,34 @@
                                 android:src="@drawable/ic_hardware_router"
                                 app:tint="?android:attr/textColorSecondary" />
 
-                            <TextView
+                            <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="16dp"
-                                android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
-                                android:maxLines="2"
-                                android:ellipsize="end"
-                                android:text="@string/lan_sharing_hotspot_ip"
-                                android:textAppearance="?attr/textAppearanceSubtitle1"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical">
 
-                            <TextView
-                                android:id="@+id/badge_hotspot_status"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_doc_badge"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="3dp"
-                                android:text="@string/lan_sharing_hotspot_detected"
-                                android:textAppearance="?attr/textAppearanceCaption"
-                                android:textColor="?attr/colorPrimary"
-                                android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/lan_sharing_hotspot_ip"
+                                    android:textAppearance="?attr/textAppearanceSubtitle1"
+                                    android:textStyle="bold" />
 
+                                <TextView
+                                    android:id="@+id/badge_hotspot_status"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/bg_doc_badge"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="3dp"
+                                    android:text="@string/lan_sharing_hotspot_detected"
+                                    android:textAppearance="?attr/textAppearanceCaption"
+                                    android:textColor="?attr/colorPrimary"
+                                    android:textStyle="bold" />
+
+                            </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
                         </LinearLayout>
 
                         <TextView
@@ -246,7 +250,7 @@
                             android:textColor="?android:attr/textColorSecondary" />
 
                         <!-- 主机名与端口 分开展示与复制 -->
-                        <LinearLayout
+                        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="40dp"
@@ -282,7 +286,10 @@
                                 android:id="@+id/btn_copy_hotspot_ip"
                                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
-                                android:layout_height="36dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="40dp"
+                                android:singleLine="false"
+                                android:textAllCaps="false"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
@@ -293,9 +300,9 @@
                                 app:iconSize="14dp"
                                 app:strokeColor="@color/card_stroke" />
 
-                        </LinearLayout>
+                        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
-                        <LinearLayout
+                        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="40dp"
@@ -331,7 +338,10 @@
                                 android:id="@+id/btn_copy_hotspot_port"
                                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
-                                android:layout_height="36dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="40dp"
+                                android:singleLine="false"
+                                android:textAllCaps="false"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
@@ -342,7 +352,7 @@
                                 app:iconSize="14dp"
                                 app:strokeColor="@color/card_stroke" />
 
-                        </LinearLayout>
+                        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
                     </LinearLayout>
 
@@ -375,30 +385,34 @@
                                 android:src="@drawable/ic_clover_connected"
                                 app:tint="?android:attr/textColorSecondary" />
 
-                            <TextView
+                            <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="16dp"
-                                android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
-                                android:maxLines="2"
-                                android:ellipsize="end"
-                                android:text="@string/lan_sharing_wifi_ip"
-                                android:textAppearance="?attr/textAppearanceSubtitle1"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical">
 
-                            <TextView
-                                android:id="@+id/badge_wifi_status"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_doc_badge"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="3dp"
-                                android:text="@string/lan_sharing_wifi_detected"
-                                android:textAppearance="?attr/textAppearanceCaption"
-                                android:textColor="?attr/colorPrimary"
-                                android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/lan_sharing_wifi_ip"
+                                    android:textAppearance="?attr/textAppearanceSubtitle1"
+                                    android:textStyle="bold" />
 
+                                <TextView
+                                    android:id="@+id/badge_wifi_status"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/bg_doc_badge"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="3dp"
+                                    android:text="@string/lan_sharing_wifi_detected"
+                                    android:textAppearance="?attr/textAppearanceCaption"
+                                    android:textColor="?attr/colorPrimary"
+                                    android:textStyle="bold" />
+
+                            </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
                         </LinearLayout>
 
                         <TextView
@@ -413,7 +427,7 @@
                             android:textColor="?android:attr/textColorSecondary" />
 
                         <!-- 主机名与端口 分开展示与复制 -->
-                        <LinearLayout
+                        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="40dp"
@@ -449,7 +463,10 @@
                                 android:id="@+id/btn_copy_wifi_ip"
                                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
-                                android:layout_height="36dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="40dp"
+                                android:singleLine="false"
+                                android:textAllCaps="false"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
@@ -460,9 +477,9 @@
                                 app:iconSize="14dp"
                                 app:strokeColor="@color/card_stroke" />
 
-                        </LinearLayout>
+                        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
-                        <LinearLayout
+                        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="40dp"
@@ -498,7 +515,10 @@
                                 android:id="@+id/btn_copy_wifi_port"
                                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
-                                android:layout_height="36dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="40dp"
+                                android:singleLine="false"
+                                android:textAllCaps="false"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:paddingHorizontal="12dp"
@@ -509,7 +529,7 @@
                                 app:iconSize="14dp"
                                 app:strokeColor="@color/card_stroke" />
 
-                        </LinearLayout>
+                        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
                     </LinearLayout>
 
@@ -584,25 +604,32 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
+                <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/lan_sharing_devices_category"
-                    android:textAppearance="?attr/textAppearanceSubtitle1"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical">
 
-                <TextView
-                    android:id="@+id/badge_devices_count"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_chip_rounded"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="3dp"
-                    android:text="@string/lan_sharing_no_devices"
-                    android:textAppearance="?attr/textAppearanceCaption"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/lan_sharing_devices_category"
+                        android:textAppearance="?attr/textAppearanceSubtitle1"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/badge_devices_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_chip_rounded"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:text="@string/lan_sharing_no_devices"
+                        android:textAppearance="?attr/textAppearanceCaption"
+                        android:textColor="?android:attr/textColorSecondary" />
+                </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
                 <ImageView
                     android:id="@+id/btn_refresh_devices"

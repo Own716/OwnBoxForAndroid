@@ -333,6 +333,33 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         return true
     }
 
+    // Translate the original built-in labels for display only. Never rename stored rules.
+    private fun ruleTitle(rule: RuleEntity): String {
+        val title = rule.displayName()
+        val key = when {
+            rule.protocol == "quic" && rule.network == "udp" -> R.string.route_opt_block_quic
+            rule.ruleset == "geosite-category-ads-all" -> R.string.route_opt_block_ads
+            "com.android.vending" in rule.packages && "domain:googleapis.cn" in rule.domains -> R.string.route_play_store
+            rule.domains in setOf("geosite:cn", "geosite:ir", "geosite:ru") -> R.string.route_bypass_domain
+            rule.ip in setOf("geoip:cn", "geoip:ir", "geoip:ru") -> R.string.route_bypass_ip
+            else -> return title
+        }
+        val code = when (key) {
+            R.string.route_play_store -> "CN"
+            R.string.route_bypass_domain -> rule.domains.substringAfter(':').uppercase()
+            R.string.route_bypass_ip -> rule.ip.substringAfter(':').uppercase()
+            else -> return if (title == app.getString(key)) getString(key) else title
+        }
+        val original = when (code) {
+            "CN" -> "中国"
+            "IR" -> "Iran"
+            else -> "Russia"
+        }
+        if (title != app.getString(key, original)) return title
+        val country = java.util.Locale("", code).getDisplayCountry(resources.configuration.locales[0])
+        return getString(key, country)
+    }
+
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
@@ -478,9 +505,14 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
             fun bind(ruleEntity: RuleEntity) {
                 rule = ruleEntity
-                profileName.text = rule.displayName()
+                profileName.text = ruleTitle(rule)
                 profileType.text = rule.mkSummary()
-                routeOutbound.text = rule.displayOutbound()
+                routeOutbound.text = when (rule.outbound) {
+                    0L -> getString(R.string.route_proxy)
+                    -1L -> getString(R.string.route_bypass)
+                    -2L -> getString(R.string.route_block)
+                    else -> rule.displayOutbound()
+                }
 
                 // 根据路由类型设置文字颜色
                 val colorRes = when {

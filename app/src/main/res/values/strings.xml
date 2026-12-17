@@ -86,9 +86,9 @@
     <string name="group_status_empty">Empty group</string>
     <string name="group_status_empty_subscription">Not updated yet</string>
     <string name="group_status_proxies">%d Proxies</string>
-    <string name="group_status_proxies_subscription">%d Proxies | Updated on %s</string>
+    <string name="group_status_proxies_subscription">%1$d Proxies | Updated on %2$s</string>
     <string name="group_no_difference">%s: No difference</string>
-    <string name="group_updated">%s: Updated %d proxies</string>
+    <string name="group_updated">%1$s: Updated %2$d proxies</string>
     <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
     <string name="group_delete_confirm_prompt">Are you sure you want to remove this group?</string>
@@ -148,7 +148,7 @@
     <string name="lan_sharing_auth_enabled">Auth Enabled</string>
     <string name="lan_sharing_not_detected">Not detected</string>
     <string name="lan_sharing_devices_category">Active Clients</string>
-    <string name="lan_sharing_no_devices">No devices are currently using proxy</string>
+    <string name="lan_sharing_no_devices">No devices</string>
     <string name="lan_sharing_devices_count">%1$d device(s) active</string>
     <string name="lan_sharing_no_devices_hint">Configure proxy host and port on another device on the same hotspot or Wi-Fi. Active connections will appear here in real-time.</string>
     <string name="lan_sharing_device_hotspot">Hotspot Client</string>
@@ -181,7 +181,7 @@
     <string name="general_settings">App Settings</string>
     <string name="require_http">Enable HTTP inbound</string>
     <string name="cag_ws">WebSocket Settings</string>
-    <string name="ws_max_early_data" translatable="false">Max early data</string>
+    <string name="ws_max_early_data">Max early data</string>
     <string name="ws_browser_forwarding">Browser Forwarding</string>
     <string name="ws_browser_forwarding_sum">Forward corresponding WebSockets through the browser.</string>
     <string name="speed_interval">Speed Notification Update Interval</string>
@@ -328,9 +328,7 @@
     <string name="domain_strategy">Domain Resolution Strategy</string>
     <string name="traffic_sniffing">Enable Traffic Sniffing</string>
     <string name="enable_mux">Enable Multiplexer</string>
-    <string name="mux_sum">Mux is designed to reduce TCP handshake latency, not to increase
-        connection throughput. Using Mux to watch videos, download or speed test is usually counter
-        productive. If the server does not support it, you will not be able to access the Internet.</string>
+    <string name="mux_sum">Mux reduces TCP handshake time. It can slow video, downloads and speed tests. The connection fails if the server lacks Mux support.</string>
     <string name="mux_concurrency">Max Streams</string>
     <string name="mux_mode">Mode</string>
     <string name="mux_mode_max_streams">Max Streams</string>
@@ -350,7 +348,7 @@
     <string name="invert_selections">Invert selections</string>
     <string name="clear_selections">Clear selections</string>
     <string name="bypass_apps">Bypass</string>
-    <string name="show_system_apps">Show system apps</string>
+    <string name="show_system_apps">System apps</string>
     <string name="auto_connect">Auto Connect</string>
     <string name="auto_connect_summary">Enable proxy on startup/app update if it was running before</string>
     <string name="direct_boot_aware">Allow Toggling in Lock Screen</string>
@@ -591,14 +589,14 @@
     <string name="ua_updated_toast">Subscription User-Agent updated</string>
     <string name="confirm">Confirm</string>
     <string name="missing_plugin">Missing Plugin</string>
-    <string name="profile_requiring_plugin">Profile %s requires the %s plugin to be installed, but
+    <string name="profile_requiring_plugin">Profile %1$s requires the %2$s plugin to be installed, but
         it was not found.</string>
     <string name="action_learn_more">LEARN MORE</string>
     <string name="action_download">DOWNLOAD</string>
     <string name="install_from_play_store">Install from Play Store</string>
     <string name="install_from_fdroid">Install from F-Droid</string>
     <string name="download">Download</string>
-    <string name="ooc_subscription_token" translatable="false">OOCv1 API Token</string>
+    <string name="ooc_subscription_token">OOCv1 API Token</string>
     <string name="ooc_subscription_token_invalid">Invalid OOCv1 Token</string>
     <string name="update_subscription_warning">Proxy is not connected, are you sure you want to
         continue updating?</string>
@@ -613,7 +611,7 @@
     <string name="server_dns_subscription_sum">Optional DNS used only to resolve server domains in this subscription. Leave empty to use the default behavior. Accepts https://, tls://, quic:// or host[:port].</string>
     <string name="server_dns_invalid">Invalid custom server DNS. Use https://, tls://, quic:// or host[:port], or leave empty.</string>
     <string name="subscription_used">%s Used</string>
-    <string name="subscription_traffic">%s Used / %s Remaining</string>
+    <string name="subscription_traffic">%1$s Used / %2$s Remaining</string>
     <string name="subscription_expire">Expire: %s</string>
     <string name="subscription_import">Import subscription</string>
     <string name="subscription_import_message">Confirm you want to import subscription %s? If you
@@ -640,15 +638,15 @@
     <string name="group_order_origin">Origin</string>
     <string name="group_order_by_name">By Name</string>
     <string name="group_order_by_delay">By Delay</string>
-    <string name="plugin_exists_but_on_shit_system">Profile %s requires the %s plugin, but your
+    <string name="plugin_exists_but_on_shit_system">Profile %1$s requires the %2$s plugin, but your
         proprietary equipment vendor (usually surveillance capital giants and malware maker)
         tampered with your Android, making the plugin unusable.</string>
 
     <string name="shadowsocks_plugin_simple_obfs">Simple Obfs (Shadowsocks Android Plugin)</string>
     <string name="shadowsocks_plugin_v2ray">V2Ray (Shadowsocks Android Plugin)</string>
 
-    <string name="traffic_uplink" translatable="false">%s | %s/s ↑</string>
-    <string name="traffic_downlink" translatable="false">%s | %s/s ↓</string>
+    <string name="traffic_uplink" translatable="false">%1$s | %2$s/s ↑</string>
+    <string name="traffic_downlink" translatable="false">%1$s | %2$s/s ↓</string>
 
     <string name="traffic_uplink_total" translatable="false">%s ↑</string>
     <string name="traffic_downlink_total" translatable="false">%s ↓</string>
@@ -753,9 +751,9 @@
 
     <string name="pinned_certchain_sha256">Pinned Certificate SHA256</string>
 
-    <string name="please_update">Your APP is too old (%s). And will stop working at %s. Please
+    <string name="please_update">Your APP is too old (%1$s). And will stop working at %2$s. Please
         update!</string>
-    <string name="please_update_force">Your APP is too old (%s). And has been stopped working at %s.
+    <string name="please_update_force">Your APP is too old (%1$s). And has been stopped working at %2$s.
         Please update!</string>
     <string name="connection_test_delete_unavailable">Clear unavailable</string>
     <string name="hide_unavailable_profiles">Automatically hide unavailable profiles</string>
@@ -779,7 +777,7 @@
     <string name="dashboard_preset_zashboard">Zashboard (Modern &amp; Recommended)</string>
     <string name="dashboard_preset_yacd">Built-in Yacd (Offline &amp; Fast)</string>
     <string name="dashboard_preset_custom">Custom URL (Input or Paste)</string>
-    <string name="dashboard_url_hint">Dashboard URL (HTTP / HTTPS)</string>
+    <string name="dashboard_url_hint">Panel URL</string>
     <string name="dashboard_url_tips">Supports any Clash API compatible web dashboard. Mixed content is enabled for seamless local core connection.</string>
     <string name="dashboard_reset_default">Reset Default</string>
     <string name="dashboard_switched_toast">Dashboard updated and reloaded</string>
@@ -794,7 +792,7 @@
     <string name="dashboard_manage_title">Sing-box Dashboards</string>
     <string name="dashboard_add_title">Add Custom Dashboard</string>
     <string name="dashboard_edit_title">Edit Dashboard</string>
-    <string name="dashboard_name_hint">Dashboard Name (e.g. MetaCubeXD)</string>
+    <string name="dashboard_name_hint">Panel name</string>
     <string name="dashboard_test_btn">Test Connection</string>
     <string name="dashboard_testing">Testing connection...</string>
     <string name="dashboard_delete_confirm">Are you sure you want to delete this dashboard?</string>
@@ -834,10 +832,10 @@
     <string name="sniff_routing">Sniff result for routing</string>
     <string name="sniff_override">Sniff result for destination</string>
     <string name="resolve_server">Resolve the server address according to the IPv6 policy</string>
-    <string name="auto_select_proxy_apps">Auto select proxy apps</string>
+    <string name="auto_select_proxy_apps">Auto-select proxy apps</string>
     <string name="auto_select_proxy_apps_message">Auto select proxy apps, this will clear your
         current selection.</string>
-    <string name="auto_select_bypass_apps">Auto select bypass apps</string>
+    <string name="auto_select_bypass_apps">Auto-select bypass apps</string>
     <string name="auto_select_action_replace">Replace</string>
     <string name="auto_select_action_append">Append</string>
     <string name="auto_select_opt_intl_browsers">International browsers &amp; variants (Chrome, Edge, Canary, Firefox…)</string>
@@ -893,7 +891,7 @@
     <string name="webdav_create_dir_failed">Failed to create or access backup directory</string>
     <string name="global_mode">Global Mode</string>
     <string name="global_mode_summary">Bypass all routing rules and proxy all traffic through current node</string>
-    <string name="mux_preference">Mulitplex</string>
+    <string name="mux_preference">Multiplex</string>
     <string name="padding">Padding</string>
     <string name="network_change_reset_connections">Reset outbound connections when network changes</string>
     <string name="wake_reset_connections">Reset outbound connections when device wake from sleep</string>
@@ -953,7 +951,7 @@
     <string name="wireguard_persistent_keepalive">Persistent keepalive interval</string>
 
     <!-- Custom Icon Pack -->
-    <string name="custom_icon">Custom Icon</string>
+    <string name="custom_icon">Icons</string>
     <string name="custom_icon_import">Import Icon Pack</string>
     <string name="custom_icon_reset">Reset to Default</string>
     <string name="custom_icon_preview_shortcut">Shortcut Icon</string>
@@ -1027,7 +1025,7 @@
     <string name="ui_settings">User Interface Settings</string>
     <string name="vpn_settings">VPN Settings</string>
     <string name="core_settings">Core Settings</string>
-    <string name="mode_and_inbound_settings">Mode &amp; Inbound Settings</string>
+    <string name="mode_and_inbound_settings">Mode &amp; Inbound</string>
     <string name="dns_settings">DNS Settings</string>
     <string name="observatory_settings">Connectivity Check</string>
     <string name="advanced_settings">Advanced Settings</string>
@@ -1826,7 +1824,7 @@
     <string name="motion_step_3">Lv.3</string>
     <string name="motion_step_4">Lv.4</string>
     <string name="motion_step_5">Lv.5</string>
-    <string name="select_search_nodes_hint">Search node name (e.g. GP, Japan, JP 01)</string>
+    <string name="select_search_nodes_hint">Search by node name</string>
     <string name="select_hide_unavailable">Hide unavailable</string>
     <string name="select_matched_count">%d nodes</string>
     <string name="select_all_current">Select all (%d)</string>
@@ -1849,7 +1847,7 @@
     <string name="toolbox_traceroute_summary">Probe hop-by-hop direct network path, latency, and packet loss</string>
     <string name="toolbox_dns_query">DNS Query</string>
     <string name="toolbox_dns_query_summary">Resolve domains via active rules, system DNS, or custom servers</string>
-    <string name="toolbox_target_hint">Target host or IP</string>
+    <string name="toolbox_target_hint">IP / host</string>
     <string name="toolbox_protocol_label">Protocol</string>
     <string name="toolbox_port_hint">Port</string>
     <string name="toolbox_count_hint">Count</string>
@@ -1861,9 +1859,9 @@
     <string name="toolbox_dns_domain_hint">Domain name</string>
     <string name="toolbox_dns_record_type">Record type</string>
     <string name="toolbox_dns_mode">Resolution mode</string>
-    <string name="toolbox_dns_mode_follow">Follow rules</string>
-    <string name="toolbox_dns_mode_system">System DNS</string>
-    <string name="toolbox_dns_mode_custom">Custom server</string>
+    <string name="toolbox_dns_mode_follow">By rules</string>
+    <string name="toolbox_dns_mode_system">System</string>
+    <string name="toolbox_dns_mode_custom">Custom</string>
     <string name="toolbox_dns_server_hint">DNS server (IP, udp://, tcp://, tls://, https://, quic://)</string>
     <string name="toolbox_direct_bypass_vpn">Direct (bypass proxy)</string>
     <string name="toolbox_dns_query_btn">Query</string>
@@ -1966,7 +1964,7 @@
     <string name="toolbox_speed_error_blocked">Server blocked or unreachable from current path</string>
     <string name="toolbox_iperf_role_client">Client</string>
     <string name="toolbox_iperf_role_server">Server</string>
-    <string name="toolbox_iperf_host_hint">Target LAN IP or host</string>
+    <string name="toolbox_iperf_host_hint">IP / host</string>
     <string name="toolbox_iperf_dir_up">Upload</string>
     <string name="toolbox_iperf_dir_down">Download</string>
     <string name="toolbox_iperf_bw_label">Rate</string>
@@ -2021,7 +2019,7 @@
 
     <string name="toolbox_ip_lookup">IP Lookup</string>
     <string name="toolbox_ip_lookup_summary">Inspect current proxy/direct exit IPs, domain resolution, ASN and risk score</string>
-    <string name="toolbox_ip_lookup_hint">Enter IP, domain or URL…</string>
+    <string name="toolbox_ip_lookup_hint">IP, domain or URL</string>
     <string name="toolbox_ip_lookup_search_btn">Lookup</string>
     <string name="toolbox_ip_lookup_mine">My Network</string>
     <string name="toolbox_ip_lookup_proxy_exit">Proxy Exit</string>
@@ -2051,7 +2049,7 @@
     <string name="toolbox_route_trace_summary">Inspect step-by-step routing and DNS rule matching with final outbound chain</string>
     <string name="toolbox_route_trace_tab_route">Route Trace</string>
     <string name="toolbox_route_trace_tab_dns">DNS Trace</string>
-    <string name="toolbox_route_trace_hint">Enter target domain, IP or URL…</string>
+    <string name="toolbox_route_trace_hint">IP, domain or URL</string>
     <string name="toolbox_route_trace_proto_port">Protocol &amp; Port</string>
     <string name="toolbox_route_trace_hero_empty">Enter a target and tap the arrow on the right</string>
     <string name="toolbox_route_trace_hero_sub_empty">Shows which routing rule matches and the resolved outbound chain</string>
@@ -2153,7 +2151,7 @@
     <string name="toolbox_age_apply_encrypt">Use in Encrypt</string>
     <string name="toolbox_age_apply_decrypt">Use in Decrypt</string>
     <string name="toolbox_age_local_notice">All operations run locally; keys are never uploaded or stored.</string>
-    <string name="toolbox_age_secret_hint">Enter or generate AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_secret_hint">AGE-SECRET-KEY-…</string>
     <string name="toolbox_age_public_hint">Derived or generated age1… public key</string>
     <string name="toolbox_age_pick_file_btn">File</string>
 

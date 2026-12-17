@@ -41,9 +41,9 @@
     <string name="group_status_empty">空</string>
     <string name="group_status_empty_subscription">从未更新</string>
     <string name="group_status_proxies">%d 个配置</string>
-    <string name="group_status_proxies_subscription">%d 个配置 | 更新于 %s</string>
+    <string name="group_status_proxies_subscription">%1$d 个配置 | 更新于 %2$s</string>
     <string name="group_no_difference">%s: 没有变化</string>
-    <string name="group_updated">%s: 更新了 %d 个节点</string>
+    <string name="group_updated">%1$s: 更新了 %2$d 个节点</string>
     <string name="group_show_diff">变化</string>
     <string name="group_delete_confirm_prompt">您确定要删除这个分组吗\?</string>
     <string name="group_delete_confirm_detail">确定要删除分组“%1$s”（共 %2$d 个节点）吗\?</string>
@@ -103,7 +103,7 @@
     <string name="lan_sharing_auth_enabled">已开启认证</string>
     <string name="lan_sharing_not_detected">未检测到</string>
     <string name="lan_sharing_devices_category">正在使用代理</string>
-    <string name="lan_sharing_no_devices">暂无设备正在使用代理</string>
+    <string name="lan_sharing_no_devices">暂无设备</string>
     <string name="lan_sharing_devices_count">%1$d 台设备正在使用</string>
     <string name="lan_sharing_no_devices_hint">请在连接热点或同一 Wi-Fi 的其他设备上设置代理主机与端口，发起网络请求后将在此实时显示</string>
     <string name="lan_sharing_device_hotspot">热点客户端</string>
@@ -461,7 +461,7 @@
     <string name="ua_updated_toast">已更新默认订阅 User-Agent</string>
     <string name="confirm">确认</string>
     <string name="missing_plugin">缺少插件</string>
-    <string name="profile_requiring_plugin">配置 %s 需要插件 %s, 但找不到.</string>
+    <string name="profile_requiring_plugin">配置 %1$s 需要插件 %2$s, 但找不到.</string>
     <string name="action_learn_more">了解更多</string>
     <string name="action_download">下载</string>
     <string name="install_from_play_store">从 Play Store 安装</string>
@@ -476,7 +476,7 @@
     <string name="update_subscription_warning">代理未连接, 您确定要继续更新吗\?</string>
     <string name="group_filter">筛选</string>
     <string name="subscription_used">已用 %s</string>
-    <string name="subscription_traffic">已用 %s / 剩余 %s</string>
+    <string name="subscription_traffic">已用 %1$s / 剩余 %2$s</string>
     <string name="subscription_import">导入订阅</string>
     <string name="subscription_import_message">确认要导入订阅 %s？如果来源不可信, 您的 IP 和行为将被泄露.</string>
     <string name="profile_import">导入配置</string>
@@ -513,8 +513,8 @@
     <string name="group_order_origin">原始</string>
     <string name="group_order_by_name">以名称</string>
     <string name="group_order_by_delay">以延时</string>
-    <string name="plugin_exists_but_on_shit_system">配置 %s 需要插件
-        %s，但你的专有设备供应商（通常也是监视资本主义巨头和恶意软件制造商）篡改了你的安卓系统，使该插件无法使用。</string>
+    <string name="plugin_exists_but_on_shit_system">配置 %1$s 需要插件
+        %2$s，但你的专有设备供应商（通常也是监视资本主义巨头和恶意软件制造商）篡改了你的安卓系统，使该插件无法使用。</string>
     <string name="shadowsocks_plugin_v2ray">V2Ray （Shadowsocks Android 插件）</string>
     <string name="shadowsocks_plugin_simple_obfs">Simple Obfs （Shadowsocks Android 插件）</string>
     <string name="menu_traffic">流量</string>
@@ -584,8 +584,8 @@
     <string name="backup_import_throne_desktop_summary">从 Throne 电脑版 .thrbackup 导入配置档、路由与设置（忽略自定义图标）。勾选的类别将覆盖本地现有数据。</string>
     <string name="action_copy">复制</string>
     <string name="action_open">打开</string>
-    <string name="please_update">您的 APP (%s) 太旧了喵，%s 再不更新就没的用了喵～</string>
-    <string name="please_update_force">您的 APP (%s) 版本过旧，已于 %s 停止工作，请立即升级。</string>
+    <string name="please_update">您的 APP (%1$s) 太旧了喵，%2$s 再不更新就没的用了喵～</string>
+    <string name="please_update_force">您的 APP (%1$s) 版本过旧，已于 %2$s 停止工作，请立即升级。</string>
     <string name="connection_test_delete_unavailable">清理不可用配置</string>
     <string name="hide_unavailable_profiles">自动隐藏失效配置</string>
     <string name="hide_unavailable_profiles_sum">测速失败的配置会隐藏，仍参加下次全组测速，测通后自动恢复。</string>
@@ -624,7 +624,7 @@
     <string name="dashboard_preset_zashboard">Zashboard (现代推荐 · 界面精美)</string>
     <string name="dashboard_preset_yacd">内置 Yacd (官方离线 · 极速轻量)</string>
     <string name="dashboard_preset_custom">自定义链接 (手动输入或粘贴)</string>
-    <string name="dashboard_url_hint">仪表盘 URL (HTTP / HTTPS)</string>
+    <string name="dashboard_url_hint">面板网址</string>
     <string name="dashboard_url_tips">支持输入任意兼容 Clash API 的 Web 仪表盘。已放行混合协议与跨域，打开即自动连接本地内核。</string>
     <string name="dashboard_reset_default">重置默认</string>
     <string name="dashboard_switched_toast">已切换仪表盘并重新加载</string>
@@ -639,7 +639,7 @@
     <string name="dashboard_manage_title">Sing-box 仪表盘管理</string>
     <string name="dashboard_add_title">添加自定义仪表盘</string>
     <string name="dashboard_edit_title">编辑仪表盘</string>
-    <string name="dashboard_name_hint">仪表盘名称 (例如: 自建 Zashboard / MetaCubeXD)</string>
+    <string name="dashboard_name_hint">面板名称</string>
     <string name="dashboard_test_btn">测试连接</string>
     <string name="dashboard_testing">正在测试连接...</string>
     <string name="dashboard_delete_confirm">确定删除此自定义仪表盘吗？</string>
@@ -677,9 +677,9 @@
     <string name="sniff_routing">探测结果用于路由判断</string>
     <string name="sniff_override">探测结果用于目标地址</string>
     <string name="resolve_server">根据 IPv6 策略解析服务器地址</string>
-    <string name="auto_select_proxy_apps">自动选择需要代理的应用</string>
+    <string name="auto_select_proxy_apps">自动选择代理应用</string>
     <string name="auto_select_proxy_apps_message">自动选择需要代理的应用，这将清除您当前的选择。</string>
-    <string name="auto_select_bypass_apps">自动选择需要绕过的应用</string>
+    <string name="auto_select_bypass_apps">自动选择直连应用</string>
     <string name="auto_select_action_replace">覆盖重置</string>
     <string name="auto_select_action_append">追加选择</string>
     <string name="auto_select_opt_intl_browsers">国际浏览器及变体（Chrome / Edge / Canary / Firefox 等）</string>
@@ -703,7 +703,7 @@
     <string name="group_not_subscription">组类型不是订阅</string>
     <string name="allow_insecure_on_request_sum">更新订阅的时候允许不安全的连接</string>
     <string name="global_allow_insecure">总是跳过 TLS 证书验证</string>
-    <string name="fragment_settings">分片设置</string>
+    <string name="fragment_settings">TLS 分片设置</string>
     <string name="enable_tls_fragment">启用TLS Client Hello分片</string>
     <string name="fragment_length">分片包长（最小-最大）</string>
     <string name="fragment_interval">分片间隔（最小-最大）</string>
@@ -1426,7 +1426,7 @@
     <string name="settings_cat_basic">基础体验</string>
     <string name="settings_cat_core_network">核心引擎与网络</string>
     <string name="settings_cat_advanced">进阶与诊断</string>
-    <string name="settings_ui_summary">主题外观、卡片样式、底栏样式与触觉反馈</string>
+    <string name="settings_ui_summary">外观、卡片样式、语言与触觉反馈</string>
     <string name="settings_vpn_summary">自动连接、分应用代理、绕过局域网</string>
     <string name="settings_mode_summary">运行模式、混合端口与局域网共享</string>
     <string name="settings_core_summary">智能分流地区、流量探测与规则更新</string>
@@ -1748,7 +1748,7 @@
     <string name="motion_step_3">3档</string>
     <string name="motion_step_4">4档</string>
     <string name="motion_step_5">5档</string>
-    <string name="select_search_nodes_hint">搜索节点名称（如 GP、日本、日本 专线）</string>
+    <string name="select_search_nodes_hint">搜索节点名称</string>
     <string name="select_hide_unavailable">隐藏不可用</string>
     <string name="select_matched_count">共 %d 个</string>
     <string name="select_all_current">全选当前 (%d)</string>
@@ -1771,7 +1771,7 @@
     <string name="toolbox_traceroute_summary">逐跳探测本机到目标的网络路径、延迟与丢包</string>
     <string name="toolbox_dns_query">DNS 查询</string>
     <string name="toolbox_dns_query_summary">按当前规则、系统 DNS 或自定义服务器解析域名</string>
-    <string name="toolbox_target_hint">目标域名或 IP</string>
+    <string name="toolbox_target_hint">IP / 主机</string>
     <string name="toolbox_protocol_label">探测协议</string>
     <string name="toolbox_port_hint">端口</string>
     <string name="toolbox_count_hint">次数</string>
@@ -1888,7 +1888,7 @@
     <string name="toolbox_speed_error_blocked">当前路径无法连接测速节点或被拦截</string>
     <string name="toolbox_iperf_role_client">客户端模式</string>
     <string name="toolbox_iperf_role_server">服务端模式</string>
-    <string name="toolbox_iperf_host_hint">目标设备 IP 或域名</string>
+    <string name="toolbox_iperf_host_hint">IP / 主机</string>
     <string name="toolbox_iperf_dir_up">上传 (发送)</string>
     <string name="toolbox_iperf_dir_down">下载 (接收)</string>
     <string name="toolbox_iperf_bw_label">带宽</string>
@@ -1943,7 +1943,7 @@
 
     <string name="toolbox_ip_lookup">IP 全能查</string>
     <string name="toolbox_ip_lookup_summary">双出口对照、域名/IP 归属地、ASN 与风险评分查询</string>
-    <string name="toolbox_ip_lookup_hint">输入 IP、域名或网址…</string>
+    <string name="toolbox_ip_lookup_hint">IP、域名或网址</string>
     <string name="toolbox_ip_lookup_search_btn">查询</string>
     <string name="toolbox_ip_lookup_mine">我的网络</string>
     <string name="toolbox_ip_lookup_proxy_exit">代理出口</string>
@@ -1973,7 +1973,7 @@
     <string name="toolbox_route_trace_summary">模拟并逐条追踪当前路由分流与 DNS 规则命中及最终出站链路</string>
     <string name="toolbox_route_trace_tab_route">路由追踪</string>
     <string name="toolbox_route_trace_tab_dns">DNS 追踪</string>
-    <string name="toolbox_route_trace_hint">输入目标域名、IP 或网址…</string>
+    <string name="toolbox_route_trace_hint">IP、域名或网址</string>
     <string name="toolbox_route_trace_proto_port">协议与目标端口</string>
     <string name="toolbox_route_trace_hero_empty">输入目标，点右侧箭头开始追踪</string>
     <string name="toolbox_route_trace_hero_sub_empty">将按内核实际顺序评估规则，展示命中的规则序号与出站链路</string>
@@ -2070,7 +2070,7 @@
     <string name="toolbox_age_apply_encrypt">用于加密</string>
     <string name="toolbox_age_apply_decrypt">用于解密</string>
     <string name="toolbox_age_local_notice">所有操作都在本机完成，私钥不会被保存或上传</string>
-    <string name="toolbox_age_secret_hint">输入或生成 AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_secret_hint">AGE-SECRET-KEY-…</string>
     <string name="toolbox_age_public_hint">生成的或推导出的 age1… 公钥</string>
     <string name="toolbox_age_pick_file_btn">文件</string>
 

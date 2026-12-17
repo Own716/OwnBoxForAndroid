@@ -1191,21 +1191,21 @@ class ConfigurationFragment @JvmOverloads constructor(
         val isSearching = currentSearchQuery.isNotBlank()
         val exportItem = toolbar.menu.findItem(R.id.action_export)
         if (isSearching) {
-            exportItem?.title = "导出搜索结果"
+            exportItem?.title = getString(R.string.msg_export_hits)
         } else if (isAll) {
-            exportItem?.title = "导出配置（全部）"
+            exportItem?.title = getString(R.string.msg_export_all)
         } else {
-            exportItem?.title = "导出配置（本组）"
+            exportItem?.title = getString(R.string.msg_export_group)
         }
         if (isAll) {
-            toolbar.menu.findItem(R.id.action_update_subscription)?.setTitle("更新全部订阅")
-            toolbar.menu.findItem(R.id.action_connection_url_test)?.setTitle("URL 测试（全部）")
-            toolbar.menu.findItem(R.id.action_connection_tcp_ping)?.setTitle("TCP Ping 测试（全部）")
-            toolbar.menu.findItem(R.id.action_speed_test_group)?.setTitle("速度测试（全部）")
-            toolbar.menu.findItem(R.id.action_clear_traffic_statistics)?.setTitle("清空全部流量统计数据")
-            toolbar.menu.findItem(R.id.action_remove_duplicate)?.setTitle("删除全部重复的服务器")
-            toolbar.menu.findItem(R.id.action_connection_test_clear_results)?.setTitle("清理全部测试结果")
-            toolbar.menu.findItem(R.id.action_connection_test_delete_unavailable)?.setTitle("清理全部不可用配置")
+            toolbar.menu.findItem(R.id.action_update_subscription)?.setTitle(getString(R.string.msg_update_all))
+            toolbar.menu.findItem(R.id.action_connection_url_test)?.setTitle(getString(R.string.msg_url_all))
+            toolbar.menu.findItem(R.id.action_connection_tcp_ping)?.setTitle(getString(R.string.msg_tcp_all))
+            toolbar.menu.findItem(R.id.action_speed_test_group)?.setTitle(getString(R.string.msg_speed_all))
+            toolbar.menu.findItem(R.id.action_clear_traffic_statistics)?.setTitle(getString(R.string.msg_stats_all))
+            toolbar.menu.findItem(R.id.action_remove_duplicate)?.setTitle(getString(R.string.msg_duplicates_all))
+            toolbar.menu.findItem(R.id.action_connection_test_clear_results)?.setTitle(getString(R.string.msg_results_all))
+            toolbar.menu.findItem(R.id.action_connection_test_delete_unavailable)?.setTitle(getString(R.string.msg_unavailable_all))
         } else {
             toolbar.menu.findItem(R.id.action_update_subscription)?.setTitle(R.string.update_current_subscription)
             toolbar.menu.findItem(R.id.action_connection_url_test)?.setTitle(R.string.connection_test_url_test)
@@ -1762,6 +1762,18 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             val titleBoundR = if (rightL > leftR + 16f * density) rightL else cw - cardMargin
             val maxTitleW = (titleBoundR - titleStart - 8f * density).toInt().coerceAtLeast((30f * density).toInt())
+            // Keep the brand between the navigation button and the action icons on narrow screens.
+            if (titleView.text.toString() == titleView.context.getString(R.string.app_name)) {
+                val basePx = 17.5f * UiScaleManager.toolbarTitleFactor() * resources.displayMetrics.scaledDensity
+                val measured = titleView.paint.measureText(titleView.text.toString())
+                if (measured > 0f) {
+                    val size = minOf(basePx, titleView.textSize * (maxTitleW - 1) / measured)
+                        .coerceAtLeast(12f * density)
+                    if (kotlin.math.abs(titleView.textSize - size) > 0.5f) {
+                        titleView.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                    }
+                }
+            }
             if (titleView.maxWidth != maxTitleW) {
                 titleView.maxWidth = maxTitleW
             }
@@ -2372,7 +2384,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
         TabLayoutMediator(tabLayout, groupPager) { tab, position ->
             if (adapter.groupList.size > position) {
-                tab.text = adapter.groupList[position].displayName()
+                tab.text = adapter.groupList[position].groupLabel(tabLayout.context)
             }
             if (!SagerNet.isTv) {
                 tab.view.isFocusable = false
@@ -2826,7 +2838,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             exitBatchMode()
         }
         if (isSearchActive || currentSearchQuery.isNotBlank()) {
-            safeSnackbar("搜索状态下不支持调整排序")
+            safeSnackbar(getString(R.string.msg_sort_search))
             return
         }
         val currentFrag = getCurrentGroupFragment() ?: return
@@ -3556,10 +3568,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                     runOnLifecycleDispatcher {
                         val subGroups = SagerDatabase.groupDao.allGroups().filter { it.type == GroupType.SUBSCRIPTION }
                         if (subGroups.isEmpty()) {
-                            safeSnackbar("没有可更新的订阅分组")
+                            safeSnackbar(getString(R.string.msg_no_updates))
                         } else {
                             subGroups.forEach { GroupUpdater.startUpdate(it, true) }
-                            safeSnackbar("正在更新全部 ${subGroups.size} 个订阅组...")
+                            safeSnackbar(getString(R.string.msg_updating_all, subGroups.size))
                         }
                     }
                 } else {
@@ -3684,7 +3696,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         } else {
                             val ctx = context ?: MessageStore.getCurrentActivity()
                             if (ctx != null) {
-                                val promptHeader = "已找到 ${toClear.size} 个冗余的重复节点（将保留对应首个节点，仅移除重复项），是否确认删除？\n"
+                                val promptHeader = getString(R.string.msg_remove_duplicates, toClear.size) + "\n"
                                 MaterialAlertDialogBuilder(ctx).setTitle(R.string.confirm)
                                     .setMessage(
                                         promptHeader +
@@ -3742,7 +3754,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val (profiles, _) = getProfilesForExport()
                     if (profiles.isEmpty()) {
                         onMainDispatcher {
-                            if (isSearching) safeSnackbar("未找到匹配的搜索结果") else safeSnackbar(R.string.no_proxies_found_in_subscription)
+                            if (isSearching) safeSnackbar(getString(R.string.msg_no_search)) else safeSnackbar(R.string.no_proxies_found_in_subscription)
                         }
                         return@runOnDefaultDispatcher
                     }
@@ -3752,7 +3764,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     if (links.isBlank()) {
                         onMainDispatcher {
-                            safeSnackbar("当前没有支持标准链接导出的节点")
+                            safeSnackbar(getString(R.string.msg_no_standard))
                         }
                         return@runOnDefaultDispatcher
                     }
@@ -3761,11 +3773,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                         SagerNet.trySetPrimaryClip(links)
                         val count = profiles.size
                         val msg = if (isSearching) {
-                            "已将 $count 个搜索结果导出到剪贴板"
+                            getString(R.string.msg_copied_results, count)
                         } else if (isAll) {
-                            "已将全部 $count 个配置导出到剪贴板"
+                            getString(R.string.msg_copied_all, count)
                         } else {
-                            "已将本组 $count 个配置导出到剪贴板"
+                            getString(R.string.msg_copied_group, count)
                         }
                         safeSnackbar(msg)
                     }
@@ -3780,7 +3792,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val (profiles, name) = getProfilesForExport()
                     if (profiles.isEmpty()) {
                         onMainDispatcher {
-                            if (isSearching) safeSnackbar("未找到匹配的搜索结果") else safeSnackbar(R.string.no_proxies_found_in_subscription)
+                            if (isSearching) safeSnackbar(getString(R.string.msg_no_search)) else safeSnackbar(R.string.no_proxies_found_in_subscription)
                         }
                         return@runOnDefaultDispatcher
                     }
@@ -3790,7 +3802,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     if (links.isBlank()) {
                         onMainDispatcher {
-                            safeSnackbar("当前没有支持标准链接导出的节点")
+                            safeSnackbar(getString(R.string.msg_no_standard))
                         }
                         return@runOnDefaultDispatcher
                     }
@@ -3809,14 +3821,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val (profiles, _) = getProfilesForExport()
                     if (profiles.isEmpty()) {
                         onMainDispatcher {
-                            if (isSearching) safeSnackbar("未找到匹配的搜索结果") else safeSnackbar(R.string.no_proxies_found_in_subscription)
+                            if (isSearching) safeSnackbar(getString(R.string.msg_no_search)) else safeSnackbar(R.string.no_proxies_found_in_subscription)
                         }
                         return@runOnDefaultDispatcher
                     }
                     val validProfiles = profiles.filter { it.haveStandardLink() || it.haveLink() }
                     if (validProfiles.isEmpty()) {
                         onMainDispatcher {
-                            safeSnackbar("当前没有支持二维码导出的节点")
+                            safeSnackbar(getString(R.string.msg_no_qr))
                         }
                         return@runOnDefaultDispatcher
                     }
@@ -3827,7 +3839,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val title = first.displayName() ?: ""
                     onMainDispatcher {
                         if (validProfiles.size > 1) {
-                            safeSnackbar("共找到 ${validProfiles.size} 个节点，已展示第 1 个节点的二维码")
+                            safeSnackbar(getString(R.string.msg_first_qr, validProfiles.size))
                         }
                         QRCodeDialog(
                             stdLink = stdLink,
@@ -3933,7 +3945,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (DataStore.runningTest) return else DataStore.runningTest = true
         val isAll = isCurrentAllGroups()
         val group = DataStore.currentGroup()
-        val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
+        val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
         binding.progressCircular.isGone = true
@@ -4439,7 +4451,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     append(profile.displayName())
                     append("\n")
                     append(
-                        profile.displayType(),
+                        profile.typeLabel(context),
                         ForegroundColorSpan(context.getProtocolColor(profile.type)),
                         SPAN_EXCLUSIVE_EXCLUSIVE
                     )
@@ -4505,7 +4517,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
         val dialog = test.builder.show()
         val testJobs = mutableListOf<Job>()
-        val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
+        val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         val targetUrl = if (isAll) DataStore.connectionTestURL else DataStore.groupUrlTestUrl(group.id)
         val service = (activity as? MainActivity)?.connection?.service
@@ -4608,7 +4620,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
         val dialog = test.builder.show()
         val testJobs = mutableListOf<Job>()
-        val baseName = if (isAll) getString(R.string.group_tab_all) else group.displayName()
+        val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
         val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
         Logs.d("TcpPingTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} targetProfiles=${targetProfileIds?.size}")
         val tcpPing = io.nekohasekai.sagernet.bg.proto.TcpPing()
@@ -4775,7 +4787,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (shouldShowAllGroupsTab && newGroupList.isNotEmpty()) {
                     val sentinelGroup = ProxyGroup().apply {
                         id = ALL_GROUPS_SENTINEL_ID
-                        name = app.getString(R.string.group_tab_all)
+                        name = (this@ConfigurationFragment.context ?: app).getString(R.string.group_tab_all)
                     }
                     newGroupList.add(0, sentinelGroup)
                     val preferAllDefault = select && !isSwitchPopup && (multiSelect || selectedItem == null) && !hasInitializedTabs
@@ -4837,7 +4849,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     // 仅分组名称变化：原地更新对应 Tab 文案，不拆重建 Tab。
                                     groupList = newGroupList
                                     for (i in newGroupList.indices) {
-                                        val newName = newGroupList[i].displayName()
+                                        val newName = newGroupList[i].groupLabel(tabLayout.context)
                                         val tab = tabLayout.getTabAt(i)
                                         if (tab != null && tab.text?.toString() != newName) {
                                             tab.text = newName
@@ -5756,7 +5768,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val groupName = if (isAllGroupsTab) {
                 getString(R.string.group_tab_all)
             } else {
-                currentGroup.displayName()
+                currentGroup.groupLabel(root.context)
             }
             tvTitle?.text = groupName
             tvExpire?.isGone = true
@@ -5764,7 +5776,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             tvLastUpdated?.isGone = true
             btnUpdate?.isGone = true
             val count = adapter?.configurationIdList?.size ?: 0
-            tvNodeCount?.text = "$count 个节点"
+            tvNodeCount?.text = getString(R.string.msg_total_nodes, count)
             card.isVisible = true
         }
 
@@ -5796,7 +5808,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val btnUpdate = root.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_card_update)
 
             layoutTraffic?.isVisible = true
-            tvTitle?.text = currentGroup.displayName()
+            tvTitle?.text = currentGroup.groupLabel(root.context)
 
             val isUpdating = GroupUpdater.updating.contains(currentGroup.id)
             val cardScaleFactor = UiScaleManager.profileCardFactor()
@@ -5824,7 +5836,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 btnUpdate?.setIconResource(R.drawable.solar_checklist_minimalistic_linear)
                 btnUpdate?.iconTint = android.content.res.ColorStateList.valueOf(emeraldColor)
                 btnUpdate?.setTextColor(emeraldColor)
-                btnUpdate?.text = "更新完毕"
+                btnUpdate?.text = getString(R.string.msg_updated)
 
                 val resetRunnable = Runnable {
                     btnUpdateResetRunnable = null
@@ -5870,10 +5882,10 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             if (totalBytes > 0L) {
                 val remainBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
-                tvTrafficStatLabel?.text = "剩余可用"
+                tvTrafficStatLabel?.text = getString(R.string.msg_remaining)
                 tvTrafficStatLabel?.isVisible = true
                 tvTrafficStat?.text = remainBytes.toBytesString()
-                tvTrafficRemaining?.text = "已用 ${usedBytes.toBytesString()} / 共 ${totalBytes.toBytesString()}"
+                tvTrafficRemaining?.text = getString(R.string.msg_quota_used, usedBytes.toBytesString(), totalBytes.toBytesString())
                 tvTrafficRemaining?.isVisible = true
                 progressTraffic?.isVisible = true
                 val percent = ((usedBytes.toDouble() / totalBytes.toDouble()) * 100).toInt().coerceIn(0, 100)
@@ -5885,65 +5897,65 @@ class ConfigurationFragment @JvmOverloads constructor(
                     progressTraffic?.setIndicatorColor(root.context.getColorAttr(R.attr.colorPrimary))
                 }
             } else if (usedBytes > 0L) {
-                tvTrafficStatLabel?.text = "已用流量"
+                tvTrafficStatLabel?.text = getString(R.string.msg_used)
                 tvTrafficStatLabel?.isVisible = true
                 tvTrafficStat?.text = usedBytes.toBytesString()
-                tvTrafficRemaining?.text = "不限总量"
+                tvTrafficRemaining?.text = getString(R.string.msg_no_limit)
                 tvTrafficRemaining?.isVisible = true
                 progressTraffic?.isGone = true
             } else if (fallbackTrafficStr != null) {
-                tvTrafficStatLabel?.text = "可用流量"
+                tvTrafficStatLabel?.text = getString(R.string.msg_available)
                 tvTrafficStatLabel?.isVisible = true
                 tvTrafficStat?.text = fallbackTrafficStr
                 if (fallbackUsedStr != null) {
-                    tvTrafficRemaining?.text = "已用 $fallbackUsedStr / 不限总量"
+                    tvTrafficRemaining?.text = getString(R.string.msg_unlimited_used, fallbackUsedStr)
                     tvTrafficRemaining?.isVisible = true
                 } else {
-                    tvTrafficRemaining?.text = "不限总量"
+                    tvTrafficRemaining?.text = getString(R.string.msg_no_limit)
                     tvTrafficRemaining?.isVisible = true
                 }
                 progressTraffic?.isGone = true
             } else {
-                tvTrafficStatLabel?.text = "套餐流量"
+                tvTrafficStatLabel?.text = getString(R.string.msg_quota)
                 tvTrafficStatLabel?.isVisible = true
-                tvTrafficStat?.text = "不限量"
+                tvTrafficStat?.text = getString(R.string.msg_unlimited)
                 tvTrafficRemaining?.isGone = true
                 progressTraffic?.isGone = true
             }
 
             if (expireMillis > 0L) {
                 val isExpired = System.currentTimeMillis() > expireMillis
-                val dateStr = SimpleDateFormat("yyyy年M月d日", Locale.getDefault()).format(Date(expireMillis))
+                val dateStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: Locale.getDefault()).format(Date(expireMillis))
                 if (isExpired) {
-                    tvExpire?.text = "已过期（$dateStr）"
+                    tvExpire?.text = getString(R.string.msg_expired, dateStr)
                     tvExpire?.setTextColor(Color.parseColor("#E53935"))
                 } else {
-                    tvExpire?.text = "到期时间：$dateStr"
+                    tvExpire?.text = getString(R.string.msg_expiry, dateStr)
                     tvExpire?.setTextColor(root.context.getColorAttr(android.R.attr.textColorSecondary))
                 }
                 tvExpire?.isVisible = true
             } else if (fallbackExpireStr != null) {
-                tvExpire?.text = "到期时间：$fallbackExpireStr"
+                tvExpire?.text = getString(R.string.msg_expiry, fallbackExpireStr)
                 tvExpire?.setTextColor(root.context.getColorAttr(android.R.attr.textColorSecondary))
                 tvExpire?.isVisible = true
             } else {
-                tvExpire?.text = "到期时间：长期有效"
+                tvExpire?.text = getString(R.string.msg_never_expires)
                 tvExpire?.setTextColor(root.context.getColorAttr(android.R.attr.textColorSecondary))
                 tvExpire?.isVisible = true
             }
 
             val count = adapter?.configurationIdList?.size ?: 0
-            tvNodeCount?.text = "$count 个节点"
+            tvNodeCount?.text = getString(R.string.msg_total_nodes, count)
 
             if (sub.lastUpdated != null && sub.lastUpdated > 0) {
                 val seconds = sub.lastUpdated.toLong()
                 val diffSec = (System.currentTimeMillis() / 1000L) - seconds
                 val timeStr = when {
-                    diffSec < 60L -> "刚刚更新"
-                    diffSec < 3600L -> "${diffSec / 60}分钟前更新"
-                    diffSec < 86400L -> "${diffSec / 3600}小时前更新"
-                    diffSec < 30L * 86400L -> "${diffSec / 86400}天前更新"
-                    else -> "更新于 " + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(seconds * 1000L))
+                    diffSec < 60L -> getString(R.string.msg_updated_now)
+                    diffSec < 3600L -> getString(R.string.msg_updated_min, diffSec / 60)
+                    diffSec < 86400L -> getString(R.string.msg_updated_hour, diffSec / 3600)
+                    diffSec < 30L * 86400L -> getString(R.string.msg_updated_day, diffSec / 86400)
+                    else -> getString(R.string.msg_updated_date) + " " + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(seconds * 1000L))
                 }
                 tvLastUpdated?.text = " · $timeStr"
                 tvLastUpdated?.isVisible = true
@@ -6144,7 +6156,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             id = entity.id,
                             name = entity.displayName(),
                             type = entity.type,
-                            protocolLabel = entity.displayType(),
+                            protocolLabel = entity.typeLabel(this@GroupFragment.context ?: app),
                             groupId = entity.groupId,
                             groupName = groupNames[entity.groupId].orEmpty(),
                             ping = entity.ping,
@@ -6154,8 +6166,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
 
-                val missingLabel = app.getString(R.string.chain_hop_missing)
-                val cycleLabel = app.getString(R.string.chain_hop_cycle)
+                val missingLabel = (this@GroupFragment.context ?: app).getString(R.string.chain_hop_missing)
+                val cycleLabel = (this@GroupFragment.context ?: app).getString(R.string.chain_hop_cycle)
                 val snapshots = HashMap<Long, ChainDisplayHelper.ChainSnapshot>(chainPairs.size)
                 val depsByChain = HashMap<Long, Set<Long>>(chainPairs.size)
 
@@ -6275,15 +6287,23 @@ class ConfigurationFragment @JvmOverloads constructor(
                     (isSelected && pf?.isCurrentProfile(p.id) == true)
                 )
 
+                val groupCount = b.targetGroupIds?.size?.takeIf { it > 0 }
+                    ?: if (b.targetGroupId > 0) 1 else 0
+                val nodeCount = b.proxies?.size ?: 0
+                val summary = when (b.balancerType) {
+                    BalancerBean.TYPE_GROUP -> getString(R.string.msg_group_count, groupCount)
+                    BalancerBean.TYPE_MIXED -> getString(R.string.msg_group_mixed, groupCount, nodeCount)
+                    else -> getString(R.string.msg_node_count, nodeCount)
+                }
                 if (isConnected) {
                     val activeLeaf = DataStore.activeLeafProfileName.takeIf { it.isNotBlank() }
                         ?: ActiveOutboundTracker.getActiveLeafNodeDisplay(p)
                     if (!activeLeaf.isNullOrBlank()) {
-                        return b.displayWithNodeName(activeLeaf)
+                        return "$summary · ${activeLeaf.trim()}"
                     }
                 }
 
-                return b.displayNodeOnly()
+                return summary
             }
 
             fun resolveProfileMiddleText(p: ProxyEntity, bean: AbstractBean = p.requireBean()): String {
@@ -7675,7 +7695,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     lastBoundRx = proxyEntity.rx
                     return
                 }
-                profileType.text = proxyEntity.displayType()
+                profileType.text = proxyEntity.typeLabel(view.context)
                 val protocolColor = getCachedProtocolColor(view.context, proxyEntity.type)
                 val chipRadius = snap.dp6.toFloat()
                 if (lastTypeChipRadius != chipRadius) {

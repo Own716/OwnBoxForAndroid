@@ -137,7 +137,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
                 if (isClickAllowed()) {
                     testWebDAV()
                 } else {
-                    Snackbar.make(requireView(), "请稍后再试", Snackbar.LENGTH_SHORT).show()
+                    Snackbar.make(requireView(), getString(R.string.msg_try_later), Snackbar.LENGTH_SHORT).show()
                 }
                 true
             }

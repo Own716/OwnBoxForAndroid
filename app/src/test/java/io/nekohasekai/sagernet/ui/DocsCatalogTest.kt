@@ -1,11 +1,43 @@
 package io.nekohasekai.sagernet.ui
 
+import io.nekohasekai.sagernet.R
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocsCatalogTest {
+
+    private fun loadCatalog(directory: String): DocsCatalog {
+        val relative = "src/main/res/$directory/guides.xml"
+        val file = listOf(File(relative), File("app", relative)).first(File::isFile)
+        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            .getElementsByTagName("string")
+        val texts = (0 until nodes.length).map { nodes.item(it) as Element }
+            .associate { it.getAttribute("name") to it.textContent }
+        val names = R.string::class.java.fields.filter { it.name.startsWith("guide_") }
+            .associate { it.getInt(null) to it.name }
+        return DocsCatalog { texts.getValue(names.getValue(it)) }
+    }
+
+    private val catalog = loadCatalog("values-zh-rCN")
+
+    @Test
+    fun everyLanguageCanSearchAllGuides() {
+        for (lang in listOf("", "-ru", "-ja", "-ko", "-fa", "-zh-rCN", "-zh-rTW")) {
+            val localized = loadCatalog("values$lang")
+            assertEquals(catalog.entries.map { it.id }, localized.entries.map { it.id })
+            for (entry in localized.entries) {
+                assertTrue(entry.title.isNotBlank() && entry.summary.isNotBlank())
+                val matches = localized.filter(entry.categoryId, entry.title)
+                assertTrue("Missing $lang guide " + entry.id,
+                    matches.filterIsInstance<DocListItem.Entry>().any { it.entry.id == entry.id })
+            }
+        }
+    }
 
     private fun containsEmojiOrSymbolPictograph(text: String): Boolean {
         var i = 0
@@ -22,12 +54,12 @@ class DocsCatalogTest {
 
     private fun allTextBlobs(): List<String> {
         val list = ArrayList<String>()
-        DocsCatalog.categories.forEach { cat ->
+        catalog.categories.forEach { cat ->
             list.add(cat.chipLabel)
             list.add(cat.headerTitle)
             list.add(cat.headerDesc)
         }
-        DocsCatalog.entries.forEach { e ->
+        catalog.entries.forEach { e ->
             list.add(e.title)
             list.add(e.badge)
             list.add(e.summary)
@@ -41,16 +73,16 @@ class DocsCatalogTest {
 
     @Test
     fun catalogStructureAndCoverageAreValid() {
-        val categoryIds = DocsCatalog.categories.map { it.id }
+        val categoryIds = catalog.categories.map { it.id }
         assertTrue(categoryIds.isNotEmpty())
         assertEquals(categoryIds.size, categoryIds.distinct().size)
         assertFalse(categoryIds.contains(DocsCatalog.CATEGORY_ALL))
 
-        val entryIds = DocsCatalog.entries.map { it.id }
+        val entryIds = catalog.entries.map { it.id }
         assertTrue(entryIds.size >= 40)
         assertEquals(entryIds.size, entryIds.distinct().size)
 
-        DocsCatalog.entries.forEach { entry ->
+        catalog.entries.forEach { entry ->
             assertTrue("Unknown categoryId ${entry.categoryId}", entry.categoryId in categoryIds)
             assertTrue("Empty title for ${entry.id}", entry.title.isNotBlank())
             assertTrue("Empty badge for ${entry.id}", entry.badge.isNotBlank())
@@ -61,10 +93,10 @@ class DocsCatalogTest {
             assertTrue("Empty keywords for ${entry.id}", entry.keywords.isNotBlank())
         }
 
-        DocsCatalog.categories.forEach { cat ->
+        catalog.categories.forEach { cat ->
             assertTrue(
                 "Category ${cat.id} should contain at least one entry",
-                DocsCatalog.entries.any { it.categoryId == cat.id },
+                catalog.entries.any { it.categoryId == cat.id },
             )
         }
     }
@@ -72,7 +104,7 @@ class DocsCatalogTest {
     @Test
     fun catalogHasNoEmojisRawTitleKeysOrStaleLegacyContent() {
         val rawTitleKeyPattern = Regex("""\([a-z][A-Za-z0-9_]*\)""")
-        DocsCatalog.entries.forEach { entry ->
+        catalog.entries.forEach { entry ->
             assertFalse(
                 "Title '${entry.title}' must not expose raw variable names",
                 rawTitleKeyPattern.containsMatchIn(entry.title),
@@ -134,41 +166,41 @@ class DocsCatalogTest {
         assertTrue("Expected bottom bar floating styles & 1-RTT retest coverage", joined.contains("悬浮一体") && joined.contains("1-RTT"))
         assertTrue("Expected contributors card coverage", joined.contains("贡献者"))
 
-        val sourceFilterEntry = DocsCatalog.entries.first { it.id == "strategy_member_source_filter" }
+        val sourceFilterEntry = catalog.entries.first { it.id == "strategy_member_source_filter" }
         assertFalse("Stale country code filter reference must be removed", sourceFilterEntry.desc.contains("国家代码"))
-        val routeMatchEntry = DocsCatalog.entries.first { it.id == "routing_match_order_and_logic" }
+        val routeMatchEntry = catalog.entries.first { it.id == "routing_match_order_and_logic" }
         assertFalse("Main route tutorial prose should avoid raw OR jargon", routeMatchEntry.desc.contains("OR"))
     }
 
     @Test
     fun filterSupportsCategoryMultiTokenAndInternalKeySearch() {
-        val allItems = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "")
+        val allItems = catalog.filter(DocsCatalog.CATEGORY_ALL, "")
         val headers = allItems.filterIsInstance<DocListItem.Header>()
         val entries = allItems.filterIsInstance<DocListItem.Entry>()
-        assertEquals(DocsCatalog.categories.size, headers.size)
-        assertEquals(DocsCatalog.entries.size, entries.size)
+        assertEquals(catalog.categories.size, headers.size)
+        assertEquals(catalog.entries.size, entries.size)
 
-        val strategyOnly = DocsCatalog.filter("strategy_group", "")
+        val strategyOnly = catalog.filter("strategy_group", "")
         assertEquals(1, strategyOnly.filterIsInstance<DocListItem.Header>().size)
         assertTrue(strategyOnly.filterIsInstance<DocListItem.Entry>().all { it.entry.categoryId == "strategy_group" })
 
-        val wifiHits = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "wifi 订阅")
+        val wifiHits = catalog.filter(DocsCatalog.CATEGORY_ALL, "wifi 订阅")
             .filterIsInstance<DocListItem.Entry>()
             .map { it.entry.id }
         assertTrue(wifiHits.contains("faq_wifi_failed_cellular_ok"))
 
-        val toleranceHits = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "策略组 容差")
+        val toleranceHits = catalog.filter(DocsCatalog.CATEGORY_ALL, "策略组 容差")
             .filterIsInstance<DocListItem.Entry>()
             .map { it.entry.id }
         assertTrue(toleranceHits.contains("strategy_tolerance_and_interrupt"))
         assertTrue(toleranceHits.contains("faq_balancer_interval_tolerance"))
 
-        val keyHits = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "showDirectSpeed")
+        val keyHits = catalog.filter(DocsCatalog.CATEGORY_ALL, "showDirectSpeed")
             .filterIsInstance<DocListItem.Entry>()
             .map { it.entry.id }
         assertEquals(listOf("ui_notification_speed_and_group"), keyHits)
 
-        val empty = DocsCatalog.filter(DocsCatalog.CATEGORY_ALL, "nonexistent_token_xyz_12345")
+        val empty = catalog.filter(DocsCatalog.CATEGORY_ALL, "nonexistent_token_xyz_12345")
         assertTrue(empty.isEmpty())
     }
 }

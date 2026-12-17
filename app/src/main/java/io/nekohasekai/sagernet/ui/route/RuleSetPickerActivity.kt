@@ -549,8 +549,8 @@ class RuleSetPickerActivity : ThemedActivity() {
             val cacheSizeStr = if (effectiveCache != null) " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, effectiveCache.length()) else ""
 
             binding.source.text = when (row.kind) {
-                Kind.KNOWN -> row.source + (if (effectiveCache != null) " [已缓存$cacheSizeStr]" else "")
-                Kind.URL -> getString(R.string.rule_set_url_source, row.source) + (if (effectiveCache != null) " [已缓存$cacheSizeStr]" else " [未缓存]")
+                Kind.KNOWN -> row.source + (if (effectiveCache != null) " " + getString(R.string.msg_cached, cacheSizeStr) else "")
+                Kind.URL -> getString(R.string.rule_set_url_source, row.source) + (if (effectiveCache != null) " " + getString(R.string.msg_cached, cacheSizeStr) else " " + getString(R.string.msg_uncached))
                 Kind.LOCAL -> getString(R.string.rule_set_local_source)
                 Kind.CUSTOM_DB -> getString(R.string.rule_set_custom_db_source)
                 Kind.UNKNOWN -> getString(R.string.rule_set_unknown)

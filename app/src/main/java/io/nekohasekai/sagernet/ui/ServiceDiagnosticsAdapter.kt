@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 
 class ServiceDiagnosticsAdapter(
+    private val context: android.content.Context,
     private val allItems: MutableList<ServiceStatusItem>,
     private val onStatsChanged: ((unlocked: Int, blocked: Int, other: Int) -> Unit)? = null,
     private val onItemClick: (ServiceStatusItem) -> Unit,
@@ -100,7 +101,7 @@ class ServiceDiagnosticsAdapter(
         if (unlockedList.isNotEmpty()) {
             displayEntries.add(
                 DisplayEntry.Header(
-                    title = "已完成 (${unlockedList.size})",
+                    title = context.getString(R.string.msg_complete, unlockedList.size),
                     count = unlockedList.size,
                     iconRes = R.drawable.ic_baseline_check_circle_24,
                     color = R.color.panel_teal
@@ -115,7 +116,7 @@ class ServiceDiagnosticsAdapter(
         if (blockedList.isNotEmpty()) {
             displayEntries.add(
                 DisplayEntry.Header(
-                    title = "未解锁 (${blockedList.size})",
+                    title = context.getString(R.string.msg_blocked, blockedList.size),
                     count = blockedList.size,
                     iconRes = R.drawable.ic_baseline_cancel_24,
                     color = R.color.panel_danger
@@ -129,9 +130,9 @@ class ServiceDiagnosticsAdapter(
         // 3. Other Group (待检测 / 其他)
         if (otherList.isNotEmpty()) {
             val title = if (otherList.all { it.state == ServiceTestState.IDLE }) {
-                "待检测 (${otherList.size})"
+                context.getString(R.string.msg_pending, otherList.size)
             } else {
-                "待检测 / 其他 (${otherList.size})"
+                context.getString(R.string.msg_pending_other, otherList.size)
             }
             displayEntries.add(
                 DisplayEntry.Header(
@@ -207,9 +208,9 @@ class ServiceDiagnosticsAdapter(
             val context = itemView.context
             val density = context.resources.displayMetrics.density
 
-            tvName.text = item.name
+            tvName.text = if (item.id == "bilibili") context.getString(R.string.msg_bilitv) else item.name
             icon.setImageResource(item.iconRes)
-            tvSub.text = item.subtitle
+            tvSub.text = if (item.state == ServiceTestState.TESTING) context.getString(R.string.panel_testing) else item.subtitle
 
             tvSub.isVisible = item.state != ServiceTestState.IDLE
             val radius = 16f * density
@@ -223,7 +224,7 @@ class ServiceDiagnosticsAdapter(
                 cornerRadius = 10f * density
                 setColor(Color.WHITE)
             }
-            btnRefresh.contentDescription = context.getString(R.string.panel_test_scope, item.name)
+            btnRefresh.contentDescription = context.getString(R.string.panel_test_scope, tvName.text)
             btnRefresh.isEnabled = item.state != ServiceTestState.TESTING
 
             fun createBadge(color: Int): GradientDrawable {
@@ -268,7 +269,7 @@ class ServiceDiagnosticsAdapter(
                     viewStatusDot.visibility = View.VISIBLE
                     pbBadgeTesting.visibility = View.GONE
                     setDot(ContextCompat.getColor(context, R.color.panel_amber))
-                    tvBadge.text = "地区受限"
+                    tvBadge.text = context.getString(R.string.msg_regional)
                     tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_amber))
                     layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_amber))
                 }

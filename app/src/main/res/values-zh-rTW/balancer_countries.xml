@@ -3,7 +3,7 @@
     <string name="balancer_exclusions">排除節點</string>
     <string name="balancer_exclusions_none">未設定</string>
     <string name="balancer_exclusions_progress">共 %1$d 個節點 · 排除 %2$d 個 · 剩餘 %3$d 個</string>
-    <string name="balancer_exclusions_search">搜尋國家、地區、城市或縮寫</string>
+    <string name="balancer_exclusions_search">地區或代碼</string>
     <string name="balancer_exclusions_no_results">沒有相符的地區</string>
     <string name="balancer_exclusions_unknown">未識別出地區，仍可使用正則排除節點。</string>
     <string name="balancer_exclusions_regex">進階正則表達式</string>

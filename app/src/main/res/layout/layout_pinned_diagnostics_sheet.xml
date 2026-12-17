@@ -34,7 +34,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="固定测试项目设置"
+                android:text="@string/msg_pinned"
                 android:textSize="17sp"
                 android:textStyle="bold"
                 android:textColor="?android:attr/textColorPrimary" />
@@ -44,7 +44,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="最多选择 3 项，进入网络诊断时将优先自动测试"
+                android:text="@string/msg_pinned_help"
                 android:textSize="12sp"
                 android:textColor="?android:attr/textColorSecondary" />
 
@@ -54,11 +54,13 @@
             android:id="@+id/btn_save_pinned"
             style="@style/Widget.MaterialComponents.Button"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:minHeight="36dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:textSize="13sp"
-            android:text="完成" />
+            android:text="@string/done" />
 
     </LinearLayout>
 

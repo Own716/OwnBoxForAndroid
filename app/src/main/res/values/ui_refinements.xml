@@ -11,6 +11,7 @@
     <string name="ui_rr_protocol">One protocol per line, e.g. tls or http</string>
     <string name="ui_inactive_hotspot">Available when the hotspot is on</string>
     <string name="ui_unset">Not set</string>
+    <string name="ui_preview_hong_kong">Hong Kong</string>
     <string name="ui_preview_summary">Capsule · %1$s\nExpanded · %2$s</string>
     <string name="ui_save">Save</string>
     <string name="ui_discard">Discard changes</string>

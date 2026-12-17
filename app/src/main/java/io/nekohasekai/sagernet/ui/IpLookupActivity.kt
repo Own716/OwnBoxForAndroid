@@ -732,7 +732,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 )
             }
             if (isProxyEntry && info.typeLabel.isNotBlank()) {
-                val badgeText = info.typeLabel
+                val badgeText = ipLabel(info.typeLabel)
                 rootCol.addView(
                     buildKvLine(
                         getString(R.string.toolbox_ip_lookup_type),
@@ -827,7 +827,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 setOnClickListener {
                     MaterialAlertDialogBuilder(this@IpLookupActivity)
                         .setTitle(R.string.landing_ip_fraud_note_title)
-                        .setMessage(risk.scoreBreakdownNote)
+                        .setMessage(ipBreakdown(risk))
                         .setPositiveButton(android.R.string.ok, null)
                         .show()
                 }
@@ -1005,7 +1005,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply { marginEnd = dp2px(6) }
             })
             pill.addView(TextView(this).apply {
-                text = item.label
+                text = context.ipLabel(item.label)
                 textSize = 12f
                 typeface = if (hit) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 setTextColor(if (hit) dotColor else secondary)

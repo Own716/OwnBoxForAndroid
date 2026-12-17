@@ -304,21 +304,21 @@ class AssetsActivity : ThemedActivity() {
             layout.refreshLayout.isEnabled = false
             binding.subscriptionUpdateProgress.isInvisible = false
             binding.rulesUpdate.isInvisible = true
-            Toast.makeText(this@AssetsActivity, "正在检查并更新 ${file.name}...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@AssetsActivity, getString(R.string.msg_asset_check, file.name), Toast.LENGTH_SHORT).show()
             runOnDefaultDispatcher {
                 runCatching {
                     updateAsset(file, versionFile, localVersion)
                 }.onSuccess { updated ->
                     onMainDispatcher {
                         if (updated) {
-                            Toast.makeText(this@AssetsActivity, "${file.name} 更新成功！", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@AssetsActivity, getString(R.string.msg_asset_updated, file.name), Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(this@AssetsActivity, "${file.name} 已经是最新版本", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@AssetsActivity, getString(R.string.msg_asset_current, file.name), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }.onFailure {
                     onMainDispatcher {
-                        Toast.makeText(this@AssetsActivity, "${file.name} 更新失败: ${it.readableMessage}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@AssetsActivity, getString(R.string.msg_asset_error, file.name, it.readableMessage), Toast.LENGTH_LONG).show()
                         alert(it.readableMessage).tryToShow()
                     }
                 }
@@ -474,7 +474,7 @@ class AssetsActivity : ThemedActivity() {
                 }
                 DataStore.setAssetUpdateUrl(file.name, resolvedUrl)
                 if (resolvedUrl.isNotBlank()) {
-                    Toast.makeText(this, "已保存更新地址", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.msg_asset_saved), Toast.LENGTH_SHORT).show()
                     onSaved?.invoke()
                 }
             }
@@ -620,7 +620,7 @@ class AssetsActivity : ThemedActivity() {
             }
 
             if (response == null) {
-                error("无法连接到更新服务器或链接无效: $url")
+                error(getString(R.string.msg_asset_invalid, url))
             }
 
             cacheFile.parentFile?.mkdirs()

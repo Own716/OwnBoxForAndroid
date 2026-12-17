@@ -61,7 +61,7 @@
                     android:textSize="13sp"
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="3dp" />
-                <LinearLayout
+                <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -70,23 +70,22 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_import_pack"
                         style="@style/PanelAction"
-                        android:layout_weight="3"
+                        android:layout_weight="1"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:text="@string/custom_icon_import"
                         app:icon="@drawable/ic_baseline_folder_open_24" />
-                    <Space
-                        android:layout_width="10dp"
-                        android:layout_height="1dp" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_reset_default"
                         style="@style/PanelNeutral"
-                        android:layout_weight="2"
+                        android:layout_weight="1"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:text="@string/custom_icon_reset"
                         app:icon="@drawable/ic_baseline_refresh_24" />
-                </LinearLayout>
+                </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView

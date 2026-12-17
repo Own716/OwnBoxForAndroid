@@ -3,7 +3,7 @@
     <string name="balancer_exclusions">Exclude nodes</string>
     <string name="balancer_exclusions_none">Not set</string>
     <string name="balancer_exclusions_progress">Total: %1$d · Excluded: %2$d · Remaining: %3$d</string>
-    <string name="balancer_exclusions_search">Search by region, city or code</string>
+    <string name="balancer_exclusions_search">Region, city, code</string>
     <string name="balancer_exclusions_no_results">No matching regions</string>
     <string name="balancer_exclusions_unknown">No regions identified. You can still use a regex.</string>
     <string name="balancer_exclusions_regex">Advanced regex</string>

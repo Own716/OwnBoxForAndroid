@@ -186,7 +186,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         currentJob = null
     }
 
-    override fun name0() = app.getString(R.string.backup)
+    override val nameRes = R.string.backup
 
     var content = ""
     private val exportSettings = registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
@@ -356,7 +356,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 val client = WebdavBackupPaths.buildHttpClient()
 
                 // 规范化并校验 URL（非内网地址强制 HTTPS）
-                val httpsMsg = app.getString(R.string.webdav_https_required)
+                val httpsMsg = (context ?: app).getString(R.string.webdav_https_required)
                 val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
                     DataStore.webdavServer ?: "",
                     httpsMsg,
@@ -468,7 +468,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     if (isAdded) {
                         getString(R.string.webdav_backup_failed, e.message ?: "")
                     } else {
-                        app.getString(R.string.webdav_backup_failed, e.message ?: "")
+                        (context ?: app).getString(R.string.webdav_backup_failed, e.message ?: "")
                     }
                 } catch (ex: Exception) {
                     "WebDAV backup failed: ${e.message ?: ""}"
@@ -497,7 +497,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         restoreJob = runOnDefaultDispatcher {
             try {
                 val client = WebdavBackupPaths.buildHttpClient()
-                val httpsMsg = app.getString(R.string.webdav_https_required)
+                val httpsMsg = (context ?: app).getString(R.string.webdav_https_required)
                 val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
                     DataStore.webdavServer ?: "",
                     httpsMsg,

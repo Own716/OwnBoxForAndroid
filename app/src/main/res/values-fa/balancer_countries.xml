@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">حذف گره‌ها از انتخاب</string>
+    <string name="balancer_exclusions_none">تنظیم نشده</string>
+    <string name="balancer_exclusions_progress">کل %1$d · حذف %2$d · باقی‌مانده %3$d</string>
+    <string name="balancer_exclusions_search">منطقه، شهر، کد</string>
+    <string name="balancer_exclusions_no_results">منطقه‌ای یافت نشد</string>
+    <string name="balancer_exclusions_unknown">منطقه شناسایی نشد. همچنان می‌توانید از عبارت منظم استفاده کنید.</string>
+    <string name="balancer_exclusions_regex">عبارت منظم پیشرفته</string>
+    <string name="balancer_exclusions_regex_on">عبارت منظم پیشرفته (تنظیم شده)</string>
+    <string name="balancer_exclusions_example">نمونه: منقضی|ترافیک</string>
+    <string name="balancer_exclusions_invalid">عبارت منظم را بررسی کنید.</string>
+    <string name="balancer_exclusions_empty">همهٔ گره‌ها حذف می‌شوند. منطقه یا عبارت منظم را تغییر دهید.</string>
+    <string name="balancer_exclusions_help">منطقه از روی پرچم و نام گره تشخیص داده می‌شود. تطابق با منطقه یا عبارت منظم، حتی برای گره‌های دستی، باعث کنار گذاشتن گره می‌شود.</string>
+    <string name="node_filter_include">انتخاب گره‌ها</string>
+    <string name="node_filter_tier">فیلتر این سطح</string>
+    <string name="node_filter_all">همهٔ گره‌های گروه</string>
+    <string name="node_include_summary">%1$s · %2$d مورد منطبق</string>
+    <string name="node_exclude_summary">%1$s · %2$d مورد حذف</string>
+    <string name="node_filter_matches">%2$d مورد از %1$d گره منطبق است</string>
+    <string name="node_include_example">نمونه: ویژه</string>
+    <string name="node_filter_no_matches">گره‌ای یافت نشد. فیلتر را تغییر دهید.</string>
+    <string name="node_include_help">گره‌های گروه که با منطقه یا عبارت منظم مطابقت دارند انتخاب می‌شوند. گره‌های دستی تغییری نمی‌کنند.</string>
+    <string name="node_tier_help">در گروه انتخابی، گره‌های منطبق با منطقه یا عبارت منظم انتخاب می‌شوند. گره‌های سطوح بالاتر نادیده گرفته می‌شوند.</string>
+    <string name="subscription_nodes_help">در به‌روزرسانی بعدی اشتراک، نام گره‌ها با منطقه یا عبارت منظم تطبیق داده می‌شود. تنظیم نگهداری گره‌های معتبر نیز اعمال می‌شود.</string>
+    <string name="subscription_nodes_new">هنوز گره‌ای روی دستگاه نیست. می‌توانید منطقه را انتخاب کنید.</string>
+    <string name="subscription_nodes_include">پیش‌نمایش محلی · %2$d از %1$d منطبق</string>
+    <string name="subscription_nodes_exclude">پیش‌نمایش محلی · %2$d از %1$d حذف</string>
+    <string name="subscription_nodes_empty">هیچ گره‌ای از فیلتر عبور نکرد. به‌روزرسانی متوقف شد و گره‌های قبلی حفظ شدند.</string>
+    <string name="strategy_member_checking">در حال بررسی…</string>
+    <string name="strategy_no_delay">هنوز دادهٔ تأخیر موجود نیست</string>
+</resources>

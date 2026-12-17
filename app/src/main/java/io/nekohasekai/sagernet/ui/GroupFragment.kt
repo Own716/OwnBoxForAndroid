@@ -654,10 +654,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (seconds <= 0L) return getString(R.string.group_status_empty_subscription)
             val diffSec = (System.currentTimeMillis() / 1000L) - seconds
             return when {
-                diffSec < 60L -> "刚刚"
-                diffSec < 3600L -> "${diffSec / 60} 分钟前"
-                diffSec < 86400L -> "${diffSec / 3600} 小时前"
-                diffSec < 30L * 86400L -> "${diffSec / 86400} 天前"
+                diffSec < 60L -> getString(R.string.strategy_time_just_now)
+                diffSec < 3600L -> getString(R.string.msg_minutes_ago, diffSec / 60)
+                diffSec < 86400L -> getString(R.string.msg_hours_ago, diffSec / 3600)
+                diffSec < 30L * 86400L -> getString(R.string.msg_days_ago, diffSec / 86400)
                 else -> SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(seconds * 1000L))
             }
         }
@@ -674,16 +674,16 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             val isExpired = expireMillis > 0L && System.currentTimeMillis() > expireMillis
 
             if (expireMillis > 0L) {
-                val dateStr = SimpleDateFormat("yyyy年M月d日", Locale.getDefault()).format(Date(expireMillis))
+                val dateStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: Locale.getDefault()).format(Date(expireMillis))
                 if (isExpired) {
-                    groupUser.text = "· 已过期（到期时间：$dateStr）"
+                    groupUser.text = getString(R.string.msg_plan_expired, dateStr)
                     groupUser.setTextColor(Color.parseColor("#E53935"))
                 } else {
-                    groupUser.text = "· 到期时间：$dateStr"
+                    groupUser.text = getString(R.string.msg_plan_expires, dateStr)
                     groupUser.setTextColor(secondaryColor)
                 }
             } else {
-                groupUser.text = "· 到期时间：长期有效"
+                groupUser.text = getString(R.string.msg_plan_unlimited)
                 groupUser.setTextColor(secondaryColor)
             }
 
@@ -703,11 +703,11 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             val usageStr = if (totalBytes > 0L) {
                 "${usedBytes.toBytesString()} / ${totalBytes.toBytesString()}"
             } else if (usedBytes > 0L) {
-                "${usedBytes.toBytesString()} / 不限量"
+                getString(R.string.msg_usage_unlimited, usedBytes.toBytesString())
             } else if (fallbackTrafficStr != null) {
                 if (fallbackUsedStr != null) "$fallbackUsedStr / $fallbackTrafficStr" else fallbackTrafficStr
             } else {
-                "不限量"
+                getString(R.string.msg_unlimited)
             }
 
             val timeStr = if (lastUpdatedSec > 0L) {
@@ -743,7 +743,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             val isDisabled = DataStore.isGroupDisabled(proxyGroup.id)
             editButton.isVisible = true
             updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
-            groupName.text = if (isDisabled) "${proxyGroup.displayName()} ${getString(R.string.group_disabled_status)}" else proxyGroup.displayName()
+            val label = proxyGroup.groupLabel(groupName.context)
+            groupName.text = if (isDisabled) "$label ${getString(R.string.group_disabled_status)}" else label
             itemView.alpha = if (isDisabled) 0.6f else 1.0f
 
             editButton.setOnClickListener {

@@ -18,6 +18,6 @@
         <item name="android:textColor">@color/about_secondary</item>
         <item name="android:textSize">12sp</item>
     </style>
-    <string name="about_for_android" translatable="false">for Android</string>
+    <string name="about_for_android">for Android</string>
     <string name="about_gpl" translatable="false">GPL v3</string>
 </resources>

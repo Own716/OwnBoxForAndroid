@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">노드 제외</string>
+    <string name="balancer_exclusions_none">설정 안 함</string>
+    <string name="balancer_exclusions_progress">전체 %1$d · 제외 %2$d · 남음 %3$d</string>
+    <string name="balancer_exclusions_search">지역, 도시, 코드</string>
+    <string name="balancer_exclusions_no_results">일치하는 지역이 없습니다</string>
+    <string name="balancer_exclusions_unknown">지역을 식별하지 못했습니다. 정규식은 사용할 수 있습니다.</string>
+    <string name="balancer_exclusions_regex">고급 정규식</string>
+    <string name="balancer_exclusions_regex_on">고급 정규식 (설정됨)</string>
+    <string name="balancer_exclusions_example">예시: 만료|트래픽</string>
+    <string name="balancer_exclusions_invalid">고급 정규식을 확인하세요.</string>
+    <string name="balancer_exclusions_empty">모든 노드가 제외됩니다. 선택한 지역이나 정규식을 변경하세요.</string>
+    <string name="balancer_exclusions_help">국기와 노드 이름으로 지역을 추정합니다. 수동 추가한 노드도 지역 또는 정규식에 일치하면 제외됩니다.</string>
+    <string name="node_filter_include">노드 포함</string>
+    <string name="node_filter_tier">이 단계 필터링</string>
+    <string name="node_filter_all">그룹의 모든 노드</string>
+    <string name="node_include_summary">%1$s · %2$d개 일치</string>
+    <string name="node_exclude_summary">%1$s · %2$d개 제외</string>
+    <string name="node_filter_matches">전체 %1$d개 중 %2$d개 일치</string>
+    <string name="node_include_example">예시: 프리미엄</string>
+    <string name="node_filter_no_matches">일치하는 노드가 없습니다. 필터를 변경하세요.</string>
+    <string name="node_include_help">지역 또는 정규식과 일치하는 그룹 내 노드를 포함합니다. 수동으로 추가한 노드는 영향을 받지 않습니다.</string>
+    <string name="node_tier_help">선택한 그룹에서 지역 또는 정규식이 일치하는 노드를 찾습니다. 상위 단계에 속한 노드는 건너뜁니다.</string>
+    <string name="subscription_nodes_help">다음 구독 업데이트 시 이름을 기준으로 지역 또는 정규식 필터를 적용합니다. 유효한 노드 유지 설정도 적용됩니다.</string>
+    <string name="subscription_nodes_new">저장된 노드가 없어도 지역을 선택할 수 있습니다.</string>
+    <string name="subscription_nodes_include">로컬 미리보기 · %1$d개 중 %2$d개 일치</string>
+    <string name="subscription_nodes_exclude">로컬 미리보기 · %1$d개 중 %2$d개 제외</string>
+    <string name="subscription_nodes_empty">필터를 통과한 노드가 없어 업데이트를 중지하고 기존 노드를 유지했습니다.</string>
+    <string name="strategy_member_checking">확인 중…</string>
+    <string name="strategy_no_delay">지연 시간 정보 없음</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rules_geosite_url">geosite 网址</string>
+    <string name="rules_geoip_url">geoip 网址</string>
+    <string name="ui_scale_default">标准默认 (100%)</string>
+    <string name="ui_scale_global_value">全局 %1$d%%</string>
+    <string name="ui_scale_font_value">字体 %1$d%%</string>
+    <string name="ui_scale_ignore_system">已忽略系统大字体</string>
+    <string name="ui_scale_custom_count">已微调 %1$d 处分区</string>
+    <string name="motion_selected_level">%1$d 档 · %2$s</string>
+    <string name="tun_native_summary">Sing-Tun (官方最新原生协议栈)</string>
+    <string name="tun_gvisor_label">gVisor (兼容模式)</string>
+    <string name="tun_system_label">System (兼容模式)</string>
+    <string name="tun_mixed_label">Mixed (兼容模式)</string>
+    <string name="tun_sing_label">Sing-Tun (官方最新 TUN / 推荐)</string>
+    <string name="mtu_recommended_entry">1400 (推荐)</string>
+    <string name="mtu_custom_entry">自定义输入 (1280–9000)…</string>
+    <string name="dns_adguard_preset">AdGuard DoQ (QUIC 防广告)</string>
+    <string name="dns_quad9_preset">Quad9 DoH (抗污染)</string>
+    <string name="dns_ali_doh_preset">阿里公共 DNS DoH</string>
+    <string name="dns_ali_doq_preset">阿里公共 DNS DoQ (QUIC)</string>
+    <string name="dns_dnspod_preset">腾讯 DNSPod DoH</string>
+    <string name="dns_360_preset">360 安全 DNS DoH</string>
+    <string name="dns_114_preset">114 公共 DNS (UDP)</string>
+    <string name="dns_ali_udp_preset">阿里公共 DNS (UDP)</string>
+</resources>

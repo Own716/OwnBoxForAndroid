@@ -177,8 +177,6 @@ object SmoothMenuPopup {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(if (isSelected) io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, selectedPillBg) else textPrimary)
                 setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
             }
             row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -188,7 +186,7 @@ object SmoothMenuPopup {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, primaryColor, context.getColorAttr(R.attr.popupMenuSurfaceColor)))
-                    setPadding((8f * density).toInt(), 0, 0, 0)
+                    setPaddingRelative((8f * density).toInt(), 0, 0, 0)
                 }
                 row.addView(check)
             }

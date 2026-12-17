@@ -84,6 +84,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         serviceList.addAll(ServiceDiagnosticsManager.createInitialList())
 
         adapter = ServiceDiagnosticsAdapter(
+            context = requireContext(),
             allItems = serviceList,
             onStatsChanged = { unlocked, blocked, other ->
                 tvCountUnlocked.text = "$unlocked"
@@ -196,14 +197,14 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
                     bindIpInfo(info)
                 }.onFailure { err ->
                     tvOverviewFlag.text = "⚠️"
-                    tvOverviewSummary.text = err.message ?: "无法获取当前出口 IP"
+                    tvOverviewSummary.text = err.message ?: getString(R.string.msg_ip_failure)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 if (activeProfileId() != profileId) return@launch
                 tvOverviewFlag.text = "⚠️"
-                tvOverviewSummary.text = "出口 IP 查询失败"
+                tvOverviewSummary.text = getString(R.string.msg_ip_failed)
             }
         }
     }
@@ -212,7 +213,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
         tvOverviewFlag.text = info.countryFlag.ifBlank { "🌐" }
         tvOverviewSummary.text = info.ip
         val region = info.locationText.removePrefix(info.countryFlag).trim()
-        val type = info.typeLabel.ifBlank { info.networkType }
+        val type = requireContext().ipLabel(info.typeLabel.ifBlank { info.networkType })
         location.text = listOf(region, type).filter { it.isNotBlank() }.joinToString("\n")
         location.isVisible = location.text.isNotBlank()
     }

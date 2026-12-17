@@ -830,7 +830,7 @@ class StatsBar @JvmOverloads constructor(
     private fun formatStatus(latency: Int = lastMeasuredLatency): String {
         val isHttps = DataStore.connectionTestURL.startsWith("https://")
         val handshakeType = if (isHttps) "HTTPS" else "HTTP"
-        return if (latency > 0) app.getString(R.string.status_handshake_latency_ms, handshakeType, latency) else app.getString(R.string.vpn_connected)
+        return if (latency > 0) context.getString(R.string.status_handshake_latency_ms, handshakeType, latency) else context.getString(R.string.vpn_connected)
     }
 
     private fun cachedActiveLandingIp() = DataStore.currentProfile.takeIf {
@@ -859,20 +859,20 @@ class StatsBar @JvmOverloads constructor(
                 val handshakeType = if (isHttps) "HTTPS" else "HTTP"
 
                 if (customStatus != null) {
-                    statusTitleText.text = app.getString(R.string.status_handshake_latency, handshakeType)
+                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
                     statusTitleText.visibility = View.VISIBLE
                     statusText.text = customStatus
                 } else if (isTestingRealLatency) {
-                    statusTitleText.text = app.getString(R.string.status_handshake_latency, handshakeType)
+                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
                     statusTitleText.visibility = View.VISIBLE
                     statusText.text = context.getString(R.string.connection_test_testing)
                 } else if (latency > 0) {
-                    statusTitleText.text = app.getString(R.string.status_handshake_latency, handshakeType)
+                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
                     statusTitleText.visibility = View.VISIBLE
                     statusText.text = "${latency}ms"
                 } else {
                     statusTitleText.visibility = View.GONE
-                    statusText.text = app.getString(R.string.vpn_connected)
+                    statusText.text = context.getString(R.string.vpn_connected)
                 }
             } else {
                 statusTitleText.visibility = View.GONE
@@ -896,22 +896,22 @@ class StatsBar @JvmOverloads constructor(
                         context.getString(R.string.landing_ip_querying)
                     DataStore.showLandingIp ->
                         context.getString(R.string.egress_ip_unavailable)
-                    else -> app.getString(R.string.vpn_connected)
+                    else -> context.getString(R.string.vpn_connected)
                 }
             } else {
-                app.getString(R.string.not_connected)
+                context.getString(R.string.not_connected)
             }
             modernIpText?.text = modernIp
 
             val isHttps = DataStore.connectionTestURL.startsWith("https://", ignoreCase = true)
             val handshakeType = if (isHttps) "HTTPS" else "HTTP"
-            modernStatusTitleText?.text = app.getString(R.string.status_protocol_latency, handshakeType)
+            modernStatusTitleText?.text = context.getString(R.string.status_protocol_latency, handshakeType)
 
             val latencyBadgeText = when {
                 customStatus != null -> customStatus.toString()
                 isTestingRealLatency -> context.getString(R.string.connection_test_testing)
                 latency > 0 -> "$latency ms"
-                else -> app.getString(R.string.vpn_connected)
+                else -> context.getString(R.string.vpn_connected)
             }
             modernLatencyPill?.text = latencyBadgeText
             modernStatusText?.text = latencyBadgeText
@@ -1142,7 +1142,7 @@ class StatsBar @JvmOverloads constructor(
             val seq = ++latencyTestSeq
             isTestingRealLatency = true
             if (!silent || lastMeasuredLatency <= 0) {
-                updateStatusViews(customStatus = app.getText(R.string.connection_test_testing))
+                updateStatusViews(customStatus = context.getText(R.string.connection_test_testing))
             }
 
             val scope = activity.lifecycleScope
@@ -1168,7 +1168,7 @@ class StatsBar @JvmOverloads constructor(
                             lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
                             lastMeasuredLatency = -1
                             lastMeasureTime = 0L
-                            updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
+                            updateStatusViews(customStatus = context.getText(R.string.connection_test_fail))
                         }
                     }
                 } catch (e: Exception) {
@@ -1186,9 +1186,9 @@ class StatsBar @JvmOverloads constructor(
                         Logs.w("testConnection error: $e")
                         lastMeasuredLatency = -1
                         lastMeasureTime = 0L
-                        updateStatusViews(customStatus = app.getText(R.string.connection_test_fail))
+                        updateStatusViews(customStatus = context.getText(R.string.connection_test_fail))
                         if (!silent) {
-                            activity.snackbar(app.getString(R.string.connection_test_error, e.readableMessage)).show()
+                            activity.snackbar(context.getString(R.string.connection_test_error, e.readableMessage)).show()
                         }
                     }
                 }

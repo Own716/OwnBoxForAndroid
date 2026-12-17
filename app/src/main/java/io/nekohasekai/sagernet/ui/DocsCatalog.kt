@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.ui
 
+import io.nekohasekai.sagernet.R
+
 data class DocCategory(
     val id: String,
     val chipLabel: String,
@@ -24,64 +26,65 @@ sealed class DocListItem {
     data class Entry(val entry: DocEntry) : DocListItem()
 }
 
-object DocsCatalog {
-
-    const val CATEGORY_ALL = "all"
+class DocsCatalog(text: (Int) -> String) {
+    companion object {
+        const val CATEGORY_ALL = "all"
+    }
 
     val categories: List<DocCategory> = listOf(
         DocCategory(
             id = "quick_start",
-            chipLabel = "快速上手",
-            headerTitle = "1. 快速上手",
-            headerDesc = "从导入订阅、测速到开启代理与验证出口，30 秒完成首次配置",
+            chipLabel = text(R.string.guide_quick_start_chiplabel),
+            headerTitle = text(R.string.guide_quick_start_headertitle),
+            headerDesc = text(R.string.guide_quick_start_headerdesc),
         ),
         DocCategory(
             id = "home_subscription",
-            chipLabel = "主页与订阅",
-            headerTitle = "2. 主页与订阅",
-            headerDesc = "主页卡片视图、批量多选操作、测速规则与机场订阅分组管理",
+            chipLabel = text(R.string.guide_home_subscription_chiplabel),
+            headerTitle = text(R.string.guide_home_subscription_headertitle),
+            headerDesc = text(R.string.guide_home_subscription_headerdesc),
         ),
         DocCategory(
             id = "strategy_group",
-            chipLabel = "策略组",
-            headerTitle = "3. 自动选择策略组",
-            headerDesc = "统一自动选择引擎、多层级优先级、冷启动秒连与真实连接自愈",
+            chipLabel = text(R.string.guide_strategy_group_chiplabel),
+            headerTitle = text(R.string.guide_strategy_group_headertitle),
+            headerDesc = text(R.string.guide_strategy_group_headerdesc),
         ),
         DocCategory(
             id = "ui_notification",
-            chipLabel = "界面与通知",
-            headerTitle = "4. 界面与通知",
-            headerDesc = "实况通知胶囊、通知栏网速排版、外观缩放、图标定制与桌面小组件",
+            chipLabel = text(R.string.guide_ui_notification_chiplabel),
+            headerTitle = text(R.string.guide_ui_notification_headertitle),
+            headerDesc = text(R.string.guide_ui_notification_headerdesc),
         ),
         DocCategory(
             id = "vpn_perapp",
-            chipLabel = "VPN 与分应用",
-            headerTitle = "5. VPN 与分应用代理",
-            headerDesc = "虚拟网卡路由、Sing-Tun 协议栈、局域网共享与 Google Play 下载联动",
+            chipLabel = text(R.string.guide_vpn_perapp_chiplabel),
+            headerTitle = text(R.string.guide_vpn_perapp_headertitle),
+            headerDesc = text(R.string.guide_vpn_perapp_headerdesc),
         ),
         DocCategory(
             id = "core_routing",
-            chipLabel = "核心与路由",
-            headerTitle = "6. 核心与路由分流",
-            headerDesc = "智能分流区域、阻断 QUIC、IPv6 策略、规则匹配原则与 RE2 正则校验",
+            chipLabel = text(R.string.guide_core_routing_chiplabel),
+            headerTitle = text(R.string.guide_core_routing_headertitle),
+            headerDesc = text(R.string.guide_core_routing_headerdesc),
         ),
         DocCategory(
             id = "dns_speedtest",
-            chipLabel = "DNS 与测速",
-            headerTitle = "7. DNS 与节点测速",
-            headerDesc = "国内外防污染解析、FakeDNS 原理、TLS 分片抗阻断与测速参数",
+            chipLabel = text(R.string.guide_dns_speedtest_chiplabel),
+            headerTitle = text(R.string.guide_dns_speedtest_headertitle),
+            headerDesc = text(R.string.guide_dns_speedtest_headerdesc),
         ),
         DocCategory(
             id = "advanced_tools",
-            chipLabel = "进阶与工具",
-            headerTitle = "8. 进阶与实用工具",
-            headerDesc = "智能启停、切网策略、安全调试、网络诊断、Sing-box 仪表盘与云备份",
+            chipLabel = text(R.string.guide_advanced_tools_chiplabel),
+            headerTitle = text(R.string.guide_advanced_tools_headertitle),
+            headerDesc = text(R.string.guide_advanced_tools_headerdesc),
         ),
         DocCategory(
             id = "faq",
-            chipLabel = "疑难 FAQ",
-            headerTitle = "9. 常见疑难排查",
-            headerDesc = "聚焦 Wi-Fi 异常、连上打不开网页、后台延迟、容差配置与端口同步故障",
+            chipLabel = text(R.string.guide_faq_chiplabel),
+            headerTitle = text(R.string.guide_faq_headertitle),
+            headerDesc = text(R.string.guide_faq_headerdesc),
         ),
     )
 
@@ -90,30 +93,23 @@ object DocsCatalog {
         DocEntry(
             id = "quick_start_workflow",
             categoryId = "quick_start",
-            title = "30 秒首次上手配置流程",
-            badge = "新手必读",
-            summary = "导入订阅或节点后先批量测速，再选定单节点或策略组连接，最后看底部落地 IP 验证出境成功。",
-            desc = "首次安装 OwnBox 后，按以下 4 步即可完成稳定配置：\n" +
-                "1. 导入节点或订阅：点击主页右上角菜单新建分组填入机场订阅链接，或直接从剪贴板 / 二维码导入节点。\n" +
-                "2. 批量测速筛选：在分组页面点击测速执行 URL 测试，观察哪些节点延迟低且稳定可用。\n" +
-                "3. 选择出站目标：可直接点选单个低延迟节点；若节点较多，建议新建一个「自动选择策略组」将可用节点纳入管理。\n" +
-                "4. 开启连接并核验：点击底部连接按钮；连接成功后观察底部状态栏的落地 IP 与国家地区信息，确认显示境外出口即可正常使用。",
-            notes = "若首次连接时系统弹出 VPN 授权请求，请点击允许；建议同步将 OwnBox 加入手机系统电池优化白名单，防止息屏被后台清理。",
-            recommendation = "按顺序完成“导入 -> 测速 -> 选节点或策略组 -> 核验落地 IP”即可安心使用，其余高级设置保持默认黄金参数。",
+            title = text(R.string.guide_quick_start_workflow_title),
+            badge = text(R.string.guide_quick_start_workflow_badge),
+            summary = text(R.string.guide_quick_start_workflow_summary),
+            desc = text(R.string.guide_quick_start_workflow_desc),
+            notes = text(R.string.guide_quick_start_workflow_notes),
+            recommendation = text(R.string.guide_quick_start_workflow_recommendation),
             keywords = "快速上手 新手 入门 导入 订阅 测速 连接 落地 IP quick start",
         ),
         DocEntry(
             id = "quick_start_proxy_mode",
             categoryId = "quick_start",
-            title = "代理模式选择：智能分流、全局模式与分应用代理",
-            badge = "推荐: 智能分流",
-            summary = "侧边栏提供智能分流与全局模式快速切换，日常配合智能分流可兼顾国内秒开与海外加速。",
-            desc = "在左侧边栏中可随时切换核心分流模式：\n" +
-                "1. 智能分流：自动识别国内域名、国内 IP 与局域网流量并直连放行，仅将海外域名与被规则命中的流量送往代理出站。\n" +
-                "2. 全局模式：除局域网与代理节点自身回环地址外，其余全部流量统一经代理节点转发，适合排查分流漏网站点或临时全域代理。\n" +
-                "3. 分应用代理：可独立指定只代理部分海外应用（白名单），或仅让网银、国内视频等应用绕过 VPN（黑名单），与智能分流互相叠加生效。",
-            notes = "全局模式下访问国内网站和视频会绕道境外服务器，导致速度变慢且多耗机场流量，日常不建议长期停留全局模式。",
-            recommendation = "日常推荐保持「智能分流」；如需微信、网银等纯物理直连，可叠加开启分应用代理绕过名单。",
+            title = text(R.string.guide_quick_start_proxy_mode_title),
+            badge = text(R.string.guide_quick_start_proxy_mode_badge),
+            summary = text(R.string.guide_quick_start_proxy_mode_summary),
+            desc = text(R.string.guide_quick_start_proxy_mode_desc),
+            notes = text(R.string.guide_quick_start_proxy_mode_notes),
+            recommendation = text(R.string.guide_quick_start_proxy_mode_recommendation),
             keywords = "智能分流 全局模式 分应用代理 侧边栏 代理模式 route global",
         ),
 
@@ -121,76 +117,56 @@ object DocsCatalog {
         DocEntry(
             id = "home_card_view_and_speed",
             categoryId = "home_subscription",
-            title = "卡片视图与测速结果显示规则",
-            badge = "视图自适应",
-            summary = "紧凑/简洁卡片下延迟与下载速度最新互斥替换；详细视图双行并存显示延迟与速率；协议标签精准区分。",
-            desc = "在主页「配置」页右上角切换卡片视图风格时，节点卡片上的测速结果显示规则如下：\n" +
-                "1. 紧凑卡片与单行简洁行：为保证列表一屏容纳更多节点且排版整洁，卡片右侧采用“单一展示位·最新互斥替换”机制。刚测完延迟时显示 RTT 延迟；接着测下载速度时替换为实时下载速率；再次测延迟时又切换回延迟结果。\n" +
-                "2. 详细卡片（普通视图）：卡片拥有充裕的底部信息行，采用双行并存展示——第一行显示 URL/TCP 延迟结果，第二行同步保留最新一次速度测试的下载/上传速率，两者互不覆盖。\n" +
-                "3. 双列布局与协议标识：在双列布局下，卡片右侧优先保障延迟与测速数字完整显示，不会被较长的协议名称挤出遮挡；同时卡片与通知栏会精准区分展示 VLESS + XHTTP、VLESS · Reality 以及内置 Mieru 协议标签。",
-            notes = "若想同时对比一批节点的延迟与真实下载带宽，建议临时切换到详细视图；日常列表选点推荐紧凑或双列模式更省空间。",
-            recommendation = "日常选节点使用紧凑卡片、双列或简洁风格；批量对比多节点延迟与速率时可切换至普通详细视图。",
+            title = text(R.string.guide_home_card_view_and_speed_title),
+            badge = text(R.string.guide_home_card_view_and_speed_badge),
+            summary = text(R.string.guide_home_card_view_and_speed_summary),
+            desc = text(R.string.guide_home_card_view_and_speed_desc),
+            notes = text(R.string.guide_home_card_view_and_speed_notes),
+            recommendation = text(R.string.guide_home_card_view_and_speed_recommendation),
             keywords = "卡片视图 紧凑 简洁 双列 普通视图 测速显示 延迟 速率 互斥替换 VLESS XHTTP Reality Mieru profileCardStyle profileViewMode compactProfileRows",
         ),
         DocEntry(
             id = "home_batch_multiselect",
             categoryId = "home_subscription",
-            title = "主页批量多选：全选、反选、多选测速与删除",
-            badge = "高效管理",
-            summary = "右上角菜单开启「多选」，支持反选节点、只测选中节点的延迟或下载速度，以及安全批量删除。",
-            desc = "主页「配置」右上角菜单新增「多选」模式，适合快速清理失效节点或局部复测部分地区节点：\n" +
-                "1. 多选操作栏：进入后顶部切换为批量操作栏，依次提供「反选」「URL 延迟测试」「速度测试本组」「批量删除」以及全选/取消全选。\n" +
-                "2. 反选功能：已选中的取消、未选中的一键选中，配合“先点几个好节点再反选”，可快速批量删除其余不需要的节点。\n" +
-                "3. 针对性测速：仅对勾选中的节点执行 URL 测试或速度测试本组，避免全组几十上百个节点全部重测耗时耗流量。\n" +
-                "4. 安全保护：批量删除前触发二次确认弹窗，并自动对正在运行连接的节点做安全保护，避免误删导致当前断网。",
-            notes = "未选中任何节点时点击测速或删除会提示先勾选节点；删除操作不可撤销，请留意确认框中的数量提示。",
-            recommendation = "节点较多时善用「多选 + 反选」过滤特定区域，比逐条左滑或点菜单删快得多。",
+            title = text(R.string.guide_home_batch_multiselect_title),
+            badge = text(R.string.guide_home_batch_multiselect_badge),
+            summary = text(R.string.guide_home_batch_multiselect_summary),
+            desc = text(R.string.guide_home_batch_multiselect_desc),
+            notes = text(R.string.guide_home_batch_multiselect_notes),
+            recommendation = text(R.string.guide_home_batch_multiselect_recommendation),
             keywords = "多选 批量 反选 全选 批量删除 多选测速 速度测试本组 url测试 action_multi_select",
         ),
         DocEntry(
             id = "home_single_speed_test",
             categoryId = "home_subscription",
-            title = "单节点延迟测速、速度测试与自定义下载源",
-            badge = "按需带宽测速",
-            summary = "支持对单个节点单独测延迟或测下载速度，并可在测速设置中自定义下载测速文件 URL。",
-            desc = "除全组和批量测速外，点击单个节点卡片右上角菜单可随时执行单项体检：\n" +
-                "1. URL 测试 / TCP Ping：仅向当前节点发起一次轻量延迟探测，几百毫秒内确认节点是否存活，消耗流量几乎为零。批量连接测速会在同批次内复用物理网卡域名解析缓存，并将建连预热与 1-RTT 延迟测量拆分计时，显著减少 4G 或已开启连接下的误报超时。\n" +
-                "2. 精细证书报错提示：若测试遇到加密校验失败，日志与结果会明确区分「TLS 证书校验失败」（自签名、不受信任、域名不匹配、证书过期）与网络/协议层面的「TLS 握手失败」，便于快速定位原因。\n" +
-                "3. 速度测试：建立真实加密代理通道并下载测速文件，测出单节点的真实下行吞吐带宽。\n" +
-                "4. 自定义下载测速源：可在「设置 - 连接观测与负载均衡 - 简单下载测速 URL」中替换为更贴近自己目标地区的测试文件地址，解决默认源受限于地区速度不准的问题。",
-            notes = "下载测速会真实消耗机场套餐流量（单节点每次数兆至数十兆不等），有限流量套餐用户请避免高频对大量节点连测下载速度。",
-            recommendation = "日常排查节点连通性优先用单节点 URL 测试；仅在挑主力看片节点时按需对少量低延迟节点做速度测试。",
+            title = text(R.string.guide_home_single_speed_test_title),
+            badge = text(R.string.guide_home_single_speed_test_badge),
+            summary = text(R.string.guide_home_single_speed_test_summary),
+            desc = text(R.string.guide_home_single_speed_test_desc),
+            notes = text(R.string.guide_home_single_speed_test_notes),
+            recommendation = text(R.string.guide_home_single_speed_test_recommendation),
             keywords = "单节点测速 速度测试 下载测速 自定义下载源 simpleDownloadURL speed test",
         ),
         DocEntry(
             id = "home_subscription_card_and_update",
             categoryId = "home_subscription",
-            title = "机场资产卡片与订阅更新弹窗策略",
-            badge = "推荐: 开启卡片",
-            summary = "置顶卡片覆盖订阅与普通分组并支持一键更新；支持订阅更新连接方式选择、分组实时搜索及安全删组保护。",
-            desc = "订阅与分组管理围绕“主动操作清晰可见、后台任务零打扰”设计：\n" +
-                "1. 置顶信息卡片：开启「显示订阅信息卡片」后，订阅分组顶部置顶展示已用流量、剩余额度、总量、到期时间与一键刷新按钮（拉取时附带震动反馈）；普通本地分组、策略组与「全部」页也会按统一视觉风格展示分组名称与节点数量。\n" +
-                "2. 订阅更新连接方式：在「设置 - 进阶设置」中新增「订阅更新连接方式」，支持在「优先代理，失败回退直连」「仅通过代理」「仅直连」三种方式间切换，适配不同宽带与机场域名的连通环境。\n" +
-                "3. 手动/后台更新提示差异：手动点击「更新当前订阅」或「全部更新」时，固定弹出详情弹窗展示节点增删变动（全部更新会逐个展示）；而定时自动更新或打开应用触发的后台检查全程静默，绝不打断日常使用。\n" +
-                "4. 分组搜索与防误删保护：「分组」管理页面右上角提供实时搜索按钮，可同时按分组名或组内包含节点名快速定位（搜索状态下自动锁定拖拽排序）；卡片右滑删除会严格遵循「确认删除配置」开关，并自动拦截删除当前正在使用的分组。",
-            notes = "机场卡片依赖订阅服务器响应头中的 Subscription-Userinfo 字段；若某机场未返回该字段，卡片将不显示流量与到期数据。",
-            recommendation = "推荐开启置顶机场资产卡片；日常开启后台静默自动更新，需核对节点增删变动时随时手动点击更新看详情。",
+            title = text(R.string.guide_home_subscription_card_and_update_title),
+            badge = text(R.string.guide_home_subscription_card_and_update_badge),
+            summary = text(R.string.guide_home_subscription_card_and_update_summary),
+            desc = text(R.string.guide_home_subscription_card_and_update_desc),
+            notes = text(R.string.guide_home_subscription_card_and_update_notes),
+            recommendation = text(R.string.guide_home_subscription_card_and_update_recommendation),
             keywords = "机场卡片 资产 流量 剩余 到期 更新订阅 全部更新 静默 详情弹窗 show_subscription_info_card",
         ),
         DocEntry(
             id = "group_subscription_advanced",
             categoryId = "home_subscription",
-            title = "订阅分组精细设置：保留有效节点、定时更新与设备 HWID",
-            badge = "推荐: 保留有效节点",
-            summary = "支持保留历史节点、去重过滤、常用预设自动更新间隔，以及可选发送设备与 HWID 信息适配面板限制。",
-            desc = "进入「分组」点击编辑某个订阅分组，可精细控制节点同步策略：\n" +
-                "1. 保留有效节点：开启后每次拉取新订阅，若旧节点不在新列表但仍需要防误删保留，或用于对比有效可用节点时提供保护，配合更新报告一目了然。\n" +
-                "2. 节点去重与名称过滤：支持自动剔除重复配置，以及通过正则表达式配置「保留匹配（白名单）」或「排除匹配（黑名单）」，例如过滤掉“剩余流量/到期提醒”等提示性假节点。\n" +
-                "3. 自动更新间隔与时机：提供 15 分钟至 24 小时快捷预设及自由单位弹窗（最小 15 分钟），支持设置「仅已连接时更新」（避免直连订阅域名被阻断）以及自定义并锁定 User-Agent。\n" +
-                "4. 发送设备与 HWID 信息：可在「设置 - 进阶设置」按需开启「订阅更新发送设备与 HWID 信息」（默认关闭）。开启后更新或导入订阅将附带设备标识与机型请求头，兼容 Remnawave、Marzban、3X-UI 等限制设备绑定数量的面板；若服务端返回设备超限或缺少标识会给出明确中文引导。\n" +
-                "5. 分组链式与强制解析：支持为整组统一指定前置代理或落地代理，并可按需开启强制提前解析服务器域名。",
-            notes = "若某订阅链接直连经常拉取失败，可开启「仅当连接时更新」并在 OwnBox 连接状态下刷新；开启 HWID 时设备标识仅在本地生成，不会在跨设备恢复备份时互相覆盖冲突。",
-            recommendation = "建议在订阅分组中配置名称黑名单过滤“官网/过期/倍率说明”等非可用行；普通机场保持 HWID 开关关闭，仅使用设备限制面板的订阅按需开启。",
+            title = text(R.string.guide_group_subscription_advanced_title),
+            badge = text(R.string.guide_group_subscription_advanced_badge),
+            summary = text(R.string.guide_group_subscription_advanced_summary),
+            desc = text(R.string.guide_group_subscription_advanced_desc),
+            notes = text(R.string.guide_group_subscription_advanced_notes),
+            recommendation = text(R.string.guide_group_subscription_advanced_recommendation),
             keywords = "分组 设置 保留有效节点 去重 正则过滤 白名单 黑名单 User-Agent 仅连接时更新 自动更新 预设 强制解析 HWID 设备绑定 Remnawave Marzban 3X-UI",
         ),
 
@@ -198,102 +174,78 @@ object DocsCatalog {
         DocEntry(
             id = "strategy_selection_modes",
             categoryId = "strategy_group",
-            title = "自动选择三种模式：最快最稳、按优先级顺序与故障转移",
-            badge = "日常首选: 最快最稳",
-            summary = "提供「最快最稳」「按优先级顺序」与「故障转移 (Fallback)」三种选路方式，覆盖测速优选、层级主备与顺位容灾。",
-            desc = "OwnBox 策略组采用统一的「自动选择」引擎，支持三种选路方式：\n" +
-                "1. 最快最稳：根据组内各节点最新的实测延迟与健康可用状态，始终自动将流量切向延迟最低且健康的可用节点，仅在超过切换容差时平顺切换。\n" +
-                "2. 按优先级顺序：支持点开「添加层级」按订阅分组或节点名称正则划分层级（未匹配节点自动归入保底层级），也可点击「节点优先级」进入独立二级页面拖动排序或按当前延迟重排。\n" +
-                "   运行机制：优先使用最高优先级层级内的最快健康节点；若该层全数不可用，立即自动故障转移到下一层级；高顺位节点恢复可用且测速通过后立即回切。\n" +
-                "3. 故障转移 (Fallback)：严格按指定顺位优先使用主节点，仅当主节点连续探测失败达到设定的「连续失败容错次数」时，才按顺序切换到下一个健康备用节点；可开关控制主节点恢复后是否自动切回。",
-            notes = "「按优先级顺序」适合“自建主力层 + 机场备胎层”的多层级混合调度；「故障转移 (Fallback)」适合明确按 1 号、2 号、3 号顺序稳态托底的主备场景。",
-            recommendation = "纯机场多节点追求省心与低延迟优先选「最快最稳」；需要分层级自动择优选择「按优先级顺序」；需严格顺位主备兜底选「故障转移」。",
+            title = text(R.string.guide_strategy_selection_modes_title),
+            badge = text(R.string.guide_strategy_selection_modes_badge),
+            summary = text(R.string.guide_strategy_selection_modes_summary),
+            desc = text(R.string.guide_strategy_selection_modes_desc),
+            notes = text(R.string.guide_strategy_selection_modes_notes),
+            recommendation = text(R.string.guide_strategy_selection_modes_recommendation),
             keywords = "策略组 自动选择 最快最稳 按优先级顺序 故障转移 Fallback 自动切回 容错次数 层级 节点优先级 排序 balancerSelectionMode",
         ),
         DocEntry(
             id = "strategy_member_source_filter",
             categoryId = "strategy_group",
-            title = "策略组节点来源混搭、过滤与链式中转",
-            badge = "灵活组合",
-            summary = "支持同时选取整个订阅分组与额外散装节点、全订阅精确按名称搜选批量添加，支持名称正则过滤及前置/落地代理。",
-            desc = "编辑策略组时可灵活拼装节点池与链路拓扑，已彻底精简移除易误判的旧版按国家筛选机制：\n" +
-                "1. 分组 + 指定节点混搭：「指定节点」在任意来源模式下均保持可见，可同时选取整个订阅分组（「选择分组」弹窗顶部自带搜索框与快捷全选/清空）和跨分组散装节点并自动去重；已有已选节点时点击先进入「已选节点」清单页，直观查看、替换、移除或一键清空。\n" +
-                "2. 升级版多选挑节点界面：打开选点界面默认停在「全部」标签页（展示全部已启用订阅，自动屏蔽嵌套策略组防循环），提供「按节点显示名称精确字面搜索（支持空格分隔多关键词缩小范围）」「隐藏不可用开关」「实时命中计数」与「全选当前 / 取消当前」，支持多轮切换关键词累加勾选，点击左下角已选数量可随时核对或取消。\n" +
-                "3. 名称正则过滤：展开高级配置中的选点过滤条件，可通过名称包含/排除正则精准筛选目标区域或倍率节点，编辑页预览区实时显示实际匹配数量与正则语法错误提示。\n" +
-                "4. 链式代理与空组隔离：支持在策略组内直接绑定前置代理或落地代理，策略组也可被加入链式代理；未匹配到节点的空策略组不再锁死单节点或其他正常路由（路由误指向空策略组时自动回退主代理并轻提示）。",
-            notes = "旧配置若曾保留早期的国家筛选字段，升级后会自动平滑忽略不报错；搜索挑节点采用“搜什么出什么”精确字面匹配，不用担心同义联想误抓无关节点。",
-            recommendation = "推荐直接使用「选择分组」搭配名称包含/排除正则（如 香港|HK|日本|JP）自动纳管新节点，或用「全部」页精准搜名批量挑选主力节点。",
+            title = text(R.string.guide_strategy_member_source_filter_title),
+            badge = text(R.string.guide_strategy_member_source_filter_badge),
+            summary = text(R.string.guide_strategy_member_source_filter_summary),
+            desc = text(R.string.guide_strategy_member_source_filter_desc),
+            notes = text(R.string.guide_strategy_member_source_filter_notes),
+            recommendation = text(R.string.guide_strategy_member_source_filter_recommendation),
             keywords = "策略组 来源 分组 指定节点 已选节点 全部 标签 搜索 批量全选 混搭 过滤 正则 前置代理 落地代理 链式代理 空组",
         ),
         DocEntry(
             id = "strategy_cold_start_and_probe",
             categoryId = "strategy_group",
-            title = "冷启动秒连预热、流式就绪、防黑洞与严格间隔保护",
-            badge = "核心极速与稳态机制",
-            summary = "第 0 毫秒预热历史延迟，先测前 8 优等生并剔除假握手死节点；严格遵守检查间隔，具备大流量保护、8 秒黑洞看门狗与抗乒乓冷却。",
-            desc = "OwnBox 对策略组底层建连、探测与稳态自愈进行了全链路打磨：\n" +
-                "1. 持久化记忆与两阶段冷启动：连接启动时直接沿用上次最优节点与历史可用延迟，第 0 毫秒秒连好节点；无历史记录时自动沉底流量/到期公告占位节点，并发抢连剔除“只做本地假握手却不回数据”的死节点，先快测前 8 个候选节点再后台补测全池。\n" +
-                "2. 严格遵守检查间隔（不偷跑抢切）：定时巡检按设定间隔（默认 300 秒 / 5 分钟）同批对比、严格依容差切换；亮屏唤醒（息屏超过 30 秒后）与偶发告警只先验证当前节点是否健康连通，只要当前节点健康绝不提前抢切、也不打乱巡检倒计时；系统真实切网（如 Wi-Fi 与 5G 互切，自动过滤无害的 5G 临时 IPv6 隐私地址轮换）会触发 1 次重测。\n" +
-                "3. 大文件上传/下载防误杀保护：节点实时感知双向持续传输数据流量，满载下载或长耗时大文件上传期间不会被误判假死断流；即使定时巡检撞上大文件持续传输，也会先更新测速数据并暂缓纯延迟切换，待传输空闲再按容差切换，仅当节点真断线时才秒切备用。\n" +
-                "4. 首包 8 秒黑洞看门狗与抗“乒乓”横跳：请求发出超过 8 秒既无回包又不断开时，立刻触发当前节点后台探活确认——真挂了马上切走并打断卡死连接（目标网站自己慢则不误切）；正在正常收发数据的节点若后台探测偶发超时 1 次会先复测确认；同一节点若短时间反复失灵，切走后需冷静期并连续通过 2 次稳定探测才允许切回（若备用也挂掉则零等待应急切回）。",
-            notes = "真实切网、同物理网卡 IP 变动（如 Wi-Fi 漫游重拨）或休眠唤醒时，都会自动清理故障节点残留连接池并刷新 DNS 解析，彻底消除单节点或策略组切网后的隐性卡死。",
-            recommendation = "默认 300 秒检查间隔与上述防黑洞/防断流机制已做好功耗与稳定性平衡，日常无需刻意把检查间隔改短至十几秒。",
+            title = text(R.string.guide_strategy_cold_start_and_probe_title),
+            badge = text(R.string.guide_strategy_cold_start_and_probe_badge),
+            summary = text(R.string.guide_strategy_cold_start_and_probe_summary),
+            desc = text(R.string.guide_strategy_cold_start_and_probe_desc),
+            notes = text(R.string.guide_strategy_cold_start_and_probe_notes),
+            recommendation = text(R.string.guide_strategy_cold_start_and_probe_recommendation),
             keywords = "冷启动 秒连 预热 流式 测速 300秒 检查间隔 故障转移 黑洞 看门狗 8秒 抗乒乓 大流量 上传 下载 隐私地址 轮换",
         ),
         DocEntry(
             id = "strategy_tolerance_and_interrupt",
             categoryId = "strategy_group",
-            title = "切换容差与切换时断开连接控制",
-            badge = "默认: 容差 30 ms",
-            summary = "按用户设置的毫秒容差决定是否切换，支持精确 0 ms；切换断连开关统一控制普通、故障与回切行为。",
-            desc = "策略组「高级」->「健康检查与切换」提供精细调控选项：\n" +
-                "1. 切换容差（默认 30 ms）：用于「最快最稳」及「按优先级顺序」同层级内择优——仅当新候选节点的实测延迟比当前正在使用的节点低且差值严格大于容差值时才执行切换（例如当前 120 ms、容差 30 ms，新节点需低于 90 ms 才换）。设成 0 ms 则严格毫秒必争，只要更低就切换。「故障转移」模式下按顺位主备生效，不适用容差。\n" +
-                "2. 切换时断开连接（默认关闭）：控制发生切换时（含普通择优、故障切换、优先级回切）是否立即强行中断旧节点上的既有 TCP/UDP 长连接。\n" +
-                "   - 关闭时（推荐）：已有会话（如正在下载的文件、直播、长连接聊天）继续平稳走完不断流，新发起的连接立即全部切换至新节点。\n" +
-                "   - 开启时：一旦切节点立刻斩断全部老连接强制全部流量秒切新节点，适合必须第一时间踢掉卡死旧长连接的场景。",
-            notes = "容差过小且公网抖动大时可能频繁切点；若「切换时断开连接」处于开启状态，频繁切点会导致观看视频或游戏重新握手断线。",
-            recommendation = "日常推荐保持「切换容差 30 ms」与「关闭切换断连」；如果对切换新节点实时性要求极高，可开启切换断连或把容差调为 10–20 ms。",
+            title = text(R.string.guide_strategy_tolerance_and_interrupt_title),
+            badge = text(R.string.guide_strategy_tolerance_and_interrupt_badge),
+            summary = text(R.string.guide_strategy_tolerance_and_interrupt_summary),
+            desc = text(R.string.guide_strategy_tolerance_and_interrupt_desc),
+            notes = text(R.string.guide_strategy_tolerance_and_interrupt_notes),
+            recommendation = text(R.string.guide_strategy_tolerance_and_interrupt_recommendation),
             keywords = "容差 tolerance 30ms 50ms 0ms 切换时断开连接 断流 平滑 策略组 balancerTolerance",
         ),
         DocEntry(
             id = "strategy_traffic_balance",
             categoryId = "strategy_group",
-            title = "在最佳配置之间分配流量（轮换与按连接分散）",
-            badge = "默认: 关闭",
-            summary = "支持将流量分散到多个延迟接近容差范围内的健康节点，可选按时间轮换或按连接分散。",
-            desc = "开启策略组编辑页中的「在最佳配置之间分配流量」后，系统会筛选出当前全部健康、且延迟与最优节点差距在容差范围内的节点组成“可用共享池”，并提供两种分发方式：\n" +
-                "1. 按时间轮换（默认）：每经过设定的轮换间隔秒数，自动切换到共享池中的下一个健康节点承接后续新连接。\n" +
-                "2. 按连接分散：每收到一条新的 TCP/UDP 连接请求就按顺序轮流分配给池中的不同节点，适合多线程并发下载或采集场景。\n" +
-                "3. 故障自愈与切网复检：负载均衡各模式已同步内置发包无响应识别、首包 8 秒超时看门狗、故障节点连接池与粘性会话自动清理，以及切网、同网卡换 IP 和休眠唤醒后的自动复检。",
-            notes = "「按连接分散」模式下同一个网站的连续不同请求可能落到不同出口 IP 上，若同时访问对会话和 IP 一致性敏感的银行、支付或 AI 平台，可能触发频繁验证或登录风控。",
-            recommendation = "普通网页浏览与登录境外账号场景保持关闭（单主力优选模式）；仅大流量多线程下载等场景按需启用。",
+            title = text(R.string.guide_strategy_traffic_balance_title),
+            badge = text(R.string.guide_strategy_traffic_balance_badge),
+            summary = text(R.string.guide_strategy_traffic_balance_summary),
+            desc = text(R.string.guide_strategy_traffic_balance_desc),
+            notes = text(R.string.guide_strategy_traffic_balance_notes),
+            recommendation = text(R.string.guide_strategy_traffic_balance_recommendation),
             keywords = "分配流量 负载均衡 按时间轮换 按连接分散 per_connection timed_rotation balancerBalanceEnabled",
         ),
         DocEntry(
             id = "strategy_learn_from_connections",
             categoryId = "strategy_group",
-            title = "网站记忆与真实连接学习",
-            badge = "按策略组设置",
-            summary = "可分别控制网站选择记忆和节点连接质量学习。",
-            desc = "在策略组的高级设置中，开启网站记忆可按主域名记住最近成功的节点。默认记忆 60 分钟，可设 1 到 1440 分钟。对该网站失败的节点会暂时避让，最长 10 分钟。\n" +
-                "手动固定、可用性和切换容差优先。分配流量时不固定网站出口。关闭网站记忆并应用设置后，该组停止保存和使用网站记录。",
-            notes = "清除网站记忆会移除该组的网站偏好和临时避让，保留节点健康记录和手动选择。",
-            recommendation = "只想根据连接质量选节点时，可保留从真实连接中学习，关闭网站记忆。",
+            title = text(R.string.guide_strategy_learn_from_connections_title),
+            badge = text(R.string.guide_strategy_learn_from_connections_badge),
+            summary = text(R.string.guide_strategy_learn_from_connections_summary),
+            desc = text(R.string.guide_strategy_learn_from_connections_desc),
+            notes = text(R.string.guide_strategy_learn_from_connections_notes),
+            recommendation = text(R.string.guide_strategy_learn_from_connections_recommendation),
             keywords = "从真实连接中学习 站点记忆 单站避让 被动学习 连续失败 清空记忆 clear_learned learn_from_connections",
         ),
         DocEntry(
             id = "strategy_monitor_console",
             categoryId = "strategy_group",
-            title = "主页策略横幅与策略监控控制台（自动选择统计）",
-            badge = "实时透明掌控",
-            summary = "连上策略组时精确同步显示当前节点、来源订阅/分组与延迟，支持延迟升序与策略顺位切换查看及严格手动锁定。",
-            desc = "开启任一策略组作为主连接后，无需启用外部 Clash API 即可直接使用内置策略监控控制台（「自动选择统计」）：\n" +
-                "1. 主页策略状态横幅：精准绑定当前正在使用的策略组，实时展示策略模式、实际承载流量的节点名称与最新延迟（手动锁定失效时高亮红字提醒；切回普通单节点后自动隐藏横幅）。\n" +
-                "2. 紧凑三行列表与来源分组展示：监控页顶部展示下次检查倒计时、可用节点数、已记住站点数与上次切换原因；列表采用紧凑三行排版，依次清晰展示「节点名称」「节点原本所属订阅或分组名称」以及「运行状态或中文报错原因」，切换策略模式会严格隔离旧缓存不再串台。\n" +
-                "3. 延迟升序 vs 策略顺位一键切换：顶部支持在「排序：延迟升序」（可用最低延迟靠前、未测居后、不可用沉底）与「排序：策略顺位」（对齐真实接替顺序：最低延迟置顶使用中节点后按延迟排备用，按优先级严格按层级与层内延迟排列，故障转移按配置主备顺位）间切换并记住偏好，切换排序仅改变查看视角，不影响底层选路。\n" +
-                "4. 一键全检与手动锁定：点击任意节点可「严格手动锁定」直至点击「恢复自动」；右上角「立即全部检查」会根据节点总数动态放宽至 20–60 秒超时，保留已完成测速结果并弹出汇总提示，同时提供「清空网站记忆」。",
-            notes = "列表中无论按哪种视图排序，都不会强迫底层改变你设定的策略逻辑；且每秒倒计时刷新不会干扰各节点所属订阅与分组的稳定展示。",
-            recommendation = "日常推荐监控列表保持「排序：延迟升序」一眼找到最快节点；想核对主备接替顺序时切到「排序：策略顺位」，疑似抽风时点右上角「立即全部检查」。",
+            title = text(R.string.guide_strategy_monitor_console_title),
+            badge = text(R.string.guide_strategy_monitor_console_badge),
+            summary = text(R.string.guide_strategy_monitor_console_summary),
+            desc = text(R.string.guide_strategy_monitor_console_desc),
+            notes = text(R.string.guide_strategy_monitor_console_notes),
+            recommendation = text(R.string.guide_strategy_monitor_console_recommendation),
             keywords = "策略监控 自动选择统计 横幅 控制台 严格锁定 恢复自动 立即全部检查 延迟升序 策略顺位 来源订阅 分组 倒计时 中文错误",
         ),
 
@@ -301,76 +253,56 @@ object DocsCatalog {
         DocEntry(
             id = "ui_live_update_island",
             categoryId = "ui_notification",
-            title = "实况通知与灵动胶囊自定义模板",
-            badge = "Android 15+ 推荐",
-            summary = "在状态栏以灵动胶囊或流体云样式展示连接状态与速率，支持多套预设与自定义变量占位符。",
-            desc = "在「设置 - 界面设置 - 通知栏」中开启「实况通知」后，状态栏与锁屏通知升级为现代化动态胶囊与富媒体卡片：\n" +
-                "1. 收起时显示灵动胶囊：在支持 Android 实况胶囊、ColorOS 流体云或 HyperOS 焦点通知的系统上，于状态栏紧凑呈现实况文字；关闭则仅保留展开卡片样式。\n" +
-                "2. 五套模板预设：内置「策略组模式」「节点优先模式」「极简 IP 模式」「全能监控模式」以及「完全自定义」。\n" +
-                "3. 自定义变量格式：可分别定制收起胶囊文字、展开主标题、展开内容与次要摘要，并随时点击「效果预览与变量说明」即时查看渲染效果。支持 {profile}、{group}、{ip}、{country}、{down}、{up}、{traffic_total}、{duration}、{latency}、{direct_down}、{direct_up} 等全部变量。",
-            notes = "部分非支持原生实况胶囊或流体云的旧版本手机系统会自动降级为标准展开常驻通知卡片展示，不影响底层代理使用。",
-            recommendation = "追求状态栏一眼查看当前节点或出口国家的，推荐开启「实况通知」并直接选用「策略组模式」或「极简 IP 模式」预设。",
+            title = text(R.string.guide_ui_live_update_island_title),
+            badge = text(R.string.guide_ui_live_update_island_badge),
+            summary = text(R.string.guide_ui_live_update_island_summary),
+            desc = text(R.string.guide_ui_live_update_island_desc),
+            notes = text(R.string.guide_ui_live_update_island_notes),
+            recommendation = text(R.string.guide_ui_live_update_island_recommendation),
             keywords = "实况通知 灵动岛 灵动胶囊 流体云 焦点通知 预设 模板 占位符 liveUpdateEnabled liveUpdatePreset",
         ),
         DocEntry(
             id = "ui_notification_speed_and_group",
             categoryId = "ui_notification",
-            title = "通知栏网速、直连速度、流量统计与显示分组",
-            badge = "推荐: 开启统计与直连",
-            summary = "折叠单行展示代理速率、展开通知独立成行展示直连速率；支持自定义刷新间隔、分组显示与历史流量统计。",
-            desc = "通知栏数据呈现包含四项基础配置：\n" +
-                "1. 显示直连的速度：采用折叠首屏优先与分行独立排布设计——折叠态仅紧凑单行展示代理出站网速；下拉展开通知后，直连网速独立成行展示（直连: ↑.. ↓..），轻松察觉国内应用后台走流。\n" +
-                "2. 速率更新间隔（默认 1000ms）：控制主页底部状态栏与通知栏速度数字的刷新频率（如 500ms / 1000ms / 2000ms）。\n" +
-                "3. 节点流量统计（默认开启）：累计保存每个节点历史上产生的上传/下载字节总量，便于和机场账单对账。\n" +
-                "4. 通知栏显示分组：控制是否在通知标题展示所属订阅分组名或策略组名，在策略组下可清楚看到“当前策略组 + 实际落地节点”。",
-            notes = "过短的刷新间隔（如 200ms）会增加低端机型主线程每秒重绘次数，日常没有必要设置得比 1000ms 更频繁。",
-            recommendation = "推荐开启「显示直连的速度」「节点流量统计」和「通知栏显示分组」，速率更新间隔保持默认的 1000ms。",
+            title = text(R.string.guide_ui_notification_speed_and_group_title),
+            badge = text(R.string.guide_ui_notification_speed_and_group_badge),
+            summary = text(R.string.guide_ui_notification_speed_and_group_summary),
+            desc = text(R.string.guide_ui_notification_speed_and_group_desc),
+            notes = text(R.string.guide_ui_notification_speed_and_group_notes),
+            recommendation = text(R.string.guide_ui_notification_speed_and_group_recommendation),
             keywords = "直连速度 速率更新间隔 流量统计 显示分组 通知栏 showDirectSpeed speedInterval profileTrafficStatistics showGroupInNotification",
         ),
         DocEntry(
             id = "ui_notification_actions_and_lockscreen",
             categoryId = "ui_notification",
-            title = "通知快捷操作按钮与系统/锁屏通知权限",
-            badge = "按需自定义",
-            summary = "可自由挑选最多 3 个通知栏快捷操作按钮，并一键直达系统通知渠道页面控制锁屏显示。",
-            desc = "在「设置 - 界面设置 - 通知栏」底部可自定义通知控制体验：\n" +
-                "1. 通知按钮：支持从「停止」「上一个」「下一个」「切换」「重置」中自由勾选最多 3 个动作按钮显示在通知展开面板上，无需打开 App 即可一键切节点或断开连接。\n" +
-                "2. 通知权限与锁屏显示：点击「通知」行可查看当前通知授权状态，点击直接跳转系统应用通知管理页；在系统通知管理页内（Android 8+ 渠道级设置），你还可以按个人隐私习惯开启或关闭 VPN 状态卡片在锁屏界面上的显示。",
-            notes = "通知按钮受系统面板宽度限制，最多同时选 3 个；在系统里彻底屏蔽应用通知权限可能会导致部分手机后台保活权重降低。",
-            recommendation = "保留通知权限并从通知按钮中选最常用的「停止、下一个、重置/切换」3 个，日常单手操作最顺手。",
+            title = text(R.string.guide_ui_notification_actions_and_lockscreen_title),
+            badge = text(R.string.guide_ui_notification_actions_and_lockscreen_badge),
+            summary = text(R.string.guide_ui_notification_actions_and_lockscreen_summary),
+            desc = text(R.string.guide_ui_notification_actions_and_lockscreen_desc),
+            notes = text(R.string.guide_ui_notification_actions_and_lockscreen_notes),
+            recommendation = text(R.string.guide_ui_notification_actions_and_lockscreen_recommendation),
             keywords = "通知按钮 锁屏 通知权限 渠道 上一个 下一个 停止 重置 notificationActions notificationPermission",
         ),
         DocEntry(
             id = "ui_home_display_preferences",
             categoryId = "ui_notification",
-            title = "主页展示元素、底部控制栏样式、落地 IP 极速探测与全部组",
-            badge = "推荐: 开启落地 IP",
-            summary = "支持三种底部控制栏样式切换，毫秒级落地 IP 并发测出与 1-RTT 极速延迟复测，「全部」标签与快捷切换精准联动。",
-            desc = "在「设置 - 界面设置」中可全面自定义主页操作栏与展示元素：\n" +
-                "1. 三种底部控制栏样式：支持在「悬浮一体 · 右侧开关」「悬浮一体 · 居中开关」与「经典凹槽样式」间即时切换；默认悬浮一体样式集成展示出口国家/IP、双行实时网速、握手延迟与连接开关。\n" +
-                "2. 主页底部落地 IP 与快速延迟复测（推荐开启）：\n" +
-                "   - 拿到出口 IP 与国家后立即在底部卡片先行展示，归属地与质量详情后台补全并缓存同 IP 详情；\n" +
-                "   - 多查询接口采用交错并发竞速，点击卡片手动刷新无起步死等，且同一节点内保留短时保活测速连接池，再次测速直接 1-RTT 复用通道秒出结果；\n" +
-                "   - 切换节点或策略组自动更换线路时，自动清理旧落地 IP 缓存与旧连接池并取消滞后查询，绝不显示上一个节点的旧国家出口。\n" +
-                "3. 「全部」标签页与快捷切换弹窗：开启「显示全部组标签页」可在顶部左侧一览所有已启用分组节点并支持跨组搜索；点击通知栏或快捷方式弹出「切换」面板时，会自动定位并滚动到当前正在使用的节点所在分组，且是否显示「全部」页严格跟随该开关。\n" +
-                "4. 其他安全显示项：提供「显示策略组摘要」「始终显示节点地址（截图前建议保持关闭）」「确认删除配置」及「触感反馈」。",
-            notes = "如果感觉点击底部卡片测出的延迟或出口信息想马上刷新核实，直接轻点底部落地 IP 卡片即可 1-RTT 秒级重测；切换节点后卡片会自动清空旧国名并同步刷新。",
-            recommendation = "推荐开启「显示主页落地 IP」「显示策略组摘要」和「确认删除配置」，底部控制栏按个人单手握持习惯选择右侧或居中开关样式。",
+            title = text(R.string.guide_ui_home_display_preferences_title),
+            badge = text(R.string.guide_ui_home_display_preferences_badge),
+            summary = text(R.string.guide_ui_home_display_preferences_summary),
+            desc = text(R.string.guide_ui_home_display_preferences_desc),
+            notes = text(R.string.guide_ui_home_display_preferences_notes),
+            recommendation = text(R.string.guide_ui_home_display_preferences_recommendation),
             keywords = "落地 IP 极速 延迟 1-RTT 底部控制栏 悬浮一体 居中 右侧 经典凹槽 全部组 快捷切换 策略组摘要 链式代理摘要 节点地址 确认删除 showLandingIp showBalancerSummary showChainSummary showAllGroupsTab",
         ),
         DocEntry(
             id = "ui_theme_icon_scale_widget",
             categoryId = "ui_notification",
-            title = "主题配色、应用图标库、缩放动效、快捷小组件与贡献者",
-            badge = "个性化定制",
-            summary = "支持多套主题与 7 款预设图标全端即时联动、独立缩放与 5 档动效、专属图标快捷方式/小组件以及「关于」页贡献者球面墙。",
-            desc = "OwnBox 提供丰富的系统级外观与系统快捷入口定制能力：\n" +
-                "1. 主题、缩放与 5 档动效：支持多套纯色/莫奈动态配色及正确响应系统深浅切换的夜间模式；在「界面设置」顶部可独立调节界面与字体比例或「忽略系统超大字体」，并提供 5 档动效强度调节与平滑跟手回弹。\n" +
-                "2. 应用图标库多端联动：在「设置 - 外观设置」中提供 7 款可视化预设图标（包含跟随系统经典四柱、清新浅色、暗夜深色、幻彩光晕及极客 OB+ 等），切换后桌面图标、通知栏角标、控制中心快捷磁贴与实况通知/灵动胶囊同步即时刷新，无需断开代理。\n" +
-                "3. 桌面小组件与系统快捷方式：长按桌面添加 1x1 / 2x2 / 4x1 / 4x2 小组件或使用自适应独立图标的「切换 / 启用 / 禁用」桌面快捷方式及控制中心快捷磁贴；开关响应已做防卡死超时自恢复保护，快速连点或断开期间不会锁死。\n" +
-                "4. 「关于」页面贡献者球面头像墙：在「关于」页面展示可拖动、惯性回弹的随机排序「贡献者」蜂窝头像墙（支持联网静默更新名单并离线兜底），轻点头像即可查看对方头像、昵称与贡献角色说明。",
-            notes = "切换桌面应用图标后，部分厂商桌面启动器可能需要 1–2 秒刷新图标缓存；所有外观定制均严格遵循原生高对比度规范（如黑暗与亮色主题下按钮文字自动反转清晰可读）。",
-            recommendation = "所有外观缩放、动效与快捷方式均无额外后台耗电，可按手感与偏好自由搭配；桌面高频一键启停推荐使用 1x1 小组件或控制中心快捷磁贴。",
+            title = text(R.string.guide_ui_theme_icon_scale_widget_title),
+            badge = text(R.string.guide_ui_theme_icon_scale_widget_badge),
+            summary = text(R.string.guide_ui_theme_icon_scale_widget_summary),
+            desc = text(R.string.guide_ui_theme_icon_scale_widget_desc),
+            notes = text(R.string.guide_ui_theme_icon_scale_widget_notes),
+            recommendation = text(R.string.guide_ui_theme_icon_scale_widget_recommendation),
             keywords = "主题 夜间模式 跟随系统 字体大小 界面缩放 动效 桌面图标 7款 磁贴 小组件 快捷方式 贡献者 关于 widget uiScaleSettings",
         ),
 
@@ -378,71 +310,56 @@ object DocsCatalog {
         DocEntry(
             id = "vpn_autoconnect_metered_lan",
             categoryId = "vpn_perapp",
-            title = "自动连接、计费网络与绕过局域网",
-            badge = "推荐: 开启绕过局域网",
-            summary = "控制开机自启连接、向系统声明按流量计费防后台偷跑，以及访问本地路由器/NAS 不走 VPN。",
-            desc = "在「设置 - VPN 设置」中的三项日常基础选项：\n" +
-                "1. 自动连接（默认关闭）：手机开机完成或后台进程被重启拉起时自动连接上次选中的配置，适合主力节点长期稳定且需全天候在线的用户。\n" +
-                "2. 计费网络（默认关闭）：向 Android 系统声明当前 VPN 属于计费连接，系统会自动暂停应用商店大体积自动更新与云相册全量备份，防止机场流量被后台偷跑耗光。\n" +
-                "3. 绕过局域网（推荐开启）与内核绕过局域网：前者直接在系统底层 VPN 路由表将内网私有网段排除在外（零用户态拷贝开销），保证访问家用路由器后台、NAS、投屏设备保持全速直连；后者仅在系统路由排除不兼容的魔改机型上作为兼容替代方案开启。",
-            notes = "机场套餐流量较小且手机默认开启系统自动云备份/应用更新的用户，强烈建议打开「计费网络」。",
-            recommendation = "「绕过局域网」保持开启，「内核绕过局域网」保持默认关闭；按机场流量充裕程度决定是否开启「计费网络」。",
+            title = text(R.string.guide_vpn_autoconnect_metered_lan_title),
+            badge = text(R.string.guide_vpn_autoconnect_metered_lan_badge),
+            summary = text(R.string.guide_vpn_autoconnect_metered_lan_summary),
+            desc = text(R.string.guide_vpn_autoconnect_metered_lan_desc),
+            notes = text(R.string.guide_vpn_autoconnect_metered_lan_notes),
+            recommendation = text(R.string.guide_vpn_autoconnect_metered_lan_recommendation),
             keywords = "自动连接 计费网络 绕过局域网 内核绕过局域网 NAS 路由器 isAutoConnect meteredNetwork bypassLan",
         ),
         DocEntry(
             id = "vpn_strict_singtun_mtu",
             categoryId = "vpn_perapp",
-            title = "严格路由模式、Sing-Tun 协议栈与 MTU 设置",
-            badge = "默认: MTU 1400",
-            summary = "严格路由封堵旁路泄露，全面采用 sing-box 原生 Sing-Tun 协议栈，默认 MTU 1400 兼顾隧道吞吐与稳定性（支持自定义 1280–9000）。",
-            desc = "VPN 虚拟网卡底层关键性能与防泄露参数说明：\n" +
-                "1. 严格路由：激活强隔离路由，防止网络波动瞬间部分应用直接绕过 VPN 走物理网卡发起连接，强化防 DNS/IP 旁路泄露。\n" +
-                "2. TUN 实现模式：OwnBox 已全面统一采用 sing-box 官方原生的 Sing-Tun 高性能网络协议栈，兼顾优异多路并发吞吐与更低内存占用。\n" +
-                "3. 最大传输单元（MTU）：程序内置默认值为 1400（设置项中提供 1360 / 1400 / 1420 / 1480 / 1500 / 9000 及自定义 1280–9000 数值输入，修改后立即重载生效）。由于外层代理隧道会占用包头开销，1400 相比 1500/9000 更能有效避免弱网和运营商蜂窝链路下的分片黑洞与网页卡死。",
-            notes = "除非确认链路完全无分片黑洞且追求极限大包测试，一般不建议随意调高至 9000；若某条移动蜂窝网络下图片半截加载卡住，可自由调整 MTU 至 1280–1400。",
-            recommendation = "保持标准 Sing-Tun 协议栈与 MTU 默认值 1400，用户可按当前运营商网络环境自由切换或自定义数值。",
+            title = text(R.string.guide_vpn_strict_singtun_mtu_title),
+            badge = text(R.string.guide_vpn_strict_singtun_mtu_badge),
+            summary = text(R.string.guide_vpn_strict_singtun_mtu_summary),
+            desc = text(R.string.guide_vpn_strict_singtun_mtu_desc),
+            notes = text(R.string.guide_vpn_strict_singtun_mtu_notes),
+            recommendation = text(R.string.guide_vpn_strict_singtun_mtu_recommendation),
             keywords = "严格路由 sing-tun mtu 1360 1400 1420 1500 9000 分片黑洞 协议栈 strictRoute tunImplementation",
         ),
         DocEntry(
             id = "vpn_mode_inbound_auth_sharing",
             categoryId = "vpn_perapp",
-            title = "服务模式、混合入站、认证与免 Root 局域网共享",
-            badge = "默认: VPN + 端口 2080",
-            summary = "日常用 VPN 模式全自动接管，本机混合 HTTP/SOCKS5 默认端口 2080；免 Root 局域网共享支持已连接设备实时速率监控与自动清理。",
-            desc = "在「设置 - 模式与入站设置」与「工具 - 局域网共享」中管理本地入口与设备共享：\n" +
-                "1. 服务模式与混合入站端口：日常选用「VPN 模式」开箱即用；「仅代理模式」只开放本机端口不拉起系统 VPN。默认同时在 127.0.0.1:2080 监听 HTTP 与 SOCKS5 混合代理，端口冲突可自由修改或在极端环境启用「禁用混合入站」。\n" +
-                "2. 混合入站认证与绕过名单：开启局域网共享时建议设置用户名与密码防止蹭网；HTTP 代理绕过名单默认涵盖本地回环与局域网内网段。\n" +
-                "3. 免 Root 局域网共享（手机热点方案 A / 同 Wi-Fi 方案 B）：开启共享后界面提供手机热点 IP 与当前 Wi-Fi IP 引导（在 Android 17 等新系统上会按需申请本地网络权限），其他手机、电脑或 Switch/PS5 只需保持「IP 设置 = DHCP」，将「代理 = 手动」填上主机 IP 与 2080 端口即可连网。\n" +
-                "4. 已连接共享设备实时监控：共享页面直接通过内核内部通道统计当前接入外部设备（无需开启 Clash API，自动过滤本机地址并准确区分热点客户端与局域网客户端），右侧展示实时上传 / 下载速度与一键「断开」按钮，左侧真实流量活跃时亮绿点、连续无流量约 8 秒转灰显「空闲中」；真正断连后约 5 秒自动清除，点击右上角「刷新」按当前状态即时校准移除，关闭共享开关立即清空列表。",
-            notes = "配置其他设备接入共享网络时，切勿改动目标设备的“IP 设置（必须保持 DHCP）”和网关，只需修改代理主机名与端口。",
-            recommendation = "日常保持 VPN 模式和 2080 端口；共享完网络后及时关闭「局域网共享」开关避免长期暴露端口。",
+            title = text(R.string.guide_vpn_mode_inbound_auth_sharing_title),
+            badge = text(R.string.guide_vpn_mode_inbound_auth_sharing_badge),
+            summary = text(R.string.guide_vpn_mode_inbound_auth_sharing_summary),
+            desc = text(R.string.guide_vpn_mode_inbound_auth_sharing_desc),
+            notes = text(R.string.guide_vpn_mode_inbound_auth_sharing_notes),
+            recommendation = text(R.string.guide_vpn_mode_inbound_auth_sharing_recommendation),
             keywords = "服务模式 混合入站 2080 禁用混合入站 认证 密码 绕过名单 局域网共享 热点 客户端 实时速度 空闲 断开 刷新 switch ps5 lanSharing mixedPort",
         ),
         DocEntry(
             id = "perapp_principle_and_list",
             categoryId = "vpn_perapp",
-            title = "分应用代理底层原理、黑白名单选型与四层智能自动识别",
-            badge = "推荐: 按需白/黑名单",
-            summary = "在底层按包名将应用隔离或纳入 VPN，搭载全新四层离线智能分类引擎，精准区分海内外与常用 AI/Telegram 衍生应用。",
-            desc = "Android 系统的 VpnService 支持按应用 UID 与包名进行底层流量隔离：\n" +
-                "1. 绕过模式（黑名单）：勾选微信、支付宝、银行、国内视频与游戏等国产应用，使它们完全不经过 VPN 虚拟网卡直接走物理 Wi-Fi/5G，既全速又避免触发异地 IP 登录风控。\n" +
-                "2. 仅代理模式（白名单）：只勾选确实需要加速的海外应用，其余系统与国内 App 全部走直连，最省电且互不干扰。\n" +
-                "3. 全新四层离线智能自动选择引擎：界面上方提供模式感知的一键识别（代理模式下显示「自动选择需要代理的」，绕过模式下显示「自动选择需要绕过的」），完全本地离线扫描零联网、无隐私上传。全面覆盖 Edge 测试分支、主流 AI 应用（Claude / Gemini / Perplexity / Grok）及 Telegram 各类第三方客户端；在绕过模式下改为正向识别国内应用与国产 SDK 指纹（未收录的新海外 App 不会被误勾绕过），并支持勾选维度（含可选「未收录海外应用启发式识别」，默认关闭）与「追加选择 / 覆盖重置」双操作。",
-            notes = "切换白名单模式时若漏掉关键依赖组件（例如系统下载管理器），可能导致商店下载走直连失败；已彻底去除系统共享权限误伤逻辑，不会拖入无关系统底层服务。",
-            recommendation = "海外软件不多时推荐「白名单（仅代理所选应用）」最清爽；如果海外软件很多只想排除几个国内银行和游戏，选「黑名单（绕过所选应用）」配合一键识别国内应用。",
+            title = text(R.string.guide_perapp_principle_and_list_title),
+            badge = text(R.string.guide_perapp_principle_and_list_badge),
+            summary = text(R.string.guide_perapp_principle_and_list_summary),
+            desc = text(R.string.guide_perapp_principle_and_list_desc),
+            notes = text(R.string.guide_perapp_principle_and_list_notes),
+            recommendation = text(R.string.guide_perapp_principle_and_list_recommendation),
             keywords = "分应用代理 白名单 黑名单 绕过 自动选择 四层 离线 Edge Telegram AI 追加 覆盖 proxyApps",
         ),
         DocEntry(
             id = "perapp_google_play_solution",
             categoryId = "vpn_perapp",
-            title = "为什么只选 Google Play 仍卡 0% 及智能联动方案",
-            badge = "必读痛点解析",
-            summary = "Play 商店实际委托系统下载管理器拉取安装包；OwnBox 勾选 Play 商店时自动联动下载服务解决下载卡死。",
-            desc = "很多用户在开启分应用代理白名单时，只勾选了「Google Play 商店 (com.android.vending)」，结果能正常搜索、看评论，但一点「安装/更新」就永远卡在 0% 或等待下载。\n" +
-                "【真实原因】：Google Play 商店本体只负责 UI 展示与鉴权，真正建立大文件 HTTP 下载连接的是 Android 系统组件「下载管理器 (com.android.providers.downloads)」和 Google 框架服务（com.google.android.gms / com.google.android.gsf）。白名单只勾商店本体时，下载管理器发起的真实下载会被系统强制拦在 VPN 外面直连国内而失败。\n" +
-                "【OwnBox 智能解决】：当白名单中包含 Google Play 商店时，OwnBox 底层会自动联动把系统下载管理器（含小米系统下载组件）和 GMS/GSF 纳入 VPN 通道，再通过内置的 Google Play 专线域名规则将商店 API 与安装包 CDN 精准导往代理节点，同时不影响下载管理器帮国内软件走直连。",
-            notes = "若你自己手动修改了路由规则删除或覆盖了内置 Google 规则，请留意不要误把 gvt1.com 或 googleapis.cn 等域名放进直连规则。",
-            recommendation = "在分应用白名单中勾选 Google Play 时，保持默认智能路由规则即可实现“Play 秒下、国内不耗代理流量”。",
+            title = text(R.string.guide_perapp_google_play_solution_title),
+            badge = text(R.string.guide_perapp_google_play_solution_badge),
+            summary = text(R.string.guide_perapp_google_play_solution_summary),
+            desc = text(R.string.guide_perapp_google_play_solution_desc),
+            notes = text(R.string.guide_perapp_google_play_solution_notes),
+            recommendation = text(R.string.guide_perapp_google_play_solution_recommendation),
             keywords = "google play 商店 0% 下载 卡住 下载管理器 gms gsf vending gvt1 分应用 联动",
         ),
 
@@ -450,115 +367,89 @@ object DocsCatalog {
         DocEntry(
             id = "core_smart_route_and_sniff",
             categoryId = "core_routing",
-            title = "智能分流国家/地区与流量嗅探",
-            badge = "推荐: CN + 开启嗅探",
-            summary = "智能分流四层引擎严格独立于自定义路由，兼顾国产应用直连与未知域名兜底；流量嗅探兼容链式代理，精准识别域名不改写中转地址。",
-            desc = "在「设置 - 核心设置」顶部有两项直接决定分流精准度的引擎开关：\n" +
-                "1. 智能分流国家/地区（默认 中国大陆 CN）：用于确定智能分流模式下哪些本地站点与本地 IP 段默认走直连放行。智能分流严格独立于自定义路由运行，内置四层分级规则并对未知域名按需走真实 IP 兜底，默认松绑混合/国际版应用，且仅拦截海外流量的 UDP 443 端口。\n" +
-                "2. 流量嗅探（默认开启）：深入识别流经代理网卡的连接首包中的 TLS SNI、HTTP Host 及 QUIC 域名字段。即使应用先解析出 IP 再发起纯 IP 连接，内核依然能还原真实域名命中域名规则。开启「流量探测 / 嗅探」配合「链式代理（前置代理 + 落地代理）」使用时，系统仅对外层用户目标地址执行一次修正，中转转发给落地服务器的连接会完整保留原目标服务器地址，不再导致网页无法打开。",
-            notes = "如果关闭流量嗅探，所有基于 GeoSite 与域名后缀的智能分流规则在遇到纯 IP 直连拨号的 App 时都会失效掉进兜底出站。",
-            recommendation = "保持「流量嗅探」开启，境内用户将「智能分流国家/地区」保持默认中国大陆（CN）。",
+            title = text(R.string.guide_core_smart_route_and_sniff_title),
+            badge = text(R.string.guide_core_smart_route_and_sniff_badge),
+            summary = text(R.string.guide_core_smart_route_and_sniff_summary),
+            desc = text(R.string.guide_core_smart_route_and_sniff_desc),
+            notes = text(R.string.guide_core_smart_route_and_sniff_notes),
+            recommendation = text(R.string.guide_core_smart_route_and_sniff_recommendation),
             keywords = "智能分流 国家 地区 CN 流量嗅探 SNI Host QUIC smartRouteCountry trafficSniffing",
         ),
         DocEntry(
             id = "core_quic_and_resolve",
             categoryId = "core_routing",
-            title = "阻断 QUIC 与解析目标地址",
-            badge = "推荐: 开阻断 QUIC / 关解析目标地址",
-            summary = "阻断 QUIC 强制网页视频走高稳定 TCP 避免 UDP 限速；解析目标地址与默认开启的 FakeDNS 冲突，日常建议关闭。",
-            desc = "两项关键的协议与解析协同设置：\n" +
-                "1. 阻断 QUIC（默认开启）：对 UDP 443 端口的 QUIC 流量执行快速拦截拒绝，促使 Chrome、YouTube、Instagram 等客户端自动平滑降级使用稳定的 TLS/HTTP2 TCP 协议传输。由于部分物理宽带和机场中转对大流量 UDP QOS 限速极严，阻断 QUIC 后视频加载和网页开屏往往明显更稳。\n" +
-                "2. 解析目标地址（默认关闭）：开启后会要求内核在路由判断前先把域名在本机解析成真实 IP 再转发。这与默认开启的 FakeDNS（让远端节点就近解析域名以实现 0ms 首包并拿最优 CDN）正好相反且会相互冲突。",
-            notes = "只有当你明确在「DNS 设置」里关闭了 FakeDNS，且依赖纯 GeoIP / IP 段规则分流，或者想在本地提前按 IPv6 策略固定解析结果时，才需要开启「解析目标地址」；少数强依赖 HTTP/3 QUIC 的冷门场景可临时关闭「阻断 QUIC」排查。",
-            recommendation = "日常强烈建议保持「阻断 QUIC」开启，并配合默认开启的 FakeDNS 保持「解析目标地址」关闭。",
+            title = text(R.string.guide_core_quic_and_resolve_title),
+            badge = text(R.string.guide_core_quic_and_resolve_badge),
+            summary = text(R.string.guide_core_quic_and_resolve_summary),
+            desc = text(R.string.guide_core_quic_and_resolve_desc),
+            notes = text(R.string.guide_core_quic_and_resolve_notes),
+            recommendation = text(R.string.guide_core_quic_and_resolve_recommendation),
             keywords = "阻断 QUIC UDP 443 降级 TCP 解析目标地址 FakeDNS 冲突 GeoIP blockQuic resolveDestination",
         ),
         DocEntry(
             id = "core_ipv6_mode",
             categoryId = "core_routing",
-            title = "IPv6 路由模式与双栈自适应保护",
-            badge = "默认: 禁用 IPv6",
-            summary = "全模式适配不同宽带与 5G 环境：禁用保护本机防泄露，启用/优先在无 IPv6 宽带下自动回退 IPv4。",
-            desc = "在「设置 - 核心设置 - IPv6」中提供禁用、启用、优先及仅 IPv6 四种模式：\n" +
-                "1. 禁用（默认且最稳定）：在手机端不在系统 VPN 虚拟网卡声明 IPv6 地址，并在路由与 DNS 层拦截本机 IPv6 流量与 AAAA 查询，从根源消除微信等双栈 App 超时转圈并防止本机真实 IPv6 泄露。注：开启 FakeDNS 时，走代理的域名由远程双栈节点代为请求，测速网站仍可能检测出节点自己的 IPv6，这属于正常现象，并非本机泄露。\n" +
-                "2. 启用（IPv4 优先）与 优先（IPv6 优先）：实时检测当前默认物理网络（Wi-Fi 或 5G）的公网 IPv6 连通性。如果本地宽带不支持 IPv6 或光猫仅分配假 IPv6，直连域名解析与出站会自动透明降级并回退至 IPv4，彻底避免国内双栈网站无法访问，且在 Wi-Fi 与 5G 切换时自动刷新缓存无需重启代理。\n" +
-                "3. 仅 IPv6：严格纯 IPv6 模式，仅适用于本地物理网络和代理节点入口均完整具备可用 IPv6 的专线环境，日常双栈网络请勿选用。",
-            notes = "OwnBox 已保证节点测速严格沿用当前选定的 IPv6 模式；如确实不希望在「禁用」模式下被测速网站检测到节点的 IPv6，可在 DNS 设置中关闭 FakeDNS。",
-            recommendation = "绝大多数日常用户保持默认「禁用」即可；有访问纯 IPv6 站点或同时使用双栈网络需求时推荐选「启用」或「优先」。",
+            title = text(R.string.guide_core_ipv6_mode_title),
+            badge = text(R.string.guide_core_ipv6_mode_badge),
+            summary = text(R.string.guide_core_ipv6_mode_summary),
+            desc = text(R.string.guide_core_ipv6_mode_desc),
+            notes = text(R.string.guide_core_ipv6_mode_notes),
+            recommendation = text(R.string.guide_core_ipv6_mode_recommendation),
             keywords = "IPv6 IPv4 禁用 启用 优先 仅 双栈 回退 泄露 AAAA 微信 转圈 节点 IPv6 ipv6Mode",
         ),
         DocEntry(
             id = "core_dual_net_and_concurrent",
             categoryId = "core_routing",
-            title = "双网络加速与并发连接建立",
-            badge = "默认: 均关闭",
-            summary = "双网络加速允许同时调动 Wi-Fi 与蜂窝并发；并发连接同时尝试多路建链，默认关闭以防耗流与机场风控。",
-            desc = "两项高负载实验性连接加速选项均放在「设置 - 核心设置」中：\n" +
-                "1. 双网络加速（默认关闭）：允许同时使用 Wi-Fi 和移动数据两个物理接口发包，弱 Wi-Fi 环境下能抗抖动，但会持续消耗手机蜂窝流量，且双出口 IP 并发可能触发部分机场多地同时在线封号限制。\n" +
-                "2. 并发连接建立（默认关闭）：拨号节点时同时发起双栈多路连接竞争取最快一路，轻微加快冷连接但会使节点端建链请求压力翻倍。",
-            notes = "对机场节点并发连接数限制严格的用户，开启并发连接建立或双网络加速更容易被面板判定为高频异常连接。",
-            recommendation = "日常保持默认关闭；单接口按普通方式建链最省电、最不易触及节点限流与封号阈值。",
+            title = text(R.string.guide_core_dual_net_and_concurrent_title),
+            badge = text(R.string.guide_core_dual_net_and_concurrent_badge),
+            summary = text(R.string.guide_core_dual_net_and_concurrent_summary),
+            desc = text(R.string.guide_core_dual_net_and_concurrent_desc),
+            notes = text(R.string.guide_core_dual_net_and_concurrent_notes),
+            recommendation = text(R.string.guide_core_dual_net_and_concurrent_recommendation),
             keywords = "双网络加速 多路径 并发连接建立 蜂窝 Wi-Fi 风控 限流 dualNetworkAcceleration concurrentDial",
         ),
         DocEntry(
             id = "core_ruleset_srs",
             categoryId = "core_routing",
-            title = "二进制规则集 (.srs) 与规则更新源",
-            badge = "推荐: 官方默认源",
-            summary = "使用 sing-box 高性能编译型二进制规则库 (.srs)，支持配置 Geosite/GeoIP 下载地址及手动/定时更新。",
-            desc = "OwnBox 的分流路由采用 sing-box 编译型 .srs 二进制规则集引擎：\n" +
-                "1. 高效低耗：把数万条国内外域名和 IP 段编译成紧凑索引结构，打开连接秒级加载、常驻内存占用极低。\n" +
-                "2. 规则来源与 URL：在核心设置最下方可切换规则集提供方（或自定义 Geosite / GeoIP 下载 URL）与定时更新间隔；若默认 GitHub 下载慢，可开启代理后更新或替换镜像下载链接。",
-            notes = "把自动更新间隔设为过短会导致在后台反复拉取几十 MB 规则数据库浪费流量；设为 0 则完全按需手动在菜单或设置中点更新。",
-            recommendation = "保持官方规则源并将自动更新间隔维持按需手动（每隔一两个月连着代理更新一次即可）。",
+            title = text(R.string.guide_core_ruleset_srs_title),
+            badge = text(R.string.guide_core_ruleset_srs_badge),
+            summary = text(R.string.guide_core_ruleset_srs_summary),
+            desc = text(R.string.guide_core_ruleset_srs_desc),
+            notes = text(R.string.guide_core_ruleset_srs_notes),
+            recommendation = text(R.string.guide_core_ruleset_srs_recommendation),
             keywords = "规则集 srs geosite geoip 规则更新 间隔 下载源 rulesProvider rulesGeositeUrl rulesGeoipUrl",
         ),
         DocEntry(
             id = "routing_match_order_and_logic",
             categoryId = "core_routing",
-            title = "自定义路由自上而下匹配原则、模式提示与失效告警",
-            badge = "核心必懂原理",
-            summary = "规则从上往下先命中先停；同一条规则内填多个条件时满足其中任意一条就会生效；域名与域名后缀自动合并且同步 DNS 分流。",
-            desc = "要写出不冲突、不漏流的分流规则，需掌握以下机制：\n" +
-                "1. 自上而下、先命中先执行：流量进入核心后会从第 1 条规则顺着往下扫描，只要完全命中其中 1 条，立即执行该条对应的出站或动作，后面的规则全部跳过不再比对。全部未命中则落入最底部的默认出站。\n" +
-                "2. 同一条规则内的多条件匹配原则：\n" +
-                "   - 规则集、域名、域名后缀、IP 与应用：在同一条规则里同时填写多个目标条件时（例如同时添了规则集、手动域名、域名后缀或应用），只要满足其中任意一条就会生效（无需所有条件同时挤在一起命中），并且对应的 DNS 分流规则也会同步按相同条件生效；\n" +
-                "   - 域名与域名后缀同填自动合并：在同一条规则里同时填写「域名」与「域名后缀」时会自动合并去重生成，不会发生后缀覆盖掉已有域名条件的问题；\n" +
-                "   - 附加限制项叠加过滤：如果同一条规则还额外设置了端口（Port）、传输协议（TCP/UDP）或网络类型，这些附加项会作为额外条件叠加上去共同生效。\n" +
-                "3. 模式提示横幅与失效出站保护：当侧边栏处于「智能分流」或「全局模式」时，路由页面顶部会展示状态提示横幅并提供一键切回自定义路由入口；若某条规则指向的节点或策略组因删改已失效，列表会标红高亮并在启动时弹窗提醒，防止静默误走主代理。",
-            notes = "如果把宽泛的“全匹配放行”规则排在最前面，排在它下方的任何精细规则都会变成死规则永远不生效。",
-            recommendation = "排布规则始终遵循“广告阻断与特例域名在最顶 -> 特定服务与业务在中间 -> 大范围直连与兜底规则放最底”；相关域名、规则集和对应应用放进同一条规则即可统一命中生效。",
+            title = text(R.string.guide_routing_match_order_and_logic_title),
+            badge = text(R.string.guide_routing_match_order_and_logic_badge),
+            summary = text(R.string.guide_routing_match_order_and_logic_summary),
+            desc = text(R.string.guide_routing_match_order_and_logic_desc),
+            notes = text(R.string.guide_routing_match_order_and_logic_notes),
+            recommendation = text(R.string.guide_routing_match_order_and_logic_recommendation),
             keywords = "路由 规则 匹配 顺序 优先级 任意一条 多条件 合并 域名后缀 规则集 端口 协议 横幅 无效出站 标红 OR AND route",
         ),
         DocEntry(
             id = "protocol_mtls_and_hy2",
             categoryId = "core_routing",
-            title = "协议进阶：Mieru、VLESS Reality/XHTTP、AnyTLS 双向认证与 Hysteria2",
-            badge = "节点协议调优",
-            summary = "原生内置 Mieru，VLESS Reality 握手自适应兼容旧服务端/中转防 EOF，支持 Hysteria2 证书 SHA-256 指纹固定与 AnyTLS 双向认证。",
-            desc = "针对核心现代协议的专项支持与兼容性优化：\n" +
-                "1. 原生内置 Mieru 与 VLESS 细分协议：无需安装额外插件即可直接导入与连接 Mieru 节点（支持单端口、端口范围跳跃、TCP/UDP 与多路复用）；同时原生区分展示 VLESS + XHTTP 与 VLESS · Reality，并支持快速手动新建。\n" +
-                "2. VLESS Reality 自适应双模握手兼容：使用大密钥后量子握手连接旧版服务端、中转或受限网络若遇到握手阶段直接断开（EOF），核心会自动切换至紧凑兼容握手并立即重试，首次成功后自动记忆该节点兼容模式，后续零额外延迟，同时完整保留对新版强要求后量子服务端的原生支持以及节点配置的浏览器指纹（如 random / firefox 等）。\n" +
-                "3. Hysteria2 证书 SHA-256 指纹固定与稳定性调节：支持从链接与订阅导入、编辑页配置及分享导出「证书 SHA-256 指纹」（已设自定义证书或跳过验证时自动避让不冲突）；底层已锁定 QUIC/UDP 始终绑定物理网卡并随切网重建失效会话，遇到路径 MTU 黑洞宽带可在编辑页开启「禁用路径最大传输单元发现」。\n" +
-                "4. AnyTLS 客户端双向认证 (mTLS)：在 AnyTLS 节点「安全设置」中支持填写「客户端证书」与「客户端私钥」（可粘贴 PEM 文本或填写本地文件路径），兼容 Clash YAML 订阅导入。",
-            notes = "「禁用路径最大传输单元发现」仅在特定宽带或校园网 UDP 分片受阻时按需打开；Hysteria2 证书指纹支持自动去除冒号与常见编码格式。",
-            recommendation = "常规订阅节点开箱即用无需手动调参；遇到自建 Hysteria2 锁指纹或 AnyTLS 强校验客户端证书时，在节点安全设置对应项填入即可。",
+            title = text(R.string.guide_protocol_mtls_and_hy2_title),
+            badge = text(R.string.guide_protocol_mtls_and_hy2_badge),
+            summary = text(R.string.guide_protocol_mtls_and_hy2_summary),
+            desc = text(R.string.guide_protocol_mtls_and_hy2_desc),
+            notes = text(R.string.guide_protocol_mtls_and_hy2_notes),
+            recommendation = text(R.string.guide_protocol_mtls_and_hy2_recommendation),
             keywords = "Mieru VLESS Reality XHTTP EOF 后量子 指纹 AnyTLS mTLS 双向认证 客户端证书 私钥 Hysteria2 SHA-256 证书指纹 TUIC disableMtuDiscovery",
         ),
         DocEntry(
             id = "routing_actions_and_re2_editor",
             categoryId = "core_routing",
-            title = "规则动作类型与高级规则编辑器 Go RE2 校验",
-            badge = "进阶规则编辑",
-            summary = "支持 route、reject (reply/drop)、hijack-dns 等动作，编辑器自带 Go RE2 正则实时合法性检测。",
-            desc = "OwnBox 高级路由编辑器支持卡片表单与 JSON 视图联动，在配置动作与正则时具备完整防护：\n" +
-                "1. 动作类型说明：\n" +
-                "   - route：导向指定的代理节点、策略组、直连（direct）或阻断。\n" +
-                "   - reject（reply vs drop）：拦截广告或危险请求时，推荐选 reply（立即回送 TCP RST / ICMP 拒绝报文让 App 秒级放弃重试，不费电不转圈）；若防端口探测可选静默 drop 丢弃不回响应。\n" +
-                "   - hijack-dns / resolve：无缝将 53 端口明文 DNS 请求劫持进核心 DNS 引擎统一防污染处理。\n" +
-                "2. Go RE2 正则实时校验：sing-box 采用不支持回溯前瞻语法（如 (?=...)、(?<=...)）的 Go RE2 引擎；输入 domain_regex 时编辑器实时检测语法合法性并即时高亮提示错误，彻底避免启动内核 Panic 报错。",
-            notes = "常规域名优先使用 domain_suffix（后缀）或 domain_keyword（关键词）匹配，性能远高于正则，只有复杂格式才需用 domain_regex。",
-            recommendation = "广告拦截规则建议动作设为 reject (reply) 加速页面渲染；写入正则时确认编辑器提示绿色通过后再保存。",
+            title = text(R.string.guide_routing_actions_and_re2_editor_title),
+            badge = text(R.string.guide_routing_actions_and_re2_editor_badge),
+            summary = text(R.string.guide_routing_actions_and_re2_editor_summary),
+            desc = text(R.string.guide_routing_actions_and_re2_editor_desc),
+            notes = text(R.string.guide_routing_actions_and_re2_editor_notes),
+            recommendation = text(R.string.guide_routing_actions_and_re2_editor_recommendation),
             keywords = "高级编辑器 action reject drop reply hijack-dns 正则 RE2 domain_regex 报错 panic",
         ),
 
@@ -566,73 +457,56 @@ object DocsCatalog {
         DocEntry(
             id = "dns_remote_and_direct",
             categoryId = "dns_speedtest",
-            title = "远程加密 DNS、国内直连 DNS 与快速预设选择",
-            badge = "默认: Google + 阿里 DoH",
-            summary = "海外走 Google DoH 防污染，国内走阿里 DoH 就近解析，内置 DoH/DoQ/DoH3 快速预设一键填入。",
-            desc = "在「设置 - DNS 设置」中明确划分了国内外两条 DNS 解析路径：\n" +
-                "1. 远程 DNS（默认 https://dns.google/dns-query）：经过主代理出站通道向海外发起加密解析，专门解析海外被污染或仅限海外访问的域名，严禁设为本机 local（内核会自动防护回退，避免本地 DNS 泄露）。\n" +
-                "2. 直连 DNS（默认 https://223.5.5.5/dns-query）：不经过代理直接由本地网络解析国内站点，保证返回距离本地宽带最近的国内视频、网盘 CDN 服务器 IP。\n" +
-                "3. 快速预设选择器：在远程 DNS 与直连 DNS 下方均提供快速预设列表（包含 Google/Cloudflare DoH、Cloudflare HTTP/3 (DoH3)、AdGuard/阿里 DoQ、腾讯 DNSPod 等），点击即可一键填入免手输。\n" +
-                "4. ECH 节点公钥直连放行：若节点启用了 ECH，核心会自动放行代理节点自身 ECH 记录走直连加密 DNS 解析并缓存，不影响正常网页加速。",
-            notes = "切勿将直连 DNS 改成海外 DNS（例如 8.8.8.8），否则微信、抖音、淘宝、B站等国内软件会解析出境外或跨网慢速服务器导致明显卡顿。",
-            recommendation = "普通用户保持默认的 Google DoH（远程）与阿里 223.5.5.5 DoH（直连）即是目前速度与防污染最佳黄金组合；需要更换时优先从「快速预设」选择。",
+            title = text(R.string.guide_dns_remote_and_direct_title),
+            badge = text(R.string.guide_dns_remote_and_direct_badge),
+            summary = text(R.string.guide_dns_remote_and_direct_summary),
+            desc = text(R.string.guide_dns_remote_and_direct_desc),
+            notes = text(R.string.guide_dns_remote_and_direct_notes),
+            recommendation = text(R.string.guide_dns_remote_and_direct_recommendation),
             keywords = "远程DNS 直连DNS 快速预设 DoH DoQ DoH3 ECH remoteDns directDns 223.5.5.5 dns.google 污染",
         ),
         DocEntry(
             id = "dns_domain_strategy",
             categoryId = "dns_speedtest",
-            title = "分维度域名解析策略：远程、直连与服务器解析",
-            badge = "默认: auto 自动",
-            summary = "可分别为远程 DNS、直连 DNS 以及节点自身服务器域名指定 IPv4/IPv6 解析偏好，默认全部遵循全局模式。",
-            desc = "在「设置 - DNS 设置」中可分别为三类域名配置解析策略（auto / prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only）：\n" +
-                "1. 远程域名解析策略：控制海外域名的 A/AAAA 解析偏向。\n" +
-                "2. 直连域名解析策略：控制国内直连域名的解析偏向。\n" +
-                "3. 节点服务器解析策略：单独控制翻墙节点本身的服务器域名如何解析，便于节点仅支持 IPv4 或需优先 IPv6 直连入口时精准调优。\n" +
-                "设为 auto 时会自动与核心设置里的 IPv6 模式保持一致。",
-            notes = "例如本地物理网络 IPv6 正常但节点落地只有 IPv4 时，保持核心 IPv6 禁用或将各维度保留为 auto 最不容易出问题。",
-            recommendation = "无特殊双栈调试需求时，三项解析策略全部保持默认 auto，统一由核心「IPv6 模式」协调管理。",
+            title = text(R.string.guide_dns_domain_strategy_title),
+            badge = text(R.string.guide_dns_domain_strategy_badge),
+            summary = text(R.string.guide_dns_domain_strategy_summary),
+            desc = text(R.string.guide_dns_domain_strategy_desc),
+            notes = text(R.string.guide_dns_domain_strategy_notes),
+            recommendation = text(R.string.guide_dns_domain_strategy_recommendation),
             keywords = "域名解析策略 domain_strategy_for_remote domain_strategy_for_direct domain_strategy_for_server auto",
         ),
         DocEntry(
             id = "dns_routing_fakedns_hosts",
             categoryId = "dns_speedtest",
-            title = "启用 DNS 分流路由、FakeDNS 与静态 Hosts",
-            badge = "推荐: 开启分流与 FakeDNS",
-            summary = "DNS 分流隔离国内外解析；FakeDNS 以 198.18.0.0/15 假 IP 实现 0 毫秒海外域名秒开并根绝本地泄漏。",
-            desc = "DNS 核心解析加速与隐私防漏机制：\n" +
-                "1. 启用 DNS 分流路由（默认开启）：自动辨别海外与国内域名分送不同 DNS 服务器，配合默认内置专线规则确保 Google Play 等服务不被国产域名误分流。\n" +
-                "2. 启用 FakeDNS（默认开启）：针对海外域名立即由内核返回一个 198.18.0.0/15 的保留虚拟 IP，应用零等待直接向内核发起 TCP 建链，真正由远端代理节点去就近解析真实 IP——实现 DNS 解析 0-RTT 秒开并从物理上 100% 消除本地海外 DNS 泄露。\n" +
-                "3. 本地静态 Hosts：仅在需要强行固定某个私有或特定域名解析 IP 时手动配置，常规使用留空即可。",
-            notes = "若在路由器层面也跑了带 FakeIP 的旁路由透明代理，双层 FakeIP 可能造成嵌套冲突；此时可关闭路由器代理或临时关闭手机端 FakeDNS 排查。",
-            recommendation = "手机直接连接家用普通 Wi-Fi 和 5G 流量时，强烈推荐同时开启「DNS 分流路由」与「FakeDNS」。",
+            title = text(R.string.guide_dns_routing_fakedns_hosts_title),
+            badge = text(R.string.guide_dns_routing_fakedns_hosts_badge),
+            summary = text(R.string.guide_dns_routing_fakedns_hosts_summary),
+            desc = text(R.string.guide_dns_routing_fakedns_hosts_desc),
+            notes = text(R.string.guide_dns_routing_fakedns_hosts_notes),
+            recommendation = text(R.string.guide_dns_routing_fakedns_hosts_recommendation),
             keywords = "DNS分流 FakeDNS 假IP 0-RTT Hosts 198.18 enableDnsRouting enableFakeDns dnsHosts",
         ),
         DocEntry(
             id = "tls_fragment_antiblock",
             categoryId = "dns_speedtest",
-            title = "TLS 分片抗 SNI 阻断配置",
-            badge = "默认: 关闭 (按需开启)",
-            summary = "启用核心原生 TLS Client Hello 分片与回退发包间隔（1~1000ms），拯救被 SNI 阻断超时的节点。",
-            desc = "当使用某些直连域名节点的 TLS 握手阶段，出现“TCP 端口可以接通但 TLS 握手必超时或直接被 Reset 重置”，在「设置 - 分片设置」可启用抗阻断：\n" +
-                "1. 启用 TLS 分片（默认关闭）：启用内核原生 TLS 分片发送，打乱防火墙 SNI 重组检测特征；分片长度现由内核自动协商，无需人工猜测包长。\n" +
-                "2. 分片间隔（默认 10-20 毫秒）：严格校验有效区间为 1~1000 毫秒，控制分片回退触发延迟。",
-            notes = "正常直通可用的中转机场与未遭 SNI 阻断的节点不需要开启 TLS 分片；开启后每次 TLS 握手会额外多出十几毫秒拆分等待。",
-            recommendation = "保持默认关闭；仅在确认节点能 ping 通端口却频繁报 TLS handshake timeout 时开启验证。",
+            title = text(R.string.guide_tls_fragment_antiblock_title),
+            badge = text(R.string.guide_tls_fragment_antiblock_badge),
+            summary = text(R.string.guide_tls_fragment_antiblock_summary),
+            desc = text(R.string.guide_tls_fragment_antiblock_desc),
+            notes = text(R.string.guide_tls_fragment_antiblock_notes),
+            recommendation = text(R.string.guide_tls_fragment_antiblock_recommendation),
             keywords = "TLS分片 fragment SNI 阻断 超时 reset enableTLSFragment fragmentInterval 1000ms",
         ),
         DocEntry(
             id = "observatory_speedtest_params",
             categoryId = "dns_speedtest",
-            title = "连通性测试 URL、测速模式、超时与隐藏不可用节点",
-            badge = "默认: 204 / 简单下载 / 8s",
-            summary = "连通性默认 Cloudflare 204（3 秒超时），带宽测速默认简单下载与 8000ms 超时；自动隐藏不可用默认关闭。",
-            desc = "在主页测速与「设置 - 连接观测与负载均衡」中控制连通性与带宽测速参数：\n" +
-                "1. 连通性测试 URL（默认 https://cp.cloudflare.com/generate_204）：响应无内容 204 状态码、几乎零流量消耗，单节点延迟测试超时默认为 3000 毫秒。\n" +
-                "2. 速度测试模式（默认 简单下载）：可在「下载和上传 / 下载 / 上传 / 简单下载」间切换，通过真实代理通道测量节点带宽速率；支持自定义「简单下载 URL」。\n" +
-                "3. 速度测试超时时间（默认 8000 ms）：单个节点进行带宽速度测试的上限时间。\n" +
-                "4. 自动隐藏不可用节点（默认关闭）：建议保持关闭，防止某次网络波动测失败后节点从界面消失让你找不到节点。",
-            notes = "切勿把「连通性测试 URL」填成几百 MB 的大文件链接，否则批量测延迟和策略组周期检查会迅速刷光机场流量。",
-            recommendation = "连通性 URL 保持默认 204、带宽测速保持默认「简单下载」与 8000 ms 超时、关闭自动隐藏不可用节点。",
+            title = text(R.string.guide_observatory_speedtest_params_title),
+            badge = text(R.string.guide_observatory_speedtest_params_badge),
+            summary = text(R.string.guide_observatory_speedtest_params_summary),
+            desc = text(R.string.guide_observatory_speedtest_params_desc),
+            notes = text(R.string.guide_observatory_speedtest_params_notes),
+            recommendation = text(R.string.guide_observatory_speedtest_params_recommendation),
             keywords = "测速URL 204 简单下载 超时 8000ms 3000ms 隐藏不可用节点 connectionTestURL speedTestMode speedTestTimeoutMs hideUnavailableProfiles",
         ),
 
@@ -640,117 +514,89 @@ object DocsCatalog {
         DocEntry(
             id = "adv_smart_auto_stop",
             categoryId = "advanced_tools",
-            title = "智能启停代理服务",
-            badge = "场景化省电 · 无需定位",
-            summary = "无需位置权限，按本地 IP / CIDR / 网关规则自动识别信任内网，连入时挂起代理，离开后自动恢复。",
-            desc = "在「设置 - 进阶设置 - 高级网络」中支持配置「智能启停代理服务」：\n" +
-                "1. 底层内网匹配（无需定位权限）：支持配置最多 5 条本地 IP、CIDR 网段或 gateway:网关 IP 规则（如 192.168.1.0/24, gateway:192.168.10.1），直接读取物理网卡链路属性判定，不申请 GPS/定位权限。\n" +
-                "2. 平滑挂起与通知控制：连入命中网段的信任路由器或软路由网络时，自动将核心平滑挂起为「已挂起」状态并在通知栏提供「立即恢复」与「停止」按钮。\n" +
-                "3. 离开自动恢复：一旦断开信任内网切换回 5G 或公共 Wi-Fi，立即自动恢复 OwnBox VPN 代理（在同一个信任网络下手动点“立即恢复”后不会反复重新挂起）。",
-            notes = "可彻底解决“家里已有旁路由/软路由代理，手机回家后双层套娃冲突”问题，同时节省电量。",
-            recommendation = "家里或公司网络已自带科学路由的用户建议开启智能启停并配置内网网段或 gateway 规则；普通网络用户保持关闭即可。",
+            title = text(R.string.guide_adv_smart_auto_stop_title),
+            badge = text(R.string.guide_adv_smart_auto_stop_badge),
+            summary = text(R.string.guide_adv_smart_auto_stop_summary),
+            desc = text(R.string.guide_adv_smart_auto_stop_desc),
+            notes = text(R.string.guide_adv_smart_auto_stop_notes),
+            recommendation = text(R.string.guide_adv_smart_auto_stop_recommendation),
             keywords = "智能启停 内网 自动挂起 自动恢复 软路由 CIDR gateway ip 无需位置权限 smartAutoStop smartAutoStopNetworks",
         ),
         DocEntry(
             id = "adv_network_change_wake_lock",
             categoryId = "advanced_tools",
-            title = "网络切换连接重置、唤醒重置与后台唤醒锁",
-            badge = "默认: 关闭重置 + 独立复位 DNS",
-            summary = "网络切换默认保留已有长连接同时主动重置 DNS 连接池，防止聊天下载中断也防 DNS 卡死；唤醒锁按需保活。",
-            desc = "连接跨网络稳定性保障三项开关（设置 - 进阶设置）：\n" +
-                "1. 网络变化时重置出站连接（默认关闭）：关闭时尽量不打断你正在下载的文件、直播或通话等既有长连接；但当底层检测到物理网卡变动时，OwnBox 仍会在后台主动刷新路由器 DNS/HTTP 连接池，防止 DoH 连接挂在旧网卡上失联。如果你经常遇到出门从 Wi-Fi 切到 5G 后应用明显卡住转圈，可开启该项让其立即彻底重置全部旧连接。\n" +
-                "2. 唤醒时重置连接：手机长时间锁屏休眠后亮屏瞬间刷新可能已被基站超时的长连接，解决亮屏后聊天消息延迟。\n" +
-                "3. 后台唤醒锁（默认关闭）：开启后会申请 PARTIAL_WAKE_LOCK 避免 CPU 深度休眠断网，仅建议在极端杀后台机型上开启。",
-            notes = "开启后台唤醒锁会轻微提高手机夜间待机耗电量；普通机型优先把 OwnBox 设为系统电池策略“无限制”即可。",
-            recommendation = "切网体验不畅的用户可开启「网络变化时重置出站连接」与「唤醒时重置连接」；「后台唤醒锁」仅遇到熄屏掉网问题时再打开。",
+            title = text(R.string.guide_adv_network_change_wake_lock_title),
+            badge = text(R.string.guide_adv_network_change_wake_lock_badge),
+            summary = text(R.string.guide_adv_network_change_wake_lock_summary),
+            desc = text(R.string.guide_adv_network_change_wake_lock_desc),
+            notes = text(R.string.guide_adv_network_change_wake_lock_notes),
+            recommendation = text(R.string.guide_adv_network_change_wake_lock_recommendation),
             keywords = "网络变化重置连接 唤醒重置 唤醒锁 保活 息屏 切网 假死 networkChangeResetConnections wakeResetConnections acquireWakeLock",
         ),
         DocEntry(
             id = "adv_security_perf_debug",
             categoryId = "advanced_tools",
-            title = "安全校验、最低 TLS、性能模式、日志级别与重置设置",
-            badge = "日常用 none / warn",
-            summary = "日常禁用全局不安全证书并保持最低 TLS 1.2；日志级别默认 none，排查可临时开 warn，切忌常驻 debug/trace。",
-            desc = "在「设置 - 进阶设置」中管理安全、性能与排查参数：\n" +
-                "1. 安全选项：「全局允许不安全证书」建议始终保持关闭（有自签名节点仅应在单个节点配置中单独勾）；「请求时允许不安全」仅用于访问自签名订阅链接；「最低 TLS 版本」默认 1.2 拥有最高节点兼容率。\n" +
-                "2. 性能与隐私：「性能优先模式」针对高吞吐场景优化内存回收阈值（建议默认关闭）；「从最近任务隐藏」使 OwnBox 不出现在系统多任务卡片列表中。\n" +
-                "3. 调试与恢复：「日志级别」提供 none / warn / info / debug / trace 五档（默认 none 仅记致命异常，排查建议临时设 warn；开启 debug/trace 会写出海量日志拖垮网速并耗电）；「全局自定义配置」供熟悉 sing-box JSON 语法的用户合并底层参数；长按「日志级别」可调日志缓存大小；配置紊乱时可点「清理缓存」或「重置设置」（仅恢复默认选项，绝不删除节点与订阅）。",
-            notes = "请勿长时间开启 debug 或 trace 日志级别后再忘记关掉，大流量看 4K 视频时会产生数十兆滚动写入严重耗电发热。",
-            recommendation = "安全校验保持严格默认，日常日志保持 none（排查问题临时选 warn）；遇到配置调乱导致怎么都不通时，使用「重置设置」是最快一键自愈手段。",
+            title = text(R.string.guide_adv_security_perf_debug_title),
+            badge = text(R.string.guide_adv_security_perf_debug_badge),
+            summary = text(R.string.guide_adv_security_perf_debug_summary),
+            desc = text(R.string.guide_adv_security_perf_debug_desc),
+            notes = text(R.string.guide_adv_security_perf_debug_notes),
+            recommendation = text(R.string.guide_adv_security_perf_debug_recommendation),
             keywords = "安全 不安全证书 TLS 1.2 1.3 性能优先 最近任务 日志级别 none warn debug 自定义配置 清理缓存 重置设置",
         ),
         DocEntry(
             id = "tool_connections_monitor",
             categoryId = "advanced_tools",
-            title = "侧边栏「分流连接」实时监控与一键建规",
-            badge = "推荐: 按需开启开关",
-            summary = "无需开启 Clash API，在「设置 - 进阶设置」启用开关即可查看活跃/历史连接、实时网速并从连接详情一键创建分流规则。",
-            desc = "在「设置 - 进阶设置」开启「启用分流连接」（默认关闭，开启后侧边栏立即出现「分流连接」入口）：\n" +
-                "1. 无需 Clash API、零闲置耗电：直接由内核提供连接跟踪数据；开关关闭时不产生任何后台轮询与内存开销。\n" +
-                "2. 活跃 / 历史双视图与实时网速：可切换查看当前活跃连接与最近 300 条已关闭历史连接（专治短连接闪断抓不到），顶部统计累计流量与实时上传/下载速率，列表展示每条连接的所属应用、命中规则、代理链路与实时速率。\n" +
-                "3. 暂停、排序、筛选与批量断开：支持一键暂停定格画面，按时间/上下行速率/流量/主机名排序，按代理/直连/TCP/UDP 及策略组出站胶囊筛选，支持正则表达式搜索以及仅断开当前筛选结果。\n" +
-                "4. 连接详情与一键创建分流规则：点击任意连接弹出「概览 / 代理 / 原始数据」三页签详情框，可按需联网查询目标 IP 归属地与 ASN、可视化查看代理链路、复制 JSON 原始数据，底部点击「创建规则」按域名、目标 IP 或所属应用直接预填分流规则。",
-            notes = "若平时无需排查单条连接走向，建议保持「启用分流连接」关闭，既清爽又省电；查看特定应用是否走对代理时再临时开启即可。",
-            recommendation = "排查“某 App/某域名到底走了直连还是代理”时，直接开启「启用分流连接」并在详情页一键创建修正规则，比翻纯文本日志高效得多。",
+            title = text(R.string.guide_tool_connections_monitor_title),
+            badge = text(R.string.guide_tool_connections_monitor_badge),
+            summary = text(R.string.guide_tool_connections_monitor_summary),
+            desc = text(R.string.guide_tool_connections_monitor_desc),
+            notes = text(R.string.guide_tool_connections_monitor_notes),
+            recommendation = text(R.string.guide_tool_connections_monitor_recommendation),
             keywords = "分流连接 活跃 历史连接 300条 网速 暂停 筛选 正则 连接详情 归属 ASN 一键建规 创建规则 enableConnectionsMonitor",
         ),
         DocEntry(
             id = "tool_traffic_chart",
             categoryId = "advanced_tools",
-            title = "侧边栏「流量图表」与三维度流量统计",
-            badge = "全新可视化统计",
-            summary = "无需开启仪表盘即可查看代理/直连实时网速波形、节点切换标记、真实内核内存及按日期/节点/应用三张明细表。",
-            desc = "侧边栏内置「流量图表」入口，集实时网络监视与历史流量对账于一体：\n" +
-                "1. 实时速率曲线与节点切换气泡：支持 1m / 2m / 5m / 10m 时间窗口、平滑线条开关、单条曲线点按隐藏或长按独显；每次手动切换节点或策略组自动换线时，图表顶部实时打点记录切换气泡，支持触摸十字准星时间联动。\n" +
-                "2. 核心与后台服务实时监控：同页提供 CPU 占用、内核与后台服务真实物理内存及活跃连接数三组小图（打开页按需采样，待机零额外耗电）。\n" +
-                "3. 三维度流量统计与趋势柱状图：支持按「本次会话 / 今日 / 近 7 天 / 近 30 天 / 全部累计」统计并自带近期趋势柱状图，提供「按日期」「按节点（策略组自动归属到实际承接流量的具体节点）」「按应用」三张明细表；点击列表行可看上下行拆分或一键跳转对应分应用设置与分流连接。",
-            notes = "流量统计记录保存在本地独立账本中、自动清理过期旧数据，不会使你的配置备份体积膨胀；关闭页面后实时曲线采样同步静默休眠。",
-            recommendation = "日常想直观了解哪款应用跑了最多代理流量、策略组实际把流量分给了哪个节点时，直接点开侧边栏「流量图表」查看最清楚。",
+            title = text(R.string.guide_tool_traffic_chart_title),
+            badge = text(R.string.guide_tool_traffic_chart_badge),
+            summary = text(R.string.guide_tool_traffic_chart_summary),
+            desc = text(R.string.guide_tool_traffic_chart_desc),
+            notes = text(R.string.guide_tool_traffic_chart_notes),
+            recommendation = text(R.string.guide_tool_traffic_chart_recommendation),
             keywords = "流量图表 波形 实时网速 曲线 切换标记 内核内存 CPU 按日期 按节点 按应用 柱状图 流量统计 traffic chart",
         ),
         DocEntry(
             id = "tool_network_diagnostics",
             categoryId = "advanced_tools",
-            title = "网络诊断页：落地 IP 风险评估与流媒体/AI 解锁检测",
-            badge = "实用诊断中心",
-            summary = "侧边栏一键进入诊断当前落地 IP 纯净度、机房/住宅类型及 ChatGPT、Gemini、Netflix 等流媒体解锁。",
-            desc = "点击侧边栏「网络诊断」即可对当前连接的代理出站做全面质量体检：\n" +
-                "1. 落地 IP 与风险评估：实时抓取出口 IP、所在国家/城市、ASN 运营商，并分析是否为原生住宅 IP、商业或数据中心机房及风险评分，帮助避开容易触发验证码的高风控 IP。\n" +
-                "2. 分类解锁检测：支持按 AI、流媒体、社区平台、游戏开发、金融加密分组一键并发测试 ChatGPT、Gemini、Claude、Netflix、YouTube、Disney+、Reddit 等平台实际可用性与解锁地区。\n" +
-                "3. 常用平台置顶与自定义：支持在诊断页顶部调节置顶你最关心的检测平台，优先出结果。",
-            notes = "检测依赖从当前运行着的 VPN 通道发起目标探针请求，因此请先开启 OwnBox 代理连接后再运行诊断；部分平台解锁取决于节点落地服务器自身出口状态。",
-            recommendation = "每当换用新机场或准备登录重要 AI / 海外账号前，建议先点开「网络诊断」确认出口 IP 归属与风险状态。",
+            title = text(R.string.guide_tool_network_diagnostics_title),
+            badge = text(R.string.guide_tool_network_diagnostics_badge),
+            summary = text(R.string.guide_tool_network_diagnostics_summary),
+            desc = text(R.string.guide_tool_network_diagnostics_desc),
+            notes = text(R.string.guide_tool_network_diagnostics_notes),
+            recommendation = text(R.string.guide_tool_network_diagnostics_recommendation),
             keywords = "网络诊断 落地 IP 风险 住宅 机房 AI 解锁 流媒体 ChatGPT Gemini Netflix CloudFlare",
         ),
         DocEntry(
             id = "tool_singbox_dashboard",
             categoryId = "advanced_tools",
-            title = "Sing-box 实时仪表盘：Clash API 与多面板免密直连",
-            badge = "推荐: Zashboard",
-            summary = "需在进阶设置开启「启用 Clash API」，侧边栏进入后可一键使用 Zashboard、内置 Yacd 或 MetaCubeXD。",
-            desc = "OwnBox 完整打通标准 Clash API（默认监听 127.0.0.1:9090）提供实时流量与规则透视仪表盘：\n" +
-                "1. 启用入口：先前往「设置 - 进阶设置」打开「启用 Clash API」（连上代理后从左侧边栏即可打开仪表盘）。\n" +
-                "2. 多面板原生免密注入：支持直接切换现代化界面 Zashboard、纯离线内置 Yacd、极客向 MetaCubeXD 或输入自定义 Dashboard URL（保存并应用）。打开自带面板时 OwnBox 自动注入本地 API 地址与密钥直连。\n" +
-                "3. 核心能力与排查：可查看实时上传/下载折线图、内核内存、每条正在进行的 TCP/UDP 连接命中了哪条分流规则和哪条节点，以及一键断开死连接。\n" +
-                "   若提示无法连接，请按顺序核对：1）VPN 已连接；2）已开启 Clash API；3）9090 端口未被其他同类软件霸占；4）如曾修改开关需断连后重连一次 VPN 生效。",
-            notes = "离开仪表盘页面后后台 Web 轮询自动停止，完全不消耗日常待机电量；自定义 URL 请仅导入自己信任的本地 NAS 或官方开源项目页面。",
-            recommendation = "日常推荐常驻启用 Clash API 并使用 Zashboard 面板查看连接走向，排查为何某个软件没走代理一目了然。",
+            title = text(R.string.guide_tool_singbox_dashboard_title),
+            badge = text(R.string.guide_tool_singbox_dashboard_badge),
+            summary = text(R.string.guide_tool_singbox_dashboard_summary),
+            desc = text(R.string.guide_tool_singbox_dashboard_desc),
+            notes = text(R.string.guide_tool_singbox_dashboard_notes),
+            recommendation = text(R.string.guide_tool_singbox_dashboard_recommendation),
             keywords = "仪表盘 仪表板 Clash API 9090 Zashboard Yacd MetaCubeXD 连接 规则 内存 排查 connection refused",
         ),
         DocEntry(
             id = "tool_backup_chart_stun_leak",
             categoryId = "advanced_tools",
-            title = "本地备份、WebDAV 云同步、流量图表、NAT 与 DNS 泄漏检测",
-            badge = "工具箱合集",
-            summary = "提供可读 JSON 完整配置灾备、WebDAV 云同步、实时流量波形图、NAT 探测与防缓存随机子域双路径 DNS 泄漏检测。",
-            desc = "左侧边栏「工具」集成整套配置迁移与深度测试工具：\n" +
-                "1. 本地备份与恢复：一键导出或恢复所有节点、订阅、可读 JSON 路由规则与全局偏好设定（完整涵盖分应用代理、TLS 分片、分流连接与 HWID 开关等；支持文件及剪贴板导出，请勿把含私密密码的备份上传公共网络）。\n" +
-                "2. WebDAV 云端备份与同步：支持配置坚果云、Nextcloud、群晖 NAS 等标准 WebDAV 地址，方便多台手机平板跨端一键拉取最新配置（恢复时自动兼容历史备份目录）。\n" +
-                "3. 流量图表入口：左侧边栏提供独立的「流量图表」全屏可视化统计页，集实时波形、内核状态与三维度流量统计于一体。\n" +
-                "4. NAT 类型探测 (STUN)：探测节点出口属于全锥形 Full Cone（最利好 Switch / PS5 联机与 P2P）还是对称形 Symmetric。\n" +
-                "5. DNS 泄漏与 Fake-IP 状态检测：采用 32 位防缓存随机子域真实探测代理隧道 DNS 出口与本机物理系统链路出口，同步核对 Fake-IP 虚拟地址状态；如检测到中国大陆 DNS 泄漏会立即给出明确告警与排查指引。",
-            notes = "首次调优好全部订阅、策略组和分流规则后，顺手做一次本地或 WebDAV 备份能彻底避免刷机换机重配痛苦；HWID 本机设备标识仅在本地生成，不会因跨机恢复备份导致多机同码冲突。",
-            recommendation = "每次换新机器或做大规模规则折腾前先在「工具 - 备份」导出一份云端或本地存档。",
+            title = text(R.string.guide_tool_backup_chart_stun_leak_title),
+            badge = text(R.string.guide_tool_backup_chart_stun_leak_badge),
+            summary = text(R.string.guide_tool_backup_chart_stun_leak_summary),
+            desc = text(R.string.guide_tool_backup_chart_stun_leak_desc),
+            notes = text(R.string.guide_tool_backup_chart_stun_leak_notes),
+            recommendation = text(R.string.guide_tool_backup_chart_stun_leak_recommendation),
             keywords = "工具 备份 恢复 WebDAV 坚果云 Nextcloud 流量图表 NAT STUN Full Cone DNS泄漏 Fake-IP 检测 JSON 分应用 HWID",
         ),
 
@@ -758,96 +604,67 @@ object DocsCatalog {
         DocEntry(
             id = "faq_wifi_failed_cellular_ok",
             categoryId = "faq",
-            title = "连 Wi-Fi 时部分机场更新订阅、测速与连接失败，切流量正常？",
-            badge = "高频排查",
-            summary = "通常源自宽带与蜂窝网络跨网封锁差异、路由器明文 DNS 污染、公网阻断 UDP 或光猫/旁路由代理冲突。",
-            desc = "如果同一个 Wi-Fi 下别的机场正常，只有特定一家或几家机场“更新订阅、测速、连接全部失败”，切换到手机 4G/5G 流量后全部恢复正常，主要原因及排查顺序如下：\n" +
-                "1. 宽带运营商拦截与 DNS 污染（最常见）：\n" +
-                "   - 未连代理时，更新订阅走的是系统网络与当前 Wi-Fi 路由器下发的明文 DNS；若该宽带或光猫拦截了该机场域名/入口 IP，或对订阅域名做了 DNS 污染劫持，Wi-Fi 下就会直接超时或报错。\n" +
-                "   - 验证方法：Wi-Fi 下关闭 OwnBox，直接用手机浏览器打开该机场官网或订阅链接；如果同样打不开，说明确系该宽带/路由器网络侧封锁。\n" +
-                "2. 企业/校园网限制 UDP 或非标准端口：\n" +
-                "   - 若出问题的机场主力为 Hysteria2 / TUIC（基于 UDP/QUIC）或使用冷门端口，部分公司、酒店与校园 Wi-Fi 会直接丢弃 UDP 包或封端口，而手机流量正常放行。\n" +
-                "3. 路由器旁路由冲突：若家里路由器本身开了透明代理且启用了 FakeIP，手机再开 OwnBox 会产生假 IP 冲突导致无网。\n" +
-                "4. 临时应对建议：\n" +
-                "   - 给路由器更换阿里/腾讯公共 DNS（如 223.5.5.5 / 119.29.29.29），关闭光猫自带“安全防诈骗”拦截；\n" +
-                "   - 手机上用正常节点或流量连上 VPN 后，在订阅分组里开启「仅当连接时更新」走代理更新该机场订阅；\n" +
-                "   - 核心设置保持「IPv6 模式 = 禁用」（防止部分仅有假 IPv6 的宽带导致握手卡死）。",
-            notes = "如果别的客户端在同一个 Wi-Fi 下能正常更新与测通同一个机场而唯独 OwnBox 失败，请将 OwnBox「直连 DNS」确认恢复为 https://223.5.5.5/dns-query，在日志页面抓取报错（如 no such host、reset、timeout）核查定位。",
-            recommendation = "先在浏览器裸连验证 Wi-Fi 宽带本身是否通该机场，再核查路由器 DNS/透明代理与「禁用 IPv6」设置。",
+            title = text(R.string.guide_faq_wifi_failed_cellular_ok_title),
+            badge = text(R.string.guide_faq_wifi_failed_cellular_ok_badge),
+            summary = text(R.string.guide_faq_wifi_failed_cellular_ok_summary),
+            desc = text(R.string.guide_faq_wifi_failed_cellular_ok_desc),
+            notes = text(R.string.guide_faq_wifi_failed_cellular_ok_notes),
+            recommendation = text(R.string.guide_faq_wifi_failed_cellular_ok_recommendation),
             keywords = "wifi 流量 机场 更新订阅 失败 测速失败 连接失败 dns 污染 宽带 拦截 旁路由 udp faq",
         ),
         DocEntry(
             id = "faq_connected_no_internet",
             categoryId = "faq",
-            title = "已显示连接成功，但海外网页和软件都打不开？",
-            badge = "高频排查",
-            summary = "依次核对手机系统时间误差（必须与网络时间误差 60 秒内）、落地 IP 是否探测成功及 DNS / 分应用设置。",
-            desc = "连上 VPN 但完全上不去外网，90% 以上来自以下四个基础环：\n" +
-                "1. 手机系统时间未校准（极高频）：VMess、VLESS、Trojan、Shadowsocks 等现代加密协议严苛校验时间窗口，若手机手动调快或慢超过 60 秒，节点服务端会直接静默丢弃全部请求！请前往系统设置开启「自动确定日期和时间」。\n" +
-                "2. 节点实际已过期或被墙：观察主页底部状态栏「落地 IP」显示，如果提示探测失败或仍然显示本地运营商地址，说明所选节点当前已不可用或机场流量耗尽。\n" +
-                "3. DNS 或 IPv6 配置异常：检查「设置 - DNS 设置」中远程 DNS 是否被改错（默认 https://dns.google/dns-query）、是否开启了「FakeDNS」，并在「核心设置」确认「IPv6 模式」设为「禁用」。\n" +
-                "4. 分应用代理遗漏：确认正在打开的浏览器或客户端软件没有被放进“排除黑名单”，或者若处于白名单模式确认已将其勾选纳入代理。",
-            notes = "可同时切换单节点执行一次「URL 测试」，快速验证到底是个别节点失效还是全端本地环境异常；测速已明确区分「TLS 证书校验失败」（证书不受信任/域名不符/过期）与「TLS 握手失败」（网络或协议层面断开），并支持控制中心快捷开关与断开超时自恢复防止按钮偶发卡住。",
-            recommendation = "先对准网络时间并做一次单节点 URL 测试，若节点有延迟却无网再用「设置 - 进阶设置 - 重置设置」一键还原核心参数。",
+            title = text(R.string.guide_faq_connected_no_internet_title),
+            badge = text(R.string.guide_faq_connected_no_internet_badge),
+            summary = text(R.string.guide_faq_connected_no_internet_summary),
+            desc = text(R.string.guide_faq_connected_no_internet_desc),
+            notes = text(R.string.guide_faq_connected_no_internet_notes),
+            recommendation = text(R.string.guide_faq_connected_no_internet_recommendation),
             keywords = "连上 上不去网 打不开 时间差 60秒 落地ip 订阅过期 分应用 校准时间 TLS 证书校验失败 握手失败 卡死 faq",
         ),
         DocEntry(
             id = "faq_push_delay_background",
             categoryId = "faq",
-            title = "微信、QQ 收消息延迟或熄屏后后台断网？",
-            badge = "高频排查",
-            summary = "国产通讯软件建议走国内直连或从分应用代理绕过，同时关闭系统对 OwnBox 的电池省电限制。",
-            desc = "遇到国产软件接收通知延迟或锁屏一会网络全断时，按以下 4 步根治：\n" +
-                "1. 让国产软件直连：保持「智能分流」模式并确认分流规则正常工作，或者在「VPN 设置 - 分应用代理」中采用绕过模式直接将微信、QQ、钉钉排除出 VPN，直走物理网卡推送零延迟。\n" +
-                "2. 放开系统电池省电策略：在手机系统应用管理中找到 OwnBox，将电池策略设为「无限制 / 允许完全后台高耗电」，并在最近任务界面将其加锁防止一键清理杀后台。\n" +
-                "3. 开启唤醒重置连接：在「进阶设置」中打开「唤醒时重置连接」，亮屏瞬间自动刷新因基站休眠失效的旧 TCP 连接。\n" +
-                "4. 极端省电机型开启唤醒锁：若手机息屏后无论如何都被系统深度睡眠断网，在「进阶设置」尝试打开「后台唤醒锁」。",
-            notes = "国内应用一旦误走海外代理绕行一圈，哪怕节点再快，也会明显增加推送信令丢包与延迟。",
-            recommendation = "将微信/QQ 设为分应用绕过走物理直连 + 授予 OwnBox 系统电池无限制权限，推送与续航兼得。",
+            title = text(R.string.guide_faq_push_delay_background_title),
+            badge = text(R.string.guide_faq_push_delay_background_badge),
+            summary = text(R.string.guide_faq_push_delay_background_summary),
+            desc = text(R.string.guide_faq_push_delay_background_desc),
+            notes = text(R.string.guide_faq_push_delay_background_notes),
+            recommendation = text(R.string.guide_faq_push_delay_background_recommendation),
             keywords = "微信 qq 推送 延迟 消息 收不到 息屏 断网 杀后台 电池优化 唤醒锁 wakelock faq",
         ),
         DocEntry(
             id = "faq_balancer_interval_tolerance",
             categoryId = "faq",
-            title = "策略组检查间隔与切换容差怎么配置最合适？",
-            badge = "调优指引",
-            summary = "日常建议保持默认检查间隔 300 秒 + 切换容差 30ms，既省电防抖又可在故障与切网时立刻响应。",
-            desc = "很多用户在调优「自动选择策略组」时会纠结检查间隔和切换容差到底填多少最科学：\n" +
-                "1. 检查间隔（默认 300 秒 / 5 分钟）：\n" +
-                "   - OwnBox 现已具备「持久化记忆与两阶段冷启动预热 + 业务建连 2 秒快速故障转移 + 首包 8 秒黑洞看门狗 + 亮屏只验活不抢切 + 双向大流量防误杀保护」，而且每次真实发生网络切换（Wi-Fi 与 5G 互切，已过滤无害的 5G 隐私地址轮换）都会自动触发 1 次重测，定时巡检绝不不到时间偷切。\n" +
-                "   - 因此定时检查间隔不必调得过短（例如 15 秒/30 秒），否则只会频繁全组测速耗费电量；日常保持默认 300 秒（或 180–600 秒）体验已经极好。\n" +
-                "2. 切换容差（默认 30 毫秒）：\n" +
-                "   - 30 ms 可以有效屏蔽公网平时的微小波动，避免看网页或聊天时无端切节点重连；\n" +
-                "   - 若你只希望毫秒级紧追最低延迟且不在意稍频繁切点，可设为 10–20 ms 甚至 0 ms（需自行权衡长连接稳定性）。",
-            notes = "只要保持「关闭切换断连」，即使触发一次节点优化切换，当前正在进行的下载和会话也不会断流。",
-            recommendation = "日常通用场景直接沿用默认参数：检查间隔 300 秒 + 切换容差 30 ms + 关闭切换时断开连接。",
+            title = text(R.string.guide_faq_balancer_interval_tolerance_title),
+            badge = text(R.string.guide_faq_balancer_interval_tolerance_badge),
+            summary = text(R.string.guide_faq_balancer_interval_tolerance_summary),
+            desc = text(R.string.guide_faq_balancer_interval_tolerance_desc),
+            notes = text(R.string.guide_faq_balancer_interval_tolerance_notes),
+            recommendation = text(R.string.guide_faq_balancer_interval_tolerance_recommendation),
             keywords = "策略组 检查间隔 300秒 切换容差 30ms 50ms 怎么设 调优 推荐值 balancerInterval balancerTolerance",
         ),
         DocEntry(
             id = "faq_port_conflict",
             categoryId = "faq",
-            title = "提示端口已被占用无法启动怎么处理？",
-            badge = "冲突解决",
-            summary = "当本机其他代理或网络工具占用 2080 或 9090 端口时，在入站和进阶设置中更换端口号即可。",
-            desc = "若日志或界面提示端口绑定失败、address already in use，说明手机上同时运行的另一个网络工具、本地代理或调试终端已经占用了默认端口：\n" +
-                "1. 混合代理入站端口冲突（默认 2080）：进入「设置 - 模式与入站设置」，将「混合代理端口」改为空闲端口（例如 2088 或 10808）；若完全不使用本机代理端口，也可直接启用「禁用混合入站」。\n" +
-                "2. Clash API 端口冲突（默认 9090）：如开启了「启用 Clash API」但 9090 被占用，可进入「设置 - 进阶设置 - 全局自定义配置」按需指定端口，或彻底关闭未在使用的同类后台代理软件。",
-            notes = "Android 同一时刻仅允许存在一个 VPN 服务在系统底层运行，开启 OwnBox 前建议先退出其他 VPN 类 App。",
-            recommendation = "只保留单个主力代理软件运行；如需多工具共存，请把「混合代理端口」换为 2088 等自定义空闲端口。",
+            title = text(R.string.guide_faq_port_conflict_title),
+            badge = text(R.string.guide_faq_port_conflict_badge),
+            summary = text(R.string.guide_faq_port_conflict_summary),
+            desc = text(R.string.guide_faq_port_conflict_desc),
+            notes = text(R.string.guide_faq_port_conflict_notes),
+            recommendation = text(R.string.guide_faq_port_conflict_recommendation),
             keywords = "端口冲突 address already in use 绑定失败 2080 9090 无法启动 mixedPort faq",
         ),
         DocEntry(
             id = "faq_webdav_sync_failed",
             categoryId = "faq",
-            title = "WebDAV 云端备份同步失败如何排查？",
-            badge = "备份指引",
-            summary = "坚果云请务必使用专门生成的“第三方应用授权密码”并核对完整 URL 结尾斜杠。",
-            desc = "使用「工具 - WebDAV 备份同步」上传或拉取配置报错时，常见原因如下：\n" +
-                "1. 未使用专用授权密码（针对坚果云最常见）：坚果云出于安全机制禁止第三方软件直接用网站登录主密码！必须登录坚果云官网「账户信息 -> 安全设置 -> 第三方应用管理」添加应用名称并复制系统生成的专用密码填入 OwnBox。\n" +
-                "2. 服务器 URL 格式不完整：坚果云标准地址为 https://dav.jianguoyun.com/dav/（末尾通常建议带斜杠 /，具体路径可按服务端要求加子目录）；自建 Nextcloud 应指向其 WebDAV 完整路径（如 https://你的域名/remote.php/dav/files/用户名/）。\n" +
-                "3. 代理与直连问题：如果自建 WebDAV 在海外或启用了特殊域，尝试在连上代理后再点击上传/恢复测试。",
-            notes = "WebDAV 凭据中若密码含特殊字符，请避免多复制首尾空格。",
-            recommendation = "国内多端同步首选免费稳定的坚果云 WebDAV，按官网教程生成独立应用授权密码后填入即可长期使用。",
+            title = text(R.string.guide_faq_webdav_sync_failed_title),
+            badge = text(R.string.guide_faq_webdav_sync_failed_badge),
+            summary = text(R.string.guide_faq_webdav_sync_failed_summary),
+            desc = text(R.string.guide_faq_webdav_sync_failed_desc),
+            notes = text(R.string.guide_faq_webdav_sync_failed_notes),
+            recommendation = text(R.string.guide_faq_webdav_sync_failed_recommendation),
             keywords = "WebDAV 备份 同步 失败 坚果云 Nextcloud 授权密码 401 403 url 斜杠 faq",
         ),
     )

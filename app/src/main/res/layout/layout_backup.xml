@@ -197,7 +197,7 @@
                     android:textColor="@color/panel_danger"
                     android:textSize="12sp"
                     android:visibility="gone" />
-                <LinearLayout
+                <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -206,23 +206,22 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/action_export"
                         style="@style/PanelAction"
-                        android:layout_weight="3"
+                        android:layout_weight="1"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:text="@string/action_export_file"
                         app:icon="@drawable/ic_baseline_download_24" />
-                    <Space
-                        android:layout_width="10dp"
-                        android:layout_height="1dp" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/action_share"
                         style="@style/PanelNeutral"
-                        android:layout_weight="2"
+                        android:layout_weight="1"
                         android:layout_width="0dp"
+                        android:singleLine="false"
                         android:layout_height="wrap_content"
                         android:text="@string/share"
                         app:icon="@drawable/ic_social_share" />
-                </LinearLayout>
+                </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView
@@ -407,7 +406,7 @@
                     android:textColor="@color/panel_muted"
                     android:textSize="13sp"
                     android:lineSpacingExtra="3dp" />
-                <LinearLayout
+                <io.nekohasekai.sagernet.widget.AdaptiveActionRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -419,7 +418,8 @@
                         style="@style/PanelAction"
                         android:layout_weight="1"
                         android:layout_width="0dp"
-                        android:layout_height="match_parent"
+                        android:singleLine="false"
+                        android:layout_height="wrap_content"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:textSize="12sp"
@@ -427,15 +427,13 @@
                         app:iconSize="16dp"
                         android:text="@string/backup_to_webdav"
                         app:icon="@drawable/ic_baseline_upload_24" />
-                    <Space
-                        android:layout_width="10dp"
-                        android:layout_height="1dp" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/restore_from_webdav"
                         style="@style/PanelSecondary"
                         android:layout_weight="1"
                         android:layout_width="0dp"
-                        android:layout_height="match_parent"
+                        android:singleLine="false"
+                        android:layout_height="wrap_content"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:textSize="12sp"
@@ -443,7 +441,7 @@
                         app:iconSize="16dp"
                         android:text="@string/restore_from_webdav"
                         app:icon="@drawable/ic_baseline_refresh_24" />
-                </LinearLayout>
+                </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

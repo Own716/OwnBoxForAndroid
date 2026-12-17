@@ -46,7 +46,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@null"
-                android:hint="搜索功能、设置项或问题，支持空格多词..."
+                android:hint="@string/msg_docs_search"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1"
@@ -157,7 +157,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="未找到匹配的教程内容，请尝试更换或减少关键词"
+                android:text="@string/msg_docs_empty"
                 android:textAppearance="?attr/textAppearanceBody2"
                 android:textColor="?android:textColorSecondary" />
 
@@ -167,7 +167,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="清空筛选" />
+                android:text="@string/msg_reset_filter" />
 
         </LinearLayout>
 

@@ -486,7 +486,7 @@ class TracerouteActivity : ThemedActivity() {
             val subText = if (!geoLabel.isNullOrBlank()) {
                 geoLabel
             } else if (hop.received > 0) {
-                "最佳 ${"%.1f".format(hop.best)}ms · 最差 ${"%.1f".format(hop.worst)}ms"
+                getString(R.string.msg_range, "%.1f".format(hop.best), "%.1f".format(hop.worst))
             } else {
                 "*"
             }

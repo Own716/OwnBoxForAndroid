@@ -95,6 +95,8 @@ class TelegramGroupedPreferenceDecoration(
             applyGroupRipple(view, isFirst, isLast)
 
             val summary = view.findViewById<TextView>(android.R.id.summary)
+            // AndroidX limits preference summaries to ten lines, even with large system fonts.
+            if (summary?.maxLines == 10) summary.maxLines = Int.MAX_VALUE
             val minH = dp2px(if (summary?.visibility == View.VISIBLE && !summary.text.isNullOrBlank()) 66 else 54)
             if (view.minimumHeight != minH) view.minimumHeight = minH
             val targetPadV = dp2px(6)

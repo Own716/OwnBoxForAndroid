@@ -14,7 +14,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.TileService
 import io.nekohasekai.sagernet.databinding.LayoutCustomIconBinding
-import io.nekohasekai.sagernet.ktx.app
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +28,7 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
     private lateinit var binding: LayoutCustomIconBinding
     private var isTileActive = false
 
-    override fun name0(): String = app.getString(R.string.custom_icon)
+    override val nameRes = R.string.custom_icon
 
     private val pickZipPack = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
