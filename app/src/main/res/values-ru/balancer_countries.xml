@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">Исключить узлы</string>
+    <string name="balancer_exclusions_none">Не задано</string>
+    <string name="balancer_exclusions_progress">Всего: %1$d · Исключено: %2$d · Осталось: %3$d</string>
+    <string name="balancer_exclusions_search">Страна, регион, город или код</string>
+    <string name="balancer_exclusions_no_results">Регион не найден</string>
+    <string name="balancer_exclusions_unknown">Регионы не распознаны. Можно использовать регулярное выражение.</string>
+    <string name="balancer_exclusions_regex">Регулярное выражение</string>
+    <string name="balancer_exclusions_regex_on">Регулярное выражение (задано)</string>
+    <string name="balancer_exclusions_example">Например: Трафик|Истёк</string>
+    <string name="balancer_exclusions_invalid">Проверьте регулярное выражение.</string>
+    <string name="balancer_exclusions_empty">Не останется ни одного узла. Измените выбор или выражение.</string>
+    <string name="balancer_exclusions_help">Регион определяется по флагу и названию. Любое из двух правил исключает узел, даже если он добавлен вручную.</string>
+    <string name="node_filter_include">Включить узлы</string>
+    <string name="node_filter_tier">Фильтр уровня</string>
+    <string name="node_filter_all">Все узлы группы</string>
+    <string name="node_include_summary">%1$s · Найдено %2$d</string>
+    <string name="node_exclude_summary">%1$s · Исключено %2$d</string>
+    <string name="node_filter_matches">Найдено %2$d из %1$d</string>
+    <string name="node_include_example">Например   Premium</string>
+    <string name="node_filter_no_matches">Нет подходящих узлов. Измените фильтр.</string>
+    <string name="node_include_help">Добавляются узлы группы, подходящие по региону или выражению. Фильтр не затрагивает узлы, добавленные вручную.</string>
+    <string name="node_tier_help">Отбор по региону или выражению в выбранной группе. Узлы вышестоящих уровней не повторяются.</string>
+    <string name="subscription_nodes_help">При следующем обновлении подписки названия будут проверены по региону или выражению. Настройка сохранения доступных узлов остаётся в силе.</string>
+    <string name="subscription_nodes_new">Локальных узлов пока нет. Можно выбрать регионы.</string>
+    <string name="subscription_nodes_include">Локально · Найдено %2$d из %1$d</string>
+    <string name="subscription_nodes_exclude">Локально · Исключено %2$d из %1$d</string>
+    <string name="subscription_nodes_empty">После фильтрации узлов не осталось. Обновление отменено, прежние узлы сохранены.</string>
+</resources>

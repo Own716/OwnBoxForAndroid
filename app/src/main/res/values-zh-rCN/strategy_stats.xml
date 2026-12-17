@@ -2,6 +2,8 @@
 <resources>
     <string name="strategy_auto_mode">自动选择使用</string>
     <string name="strategy_manual_mode">已手动锁定</string>
+    <string name="strategy_member_checking">检查中</string>
+    <string name="strategy_no_delay">暂无延迟</string>
     <string name="strategy_counts">%1$d 个配置 · %2$d 个可用</string>
     <string name="strategy_switched">上次切换　%1$s</string>
     <string name="strategy_last_checked">上次检查轮次  %1$s</string>

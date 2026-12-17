@@ -35,6 +35,7 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.StrategyGroupSnapshot
 import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot
+import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot.LatencyState
 import io.nekohasekai.sagernet.bg.StrategySnapshot
 import io.nekohasekai.sagernet.bg.StrategySnapshotHelper
 import io.nekohasekai.sagernet.database.DataStore
@@ -61,19 +62,23 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         const val EXTRA_GROUP_ID = "group_id"
         private const val PAYLOAD_TIME = "time"
 
-        private fun bindLatency(view: TextView, member: StrategyMemberSnapshot) {
+        private fun bindLatency(view: TextView, member: StrategyMemberSnapshot, checking: Boolean) {
             val context = view.context
-            when {
-                member.isUnavailable -> {
+            when (val state = member.latencyState(checking)) {
+                LatencyState.UNAVAILABLE -> {
                     view.setText(R.string.unavailable)
                     view.setTextColor(context.getColour(R.color.material_red_500))
                 }
-                member.delay > 0 -> {
+                LatencyState.MEASURED -> {
                     view.text = context.getString(R.string.strategy_latency_ms, member.delay)
                     view.setTextColor(StrategySnapshot.resolveLatencyColor(context, member.delay))
                 }
                 else -> {
-                    view.setText(R.string.strategy_untested)
+                    view.setText(when (state) {
+                        LatencyState.CHECKING -> R.string.strategy_member_checking
+                        LatencyState.NO_DELAY -> R.string.strategy_no_delay
+                        else -> R.string.strategy_untested
+                    })
                     view.setTextColor(context.getColorAttr(android.R.attr.textColorSecondary))
                 }
             }
@@ -449,8 +454,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         binding.btnRestoreAuto.isVisible = snap.isPinned
         binding.emptyMembers.isVisible = snap.members.isEmpty()
         binding.recyclerStrategyMembers.isVisible = snap.members.isNotEmpty()
-        val total = snap.totalCount.coerceAtLeast(snap.members.size)
-        binding.textStrategyCounts.text = getString(R.string.strategy_counts, total, snap.availableCount.coerceIn(0, total))
+        binding.textStrategyCounts.text = snap.countsText(this)
         binding.textStrategyMode.setText(if (snap.isPinned) R.string.strategy_manual_mode else R.string.strategy_auto_mode)
 
         val member = snap.displayedMember()
@@ -463,10 +467,6 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         binding.currentDelay.isVisible = member != null
         binding.locateIcon.isVisible = member != null
         binding.locateMember.isEnabled = member != null
-        binding.locateMember.contentDescription = if (member != null) {
-            bindLatency(binding.currentDelay, member)
-            getString(R.string.strategy_locate, display, binding.currentDelay.text)
-        } else display
         updateSortButtonState()
         updateCheckButtonState(snap.checking)
         renderMemberList(snap)
@@ -567,7 +567,15 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun updateCheckButtonState(coreChecking: Boolean) {
         val busy = checkingNow || coreChecking
-        currentSnapshot?.let { renderTimes(it) }
+        currentSnapshot?.let { snap ->
+            renderTimes(snap)
+            val display = binding.textStrategyHeadline.text
+            binding.locateMember.contentDescription = snap.displayedMember()?.let { member ->
+                bindLatency(binding.currentDelay, member, busy)
+                getString(R.string.strategy_locate, display, binding.currentDelay.text)
+            } ?: display
+        }
+        memberAdapter.checking = busy
         binding.btnCheckAll.isEnabled = DataStore.serviceState.started && currentSnapshot != null && !busy && !pinUpdating
         binding.btnCheckAll.setText(if (busy) R.string.strategy_checking else R.string.strategy_check_all)
     }
@@ -577,6 +585,12 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
     ) : ListAdapter<IndexedValue<StrategyMemberSnapshot>, StrategyMemberAdapter.ViewHolder>(DIFF_CALLBACK) {
 
         private var groupNameByProfileId: Map<Long, String> = emptyMap()
+        var checking = false
+            set(value) {
+                if (field == value) return
+                field = value
+                if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+            }
 
         fun updateGroupNames(names: Map<Long, String>) {
             if (groupNameByProfileId == names) return
@@ -680,7 +694,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 }
                 binding.textMemberMeta.text = meta
                 binding.textMemberMeta.isVisible = meta.isNotEmpty()
-                bindLatency(binding.textMemberDelay, item)
+                bindLatency(binding.textMemberDelay, item, checking)
                 bindTimeOnly(item)
                 binding.root.setOnClickListener { onClick(item) }
             }

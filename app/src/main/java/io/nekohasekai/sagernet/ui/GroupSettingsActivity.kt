@@ -17,7 +17,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.LayoutRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.*
+import io.nekohasekai.sagernet.fmt.internal.BalancerCountries
+import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
+import io.nekohasekai.sagernet.ui.profile.NodeFilterUse
+import io.nekohasekai.sagernet.ui.profile.filterLabel
+import io.nekohasekai.sagernet.ui.profile.showNodeFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.github.shadowsocks.plugin.Empty
 import com.github.shadowsocks.plugin.fragment.AlertDialogFragment
 import io.nekohasekai.sagernet.GroupType
@@ -73,6 +82,7 @@ class GroupSettingsActivity(
         val subAutoUpdateDelay: Int,
         val subFilterMode: Int,
         val subFilterRegex: String,
+        val subFilterCountries: String,
         val subUserinfo: String,
     )
 
@@ -98,6 +108,7 @@ class GroupSettingsActivity(
             subAutoUpdateDelay = (sub?.autoUpdateDelay ?: 1440).coerceAtLeast(15),
             subFilterMode = sub?.filterMode ?: 0,
             subFilterRegex = sub?.filterRegex.orEmpty(),
+            subFilterCountries = sub?.filterCountries.orEmpty(),
             subUserinfo = sub?.subscriptionUserinfo.orEmpty(),
         )
     }
@@ -128,6 +139,7 @@ class GroupSettingsActivity(
         DataStore.subscriptionAutoUpdateDelay = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15)
         DataStore.subscriptionFilterMode = subscription.filterMode
         DataStore.subscriptionFilterRegex = subscription.filterRegex
+        DataStore.subscriptionFilterCountries = subscription.filterCountries.orEmpty()
         // Throne upstream 尚未支持自定义服务器 DNS，入口停用期间不再加载其 UI 缓存。
         // 保留原代码以便未来恢复功能：
         // DataStore.subscriptionServerDns = subscription.serverDnsResolver ?: ""
@@ -177,6 +189,7 @@ class GroupSettingsActivity(
                 autoUpdateDelay = DataStore.subscriptionAutoUpdateDelay.coerceAtLeast(15)
                 filterMode = DataStore.subscriptionFilterMode
                 filterRegex = DataStore.subscriptionFilterRegex
+                filterCountries = DataStore.subscriptionFilterCountries
                 // 入口停用期间不要用未展示的 UI 缓存覆盖历史数据库值。
                 // 保留原代码以便未来恢复功能：
                 // serverDnsResolver = DataStore.subscriptionServerDns
@@ -307,15 +320,40 @@ class GroupSettingsActivity(
 
         val subscriptionFilterMode =
             findPreference<SimpleMenuPreference>(Key.SUBSCRIPTION_FILTER_MODE)!!
-        val subscriptionFilterRegex =
-            findPreference<EditTextPreference>(Key.SUBSCRIPTION_FILTER_REGEX)!!
-        subscriptionFilterRegex.setOnBindEditTextListener { editText ->
-            editText.hint = getString(R.string.filter_regex_hint)
-            editText.setSingleLine(true)
-        }
-
+        val filterPreference = requireNotNull(findPreference<Preference>(Key.SUBSCRIPTION_FILTER_REGEX))
         fun updateFilterMode(filterMode: Int = DataStore.subscriptionFilterMode) {
-            subscriptionFilterRegex.isVisible = filterMode != SubscriptionFilterMode.DISABLED
+            filterPreference.isVisible = filterMode != SubscriptionFilterMode.DISABLED
+            val use = if (filterMode == SubscriptionFilterMode.EXCLUDE) NodeFilterUse.SUB_EXCLUDE else NodeFilterUse.SUB_INCLUDE
+            val saved = BalancerCountries.parse(DataStore.subscriptionFilterCountries)
+            val pattern = DataStore.subscriptionFilterRegex
+            filterPreference.setTitle(use.title)
+            filterPreference.summary = requireContext().filterLabel(saved, pattern)
+                .ifBlank { getString(R.string.balancer_exclusions_none) }
+            filterPreference.setOnPreferenceClickListener {
+                filterPreference.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val pool = try {
+                        withContext(Dispatchers.IO) {
+                            if (editingGroupId <= 0L) emptyList() else {
+                                SagerDatabase.proxyDao.getByGroup(editingGroupId).map { entity ->
+                                    val name = entity.displayName()
+                                    BalancerMemberResolver.FilterCandidate(name, BalancerCountries.identify(name))
+                                }
+                            }
+                        }
+                    } finally {
+                        filterPreference.isEnabled = true
+                    }
+                    if (!isResumed || filterMode != DataStore.subscriptionFilterMode) return@launch
+                    requireContext().showNodeFilter(use, pool, saved, pattern) { regions, expression ->
+                        DataStore.subscriptionFilterCountries = regions.sorted().joinToString(",")
+                        DataStore.subscriptionFilterRegex = expression
+                        DataStore.dirty = true
+                        updateFilterMode()
+                    }
+                }
+                true
+            }
         }
         updateFilterMode()
         subscriptionFilterMode.setOnPreferenceChangeListener { _, newValue ->

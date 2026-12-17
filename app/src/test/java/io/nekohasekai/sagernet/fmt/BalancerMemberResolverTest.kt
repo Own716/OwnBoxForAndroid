@@ -2,6 +2,8 @@ package io.nekohasekai.sagernet.fmt
 
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
+import io.nekohasekai.sagernet.fmt.internal.BalancerCountries
+import io.nekohasekai.sagernet.fmt.internal.NodeNameFilter
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import org.junit.Assert.assertEquals
@@ -161,6 +163,127 @@ class BalancerMemberResolverTest {
             listOf(fastHealthy.id, slowHealthy.id, legacyCached.id, untested.id, failedWithStalePing.id),
             sorted.map { it.id },
         )
+    }
+
+    @Test
+    fun countriesUseFlagsThenNamesAndNeverMatchPartialWords() {
+        val examples = mapOf(
+            "🇸🇬 Japan 03" to "SG", "US01" to "US", "日本直连" to "JP", "新加坡 04" to "SG",
+            "UK-03" to "GB", "Украина 1" to "UA", "США 03" to "US", "Германия" to "DE",
+            "Россия 5" to "RU", "韩国 1" to "KR", "香港 2" to "HK", "印度尼西亚" to "ID",
+            "Russia 1" to "RU", "VLESS Premium" to "", "GPON01" to "", "Business 01" to "",
+            "SS-WS-US01" to "US", "VLESS-WS" to "", "AI • JP02" to "JP",
+        )
+        for ((label, code) in examples) assertEquals(label, code, BalancerCountries.identify(label))
+        assertEquals(setOf("US", "KR"), BalancerCountries.parse(" us,KR,US,XX,,"))
+    }
+
+    @Test
+    fun countryExclusionsApplyAcrossSubscriptionRefreshAndSelectionModes() {
+        val bean = BalancerBean().apply {
+            balancerType = BalancerBean.TYPE_GROUP
+            targetGroupIds = arrayListOf(10L)
+            excludedCountries = "US,KR"
+        }
+        var nodes = listOf(socksEntity(1, 10, "美国"), socksEntity(2, 10, "🇯🇵 JP-02"))
+        fun ids() = BalancerMemberResolver.resolve(
+            balancer = bean, groupProfilesProvider = { nodes }, isGroupDisabled = { false },
+            ipCountryProvider = { error("Country exclusions must be offline") },
+        ).members.map { it.id }
+        assertEquals(listOf(2L), ids())
+        bean.balanceEnabled = true
+        assertEquals(listOf(2L), ids())
+        nodes = nodes + listOf(socksEntity(3, 10, "🇰🇷 01"), socksEntity(4, 10, "US05"), socksEntity(5, 10, "GPON01"))
+        bean.balanceMode = BalancerBean.BALANCE_PER_CONNECTION
+        assertEquals(listOf(2L, 5L), ids())
+        bean.selectionMode = BalancerBean.SELECTION_FALLBACK
+        assertEquals(listOf(2L, 5L), ids())
+        bean.selectionMode = BalancerBean.SELECTION_LATENCY
+        bean.balanceEnabled = false
+        assertEquals(listOf(2L, 5L), ids())
+        bean.excludedCountries = ""
+        assertEquals(nodes.map { it.id }, ids())
+    }
+
+    @Test
+    fun exclusionsCountMixedMembersOnceBeforeTierAssignmentAndNeverReintroduceEmptyResults() {
+        val nodes = listOf(socksEntity(1, 10, "US 1"), socksEntity(2, 10, "JP 2"), socksEntity(3, 11, "US 3"))
+        val spec = BalancerMemberResolver.FilterSpec(
+            balancerType = BalancerBean.TYPE_MIXED, targetGroupIds = listOf(10L),
+            explicitProxyIds = listOf(1L, 3L, 3L), excludedCountries = setOf("US"),
+            collectFilterCandidates = true, selectionMode = BalancerBean.SELECTION_PRIORITY,
+            tiers = listOf(BalancerBean.PriorityTier(10L, "US")),
+        )
+        fun resolve(s: BalancerMemberResolver.FilterSpec) = BalancerMemberResolver.resolve(
+            spec = s, groupProfilesProvider = { nodes.take(2) }, entitiesByIdsProvider = { nodes },
+            isGroupDisabled = { false },
+        )
+        val result = resolve(spec)
+        assertEquals(mapOf("US" to 2, "JP" to 1), result.exclusionCandidates.groupingBy { it.country }.eachCount())
+        assertEquals(listOf(2L), result.members.map { it.id })
+        assertEquals(2, result.excludedCount)
+        assertEquals(1, result.availableCount)
+        assertEquals(0, result.extraAddedCount)
+        assertEquals(listOf(0, 1), result.tierCounts)
+        val empty = resolve(spec.copy(balancerType = BalancerBean.TYPE_LIST))
+        assertTrue(empty.members.isEmpty())
+        assertEquals(2, empty.excludedCount)
+        assertEquals(0, empty.matchedCandidateCount)
+        assertEquals(3, resolve(spec.copy(excludedCountries = emptySet())).members.size)
+    }
+
+    @Test
+    fun pickerAndNodeLabelsShareAliasesAcrossLanguages() {
+        val queries = mapOf(
+            "US" to listOf("美国", "US", "UsA", "United States", "США", "🇺🇸", "洛杉矶"),
+            "JP" to listOf("日本", "jp", "JPN", "Japan", "Япония", "🇯🇵", "Tokyo"),
+            "SG" to listOf("新加坡", "sgp", "Singapore", "Сингапур"),
+            "KR" to listOf("韩国", "kor", "South Korea", "Южная Корея"),
+            "DE" to listOf("德国", "DEU", "Germany", "Германия"),
+            "RU" to listOf("俄罗斯", "RUS", "Russia", "Россия"),
+        )
+        val labels = queries.mapValues { (_, terms) -> terms.first() } + ("AU" to "Australia")
+        for ((code, terms) in queries) {
+            for (term in terms) {
+                assertEquals(term, code, BalancerCountries.identify("$term 01"))
+                assertEquals(term, setOf(code), BalancerCountries.search(" $term ", labels))
+            }
+        }
+        assertEquals(setOf("JP"), BalancerCountries.search("япо", labels))
+        assertEquals(labels.keys, BalancerCountries.search("", labels))
+        assertTrue(BalancerCountries.search("missing", labels).isEmpty())
+        assertTrue(BalancerCountries.search("US", labels - "US").isEmpty())
+    }
+
+    @Test
+    fun overlappingExclusionsCountOnceAndExplicitNodesCannotBypassThem() {
+        val all = listOf(
+            socksEntity(1, 10, "美国维护"), socksEntity(2, 10, "日本 02"),
+            socksEntity(3, 11, "US03"), socksEntity(4, 11, "维护"), socksEntity(5, 11, "Unknown"),
+        )
+        val spec = BalancerMemberResolver.FilterSpec(
+            balancerType = BalancerBean.TYPE_MIXED, targetGroupIds = listOf(10L),
+            explicitProxyIds = listOf(1L, 3L, 4L, 5L), excludedCountries = setOf("US"),
+            nameExclude = "维护|到期", collectFilterCandidates = true,
+        )
+        fun resolve(s: BalancerMemberResolver.FilterSpec) = BalancerMemberResolver.resolve(
+            s, groupProfilesProvider = { all.take(2) }, entitiesByIdsProvider = { all },
+            isGroupDisabled = { false },
+        )
+        val result = resolve(spec)
+        assertEquals(5, result.exclusionCandidates.size)
+        assertEquals(3, result.excludedCount)
+        assertEquals(listOf(2L, 5L), result.members.map { it.id })
+        val preview = NodeNameFilter(spec.excludedCountries, spec.nameExclude)
+        assertEquals(result.excludedCount, result.exclusionCandidates.count { preview.matches(it.name, it.country) })
+        assertEquals(2, resolve(spec.copy(excludedCountries = emptySet())).excludedCount)
+        assertEquals(2, resolve(spec.copy(nameExclude = "")).excludedCount)
+        val invalid = resolve(spec.copy(nameExclude = "["))
+        assertTrue(invalid.excludeRegexInvalid)
+        assertEquals(2, invalid.excludedCount)
+        assertEquals(5, resolve(spec.copy(nameExclude = ".*")).excludedCount)
+        val listOnly = resolve(spec.copy(balancerType = BalancerBean.TYPE_LIST, nameExclude = "维护"))
+        assertEquals(listOf(5L), listOnly.members.map { it.id })
     }
 
     @Test
@@ -351,5 +474,68 @@ class BalancerMemberResolverTest {
 
         assertTrue(configBuilderSource.contains("EmptyUnselectedBalancerException"))
         assertTrue(configBuilderSource.contains("isMainChain = (it.id == proxy.id)"))
+    }
+
+    @Test
+    fun groupInclusionPreservesExtrasAndExclusionsApplyLast() {
+        val nodes = listOf(
+            socksEntity(1, 10, "🇯🇵 Tokyo 01"),
+            socksEntity(2, 10, "SG 02"),
+            socksEntity(3, 10, "Germany Premium"),
+            socksEntity(4, 10, "US 04"),
+            socksEntity(5, 10, "Japan 05"),
+        )
+        val bean = BalancerBean().apply {
+            balancerType = BalancerBean.TYPE_MIXED
+            targetGroupId = 10L
+            includedCountries = "JP"
+            nameInclude = "Premium"
+            proxies = arrayListOf(2L, 4L, 1L)
+            excludedCountries = "SG"
+            nameExclude = "05"
+        }
+        val result = BalancerMemberResolver.resolve(
+            balancer = bean.clone(),
+            groupProfilesProvider = { nodes },
+            entitiesByIdsProvider = { ids -> nodes.filter { it.id in ids } },
+            isGroupDisabled = { false },
+        )
+        assertEquals(3, result.inclusionMatchedCount)
+        assertEquals(2, result.excludedCount)
+        assertEquals(setOf(1L, 3L, 4L), result.members.map { it.id }.toSet())
+        assertEquals(1, result.extraAddedCount)
+    }
+
+    @Test
+    fun priorityRegionsRespectGroupAndHigherTierPrecedence() {
+        val nodes = listOf(socksEntity(1, 10, "Japan 01"), socksEntity(2, 20, "JP 02"),
+            socksEntity(3, 10, "Russia Premium"), socksEntity(4, 10, "London"))
+        val tiers = listOf(BalancerBean.PriorityTier(10L, "Premium", "JP"),
+            BalancerBean.PriorityTier(-1L, "", "JP,RU"))
+        val (order, invalid) = BalancerMemberResolver.assignTierIndices(nodes, tiers)
+        assertFalse(invalid)
+        assertEquals(mapOf(1L to 0, 2L to 1, 3L to 0, 4L to 2), order)
+        assertFalse(tiers[1].matchesAll())
+        assertTrue(BalancerBean.PriorityTier(-1, "").matchesAll())
+    }
+
+    @Test
+    fun previewIncludesUnmatchedGroupNodesButExcludesDisabledAndDuplicateMembers() {
+        val nodes = listOf(socksEntity(1, 10, "日本"), socksEntity(2, 10, "US 02"))
+        val spec = BalancerMemberResolver.FilterSpec(
+            BalancerBean.TYPE_GROUP, listOf(10L, 20L), emptyList(), includedCountries = setOf("JP"),
+            collectFilterCandidates = true,
+        )
+        fun resolve(rule: BalancerMemberResolver.FilterSpec) = BalancerMemberResolver.resolve(
+            spec = rule,
+            groupProfilesProvider = { if (it == 10L) nodes + nodes[0] else listOf(socksEntity(3, 20, "Japan")) },
+            isGroupDisabled = { it == 20L },
+        )
+        val result = resolve(spec)
+        assertEquals(listOf("JP", "US"), result.inclusionCandidates.map { it.country })
+        assertEquals(listOf("JP"), result.exclusionCandidates.map { it.country })
+        val none = resolve(spec.copy(includedCountries = setOf("RU")))
+        assertTrue(none.filteredByInclusion)
+        assertTrue(none.members.isEmpty())
     }
 }

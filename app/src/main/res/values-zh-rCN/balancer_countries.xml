@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">排除节点</string>
+    <string name="balancer_exclusions_none">未设置</string>
+    <string name="balancer_exclusions_progress">共 %1$d 个节点 · 排除 %2$d 个 · 剩余 %3$d 个</string>
+    <string name="balancer_exclusions_search">搜索国家、地区、城市或缩写</string>
+    <string name="balancer_exclusions_no_results">没有匹配的地区</string>
+    <string name="balancer_exclusions_unknown">未识别出地区，仍可使用正则表达式。</string>
+    <string name="balancer_exclusions_regex">高级正则表达式</string>
+    <string name="balancer_exclusions_regex_on">高级正则表达式（已设置）</string>
+    <string name="balancer_exclusions_example">例如　维护|到期|剩余流量</string>
+    <string name="balancer_exclusions_invalid">正则表达式有误，请展开检查。</string>
+    <string name="balancer_exclusions_empty">排除后没有剩余节点，请调整勾选或正则。</string>
+    <string name="balancer_exclusions_help">按国旗和节点名称识别地区。勾选的地区或正则匹配的节点都会排除，包括手动添加的节点。</string>
+    <string name="node_filter_include">包含节点</string>
+    <string name="node_filter_tier">本层筛选</string>
+    <string name="node_filter_all">分组中的全部节点</string>
+    <string name="node_include_summary">%1$s · 匹配 %2$d 个节点</string>
+    <string name="node_exclude_summary">%1$s · 排除 %2$d 个节点</string>
+    <string name="node_filter_matches">共 %1$d 个节点 · 匹配 %2$d 个</string>
+    <string name="node_include_example">例如　专线</string>
+    <string name="node_filter_no_matches">没有匹配的节点，请调整筛选条件。</string>
+    <string name="node_include_help">选中地区或匹配正则的分组节点会加入策略组。手动添加的节点不受此项限制。</string>
+    <string name="node_tier_help">从所选分组中匹配地区或正则。已分到更高层的节点不会重复加入。</string>
+    <string name="subscription_nodes_help">按节点名称匹配地区或正则。下次更新订阅时生效，仍遵循保留有效节点设置。</string>
+    <string name="subscription_nodes_new">暂无本地节点，可先搜索并选择地区</string>
+    <string name="subscription_nodes_include">本地预览 · 共 %1$d 个 · 匹配 %2$d 个</string>
+    <string name="subscription_nodes_exclude">本地预览 · 共 %1$d 个 · 排除 %2$d 个</string>
+    <string name="subscription_nodes_empty">筛选后没有剩余节点，已停止本次更新并保留原有节点。</string>
+</resources>

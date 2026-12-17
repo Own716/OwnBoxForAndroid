@@ -992,7 +992,7 @@
     <string name="balancer_selection_mode">選擇方式</string>
     <string name="balancer_selection_latency">最快最穩</string>
     <string name="balancer_selection_priority">按優先順序</string>
-    <string name="balancer_selection_latency_sum">最快最穩：始終使用所有配置中測量結果最佳的那個。</string>
+    <string name="balancer_selection_latency_sum">優先使用延遲較低的可用節點。目前節點正常時，只有其他節點的延遲優勢超過切換容差，才會自動切換，避免頻繁切換造成網路波動。</string>
     <string name="balancer_selection_priority_sum">按優先順序：始終優先使用清單中排名最靠前的可用配置。</string>
     <string name="balancer_balance_enabled">在最佳配置之間分配流量</string>
     <string name="balancer_balance_enabled_off_sum">預設關閉：由一個配置承載全部流量，其餘待命。開啟後可將流量分散到已確認可用的配置上。</string>

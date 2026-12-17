@@ -2,6 +2,8 @@
 <resources>
     <string name="strategy_auto_mode">Auto-select</string>
     <string name="strategy_manual_mode">Manually locked</string>
+    <string name="strategy_member_checking">Checking…</string>
+    <string name="strategy_no_delay">No latency data</string>
     <string name="strategy_counts">%1$d profiles · %2$d available</string>
     <string name="strategy_switched">Last switch  %1$s</string>
     <string name="strategy_last_checked">Last check  %1$s</string>

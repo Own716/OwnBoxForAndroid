@@ -74,12 +74,11 @@
             app:title="@string/filter"
             app:useSimpleSummaryProvider="true" />
 
-        <EditTextPreference
-            app:dialogMessage="@string/filter_regex_dialog_message"
+        <Preference
             app:icon="@drawable/ic_baseline_filter_list_24"
             app:key="subscriptionFilterRegex"
-            app:title="@string/filter_regex"
-            app:useSimpleSummaryProvider="true" />
+            app:persistent="false"
+            app:title="@string/node_filter_include" />
 
     </PreferenceCategory>
 

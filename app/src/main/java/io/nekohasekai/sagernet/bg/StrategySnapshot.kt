@@ -21,9 +21,21 @@ data class StrategyMemberSnapshot(
     val suspectUntilMs: Long = 0L,
     val suspectRemainingSec: Int = 0,
     val tier: Int = 0,
+    val available: Boolean = false,
 ) {
     val isUnavailable: Boolean
         get() = error.isNotBlank() || role == "failed" || role == "suspect"
+
+    enum class LatencyState { UNTESTED, CHECKING, MEASURED, NO_DELAY, UNAVAILABLE }
+
+    // An active tag alone can be a cold-start selection. It does not prove availability.
+    fun latencyState(checking: Boolean): LatencyState = when {
+        isUnavailable -> LatencyState.UNAVAILABLE
+        delay > 0 -> LatencyState.MEASURED
+        checking -> LatencyState.CHECKING
+        available || lastCheckMs > 0L || checkCount > 0 -> LatencyState.NO_DELAY
+        else -> LatencyState.UNTESTED
+    }
 }
 
 data class StrategyGroupSnapshot(
@@ -48,7 +60,7 @@ data class StrategyGroupSnapshot(
     val members: List<StrategyMemberSnapshot>,
     val selectionMode: String = "",
     val balanceEnabled: Boolean = false,
-    val availableCount: Int = members.count { !it.isUnavailable && it.delay > 0 },
+    val availableCount: Int = members.count { !it.isUnavailable && (it.available || it.delay > 0) },
     val totalCount: Int = members.size,
     val lastSwitchMs: Long = 0L,
     val switchReason: String = "",
@@ -87,6 +99,16 @@ data class StrategyGroupSnapshot(
 
     val isPinned: Boolean get() = pinnedProfileId > 0L || pinnedTag.isNotBlank()
     val canEdit: Boolean get() = editProfileId > 0L || editGroupId > 0L
+
+    fun countsText(context: Context): String {
+        val total = totalCount.coerceAtLeast(members.size)
+        return context.getString(R.string.strategy_counts, total, availableCount.coerceIn(0, total))
+    }
+
+    fun matchesEditor(profileId: Long, memberIds: Set<Long>): Boolean =
+        active && strategyKind == "balancer" && profileId > 0L && editProfileId == profileId &&
+            memberIds.isNotEmpty() && memberIds.size == totalCount && members.size == totalCount &&
+            members.mapTo(mutableSetOf()) { it.profileId } == memberIds
 }
 
 object StrategySnapshot {
@@ -133,6 +155,7 @@ object StrategySnapshot {
                         suspectUntilMs = item.optLong("suspectUntilMs", 0L),
                         suspectRemainingSec = item.optInt("suspectRemainingSec", 0),
                         tier = item.optInt("tier", 0),
+                        available = item.optBoolean("available", false),
                     )
                 )
             }
@@ -140,7 +163,7 @@ object StrategySnapshot {
 
         val parsedAvail = root.optInt("availableCount", -1)
         val parsedTotal = root.optInt("totalCount", -1)
-        val effectiveAvail = if (parsedAvail >= 0) parsedAvail else members.count { !it.isUnavailable && it.delay > 0 }
+        val effectiveAvail = if (parsedAvail >= 0) parsedAvail else members.count { !it.isUnavailable && (it.available || it.delay > 0) }
         val effectiveTotal = if (parsedTotal >= 0) parsedTotal else members.size
 
         return StrategyGroupSnapshot(

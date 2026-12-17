@@ -33,11 +33,12 @@
         app:summary="@string/balancer_explicit_nodes_empty"
         app:title="@string/balancer_explicit_nodes" />
 
-    <EditTextPreference
+    <Preference
+        app:persistent="false"
         android:order="4000"
         app:icon="@drawable/ic_baseline_filter_list_24"
         app:key="balancerNameInclude"
-        app:title="@string/balancer_name_include" />
+        app:title="@string/node_filter_include" />
 
     <moe.matsuri.nb4a.ui.SimpleMenuPreference
         android:order="5000"
@@ -94,10 +95,11 @@
         app:key="balancerCatUseWhich"
         app:title="@string/balancer_cat_use_which">
 
-        <EditTextPreference
+        <Preference
             app:iconSpaceReserved="false"
             app:key="balancerNameExclude"
-            app:title="@string/balancer_name_exclude" />
+            app:persistent="false"
+            app:title="@string/balancer_exclusions" />
 
     </PreferenceCategory>
 

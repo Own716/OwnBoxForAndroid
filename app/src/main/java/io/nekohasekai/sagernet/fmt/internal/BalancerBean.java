@@ -83,25 +83,34 @@ public class BalancerBean extends InternalBean {
     // v9 fallback fields
     public boolean fallbackAutoRevert = true;
     public int fallbackMaxFails = 2;
+    // v12. Never interpret the retired countryFilter as an exclusion list.
+    public String excludedCountries = "";
+    public String includedCountries = "";
 
     public static class PriorityTier {
         public long groupId = -1L;
         public String nameFilter = "";
+        public String countries = "";
 
         public PriorityTier() {
         }
 
         public PriorityTier(long groupId, String nameFilter) {
+            this(groupId, nameFilter, "");
+        }
+
+        public PriorityTier(long groupId, String nameFilter, String countries) {
+            this.countries = countries != null ? countries : "";
             this.groupId = groupId;
             this.nameFilter = nameFilter != null ? nameFilter : "";
         }
 
         public PriorityTier copy() {
-            return new PriorityTier(groupId, nameFilter);
+            return new PriorityTier(groupId, nameFilter, countries);
         }
 
         public boolean matchesAll() {
-            return groupId <= 0L && (nameFilter == null || nameFilter.trim().isEmpty());
+            return groupId <= 0L && !JavaUtil.isNotBlank(countries) && (nameFilter == null || nameFilter.trim().isEmpty());
         }
     }
 
@@ -115,6 +124,7 @@ public class BalancerBean extends InternalBean {
             JsonObject obj = new JsonObject();
             obj.addProperty("groupId", t.groupId);
             obj.addProperty("nameFilter", t.nameFilter != null ? t.nameFilter : "");
+            if (JavaUtil.isNotBlank(t.countries)) obj.addProperty("countries", t.countries);
             arr.add(obj);
         }
         return arr.toString();
@@ -139,7 +149,9 @@ public class BalancerBean extends InternalBean {
                 String filter = obj.has("nameFilter") && obj.get("nameFilter").isJsonPrimitive()
                         ? obj.get("nameFilter").getAsString()
                         : "";
-                out.add(new PriorityTier(gid, filter));
+                String countries = obj.has("countries") && obj.get("countries").isJsonPrimitive()
+                        ? obj.get("countries").getAsString() : "";
+                out.add(new PriorityTier(gid, filter, countries));
             }
         } catch (Exception ignored) {
         }
@@ -309,6 +321,8 @@ public class BalancerBean extends InternalBean {
         }
         if (balanceIntervalSec <= 0) balanceIntervalSec = 30;
         if (countryFilter == null) countryFilter = "";
+        if (excludedCountries == null) excludedCountries = "";
+        if (includedCountries == null) includedCountries = "";
         countryMatchMode = normalizeCountryMatchMode(countryMatchMode);
         if (testUrl == null) testUrl = "";
         if (interval <= 0) interval = 300;
@@ -328,7 +342,14 @@ public class BalancerBean extends InternalBean {
                 : (SELECTION_PRIORITY.equals(selectionMode) ? SELECTION_PRIORITY : SELECTION_LATENCY);
         strategy = effectiveSelection;
 
-        output.writeInt(11); // version
+        boolean hasExclusions = JavaUtil.isNotBlank(excludedCountries);
+        boolean hasInclusions = JavaUtil.isNotBlank(includedCountries);
+        if (tiers != null) {
+            for (PriorityTier tier : tiers) {
+                if (tier != null && JavaUtil.isNotBlank(tier.countries)) hasInclusions = true;
+            }
+        }
+        output.writeInt(hasInclusions ? 13 : hasExclusions ? 12 : 11);
         output.writeInt(balancerType);
         output.writeLong(targetGroupId);
         output.writeString(strategy);
@@ -377,11 +398,21 @@ public class BalancerBean extends InternalBean {
         output.writeString(normalizeCountryMatchMode(countryMatchMode));
         output.writeBoolean(siteMemory);
         output.writeInt(siteMemoryMinutes >= 1 && siteMemoryMinutes <= 1440 ? siteMemoryMinutes : 60);
+        if (hasInclusions || hasExclusions) output.writeString(nonNullString(excludedCountries));
+        if (hasInclusions) {
+            output.writeString(nonNullString(includedCountries));
+            // One entry for every tier above, in exactly the same order.
+            for (PriorityTier tier : tiers) {
+                output.writeString(tier == null ? "" : nonNullString(tier.countries));
+            }
+        }
     }
 
     @Override
     public void deserialize(ByteBufferInput input) {
         int version = input.readInt();
+        excludedCountries = "";
+        includedCountries = "";
         if (version >= 1) {
             balancerType = input.readInt();
             targetGroupId = input.readLong();
@@ -453,6 +484,11 @@ public class BalancerBean extends InternalBean {
                 }
                 siteMemory = version >= 11 ? input.readBoolean() : learnFromConnections;
                 siteMemoryMinutes = version >= 11 ? input.readInt() : 60;
+                if (version >= 12) excludedCountries = nonNullString(input.readString());
+                if (version >= 13) {
+                    includedCountries = nonNullString(input.readString());
+                    for (PriorityTier tier : tiers) tier.countries = nonNullString(input.readString());
+                }
                 if (siteMemoryMinutes < 1 || siteMemoryMinutes > 1440) siteMemoryMinutes = 60;
                 return;
             }

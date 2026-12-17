@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">排除節點</string>
+    <string name="balancer_exclusions_none">未設定</string>
+    <string name="balancer_exclusions_progress">共 %1$d 個節點 · 排除 %2$d 個 · 剩餘 %3$d 個</string>
+    <string name="balancer_exclusions_search">搜尋國家、地區、城市或縮寫</string>
+    <string name="balancer_exclusions_no_results">沒有相符的地區</string>
+    <string name="balancer_exclusions_unknown">未識別出地區，仍可使用正則排除節點。</string>
+    <string name="balancer_exclusions_regex">進階正則表達式</string>
+    <string name="balancer_exclusions_regex_on">進階正則表達式（已設定）</string>
+    <string name="balancer_exclusions_example">例如　維護|到期|剩餘流量</string>
+    <string name="balancer_exclusions_invalid">正則表達式有誤，請展開檢查。</string>
+    <string name="balancer_exclusions_empty">排除後沒有剩餘節點，請調整勾選或正則。</string>
+    <string name="balancer_exclusions_help">按國旗和節點名稱識別地區。勾選的地區或正則相符的節點都會排除，包括手動新增的節點。</string>
+    <string name="node_filter_include">包含節點</string>
+    <string name="node_filter_tier">本層篩選</string>
+    <string name="node_filter_all">群組中的全部節點</string>
+    <string name="node_include_summary">%1$s · 符合 %2$d 個節點</string>
+    <string name="node_exclude_summary">%1$s · 排除 %2$d 個節點</string>
+    <string name="node_filter_matches">共 %1$d 個節點 · 符合 %2$d 個</string>
+    <string name="node_include_example">例如　專線</string>
+    <string name="node_filter_no_matches">沒有符合的節點，請調整篩選條件。</string>
+    <string name="node_include_help">選中地區或符合正規表示式的群組節點會加入策略組。手動加入的節點不受此項限制。</string>
+    <string name="node_tier_help">從所選群組中比對地區或正規表示式。已分到更高層的節點不會重複加入。</string>
+    <string name="subscription_nodes_help">按節點名稱比對地區或正規表示式。下次更新訂閱時生效，仍遵循保留有效節點設定。</string>
+    <string name="subscription_nodes_new">暫無本機節點，可先搜尋並選擇地區</string>
+    <string name="subscription_nodes_include">本機預覽 · 共 %1$d 個 · 符合 %2$d 個</string>
+    <string name="subscription_nodes_exclude">本機預覽 · 共 %1$d 個 · 排除 %2$d 個</string>
+    <string name="subscription_nodes_empty">篩選後沒有剩餘節點，已停止本次更新並保留原有節點。</string>
+</resources>

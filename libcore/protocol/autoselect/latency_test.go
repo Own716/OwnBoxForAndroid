@@ -116,6 +116,11 @@ func TestLatencyRetryOnlyFailuresAndKeepRealTraffic(t *testing.T) {
 	if a.Load() != 2 || b.Load() != 2 || c.Load() != 1 || s.activeTagSnapshot() != "a" || s.hasMemberDelay("a") || !s.isCurrentActiveHealthy() {
 		t.Fatalf("calls=%d/%d/%d active=%s", a.Load(), b.Load(), c.Load(), s.activeTagSnapshot())
 	}
+	group := &AutoSelect{cfg: cfg, scorer: s, prober: p}
+	snap := group.GroupSnapshot()
+	if member := snap.Members[0]; !member.Available || member.Delay != 0 || member.LastCheckMs == 0 || snap.AvailableCount != 3 {
+		t.Fatalf("missing carrier availability without measured latency: %+v", snap)
+	}
 	if total, fails, delay := s.sampleCounts("b"); total != 1 || fails != 0 || delay != 70 {
 		t.Fatal("a successful retry counts as one good result")
 	}

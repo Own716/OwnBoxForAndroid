@@ -290,7 +290,8 @@ object StrategySnapshotHelper {
             val suspectRemainingSec = m.optInt("suspectRemainingSec", 0)
             val tier = m.optInt("tier", 0)
 
-            val memberAvailable = role != "failed" && role != "suspect" && error.isBlank() && delay > 0
+            val memberAvailable = role != "failed" && role != "suspect" && error.isBlank() &&
+                (delay > 0 || m.optBoolean("available", false))
             if (memberAvailable) {
                 computedAvailable++
             }
@@ -310,6 +311,7 @@ object StrategySnapshotHelper {
                 put("profileId", pid)
                 put("name", displayName)
                 put("delay", delay)
+                put("available", memberAvailable)
                 put("error", error)
                 put("lastCheckMs", lastCheckMs)
                 put("active", isActive)

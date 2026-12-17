@@ -26,24 +26,15 @@
         android:paddingStart="14dp"
         android:paddingEnd="40dp" />
 
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/tier_filter_layout"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/tier_filter_button"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="@string/balancer_tier_filter_hint"
-        app:helperText="@string/balancer_tier_filter_helper"
-        app:helperTextEnabled="true">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/tier_filter_edit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:inputType="text"
-            android:minHeight="48dp"
-            android:singleLine="true" />
-
-    </com.google.android.material.textfield.TextInputLayout>
+        android:minHeight="48dp"
+        android:textAllCaps="false"
+        android:text="@string/node_filter_tier"
+        app:icon="@drawable/ic_baseline_filter_list_24" />
 
     <LinearLayout
         android:id="@+id/tier_move_actions"

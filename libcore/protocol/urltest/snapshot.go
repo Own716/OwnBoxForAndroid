@@ -25,6 +25,7 @@ type ProbeMeta struct {
 type MemberSnapshot struct {
 	Tag                 string `json:"tag"`
 	Delay               int    `json:"delay"`
+	Available           bool   `json:"available,omitempty"`
 	Error               string `json:"error,omitempty"`
 	LastCheckMs         int64  `json:"lastCheckMs"`
 	Role                string `json:"role,omitempty"`

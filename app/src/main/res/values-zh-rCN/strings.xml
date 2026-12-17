@@ -1510,7 +1510,7 @@
     <string name="balancer_selection_mode">选择方式</string>
     <string name="balancer_selection_latency">最快最稳</string>
     <string name="balancer_selection_priority">按优先级顺序</string>
-    <string name="balancer_selection_latency_sum">最快最稳：始终使用所有配置中测量结果最佳的那个。</string>
+    <string name="balancer_selection_latency_sum">优先使用延迟较低的可用节点。当前节点正常时，只有其他节点的延迟优势超过切换容差，才会自动切换，避免频繁切换造成网络波动。</string>
     <string name="balancer_selection_priority_sum">按优先级顺序：优先使用最高顺位层级中的最优可用配置，层内不可用时自动逐层回退。</string>
     <string name="balancer_balance_enabled">在最佳配置之间分配流量</string>
     <string name="balancer_balance_enabled_off_sum">默认关闭：一个配置承载全部流量，其余待命。开启后可将流量分散到已确认可用的配置上。</string>

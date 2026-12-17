@@ -95,6 +95,7 @@ func (g *AutoSelect) GroupSnapshot() customUrltest.GroupSnapshot {
 		members = append(members, customUrltest.MemberSnapshot{
 			Tag:         v.tag,
 			Delay:       displayDelay,
+			Available:   v.available,
 			Error:       v.err,
 			LastCheckMs: lastCheckMs,
 			Role:        role,

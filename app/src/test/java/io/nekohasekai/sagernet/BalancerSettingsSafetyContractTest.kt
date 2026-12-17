@@ -98,6 +98,7 @@ class BalancerSettingsSafetyContractTest {
             "balancerUseLandingProxy",
             "balancerCountryFilter",
             "balancerCountryMatchMode",
+            "balancerExcludedCountries",
         ).forEach { removed ->
             assertFalse("removed key $removed must not remain in balancer_preferences.xml", prefXml.contains("app:key=\"$removed\""))
         }
@@ -141,6 +142,10 @@ class BalancerSettingsSafetyContractTest {
         assertTrue(activityText.contains("shouldShowNodeList"))
         assertTrue(activityText.contains("balancerAddTier"))
         assertTrue(activityText.contains("balancerAdvancedToggle"))
+        assertTrue(prefXml.substringAfter("app:key=\"balancerCatUseWhich\"")
+            .substringBefore("</PreferenceCategory>").contains("app:key=\"balancerNameExclude\""))
+        assertFalse(prefXml.substringAfter("app:key=\"balancerCatLoadBalance\"")
+            .substringBefore("</PreferenceCategory>").contains("balancerNameExclude"))
         assertTrue(activityText.contains("BalancerMemberResolver.ResolutionResult") || activityText.contains("reusableRecentCount"))
     }
 

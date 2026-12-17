@@ -1588,7 +1588,7 @@
     <string name="balancer_selection_mode">Selection Mode</string>
     <string name="balancer_selection_latency">Fastest &amp; Most Stable</string>
     <string name="balancer_selection_priority">By Priority Order</string>
-    <string name="balancer_selection_latency_sum">Fastest &amp; Most Stable: always uses the best-measured available profile.</string>
+    <string name="balancer_selection_latency_sum">Prefer available nodes with lower latency. While the current node is healthy, switch only when another node is faster by more than the switching tolerance. This avoids frequent switches that can disrupt connections.</string>
     <string name="balancer_selection_priority_sum">By Priority Order: prefers higher-priority tiers in order, picking the fastest healthy profile inside each tier.</string>
     <string name="balancer_balance_enabled">Distribute Traffic Across Best Profiles</string>
     <string name="balancer_balance_enabled_off_sum">Off by default: one profile carries all traffic while others stand by. Enable to spread traffic across verified available profiles.</string>

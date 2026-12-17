@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">Exclude nodes</string>
+    <string name="balancer_exclusions_none">Not set</string>
+    <string name="balancer_exclusions_progress">Total: %1$d · Excluded: %2$d · Remaining: %3$d</string>
+    <string name="balancer_exclusions_search">Search by region, city or code</string>
+    <string name="balancer_exclusions_no_results">No matching regions</string>
+    <string name="balancer_exclusions_unknown">No regions identified. You can still use a regex.</string>
+    <string name="balancer_exclusions_regex">Advanced regex</string>
+    <string name="balancer_exclusions_regex_on">Advanced regex (set)</string>
+    <string name="balancer_exclusions_example">Example: Expired|Traffic</string>
+    <string name="balancer_exclusions_invalid">Check the expression in Advanced regex.</string>
+    <string name="balancer_exclusions_empty">No nodes would remain. Change the selection or regex.</string>
+    <string name="balancer_exclusions_help">Regions are inferred from flags and node names. Either rule excludes a match, including manually added nodes.</string>
+    <string name="node_filter_include">Include nodes</string>
+    <string name="node_filter_tier">Filter this tier</string>
+    <string name="node_filter_all">All nodes in the group</string>
+    <string name="node_include_summary">%1$s · %2$d matched</string>
+    <string name="node_exclude_summary">%1$s · %2$d excluded</string>
+    <string name="node_filter_matches">%2$d of %1$d nodes matched</string>
+    <string name="node_include_example">Example   Premium</string>
+    <string name="node_filter_no_matches">No matching nodes. Adjust the filter.</string>
+    <string name="node_include_help">Include group nodes that match a selected region or the regex. Manually added nodes are unaffected.</string>
+    <string name="node_tier_help">Match a region or regex within the selected group. Nodes in higher tiers are skipped.</string>
+    <string name="subscription_nodes_help">Match regions or regex by name on the next subscription update. The option to retain valid nodes still applies.</string>
+    <string name="subscription_nodes_new">No local nodes yet. You can still select regions.</string>
+    <string name="subscription_nodes_include">Local preview · %2$d of %1$d matched</string>
+    <string name="subscription_nodes_exclude">Local preview · %2$d of %1$d excluded</string>
+    <string name="subscription_nodes_empty">No nodes passed the filter. Update stopped and existing nodes kept.</string>
+</resources>

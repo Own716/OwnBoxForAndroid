@@ -26,6 +26,7 @@ public class SubscriptionBean extends Serializable {
     public Integer lastUpdated;
     public Integer filterMode;
     public String filterRegex;
+    public String filterCountries = "";
     public String serverDnsResolver;
 
     // SIP008
@@ -49,7 +50,8 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(5);
+        boolean hasCountries = filterCountries != null && !filterCountries.isEmpty();
+        output.writeInt(hasCountries ? 6 : 5);
 
         output.writeInt(type);
 
@@ -77,6 +79,7 @@ public class SubscriptionBean extends Serializable {
 
         // v5
         output.writeBoolean(retainValidNodes != null && retainValidNodes);
+        if (hasCountries) output.writeString(filterCountries);
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -128,6 +131,7 @@ public class SubscriptionBean extends Serializable {
         } else {
             retainValidNodes = false;
         }
+        filterCountries = version >= 6 ? input.readString() : "";
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
@@ -157,6 +161,7 @@ public class SubscriptionBean extends Serializable {
         if (lastUpdated == null) lastUpdated = 0;
         if (filterMode == null) filterMode = 0;
         if (filterRegex == null) filterRegex = "";
+        if (filterCountries == null) filterCountries = "";
         if (serverDnsResolver == null) serverDnsResolver = "";
 
         if (bytesUsed == null) bytesUsed = 0L;

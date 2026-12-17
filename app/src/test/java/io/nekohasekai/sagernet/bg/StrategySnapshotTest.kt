@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg
 
 import io.nekohasekai.sagernet.bg.StrategySnapshot.TimeBucket
+import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot.LatencyState
 import io.nekohasekai.sagernet.database.ProxyEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +11,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StrategySnapshotTest {
+
+    @Test
+    fun activeWithEvidenceButNoMeasurementIsNotUntested() {
+        val group = requireNotNull(StrategySnapshot.parse(
+            """{"active":true,"activeTag":"sg","members":[
+                {"tag":"sg","role":"active","lastCheckMs":180000,"delay":0,"available":true},
+                {"tag":"backup","role":"standby","delay":138},
+                {"tag":"down","role":"failed","delay":0}
+            ]}"""
+        ))
+        val current = requireNotNull(group.displayedMember())
+        assertEquals(2, group.availableCount)
+        assertEquals(LatencyState.NO_DELAY, current.latencyState(false))
+        assertEquals(LatencyState.CHECKING, current.latencyState(true))
+        assertEquals(LatencyState.NO_DELAY, current.copy(available = false).latencyState(false))
+        assertEquals(LatencyState.NO_DELAY, current.copy(lastCheckMs = 0L).latencyState(false))
+        val cold = current.copy(available = false, lastCheckMs = 0L)
+        assertEquals(LatencyState.UNTESTED, cold.latencyState(false))
+        assertEquals(LatencyState.UNTESTED, cold.copy(pinned = true).latencyState(false))
+        assertEquals(LatencyState.NO_DELAY, cold.copy(checkCount = 1).latencyState(false))
+        assertEquals(LatencyState.CHECKING, cold.latencyState(true))
+        assertEquals(LatencyState.MEASURED, group.members[1].latencyState(true))
+        assertEquals(LatencyState.UNAVAILABLE, group.members[2].latencyState(false))
+        assertEquals(LatencyState.UNAVAILABLE, current.copy(error = "timeout").latencyState(false))
+    }
+
+    @Test
+    fun onlyTheSameRunningBalancerAndMemberSetCanSupplyEditorCounts() {
+        val members = (1..24).joinToString(",") { """{"tag":"sg-$it","profileId":$it}""" }
+        val snapshot = requireNotNull(StrategySnapshot.parse(
+            """{"active":true,"strategyKind":"balancer","editProfileId":71,
+                "totalCount":24,"availableCount":22,"members":[$members]}"""
+        ))
+        val ids = (24L downTo 1L).toSet()
+        assertTrue(snapshot.matchesEditor(71L, ids))
+        assertEquals(22, snapshot.availableCount)
+        assertFalse(snapshot.matchesEditor(72L, ids))
+        assertFalse(snapshot.matchesEditor(0L, ids))
+        assertFalse(snapshot.matchesEditor(71L, ids - 1L + 41L))
+        assertFalse(snapshot.matchesEditor(71L, ids - 1L))
+        assertFalse(snapshot.copy(active = false).matchesEditor(71L, ids))
+        assertFalse(snapshot.copy(strategyKind = "group").matchesEditor(71L, ids))
+    }
 
     @Test
     fun lowestLatencyIgnoresSavedStrategyOrderAndKeepsTiesStable() {

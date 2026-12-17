@@ -566,8 +566,14 @@ internal class ChainGraphContext(
             } else {
                 BalancerMemberResolver.sortForColdStart(resolvedResult.members)
             }
-            if (memberEntities.isEmpty() && !forExport) {
-                if (isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
+            if (memberEntities.isEmpty() && (!forExport || resolvedResult.excludedCount > 0 || resolvedResult.filteredByInclusion)) {
+                if (forExport || isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
+                    if (resolvedResult.excludedCount > 0) {
+                        throw IllegalStateException(app.getString(R.string.balancer_exclusions_empty))
+                    }
+                    if (resolvedResult.filteredByInclusion) {
+                        throw IllegalStateException(app.getString(R.string.node_filter_no_matches))
+                    }
                     throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")
                 }
                 throw EmptyUnselectedBalancerException(entity.displayName())
