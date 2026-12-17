@@ -80,6 +80,7 @@ func deduplicateTags(tags []string) []string {
 }
 
 func sanitizeOutbounds(outbounds []option.Outbound) {
+	sanitizeUTLSFingerprints(outbounds)
 	for i := range outbounds {
 		ob := &outbounds[i]
 
