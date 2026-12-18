@@ -217,7 +217,8 @@
     <string name="dashboard_builtin_yacd">内置 YACD</string>
     <string name="cleanup_found">发现 %d 个不可用节点</string>
     <string name="cleanup_found_all">全部启用分组中有 %d 个不可用节点</string>
-    <string name="cleanup_hide">仅隐藏</string>
+    <string name="cleanup_hide">仅隐藏这批节点</string>
+    <string name="cleanup_auto_hidden">已自动隐藏，复测成功后会恢复显示。</string>
     <string name="cleanup_delete">从本地删除</string>
     <string name="cleanup_delete_message">已隐藏的不可用节点也会从本地删除。此操作无法撤销。更新订阅时，订阅源仍提供的节点可能重新出现。</string>
     <string name="cleanup_none">没有不可用节点</string>

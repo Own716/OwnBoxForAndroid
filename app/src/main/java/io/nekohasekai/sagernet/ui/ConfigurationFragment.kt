@@ -3433,14 +3433,25 @@ class ConfigurationFragment @JvmOverloads constructor(
                 safeSnackbar(R.string.cleanup_none)
                 return@launch
             }
-            val title = if (allGroups) R.string.cleanup_found_all else R.string.cleanup_found
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(getString(title, failed.size))
-                .setItems(arrayOf(getString(R.string.cleanup_hide), getString(R.string.cleanup_delete))) { _, which ->
+            val title = getString(if (allGroups) R.string.cleanup_found_all else R.string.cleanup_found, failed.size)
+            val builder = MaterialAlertDialogBuilder(requireContext())
+            val actions = if (DataStore.hideUnavailableProfiles) {
+                // Keep the explanation outside the action list so it cannot be tapped.
+                val header = LayoutInflater.from(builder.context)
+                    .inflate(R.layout.dialog_cleanup_auto_hidden_title, null)
+                header.findViewById<TextView>(R.id.cleanup_title).text = title
+                builder.setCustomTitle(header)
+                listOf(R.string.cleanup_delete)
+            } else {
+                builder.setTitle(title)
+                listOf(R.string.cleanup_hide, R.string.cleanup_delete)
+            }
+            builder
+                .setItems(actions.map { getString(it) }.toTypedArray()) { _, which ->
                     if (!isAdded || view == null) return@setItems
-                    when (which) {
-                        0 -> hideFailedProfiles(failed.keys)
-                        1 -> confirmFailedDeletion(failed, allGroups)
+                    when (actions[which]) {
+                        R.string.cleanup_hide -> hideFailedProfiles(failed.keys)
+                        R.string.cleanup_delete -> confirmFailedDeletion(failed, allGroups)
                     }
                 }
                 .setNegativeButton(android.R.string.cancel, null)

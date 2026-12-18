@@ -1697,7 +1697,8 @@
     <string name="dashboard_builtin_yacd">내장 YACD</string>
     <string name="cleanup_found">사용할 수 없는 노드 %d개</string>
     <string name="cleanup_found_all">활성화된 전체 그룹에서 사용할 수 없는 노드 %d개</string>
-    <string name="cleanup_hide">숨기기만 하기</string>
+    <string name="cleanup_hide">이 노드만 숨기기</string>
+    <string name="cleanup_auto_hidden">자동으로 숨겨졌습니다. 재테스트에 성공하면 다시 표시됩니다.</string>
     <string name="cleanup_delete">이 기기에서 삭제</string>
     <string name="cleanup_delete_message">숨겨진 노드 중 사용할 수 없는 노드도 삭제합니다. 이 작업은 취소할 수 없습니다. 구독을 업데이트하면 다시 추가될 수 있습니다.</string>
     <string name="cleanup_none">사용할 수 없는 노드가 없습니다</string>

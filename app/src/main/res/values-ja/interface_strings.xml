@@ -1697,7 +1697,8 @@
     <string name="dashboard_builtin_yacd">内蔵 YACD</string>
     <string name="cleanup_found">利用できないノードが %d 件あります</string>
     <string name="cleanup_found_all">有効な全グループで利用できないノードは %d 件です</string>
-    <string name="cleanup_hide">非表示にするだけ</string>
+    <string name="cleanup_hide">これらのノードのみを非表示にする</string>
+    <string name="cleanup_auto_hidden">自動的に非表示になっています。再テストに成功すると再び表示されます。</string>
     <string name="cleanup_delete">この端末から削除</string>
     <string name="cleanup_delete_message">非表示で現在も利用できないノードも削除されます。この操作は元に戻せません。サブスクリプションの更新で再度追加される場合があります。</string>
     <string name="cleanup_none">利用できないノードはありません</string>
