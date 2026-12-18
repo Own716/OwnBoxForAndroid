@@ -8,13 +8,16 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
@@ -23,6 +26,7 @@ object SubscriptionUpdater {
 
     private const val WORK_NAME = "SubscriptionUpdater"
     private val autoUpdateMutex = Mutex()
+    private val launchMutex = Mutex()
 
     fun isServiceConnectedAcrossProcesses(): Boolean {
         if (DataStore.serviceState.connected || DataStore.serviceState.started) return true
@@ -98,6 +102,55 @@ object SubscriptionUpdater {
             Logs.d("SubscriptionUpdater: work enqueued successfully")
         } catch (e: Throwable) {
             Logs.w("SubscriptionUpdater: enqueue work failed", e)
+        }
+    }
+
+    fun updateOnLaunch() {
+        runOnDefaultDispatcher {
+            try {
+                updateLaunchBatch(
+                    enabled = { DataStore.updateSubscriptionsOnLaunch },
+                    subscriptions = {
+                        app.subscriptionStartup?.join()
+                        SagerDatabase.groupDao.subscriptions().filterNot { it.id in GroupUpdater.updating }
+                    },
+                    current = { SagerDatabase.groupDao.getById(it) },
+                    connected = ::isServiceConnectedAcrossProcesses,
+                    update = { GroupUpdater.executeUpdate(it, byUser = false) }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w("SubscriptionUpdater: launch update failed", e)
+            }
+        }
+    }
+
+    internal suspend fun updateLaunchBatch(
+        enabled: () -> Boolean,
+        subscriptions: suspend () -> List<ProxyGroup>,
+        current: (Long) -> ProxyGroup?,
+        connected: () -> Boolean,
+        update: suspend (ProxyGroup) -> Boolean
+    ) {
+        // Coalesce overlapping launches, but wait for a running periodic update.
+        if (!enabled() || !launchMutex.tryLock()) return
+        try {
+            val groups = subscriptions()
+            autoUpdateMutex.withLock {
+                for (original in groups) {
+                    if (!enabled()) break
+                    // Re-read each queued group in case it was edited, removed or already updated.
+                    val group = current(original.id) ?: continue
+                    if (group.type != GroupType.SUBSCRIPTION) continue
+                    val sub = group.subscription ?: continue
+                    if (sub.link.isNullOrBlank() || sub.lastUpdated != original.subscription?.lastUpdated) continue
+                    if (sub.updateWhenConnectedOnly == true && !connected()) continue
+                    update(group)
+                }
+            }
+        } finally {
+            launchMutex.unlock()
         }
     }
 

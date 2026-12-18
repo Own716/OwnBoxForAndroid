@@ -448,6 +448,8 @@
     <string name="subscription_send_hwid_headers">发送设备与 HWID 信息</string>
     <string name="subscription_send_hwid_headers_summary">更新订阅时附带 x-hwid、x-device-os、x-ver-os 与 x-device-model 请求头，以适配 Remnawave / Marzban / 3X-UI 等限制设备数的面板</string>
     <string name="subscription_update_connection_mode">订阅更新连接方式</string>
+    <string name="update_subscriptions_on_launch">启动时更新所有订阅</string>
+    <string name="update_subscriptions_on_launch_summary">每次启动 OwnBox 时静默更新一次，从后台返回时不重复更新。</string>
     <string name="subscription_update_mode_auto">优先代理，失败自动直连</string>
     <string name="subscription_update_mode_proxy_only">仅通过代理</string>
     <string name="subscription_update_mode_direct_only">仅直连（绕开代理）</string>

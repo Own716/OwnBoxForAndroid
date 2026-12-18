@@ -40,6 +40,8 @@
     <string name="subscription_update_mode_proxy_only">فقط پروکسی</string>
     <string name="subscription_update_mode_direct_only">فقط اتصال مستقیم، بدون پروکسی</string>
     <string name="subscription_update_connection_mode">روش اتصال برای به‌روزرسانی اشتراک</string>
+    <string name="update_subscriptions_on_launch">به‌روزرسانی همهٔ اشتراک‌ها هنگام راه‌اندازی</string>
+    <string name="update_subscriptions_on_launch_summary">با هر بار اجرای OwnBox، اشتراک‌ها یک بار بدون اعلان به‌روز می‌شوند. بازگشت از پس‌زمینه باعث به‌روزرسانی دوباره نمی‌شود.</string>
     <string name="enable_connections_monitor_summary">مسیریابی اتصال‌ها در منوی کناری نمایش داده می‌شود. به Clash API نیازی ندارد و فقط هنگام مشاهده اطلاعات را دریافت می‌کند.</string>
     <string name="enable_connections_monitor">نمایش مسیریابی اتصال‌ها</string>
     <string name="smart_auto_stop_summary">در شبکهٔ مورد اعتماد Wi-Fi یا اترنت، پروکسی موقتاً متوقف می‌شود و پس از خروج از شبکه دوباره به کار می‌افتد.</string>

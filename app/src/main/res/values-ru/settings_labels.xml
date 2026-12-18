@@ -40,6 +40,8 @@
     <string name="subscription_update_mode_proxy_only">Только через прокси</string>
     <string name="subscription_update_mode_direct_only">Только напрямую, без прокси</string>
     <string name="subscription_update_connection_mode">Подключение для обновления подписок</string>
+    <string name="update_subscriptions_on_launch">Обновлять все подписки при запуске</string>
+    <string name="update_subscriptions_on_launch_summary">При запуске OwnBox подписки обновляются один раз без уведомлений. При возврате из фонового режима обновление не повторяется.</string>
     <string name="enable_connections_monitor_summary">Показать маршрутизацию в боковом меню. Работает без Clash API и запрашивает данные только при просмотре.</string>
     <string name="enable_connections_monitor">Мониторинг маршрутизации</string>
     <string name="smart_auto_stop_summary">Приостанавливать прокси в доверенной сети Wi-Fi или Ethernet и возобновлять работу при выходе из неё</string>

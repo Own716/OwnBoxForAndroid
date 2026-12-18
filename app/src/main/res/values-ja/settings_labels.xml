@@ -40,6 +40,8 @@
     <string name="subscription_update_mode_proxy_only">プロキシのみ</string>
     <string name="subscription_update_mode_direct_only">直接接続のみ（プロキシを使わない）</string>
     <string name="subscription_update_connection_mode">購読更新時の接続方法</string>
+    <string name="update_subscriptions_on_launch">起動時にすべての購読を更新</string>
+    <string name="update_subscriptions_on_launch_summary">OwnBox の起動時に通知なしで一度だけ更新します。バックグラウンドから戻ったときは更新しません。</string>
     <string name="enable_connections_monitor_summary">サイドバーに接続の振り分けを表示します。Clash API は不要で、表示中のみデータを取得します。</string>
     <string name="enable_connections_monitor">接続の振り分けを表示</string>
     <string name="smart_auto_stop_summary">信頼する Wi-Fi または有線 LAN ではプロキシを一時停止し、離れると自動で再開します。</string>

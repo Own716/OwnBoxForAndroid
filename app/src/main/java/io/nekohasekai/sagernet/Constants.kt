@@ -221,6 +221,7 @@ object Key {
     const val DEFAULT_SUBSCRIPTION_USER_AGENT = "defaultSubscriptionUserAgent"
     const val SUBSCRIPTION_SEND_HWID_HEADERS = "subscriptionSendHwidHeaders"
     const val SUBSCRIPTION_UPDATE_CONNECTION_MODE = "subscriptionUpdateConnectionMode"
+    const val UPDATE_SUBSCRIPTIONS_ON_LAUNCH = "updateSubscriptionsOnLaunch"
     const val SUBSCRIPTION_AUTO_UPDATE = "subscriptionAutoUpdate"
     const val SUBSCRIPTION_AUTO_UPDATE_DELAY = "subscriptionAutoUpdateDelay"
     const val SUBSCRIPTION_FILTER_MODE = "subscriptionFilterMode"

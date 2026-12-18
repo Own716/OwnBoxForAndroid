@@ -26,6 +26,13 @@
             app:useSimpleSummaryProvider="true" />
 
         <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:icon="@drawable/solar_refresh_circle_linear"
+            app:key="updateSubscriptionsOnLaunch"
+            app:summary="@string/update_subscriptions_on_launch_summary"
+            app:title="@string/update_subscriptions_on_launch" />
+
+        <SwitchPreferenceCompat
             app:icon="@drawable/baseline_construction_24"
             app:key="enableClashAPI"
             app:summary="@string/enable_clash_api_summary"

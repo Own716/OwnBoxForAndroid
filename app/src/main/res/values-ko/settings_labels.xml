@@ -40,6 +40,8 @@
     <string name="subscription_update_mode_proxy_only">프록시만 사용</string>
     <string name="subscription_update_mode_direct_only">직접 연결만 사용(프록시 우회)</string>
     <string name="subscription_update_connection_mode">구독 업데이트 연결 방식</string>
+    <string name="update_subscriptions_on_launch">앱 시작 시 모든 구독 업데이트</string>
+    <string name="update_subscriptions_on_launch_summary">OwnBox를 시작할 때 알림 없이 한 번만 업데이트합니다. 백그라운드에서 돌아올 때는 다시 업데이트하지 않습니다.</string>
     <string name="enable_connections_monitor_summary">사이드바에 연결 라우팅을 표시합니다. Clash API 없이 작동하며 화면을 볼 때만 정보를 가져옵니다.</string>
     <string name="enable_connections_monitor">연결 라우팅 표시</string>
     <string name="smart_auto_stop_summary">신뢰하는 Wi-Fi 또는 유선 LAN에서 프록시를 일시 중지하고 벗어나면 자동으로 다시 연결합니다.</string>

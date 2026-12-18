@@ -274,6 +274,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var subscriptionSendHwidHeaders by configurationStore.boolean(Key.SUBSCRIPTION_SEND_HWID_HEADERS) { false }
     var subscriptionUpdateConnectionMode by configurationStore.stringToInt(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE) { 0 }
+    var updateSubscriptionsOnLaunch by configurationStore.boolean(Key.UPDATE_SUBSCRIPTIONS_ON_LAUNCH) { false }
 
     var hideUnavailableProfiles by configurationStore.boolean(Key.HIDE_UNAVAILABLE_PROFILES) { false }
     private var hiddenAfterTest by configurationStore.stringSet("hiddenAfterTest") { emptySet() }

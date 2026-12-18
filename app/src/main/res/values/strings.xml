@@ -576,6 +576,8 @@
     <string name="subscription_send_hwid_headers">Send Device &amp; HWID Info</string>
     <string name="subscription_send_hwid_headers_summary">Attach x-hwid, x-device-os, x-ver-os, and x-device-model headers on subscription updates for panels with device limits (e.g. Remnawave, Marzban, 3X-UI)</string>
     <string name="subscription_update_connection_mode">Subscription Update Connection</string>
+    <string name="update_subscriptions_on_launch">Update all subscriptions on launch</string>
+    <string name="update_subscriptions_on_launch_summary">Update silently once when OwnBox starts. Returning from the background won’t trigger another update.</string>
     <string name="subscription_update_mode_auto">Proxy first, fallback to direct</string>
     <string name="subscription_update_mode_proxy_only">Proxy only</string>
     <string name="subscription_update_mode_direct_only">Direct only (bypass proxy)</string>

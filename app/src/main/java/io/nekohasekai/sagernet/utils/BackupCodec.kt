@@ -163,6 +163,7 @@ object BackupCodec {
         Key.ENABLE_CONNECTIONS_MONITOR to DataStore.enableConnectionsMonitor,
         Key.SUBSCRIPTION_SEND_HWID_HEADERS to DataStore.subscriptionSendHwidHeaders,
         Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE to DataStore.subscriptionUpdateConnectionMode.toString(),
+        Key.UPDATE_SUBSCRIPTIONS_ON_LAUNCH to DataStore.updateSubscriptionsOnLaunch,
         Key.MIXED_PORT to DataStore.mixedPort.toString(),
         Key.ALLOW_ACCESS to DataStore.allowAccess,
         Key.SPEED_INTERVAL to DataStore.speedInterval.toString(),

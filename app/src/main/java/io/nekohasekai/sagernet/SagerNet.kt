@@ -29,6 +29,7 @@ import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
+import kotlinx.coroutines.Job
 import libcore.Libcore
 import moe.matsuri.nb4a.NativeInterface
 import moe.matsuri.nb4a.net.LocalResolverImpl
@@ -52,6 +53,8 @@ class SagerNet : Application(),
     val process: String = JavaUtil.getProcessName()
     private val isMainProcess = process == BuildConfig.APPLICATION_ID
     val isBgProcess = process.endsWith(":bg")
+    internal var subscriptionStartup: Job? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -126,7 +129,7 @@ class SagerNet : Application(),
             }
             AppLocale.apply()
             AppIconManager.init(this)
-            runOnDefaultDispatcher {
+            subscriptionStartup = runOnDefaultDispatcher {
                 runCatching {
                     DataStore.migrateSubscriptionUserAgents()
                     DataStore.migrateProfilesOnAppUpdate()
@@ -139,7 +142,10 @@ class SagerNet : Application(),
                 updateNotificationChannels()
                 runCatching {
                     SubscriptionUpdater.reconfigureUpdater()
-                    SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    // An opted-in launch covers due subscriptions too. Only the UI can start it.
+                    if (!DataStore.updateSubscriptionsOnLaunch) {
+                        SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    }
                 }
             }
         }

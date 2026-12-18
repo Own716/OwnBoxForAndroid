@@ -143,7 +143,7 @@ abstract class GroupUpdater {
                 }
                 val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
                 val connMode = DataStore.subscriptionUpdateConnectionMode
-                val userInterface = GroupManager.userInterface
+                val userInterface = if (byUser) GroupManager.userInterface else null
 
                 if (connMode == 1 && !connected) {
                     if (byUser) {

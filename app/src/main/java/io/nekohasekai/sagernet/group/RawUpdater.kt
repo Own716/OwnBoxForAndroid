@@ -203,7 +203,8 @@ object RawUpdater : GroupUpdater() {
 
             val connMode = DataStore.subscriptionUpdateConnectionMode
             val proxyConnected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            if (connMode == 1 && !proxyConnected) {
+            // A queued automatic update must not fall back to direct if the connection dropped.
+            if (!proxyConnected && (connMode == 1 || (!byUser && subscription.updateWhenConnectedOnly == true))) {
                 throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
             }
 
