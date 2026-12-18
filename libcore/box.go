@@ -57,6 +57,37 @@ func sanitizeTunStack(cfg string) string {
 	return tunStackRe.ReplaceAllString(cfg, `"stack": "go"`)
 }
 
+// Older OwnBox exports set both switches together. Beta 2 accepts a single
+// method. Migrate only that legacy pair and leave custom methods untouched.
+func migrateLegacyTLS(config string) string {
+	if !strings.Contains(config, `"record_fragment"`) {
+		return config
+	}
+	var root map[string]any
+	decoder := json.NewDecoder(strings.NewReader(config))
+	decoder.UseNumber()
+	if decoder.Decode(&root) != nil || !json.Valid([]byte(config)) {
+		return config
+	}
+	changed := false
+	outbounds, _ := root["outbounds"].([]any)
+	for _, raw := range outbounds {
+		ob, _ := raw.(map[string]any)
+		tls, _ := ob["tls"].(map[string]any)
+		if tls["fragment"] == true && tls["record_fragment"] == true {
+			tls["fragment"] = "segment"
+			delete(tls, "record_fragment")
+			changed = true
+		}
+	}
+	if changed {
+		if data, err := json.Marshal(root); err == nil {
+			return string(data)
+		}
+	}
+	return config
+}
+
 func deduplicateTags(tags []string) []string {
 	if len(tags) == 0 {
 		return []string{"direct"}
@@ -235,8 +266,7 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 					naiveOpt.TLS.ClientCertificatePath = ""
 					naiveOpt.TLS.ClientKey = nil
 					naiveOpt.TLS.ClientKeyPath = ""
-					naiveOpt.TLS.Fragment = false
-					naiveOpt.TLS.RecordFragment = false
+					naiveOpt.TLS.Fragment = ""
 					naiveOpt.TLS.KernelTx = false
 					naiveOpt.TLS.KernelRx = false
 					naiveOpt.TLS.UTLS = nil
@@ -570,7 +600,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 
 	// parse options
 	var options option.Options
-	err = options.UnmarshalJSONContext(ctx, []byte(config))
+	err = options.UnmarshalJSONContext(ctx, []byte(migrateLegacyTLS(config)))
 	if err != nil {
 		cancel()
 		if !platformLog {

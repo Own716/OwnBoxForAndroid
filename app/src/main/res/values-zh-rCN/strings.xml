@@ -2291,6 +2291,7 @@
     <string name="toolbox_speed_stopping">正在停止…</string>
     <string name="toolbox_speed_upload_incomplete">上传测速未完成，已保留下载结果</string>
     <string name="toolbox_speed_protocol_help">测速服务器或线路不支持所选协议时，会使用可用协议并显示实际结果。</string>
+    <string name="toolbox_speed_peaks">1 秒峰值 · ↓ %1$.1f · ↑ %2$s Mbps</string>
     <string name="toolbox_speed_auto_unavailable">自动选服失败，可开始测速重试或手动选服</string>
     <string name="toolbox_speed_exit_message">停止后保留已显示的读数，本次测速不会加入历史记录。</string>
     <string name="toolbox_speed_partial">部分完成</string>

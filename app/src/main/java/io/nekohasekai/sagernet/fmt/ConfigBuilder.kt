@@ -908,9 +908,11 @@ internal class ChainGraphContext(
                         tlsOptions.forEach { (k, v) ->
                             if (k is String) mergedTls[k] = v
                         }
-                        mergedTls["fragment"] = true
-                        mergedTls["record_fragment"] = true
-                        mergedTls["fragment_fallback_delay"] = delay
+                        // Beta 2 accepts one method. Preserve explicit per-node TLS options.
+                        if ("fragment" !in mergedTls && "record_fragment" !in mergedTls) {
+                            mergedTls["fragment"] = "segment"
+                            mergedTls.putIfAbsent("fragment_fallback_delay", delay)
+                        }
                         currentOutbound._hack_config_map["tls"] = mergedTls
                     }
                 }

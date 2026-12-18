@@ -2367,6 +2367,7 @@
     <string name="toolbox_speed_stopping">Stopping…</string>
     <string name="toolbox_speed_upload_incomplete">Upload could not complete. The download result is available.</string>
     <string name="toolbox_speed_protocol_help">The test may use a different protocol if the server or route does not support your selection.</string>
+    <string name="toolbox_speed_peaks">1 s peak · ↓ %1$.1f · ↑ %2$s Mbps</string>
     <string name="toolbox_speed_auto_unavailable">Automatic server lookup failed. Start to retry or select a server.</string>
     <string name="toolbox_speed_exit_message">Stopping preserves readings already displayed. This test will not be added to history.</string>
     <string name="toolbox_speed_partial">Partial result</string>

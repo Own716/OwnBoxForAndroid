@@ -48,6 +48,7 @@ const (
 	tbSpeedErrorTimeout     = "timeout"
 	tbSpeedErrorCancelled   = "cancelled"
 	tbSpeedErrorNoMainland  = "no-mainland-server"
+	tbSpeedErrorRoute       = "route-lost"
 	tbSpeedUploadIncomplete = "upload-incomplete"
 
 	tbSpeedMainlandCountry = "CN"
@@ -149,6 +150,8 @@ type ToolboxSpeedTestState struct {
 	Jitter          float64             `json:"jitter"`
 	Download        float64             `json:"download"`
 	Upload          float64             `json:"upload"`
+	DownloadPeak    float64             `json:"download-peak,omitempty"`
+	UploadPeak      float64             `json:"upload-peak,omitempty"`
 	DownloadLatency float64             `json:"download-latency"`
 	UploadLatency   float64             `json:"upload-latency"`
 	Rpm             int                 `json:"rpm"`
@@ -293,8 +296,11 @@ func parseServerTiming(header string) float64 {
 }
 
 func resolveBoxOutboundDisplay(direct bool, box *BoxInstance) string {
-	if direct || box == nil || box.Box == nil {
+	if direct {
 		return "DIRECT"
+	}
+	if box == nil || box.Box == nil {
+		return "PROXY"
 	}
 	outboundMgr := box.Outbound()
 	if box.selector != nil {
@@ -313,8 +319,8 @@ func resolveBoxOutboundDisplay(direct bool, box *BoxInstance) string {
 
 func newToolboxSpeedTester(params ToolboxSpeedTestParams, direct bool, box *BoxInstance) *toolboxSpeedTester {
 	params = normalizeToolboxSpeedParams(params)
-	if box == nil || box.Box == nil {
-		direct = true
+	if params.Direct != nil {
+		direct = *params.Direct
 	}
 	if direct && strings.EqualFold(params.ServerCountry, tbSpeedMainlandCountry) {
 		params.ServerCountry = tbSpeedMainlandCountry
@@ -417,7 +423,10 @@ func (t *toolboxSpeedTester) dialContext(ctx context.Context, network, addr stri
 		return nil, fmt.Errorf("invalid port %q", portText)
 	}
 
-	if !t.direct && t.box != nil && t.box.Box != nil {
+	if !t.direct {
+		if t.box == nil || t.box.Box == nil {
+			return nil, errors.New(tbSpeedErrorRoute)
+		}
 		outbound := t.box.Outbound().Default()
 		if outbound == nil {
 			return nil, errors.New("no default outbound")
@@ -495,6 +504,9 @@ func (t *toolboxSpeedTester) newH3Client(timeout time.Duration) *http.Client {
 			MaxIncomingStreams: -1,
 		},
 		Dial: func(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+			if !t.direct && (t.box == nil || t.box.Box == nil) {
+				return nil, errors.New(tbSpeedErrorRoute)
+			}
 			host, portStr, err := net.SplitHostPort(addr)
 			if err != nil {
 				return nil, err
@@ -509,7 +521,7 @@ func (t *toolboxSpeedTester) newH3Client(timeout time.Duration) *http.Client {
 			}
 			targetAddr := netip.AddrPortFrom(addrs[0].Unmap(), uint16(port))
 			var pc net.PacketConn
-			if !t.direct && t.box != nil && t.box.Box != nil {
+			if !t.direct {
 				ob := t.box.Outbound().Default()
 				if ob == nil {
 					return nil, errors.New("no default outbound")
@@ -1075,6 +1087,10 @@ func parseCloudflareTraceMap(body string) map[string]string {
 }
 
 func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget, error) {
+	// Only the UI can authorize a direct run when the proxy is offline.
+	if !t.direct && (t.box == nil || t.box.Box == nil) {
+		return nil, errors.New(tbSpeedErrorRoute)
+	}
 	if t.baseURL != "" {
 		return &tbSpeedTarget{
 			latencyURL:  t.baseURL + "/latency",
@@ -1229,9 +1245,8 @@ func (t *toolboxSpeedTester) prepareTarget(ctx context.Context) (*tbSpeedTarget,
 
 func (t *toolboxSpeedTester) setupProtocolClients(ctx context.Context, target *tbSpeedTarget) {
 	if t.baseURL != "" {
-		h1c := t.newH1H2Client(0, false, t.params.Streams)
-		t.load = []*http.Client{h1c}
-		t.latency = t.newH1H2Client(4*time.Second, false, 2)
+		t.latency = t.newH1H2Client(4*time.Second, false, t.params.Streams)
+		t.load = []*http.Client{t.httpClient(t.latency.Transport, 0)}
 		t.probe = t.newH1H2Client(4*time.Second, false, 2)
 		t.update(func(s *ToolboxSpeedTestState) {
 			s.Protocol = tbSpeedProtoH1
@@ -1250,7 +1265,8 @@ func (t *toolboxSpeedTester) setupProtocolClients(ctx context.Context, target *t
 			t.latency = h3Lat
 			t.probe = t.newH3Client(4 * time.Second)
 			load := make([]*http.Client, t.params.Streams)
-			for i := range load {
+			load[0] = t.httpClient(t.latency.Transport, 0)
+			for i := 1; i < len(load); i++ {
 				load[i] = t.newH3Client(0)
 			}
 			t.load = load
@@ -1276,7 +1292,8 @@ func (t *toolboxSpeedTester) setupProtocolClients(ctx context.Context, target *t
 				t.latency = h2Lat
 				t.probe = t.newH1H2Client(4*time.Second, true, 1)
 				load := make([]*http.Client, t.params.Streams)
-				for i := range load {
+				load[0] = t.httpClient(t.latency.Transport, 0)
+				for i := 1; i < len(load); i++ {
 					load[i] = t.newH1H2Client(0, true, 1)
 				}
 				t.load = load
@@ -1296,7 +1313,8 @@ func (t *toolboxSpeedTester) setupProtocolClients(ctx context.Context, target *t
 				t.latency = h2Lat
 				t.probe = t.newH1H2Client(4*time.Second, true, 1)
 				load := make([]*http.Client, t.params.Streams)
-				for i := range load {
+				load[0] = t.httpClient(t.latency.Transport, 0)
+				for i := 1; i < len(load); i++ {
 					load[i] = t.newH1H2Client(0, true, 1)
 				}
 				t.load = load
@@ -1305,9 +1323,10 @@ func (t *toolboxSpeedTester) setupProtocolClients(ctx context.Context, target *t
 	}
 
 	if actual == tbSpeedProtoH1 {
-		t.latency = t.newH1H2Client(4*time.Second, false, 2)
+		t.latency = t.newH1H2Client(4*time.Second, false, t.params.Streams)
 		t.probe = t.newH1H2Client(4*time.Second, false, 2)
-		h1Load := t.newH1H2Client(0, false, t.params.Streams)
+		// Share the warm transport, not the latency timeout or loaded probe.
+		h1Load := t.httpClient(t.latency.Transport, 0)
 		t.load = []*http.Client{h1Load}
 	}
 
@@ -1447,6 +1466,57 @@ func sleepPhaseCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// Keep the live counters independent of the final upload result. The reader
+// can be drained into a local buffer even when the server rejects the POST.
+type tbUploadTotals struct {
+	mu              sync.Mutex
+	start, deadline time.Time
+	intervals       []float64
+}
+
+// Spread an acknowledged request over its transfer interval. Counting the
+// entire chunk at ACK time would create spikes in the one-second peak.
+func (m *tbUploadTotals) accept(start, end time.Time, n int64) {
+	if n <= 0 || start.Before(m.start) || !end.After(start) || end.After(m.deadline) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	from, to := start.Sub(m.start), end.Sub(m.start)
+	for i := int(from / tbSpeedSampleTick); i < len(m.intervals); i++ {
+		left := time.Duration(i) * tbSpeedSampleTick
+		if left >= to {
+			break
+		}
+		overlap := min(to, left+tbSpeedSampleTick) - max(from, left)
+		m.intervals[i] += float64(n) * float64(overlap) / float64(to-from)
+	}
+}
+
+func (m *tbUploadTotals) uploadSamples(elapsed time.Duration) []tbSpeedSample {
+	samples := []tbSpeedSample{{}}
+	var bytes float64
+	for i, n := range m.intervals {
+		bytes += n
+		at := min(time.Duration(i+1)*tbSpeedSampleTick, elapsed)
+		samples = append(samples, tbSpeedSample{at: at, bytes: int64(math.Round(bytes))})
+		if at >= elapsed {
+			break
+		}
+	}
+	return samples
+}
+
+func tbPeakMbps(samples []tbSpeedSample) float64 {
+	var peak float64
+	for i, s := range samples {
+		if s.at >= time.Second {
+			peak = max(peak, tbWindowSpeedMbps(samples[:i+1], time.Second))
+		}
+	}
+	return peak
+}
+
 func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, target *tbSpeedTarget, isUpload bool) ([]float64, int64, bool) {
 	targetURL := target.downloadURL
 	fallbackDownloadURL := target.downloadFallbackURL
@@ -1477,6 +1547,10 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 
 	if useCFAdaptive {
 		probeClient := loadClients[0]
+		// Closing the size probe early discards an HTTP/1 connection. Keep the warm load connection.
+		if t.params.Protocol == tbSpeedProtoH1 {
+			probeClient = t.client
+		}
 		sawRateLimit := false
 		allRateLimited := true
 		for idx, sz := range tbCfDownloadSizes {
@@ -1512,12 +1586,18 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 	}
 
 	dur := time.Duration(t.params.Duration) * time.Second
-	phaseCtx, cancel := context.WithTimeout(ctx, dur)
+	start := time.Now()
+	phaseCtx, cancel := context.WithDeadline(ctx, start.Add(dur))
 	defer cancel()
 
 	var phaseBytes atomic.Int64
 	var failures atomic.Int32
-	var acceptedUploads atomic.Int64
+	var uploads tbUploadTotals
+	if isUpload {
+		uploads.start = start
+		uploads.deadline = start.Add(dur)
+		uploads.intervals = make([]float64, int(dur/tbSpeedSampleTick))
+	}
 	var wg sync.WaitGroup
 	payload := getTbSpeedUploadChunk()
 
@@ -1547,22 +1627,24 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 					if rErr == nil {
 						req.ContentLength = chunkBytes
 						req.Header.Set("Content-Type", "application/octet-stream")
+						requestStart := time.Now()
 						resp, doErr := client.Do(req)
 						if doErr != nil {
 							err = doErr
 						} else {
-							_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+							_, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 							_ = resp.Body.Close()
-							if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices && body.exhausted.Load() {
-								acceptedUploads.Add(1)
-							}
-							if resp.StatusCode >= http.StatusBadRequest {
+							if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices &&
+								resp.Request != nil && resp.Request.Method == http.MethodPost &&
+								body.exhausted.Load() && readErr == nil && phaseCtx.Err() == nil {
+								uploads.accept(requestStart, time.Now(), chunkBytes)
+							} else {
 								if (resp.StatusCode == http.StatusRequestEntityTooLarge ||
 									resp.StatusCode == http.StatusTooManyRequests ||
 									resp.StatusCode == http.StatusBadRequest ||
 									resp.StatusCode >= http.StatusInternalServerError) &&
-									uIdx+1 < len(tbUploadChunkSizes) &&
-									ulChunkIdx.CompareAndSwap(int32(uIdx), int32(uIdx+1)) {
+									uIdx+1 < len(tbUploadChunkSizes) {
+									ulChunkIdx.CompareAndSwap(int32(uIdx), int32(uIdx+1))
 									downgraded = true
 								} else {
 									if resp.StatusCode == http.StatusTooManyRequests {
@@ -1595,7 +1677,8 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 							err = doErr
 						} else if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
 							_ = resp.Body.Close()
-							if useCFAdaptive && cIdx+1 < len(tbCfDownloadSizes) && cfChunkIdx.CompareAndSwap(int32(cIdx), int32(cIdx+1)) {
+							if useCFAdaptive && cIdx+1 < len(tbCfDownloadSizes) {
+								cfChunkIdx.CompareAndSwap(int32(cIdx), int32(cIdx+1))
 								downgraded = true
 							} else {
 								if useCFAdaptive {
@@ -1670,7 +1753,6 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 		}
 	}()
 
-	start := time.Now()
 	samples := make([]tbSpeedSample, 0, int(dur/tbSpeedSampleTick)+4)
 	samples = append(samples, tbSpeedSample{at: 0, bytes: 0})
 	chartSamples := make([]float64, 0, 64)
@@ -1734,12 +1816,14 @@ loop:
 	cancel()
 	wg.Wait()
 
+	if isUpload {
+		samples = uploads.uploadSamples(endAt)
+		endBytes = samples[len(samples)-1].bytes
+	}
+	peak := tbPeakMbps(samples)
 	finalMbps := tbStableSpeedMbps(samples)
 	if finalMbps == 0 && endBytes > 0 && endAt > 0 {
 		finalMbps = float64(endBytes) * 8.0 / endAt.Seconds() / 1e6
-	}
-	if isUpload && acceptedUploads.Load() == 0 {
-		finalMbps = 0
 	}
 	loadedMu.Lock()
 	loadedCopy := slices.Clone(loadedLatencies)
@@ -1751,11 +1835,13 @@ loop:
 	}
 	t.update(func(s *ToolboxSpeedTestState) {
 		if isUpload {
+			s.UploadPeak = peak
 			s.Upload = finalMbps
 			if loadedMed >= 0 {
 				s.UploadLatency = loadedMed
 			}
 		} else {
+			s.DownloadPeak = peak
 			s.Download = finalMbps
 			if loadedMed >= 0 {
 				s.DownloadLatency = loadedMed
@@ -1801,7 +1887,7 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 		code := tbSpeedErrorUnavailable
 		if errors.Is(ctx.Err(), context.Canceled) {
 			code = tbSpeedErrorCancelled
-		} else if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland {
+		} else if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland || err.Error() == tbSpeedErrorRoute {
 			code = err.Error()
 		}
 		t.update(func(s *ToolboxSpeedTestState) {
@@ -1960,7 +2046,7 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 	target, err := t.prepareTarget(ctx)
 	if err != nil {
 		code := tbSpeedErrorUnavailable
-		if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland {
+		if err.Error() == tbSpeedErrorBlocked || err.Error() == tbSpeedErrorNoMainland || err.Error() == tbSpeedErrorRoute {
 			code = err.Error()
 		}
 		t.update(func(s *ToolboxSpeedTestState) {
@@ -2047,12 +2133,8 @@ func CancelToolboxSpeedTest() bool {
 func (b *BoxInstance) StartToolboxSpeedTestAsync(paramsJson string) bool {
 	var params ToolboxSpeedTestParams
 	_ = json.Unmarshal([]byte(paramsJson), &params)
-	direct := false
-	if params.Direct != nil {
-		direct = *params.Direct
-	}
 	ctx, serial, finish := beginToolboxSpeedTest()
-	tester := newToolboxSpeedTester(params, direct, b)
+	tester := newToolboxSpeedTester(params, false, b)
 	tester.serial = serial
 	tester.publishGlobal = true
 	initial := tester.snapshot()
@@ -2091,13 +2173,9 @@ func ProbeToolboxSpeedTest(paramsJson string) string {
 func (b *BoxInstance) ProbeToolboxSpeedTestJSON(paramsJson string) string {
 	var params ToolboxSpeedTestParams
 	_ = json.Unmarshal([]byte(paramsJson), &params)
-	direct := false
-	if params.Direct != nil {
-		direct = *params.Direct
-	}
 	ctx, cancel := beginToolboxRequest(params.RequestID, 12*time.Second)
 	defer cancel()
-	tester := newToolboxSpeedTester(params, direct, b)
+	tester := newToolboxSpeedTester(params, false, b)
 	tester.probeOnly(ctx)
 	data, _ := json.Marshal(tester.snapshot())
 	return string(data)

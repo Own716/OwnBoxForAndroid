@@ -149,6 +149,8 @@ data class SpeedTestStateModel(
     val serial: Long = 0L,
     val serverDistanceKm: Double? = null,
     val requestId: String = "",
+    val downloadPeak: Double = 0.0,
+    val uploadPeak: Double = 0.0,
 )
 
 data class SpeedTestServerModel(
@@ -602,6 +604,8 @@ object ToolboxModels {
                 upload = obj.optDouble("upload", 0.0),
                 downloadLatency = obj.optDouble("download-latency", -1.0),
                 uploadLatency = obj.optDouble("upload-latency", -1.0),
+                downloadPeak = obj.optDouble("download-peak", 0.0),
+                uploadPeak = obj.optDouble("upload-peak", 0.0),
                 bytes = obj.optLong("bytes", 0L),
                 samples = samples,
                 error = obj.optString("error", ""),
@@ -773,6 +777,8 @@ object ToolboxModels {
         sb.appendLine("下载速度: ${"%.2f".format(state.download)} Mbps")
         val upload = if (state.upload > 0) "${"%.2f".format(state.upload)} Mbps" else "—"
         sb.appendLine("上传速度: $upload")
+        if (state.downloadPeak > 0) sb.appendLine("下载峰值 (1 s): ${"%.2f".format(state.downloadPeak)} Mbps")
+        if (state.uploadPeak > 0) sb.appendLine("上传峰值 (1 s): ${"%.2f".format(state.uploadPeak)} Mbps")
         if (state.latency >= 0) {
             sb.appendLine("空载延迟: ${"%.1f".format(state.latency)} ms · 抖动: ${"%.1f".format(state.jitter)} ms")
         }

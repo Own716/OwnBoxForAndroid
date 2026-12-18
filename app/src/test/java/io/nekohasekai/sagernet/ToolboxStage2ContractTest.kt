@@ -24,6 +24,8 @@ class ToolboxStage2ContractTest {
               "jitter": 2.1,
               "download": 245.6,
               "upload": 88.2,
+              "download-peak": 311.25,
+              "upload-peak": 99.5,
               "download-latency": 54.0,
               "upload-latency": 61.5,
               "bytes": 157286400,
@@ -35,11 +37,18 @@ class ToolboxStage2ContractTest {
         assertNotNull(state)
         assertEquals(245.6, state!!.download, 0.01)
         assertEquals(88.2, state.upload, 0.01)
+        assertEquals(311.25, state.downloadPeak, 0.01)
+        assertEquals(99.5, state.uploadPeak, 0.01)
         assertEquals(3, state.samples.size)
         assertEquals("150.0 MB", ToolboxModels.formatBytes(state.bytes))
 
         val report = ToolboxModels.formatSpeedTestReport(state)
         assertTrue(report.contains("245.60 Mbps"))
+        assertTrue(report.contains("311.25 Mbps"))
+        assertTrue(report.contains("99.50 Mbps"))
+        val legacy = ToolboxModels.parseSpeedTestState("""{"phase":"done","download":10}""")!!
+        assertEquals(0.0, legacy.downloadPeak, 0.0)
+        assertEquals(0.0, legacy.uploadPeak, 0.0)
         assertTrue(report.contains("203.0.113.88"))
         assertTrue(report.contains("Proxy-HK"))
     }
