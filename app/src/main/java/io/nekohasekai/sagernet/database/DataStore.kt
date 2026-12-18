@@ -28,9 +28,11 @@ import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import moe.matsuri.nb4a.TempDatabase
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 object DataStore : OnPreferenceDataStoreChangeListener {
 
@@ -48,7 +50,39 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var currentProfile by configurationStore.long(Key.PROFILE_CURRENT)
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
-    var selectedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() } // "ungrouped" group id = 1
+
+    private class GroupSelection(val id: Long)
+    private val pendingHomeGroup = AtomicReference<GroupSelection?>(null)
+    private val groupWriteLock = Any()
+    private var persistedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() }
+
+    var selectedGroup: Long
+        get() = pendingHomeGroup.get()?.id ?: persistedGroup
+        set(value) {
+            synchronized(groupWriteLock) {
+                pendingHomeGroup.set(null)
+                persistedGroup = value
+            }
+        }
+
+    // Imports must see the settled tab immediately. Only the newest queued selection may write.
+    internal fun saveHomeGroup(id: Long) {
+        if (id <= 0L) return
+        val selection = GroupSelection(id)
+        pendingHomeGroup.set(selection)
+        runOnIoDispatcher {
+            synchronized(groupWriteLock) {
+                if (pendingHomeGroup.get() !== selection) return@synchronized
+                try {
+                    if (configurationStore.getLong(Key.PROFILE_GROUP) != id) persistedGroup = id
+                } catch (e: Exception) {
+                    Logs.e(e)
+                } finally {
+                    pendingHomeGroup.compareAndSet(selection, null)
+                }
+            }
+        }
+    }
 
     // only in bg process
     var vpnService: VpnService? = null
@@ -64,7 +98,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var runningTest = false
 
     fun currentGroupId(): Long {
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             val exists = SagerDatabase.groupDao.getById(currentSelected)
             if (exists != null) return currentSelected
@@ -80,7 +114,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     fun currentGroup(): ProxyGroup {
         var group: ProxyGroup? = null
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             group = SagerDatabase.groupDao.getById(currentSelected)
         }

@@ -56,11 +56,16 @@ object SmoothMotion {
     val smoothOutInterpolator = PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f)
     val smoothInInterpolator = PathInterpolator(0.4f, 0.0f, 1.0f, 1.0f)
 
-    fun level(): Int {
+    internal fun configuredLevel(): Int =
+        runCatching { DataStore.motionEffectLevel }.getOrDefault(3).coerceIn(0, 5)
+
+    fun level(): Int = resolveLevel(null)
+
+    private fun resolveLevel(cachedLevel: Int?): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
             return 0
         }
-        return runCatching { DataStore.motionEffectLevel }.getOrDefault(3).coerceIn(0, 5)
+        return cachedLevel ?: configuredLevel()
     }
 
     fun isEnabled(): Boolean = level() > 0
@@ -761,7 +766,7 @@ object SmoothMotion {
         }
     }
 
-    fun ViewPager2.attachSmoothPageTransformer() {
+    fun ViewPager2.attachSmoothPageTransformer(cachedLevel: () -> Int?) {
         setPageTransformer { page, position ->
             if (!isEnabled()) {
                 page.scaleX = 1f
@@ -769,7 +774,7 @@ object SmoothMotion {
                 page.alpha = 1f
                 return@setPageTransformer
             }
-            val lvl = level()
+            val lvl = resolveLevel(cachedLevel())
             val absPos = abs(position).coerceIn(0f, 1f)
             val scaleDrop = 0.015f + lvl * 0.006f
             val scale = 1f - absPos * scaleDrop
@@ -779,16 +784,16 @@ object SmoothMotion {
         }
     }
 
-    fun TabLayout.attachSmoothTabPop() {
+    fun TabLayout.attachSmoothTabPop(cachedLevel: () -> Int?) {
         addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
-                tab?.view?.playTapPop(0.88f)
+                tab?.view?.playTapPop(0.88f, resolveLevel(cachedLevel()))
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
 
             override fun onTabReselected(tab: TabLayout.Tab?) {
-                tab?.view?.playTapPop(0.88f)
+                tab?.view?.playTapPop(0.88f, resolveLevel(cachedLevel()))
             }
         })
     }

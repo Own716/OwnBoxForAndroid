@@ -130,6 +130,7 @@ import io.nekohasekai.sagernet.ktx.safeSnackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.ktx.tryToShow
 import io.nekohasekai.sagernet.plugin.PluginManager
+import io.nekohasekai.sagernet.ui.motion.SmoothMotion
 import io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.BalancerSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity
@@ -775,6 +776,10 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var isUserInteractingWithPager = false
     private var isPageChangeCallbackRegistered = false
     private var pendingSelectedGroupSaveId: Long? = null
+    private var homeMotionLevel: Int? = null
+    private var homeRenderSnapshot: GroupFragment.ProfileRenderSnapshot? = null
+    private var measuredTabWidth = -1
+    private var measuredTabCount = 0
 
     private fun registerPageChangeCallbackIfNeeded() {
         if (!::groupPager.isInitialized || isPageChangeCallbackRegistered) return
@@ -798,9 +803,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val pendingId = pendingSelectedGroupSaveId
                 if (pendingId != null) {
                     pendingSelectedGroupSaveId = null
-                    if (!select && DataStore.selectedGroup != pendingId) {
-                        DataStore.selectedGroup = pendingId
-                    }
+                    if (!select) DataStore.saveHomeGroup(pendingId)
                 }
                 if (::groupPager.isInitialized && ::tabLayout.isInitialized) {
                     centerSelectedTab(groupPager.currentItem, smooth = true)
@@ -830,9 +833,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     pendingSelectedGroupSaveId = group.id
                 } else {
                     pendingSelectedGroupSaveId = null
-                    if (DataStore.selectedGroup != group.id) {
-                        DataStore.selectedGroup = group.id
-                    }
+                    DataStore.saveHomeGroup(group.id)
                 }
             }
         }
@@ -1290,6 +1291,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     private fun applyTabMargins() {
+        measuredTabWidth = -1
         if (!::tabLayout.isInitialized) return
         val slidingTabIndicator = tabLayout.getChildAt(0) as? ViewGroup ?: return
         val count = slidingTabIndicator.childCount
@@ -1403,6 +1405,14 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (availableWidth <= 0) return false
         val count = slidingTabIndicator.childCount
         if (count == 0) return false
+
+        // Labels are measured in the selected typeface, independent of the active tab.
+        if (!select && measuredTabWidth == availableWidth && measuredTabCount == count) {
+            updateTabEdgeOverlayScrollState()
+            return false
+        }
+        measuredTabWidth = availableWidth
+        measuredTabCount = count
 
         var changed = false
         if (slidingTabIndicator.paddingLeft != 0 || slidingTabIndicator.paddingRight != 0) {
@@ -1850,6 +1860,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             return
         }
 
+        measuredTabWidth = -1
         // 1. Style Outer Big Capsule Track (groupTabContainer) & Top Bar Floating Capsules
         val metrics = computeTabCapsuleMetrics(density, tabFactor)
         val containerRadius = metrics.outerHeightPx * 0.5f
@@ -2180,9 +2191,10 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         groupPager.adapter = adapter
         groupPager.offscreenPageLimit = 2
-        io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
-            groupPager.attachSmoothPageTransformer()
-            tabLayout.attachSmoothTabPop()
+        SmoothMotion.run {
+            if (!select) homeMotionLevel = configuredLevel()
+            groupPager.attachSmoothPageTransformer { homeMotionLevel }
+            tabLayout.attachSmoothTabPop { homeMotionLevel }
         }
 
         val primaryTextColor = requireContext().getColorAttr(android.R.attr.textColorPrimary)
@@ -2557,6 +2569,15 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         runOnMainDispatcher {
+            if (!select && store === DataStore.configurationStore) {
+                when (key) {
+                    Key.MOTION_EFFECT_LEVEL -> homeMotionLevel = SmoothMotion.configuredLevel()
+                    Key.UI_TAB_BAR_SCALE -> measuredTabWidth = -1
+                    Key.COMPACT_PROFILE_ROWS, Key.PROFILE_VIEW_MODE, Key.GROUP_LAYOUT_MODE,
+                    Key.PROFILE_CARD_STYLE, Key.UI_PROFILE_CARD_SCALE,
+                    Key.SHOW_BALANCER_SUMMARY, Key.SHOW_CHAIN_SUMMARY -> homeRenderSnapshot = null
+                }
+            }
             // 只响应外部设置显式更改 editingGroup 的事件，阻断 configurationStore 的自触发，且用户正在拖拽时不打断
             if (store === DataStore.profileCacheStore && key == Key.PROFILE_GROUP) {
                 if (isUserInteractingWithPager) return@runOnMainDispatcher
@@ -2586,7 +2607,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             } else if (key == Key.SHOW_CHAIN_SUMMARY || key == Key.SHOW_BALANCER_SUMMARY) {
                 if (::adapter.isInitialized) {
-                    adapter.groupFragments.values.forEach { it.adapter?.notifyDataSetChanged() }
+                    if (select) {
+                        adapter.groupFragments.values.forEach { it.adapter?.notifyDataSetChanged() }
+                    } else {
+                        refreshAllGroupFragmentsCardStyle()
+                    }
                 }
             }
         }
@@ -2636,6 +2661,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupTabEdgeOverlay = null
         tabCapsuleDrawable = null
         tabCapsuleStyleKey = null
+        measuredTabWidth = -1
+        homeRenderSnapshot = null
         lastStyledSortMenu = null
         lastStyledSortMenuColor = null
         super.onDestroyView()
@@ -2667,6 +2694,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onResume() {
         super.onResume()
+        if (!select) homeMotionLevel = SmoothMotion.configuredLevel()
         if (speedTestHidden && speedTestJob != null) {
             speedTestHidden = false
             speedTestNotification?.updateNotification(0, 0, true)
@@ -2679,6 +2707,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onPause() {
+        homeRenderSnapshot = null
         stopStrategyTicker()
         super.onPause()
     }
@@ -5259,7 +5288,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         lateinit var configurationListView: SmoothFastScrollRecyclerView
 
-        private data class ProfileRenderSnapshot(
+        internal data class ProfileRenderSnapshot(
             val compactProfileRows: Boolean,
             val profileViewMode: Int,
             val groupLayoutMode: Int,
@@ -5294,6 +5323,14 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private fun refreshRenderSnapshot(ctx: Context? = context): ProfileRenderSnapshot? {
             val safeCtx = ctx ?: return renderSnapshot
+            val home = (parentFragment as? ConfigurationFragment)?.takeUnless { it.select }
+            home?.homeRenderSnapshot?.let { cached ->
+                if (renderSnapshot !== cached) {
+                    renderSnapshot = cached
+                    protocolColorCache.clear()
+                }
+                return cached
+            }
             val density = safeCtx.resources.displayMetrics.density
             fun d(dp: Int) = (dp * density).toInt()
             val snapshot = ProfileRenderSnapshot(
@@ -5329,6 +5366,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 checkPadPx = (3f * density + 0.5f).toInt(),
                 checkStrokePx = (1.5f * density + 0.5f).toInt().coerceAtLeast(1),
             )
+            home?.homeRenderSnapshot = snapshot
             renderSnapshot = snapshot
             protocolColorCache.clear()
             return snapshot
@@ -5370,11 +5408,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             super.onResume()
 
             if (::configurationListView.isInitialized) {
-                val prevCompact = renderSnapshot?.compactProfileRows
+                val previous = renderSnapshot
                 val snap = refreshRenderSnapshot()
                 if (lastCompactProfileRows != null && lastCompactProfileRows != (snap?.compactProfileRows ?: DataStore.compactProfileRows)) {
                     configurationListView.adapter = adapter
-                } else if (prevCompact != null) {
+                } else if (previous != null && previous !== snap) {
                     adapter?.notifyDataSetChanged()
                 }
                 lastCompactProfileRows = snap?.compactProfileRows ?: DataStore.compactProfileRows
@@ -5484,7 +5522,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             
             val layoutSingle = menu.findItem(R.id.action_layout_single)
             val layoutDouble = menu.findItem(R.id.action_layout_double)
-            when (DataStore.groupLayoutMode) {
+            when (renderSnapshot?.groupLayoutMode ?: DataStore.groupLayoutMode) {
                 0 -> layoutSingle.isChecked = true
                 1 -> layoutDouble.isChecked = true
             }
@@ -5507,7 +5545,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             val cardClassic = menu.findItem(R.id.action_card_style_classic)
             val cardStroke = menu.findItem(R.id.action_card_style_stroke)
-            when (DataStore.profileCardStyle) {
+            when (renderSnapshot?.profileCardStyle ?: DataStore.profileCardStyle) {
                 1 -> cardStroke.isChecked = true
                 else -> cardClassic.isChecked = true
             }
@@ -5530,7 +5568,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             val viewDetailed = menu.findItem(R.id.action_view_mode_detailed)
             val viewCompact = menu.findItem(R.id.action_view_mode_compact)
-            when (DataStore.profileViewMode) {
+            when (renderSnapshot?.profileViewMode ?: DataStore.profileViewMode) {
                 1 -> viewCompact?.isChecked = true
                 else -> viewDetailed?.isChecked = true
             }
