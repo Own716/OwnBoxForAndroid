@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -40,6 +42,7 @@ import io.nekohasekai.sagernet.ui.about.showAboutSheet
 import io.nekohasekai.sagernet.ui.about.showCoreDetails
 import io.nekohasekai.sagernet.ui.motion.SmoothMotion
 import io.nekohasekai.sagernet.utils.PackageCache
+import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.widget.ListListener
 import java.io.StringReader
 import java.util.Properties
@@ -69,9 +72,21 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         toolbar.setTitleTextColor(ContextCompat.getColor(requireContext(), R.color.about_primary))
         view.setBackgroundColor(background)
         view.findViewById<View>(R.id.appbar).setBackgroundColor(background)
-        binding.aboutHeroVersion.text = SagerNet.appVersionNameForDisplay
-
-        binding.aboutHeroVersion.setOnClickListener {
+        val version = SagerNet.appVersionNameForDisplay
+        binding.aboutHeroVersion.text = if (isPreview) version.replace("-preview", "") else version
+        if (isPreview) {
+            binding.aboutPreviewBadge.apply {
+                val accent = context.getColorAttr(R.attr.colorPrimary)
+                val fill = ColorUtils.blendARGB(ContextCompat.getColor(context, R.color.about_card), accent, 0.19f)
+                this.background = GradientDrawable().apply {
+                    cornerRadius = 7f * resources.displayMetrics.density
+                    setColor(fill)
+                }
+                setTextColor(Theme.resolveReadableThemeColor(context, accent, fill))
+                isVisible = true
+            }
+        }
+        binding.aboutVersionRow.setOnClickListener {
             requireContext().launchCustomTab("https://github.com/Own716/OwnBoxForAndroid/releases")
         }
         if (savedInstanceState == null && SmoothMotion.isEnabled()) {

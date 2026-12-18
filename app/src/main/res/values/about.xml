@@ -19,5 +19,6 @@
         <item name="android:textSize">12sp</item>
     </style>
     <string name="about_for_android">for Android</string>
+    <string name="about_preview_badge">Preview</string>
     <string name="about_gpl" translatable="false">GPL v3</string>
 </resources>

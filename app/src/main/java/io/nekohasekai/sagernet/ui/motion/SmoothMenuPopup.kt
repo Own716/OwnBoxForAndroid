@@ -243,7 +243,15 @@ object SmoothMenuPopup {
 
         val dm = context.resources.displayMetrics
         val density = dm.density
-        val popupWidthPx = (224f * density).toInt().coerceAtMost((dm.widthPixels * 0.78f).toInt())
+        val homeMenuWidthDp = when {
+            menu.findItem(R.id.action_hide_unavailable) != null -> 184
+            menu.findItem(R.id.action_scan_qr_code) != null -> 144
+            menu.findItem(R.id.action_test_profile_speed) != null -> 160
+            else -> null
+        }
+        val maxWidthPx = (dm.widthPixels * 0.78f).toInt()
+        val minWidthPx = ((homeMenuWidthDp ?: 224) * density).toInt().coerceAtMost(maxWidthPx)
+        var popupWidthPx = minWidthPx
         val cornerRadiusPx = 18f * density
         val maxCardHeightPx = (dm.heightPixels * 0.62f).toInt()
 
@@ -411,8 +419,10 @@ object SmoothMenuPopup {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                     setTextColor(textPrimary)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    if (homeMenuWidthDp == null) {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
                 }
                 backRow.addView(arrow)
                 backRow.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -473,8 +483,10 @@ object SmoothMenuPopup {
                     text = item.title
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     setTextColor(textPrimary)
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
+                    if (homeMenuWidthDp == null) {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
                 }
                 row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -531,6 +543,26 @@ object SmoothMenuPopup {
         renderCurrentLevel = { slideDir ->
             val level = stack.last()
             val (newContent, rowsContainer) = buildLevelView(level)
+            if (homeMenuWidthDp != null) {
+                // Measure the actual labels, check marks and arrows before imposing the screen limit.
+                newContent.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                val naturalWidth = newContent.measuredWidth + card.paddingLeft + card.paddingRight
+                val width = naturalWidth.coerceIn(minWidthPx, maxWidthPx)
+                if (width != popupWidthPx) {
+                    popupWidthPx = width
+                    val inset = popupShadowInset(card)
+                    val windowWidth = width + 2 * inset
+                    if (popup.isShowing) {
+                        // Submenus share the same anchor, including when returning to a narrower parent.
+                        val loc = IntArray(2)
+                        anchor.getLocationOnScreen(loc)
+                        val x = popupLeft(anchor, anchorGravity, loc[0], width, inset)
+                        popup.update(x - inset, popupState.windowY, windowWidth, -1)
+                    } else {
+                        popup.width = windowWidth
+                    }
+                }
+            }
             if (slideDir == 0) initialRowsContainer = rowsContainer
             val oldHeight = contentSlot.height
 
@@ -546,7 +578,7 @@ object SmoothMenuPopup {
 
             if (slideDir != 0 && SmoothMotion.isEnabled() && oldHeight > 0) {
                 val wSpec = View.MeasureSpec.makeMeasureSpec(
-                    (card.width - card.paddingLeft - card.paddingRight).coerceAtLeast(popupWidthPx - (4f * density).toInt()),
+                    popupWidthPx - card.paddingLeft - card.paddingRight,
                     View.MeasureSpec.EXACTLY,
                 )
                 val hSpec = View.MeasureSpec.makeMeasureSpec(maxCardHeightPx, View.MeasureSpec.AT_MOST)
@@ -608,6 +640,7 @@ object SmoothMenuPopup {
 
     private class PopupDismissController(val card: View) {
         var animTarget: View = card
+        var windowY: Int = 0
         var pivotXRatio: Float = 0.88f
         var pivotYRatio: Float = 0.06f
         var isDismissing: Boolean = false
@@ -806,6 +839,15 @@ object SmoothMenuPopup {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
+    private fun popupLeft(anchor: View, gravity: Int, anchorX: Int, width: Int, margin: Int): Int {
+        val screenWidth = anchor.resources.displayMetrics.widthPixels
+        val alignEnd = (gravity and Gravity.END) == Gravity.END ||
+            (gravity and Gravity.RIGHT) == Gravity.RIGHT ||
+            (anchorX + anchor.width * 0.5f > screenWidth * 0.5f)
+        val x = if (alignEnd) anchorX + anchor.width - width else anchorX
+        return x.coerceIn(margin, (screenWidth - width - margin).coerceAtLeast(margin))
+    }
+
     private fun showPositionedWithBloom(
         popup: PopupWindow,
         card: FrameLayout,
@@ -829,15 +871,10 @@ object SmoothMenuPopup {
         val anchorLoc = IntArray(2)
         anchor.getLocationOnScreen(anchorLoc)
         val shadowInset = popupShadowInset(card)
-        val marginH = shadowInset
         val statusPad = (34f * density).toInt()
         val bottomPad = (20f * density).toInt()
 
-        val preferRight = (anchorGravity and Gravity.END) == Gravity.END ||
-            (anchorGravity and Gravity.RIGHT) == Gravity.RIGHT ||
-            (anchorLoc[0] + anchor.width * 0.5f > dm.widthPixels * 0.5f)
-        val rawX = if (preferRight) anchorLoc[0] + anchor.width - measuredW else anchorLoc[0]
-        val clampedX = rawX.coerceIn(marginH, (dm.widthPixels - measuredW - marginH).coerceAtLeast(marginH))
+        val clampedX = popupLeft(anchor, anchorGravity, anchorLoc[0], measuredW, shadowInset)
 
         val preferTop = (anchorGravity and Gravity.TOP) == Gravity.TOP
         val spaceBelow = dm.heightPixels - bottomPad - (anchorLoc[1] + anchor.height)
@@ -906,7 +943,8 @@ object SmoothMenuPopup {
             anchor.removeOnAttachStateChangeListener(anchorDetachGuard)
             onDismiss?.invoke()
         }
-        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, clampedX - shadowInset, clampedY - shadowInset)
+        state.windowY = clampedY - shadowInset
+        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, clampedX - shadowInset, state.windowY)
     }
 
     private fun collectVisibleEntries(menu: Menu): List<MenuEntry> {

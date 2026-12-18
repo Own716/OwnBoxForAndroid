@@ -487,7 +487,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginEnd="12dp"
+                android:layout_marginEnd="18dp"
                 android:minWidth="0dp"
                 android:singleLine="false"
                 android:textAllCaps="false"
@@ -505,9 +505,8 @@
                 android:contentDescription="@string/menu_about"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_baseline_info_24"
-                android:tooltipText="@string/menu_about"
-                app:tint="?android:attr/textColorPrimary" />
+                android:src="@drawable/ic_drawer_about"
+                android:tooltipText="@string/menu_about" />
         </LinearLayout>
     </LinearLayout>
 
@@ -598,7 +597,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginEnd="12dp"
+                android:layout_marginEnd="18dp"
                 android:minWidth="0dp"
                 android:singleLine="false"
                 android:textAllCaps="false"
@@ -610,15 +609,15 @@
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/drawer_about_button_black"
+                app:tint="#A1A1AA"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_drawer_about_button"
                 android:contentDescription="@string/menu_about"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_baseline_info_24"
-                android:tooltipText="@string/menu_about"
-                app:tint="?android:attr/textColorPrimary" />
+                android:src="@drawable/ic_drawer_about"
+                android:tooltipText="@string/menu_about" />
         </LinearLayout>
     </LinearLayout>
 
