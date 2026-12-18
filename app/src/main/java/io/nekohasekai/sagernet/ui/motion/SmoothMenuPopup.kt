@@ -350,7 +350,9 @@ object SmoothMenuPopup {
                     (20f * density).toInt(),
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
-                    marginStart = (8f * density).toInt()
+                    // The right-aligned check already leaves space inside its 20dp slot.
+                    val gapDp = if (item.itemId == R.id.action_show_hidden_profiles) 2f else 8f
+                    marginStart = (gapDp * density).toInt()
                 }
             }
         }
