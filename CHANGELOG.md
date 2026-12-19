@@ -1,5 +1,12 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.23-preview
+
+## 修复 · VLESS 节点导入
+
+- 修复部分 VLESS 分享链接使用 Base64 编码节点信息时，从剪贴板导入提示「未在剪贴板内找到服务器配置」的问题。更新后可直接复制完整链接导入，无需手动转换。
+- 支持读取这类链接中的节点名称、地址、端口、SNI、客户端指纹，以及 REALITY 和 Vision 参数。标准 VLESS 链接和其他协议沿用原有导入流程。
+
 # OwnBox for Android v26.12.12.22-preview
 
 ## 新增 · 启动时更新所有订阅
