@@ -161,7 +161,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -178,7 +177,6 @@ import okhttp3.internal.closeQuietly
 import moe.matsuri.nb4a.utils.toBytesString
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipInputStream
 import kotlin.collections.set
@@ -2631,6 +2629,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onDestroyView() {
+        activeLatencyTest?.detach()
         switchProfileDebounceJob?.cancel()
         switchProfileDebounceJob = null
         stopStrategyTicker()
@@ -2842,6 +2841,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onBackPressed(): Boolean {
+        if (activeLatencyTest?.onBack() == true) return true
         if (isBatchMode) {
             exitBatchMode()
             return true
@@ -4418,21 +4418,213 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
-    private var activeLatencyTest: TestDialog? = null
+    private var activeLatencyTest: LatencyTest? = null
 
-    inner class TestDialog(private val groupId: Long) {
+    private inner class LatencyTest(
+        private val groupId: Long,
+        private val tcp: Boolean,
+        private val targets: Set<Long>?,
+        private val scopeName: String,
+        private val targetUrl: String?,
+        private val retry: Boolean,
+        private val initiallyExpanded: Boolean,
+    ) {
         private val order = LiveLatencyOrder()
         private var pendingSort: Job? = null
         private var resultsChanged = false
+        private val stats = LatencyBatch()
+        private val title = (if (tcp) "TCP Ping" else "URLTest") + " · " +
+            (if (retry) getString(R.string.latency_panel_retry_scope, scopeName) else scopeName)
+        private var panel: LatencyPanel? = null
+        private var notification: ConnectionTestNotification? = null
+        private lateinit var job: Job
+        private var stopped = false
+        private val all get() = groupId == ALL_GROUPS_SENTINEL_ID
 
-        init {
-            activeLatencyTest = this
+        val isExpanded get() = panel?.expanded == true
+        fun onBack() = panel?.onBack() == true
+
+        fun detach() {
+            panel?.dismiss(false)
+            panel = null
+            if (stats.complete) activeLatencyTest = null
+        }
+
+        private fun dismiss(animated: Boolean = true) {
+            panel?.dismiss(animated)
+            panel = null
+            if (activeLatencyTest === this) activeLatencyTest = null
+        }
+
+        private fun action(action: LatencyPanel.Action) {
+            if (activeLatencyTest !== this || panel == null || stopped) return
+            when (action) {
+                LatencyPanel.Action.DISMISS -> dismiss()
+                LatencyPanel.Action.STOP -> {
+                    stopped = true
+                    panel?.dismiss(true)
+                    panel = null
+                    job.cancel()
+                }
+                LatencyPanel.Action.BACKGROUND -> {
+                    panel?.dismiss(true)
+                    panel = null
+                    notification = ConnectionTestNotification(SagerNet.application, title).also {
+                        it.updateNotification(stats.finished, stats.total, false)
+                    }
+                }
+                LatencyPanel.Action.RETRY -> {
+                    if (DataStore.runningTest || stats.failures.isEmpty()) return
+                    startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)
+                }
+                LatencyPanel.Action.FASTEST -> {
+                    val hit = stats.fastest.firstOrNull() ?: return
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val candidate = withContext(Dispatchers.IO) {
+                            SagerDatabase.proxyDao.getById(hit.id)?.takeIf {
+                                (all || it.groupId == groupId) && !DataStore.isGroupDisabled(it.groupId)
+                            }
+                        }
+                        if (candidate == null) safeSnackbar(R.string.latency_panel_unavailable)
+                        else if (candidate.id != DataStore.selectedProxy) selectNode(candidate.id, false)
+                    }
+                }
+                LatencyPanel.Action.SORT -> {
+                    val index = adapter.groupList.indexOfFirst { it.id == groupId }
+                    if (index < 0 || isReorderMode) return
+                    if (isBatchMode) exitBatchMode()
+                    if (groupPager.currentItem != index) groupPager.setCurrentItem(index, false)
+                    // A one-off action must never change the sort preference of this or another group.
+                    groupPager.post {
+                        val page = getCurrentGroupFragment() ?: return@post
+                        if (page.isAdded && page.view != null && page.proxyGroup.id == groupId) {
+                            page.adapter?.reloadProfiles(sortOnceByDelay = true)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun start() {
+            val host = requireView().findViewById<android.widget.FrameLayout>(R.id.latency_host)
+            val anchor = (activity as? MainActivity)?.binding?.snackbarAnchor
+            panel = LatencyPanel(host, anchor, stats, title, initiallyExpanded, ::action)
+            val service = (activity as? MainActivity)?.connection?.service
+            DataStore.runningTest = true
+            job = runOnMainDispatcher {
+                var error = false
+                try {
+                    val candidates = withContext(Dispatchers.IO) {
+                        val allProfiles = when {
+                            all -> SagerDatabase.proxyDao.getAll().filterNot { DataStore.isGroupDisabled(it.groupId) }
+                            DataStore.isGroupDisabled(groupId) -> emptyList()
+                            else -> SagerDatabase.proxyDao.getByGroup(groupId)
+                        }
+                        if (targets == null) allProfiles else allProfiles.filter { it.id in targets }
+                    }
+                    stats.total = candidates.size
+                    panel?.refresh()
+                    val queue = ConcurrentLinkedQueue(candidates)
+                    val ping = if (tcp) io.nekohasekai.sagernet.bg.proto.TcpPing() else null
+                    val concurrency = DataStore.connectionTestConcurrent.coerceAtLeast(1)
+                    kotlinx.coroutines.coroutineScope {
+                        repeat(minOf(concurrency, candidates.size)) {
+                            launch(Dispatchers.IO) {
+                                val urlTest = if (tcp) null else UrlTest(targetUrl, service)
+                                while (isActive) {
+                                    val profile = queue.poll() ?: break
+                                    var failure: LatencyBatch.Failure? = null
+                                    try {
+                                        profile.ping = if (ping != null) ping.doTest(profile) else {
+                                            val test = checkNotNull(urlTest)
+                                            kotlinx.coroutines.withTimeoutOrNull(test.totalTimeoutMillis(profile)) {
+                                                test.doTest(profile)
+                                            } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
+                                        }
+                                        profile.status = 1
+                                        profile.error = null
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        failure = LatencyBatch.classify(e)
+                                        profile.status = if (e is PluginManager.PluginNotFoundException) 2 else 3
+                                        profile.ping = 0
+                                        profile.error = e.readableMessage
+                                        Logs.w(e)
+                                    }
+                                    if (!isActive) break
+                                    val saved = try {
+                                        SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error) > 0
+                                    } catch (e: Exception) {
+                                        Logs.w(e)
+                                        false
+                                    }
+                                    if (saved) {
+                                        try {
+                                            DataStore.recordProfileTestTimestamp(profile.id)
+                                            if (profile.id == DataStore.selectedProxy) {
+                                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                                            }
+                                            ProfileManager.postUpdate(profile, false)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Logs.w(e)
+                                        }
+                                    }
+                                    onMainDispatcher {
+                                        when {
+                                            !saved -> stats.skip()
+                                            failure != null -> stats.fail(profile.id, failure)
+                                            else -> stats.record(profile.id, profile.displayName(), profile.ping)
+                                        }
+                                        if (saved) {
+                                            order.record(profile.id, profile.status, profile.ping)
+                                            scheduleSort()
+                                        }
+                                        panel?.refresh()
+                                        notification?.updateNotification(stats.finished, stats.total, false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = true
+                    Logs.w(e)
+                } finally {
+                    pendingSort?.cancel()
+                    notification?.cancel()
+                    notification = null
+                    try {
+                        withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                            DataStore.restoreTestResults()
+                        }
+                    } finally {
+                        DataStore.runningTest = false
+                        stats.complete = true
+                        if (isAdded && view != null && ::adapter.isInitialized) {
+                            if (showHiddenProfiles) refreshHiddenProfiles()
+                            adapter.groupFragments.values.toList().forEach { page ->
+                                if (page.isAdded && page.view != null && (all || page.isAllGroupsTab ||
+                                        page.proxyGroup.id == groupId)) {
+                                    page.adapter?.reloadProfiles(afterLatencyTest = true)
+                                }
+                            }
+                            if (error) safeSnackbar(R.string.latency_panel_failed)
+                        }
+                        if (stopped || error || panel == null) dismiss() else panel?.completed()
+                    }
+                }
+            }
         }
 
         // Test results arrive on the main dispatcher. Coalesce them without waiting
         // for a quiet period, even when workers are continuously completing.
         fun scheduleSort() {
-            if (activeLatencyTest !== this || dialogStatus.get() == 2) return
+            if (activeLatencyTest !== this || stats.complete || stopped) return
             resultsChanged = true
             if (pendingSort?.isActive == true) return
             val owner = viewLifecycleOwnerLiveData.value ?: return
@@ -4449,125 +4641,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                     resultsChanged = false
                     if (!list.applyLiveOrder(order.snapshot())) resultsChanged = true
                 }
-            }
-        }
-
-        fun finish(mainJob: Job, dialog: AlertDialog) {
-            if (dialogStatus.getAndSet(2) == 2) return
-            pendingSort?.cancel()
-            activeLatencyTest = null
-            dialog.dismiss()
-            mainJob.cancel()
-            runOnMainDispatcher {
-                try {
-                    mainJob.join()
-                    withContext(Dispatchers.IO) { DataStore.restoreTestResults() }
-                    if (!isAdded || view == null || !::adapter.isInitialized) return@runOnMainDispatcher
-                    if (showHiddenProfiles) {
-                        refreshHiddenProfiles()
-                    }
-                    // Use the group that started the test, even after switching tabs.
-                    adapter.groupFragments.values.toList().forEach { page ->
-                        if (page.isAdded && page.view != null && (groupId == ALL_GROUPS_SENTINEL_ID ||
-                                page.isAllGroupsTab || page.proxyGroup.id == groupId)) {
-                            page.adapter?.reloadProfiles(afterLatencyTest = true)
-                        }
-                    }
-                } finally {
-                    DataStore.runningTest = false
-                }
-            }
-        }
-
-        val binding = LayoutProgressListBinding.inflate(layoutInflater).apply {
-            nowTesting.text = getString(R.string.connection_test_testing)
-        }
-        val builder = MaterialAlertDialogBuilder(requireContext()).setView(binding.root)
-            .setPositiveButton(R.string.minimize) { _, _ ->
-                minimize()
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                cancel()
-            }
-            .setCancelable(false)
-
-        lateinit var cancel: () -> Unit
-        lateinit var minimize: () -> Unit
-
-        val dialogStatus = AtomicInteger(0) // 1: hidden 2: cancelled
-        var notification: ConnectionTestNotification? = null
-
-        var proxyN = 0
-        val finishedN = AtomicInteger(0)
-
-        fun update(profile: ProxyEntity) {
-            runOnMainDispatcher {
-                if (dialogStatus.get() == 2) return@runOnMainDispatcher
-                order.record(profile.id, profile.status, profile.ping)
-                scheduleSort()
-                val context = context ?: return@runOnMainDispatcher
-                val progress = finishedN.addAndGet(1)
-                val status = dialogStatus.get()
-                notification?.updateNotification(
-                    progress,
-                    proxyN,
-                    progress >= proxyN || status == 2
-                )
-                if (status >= 1) return@runOnMainDispatcher
-                if (!isAdded) return@runOnMainDispatcher
-
-                // refresh dialog
-
-                var profileStatusText: String? = null
-                var profileStatusColor = 0
-
-                when (profile.status) {
-                    -1 -> {
-                        profileStatusText = profile.error
-                        profileStatusColor = context.getColorAttr(android.R.attr.textColorSecondary)
-                    }
-
-                    0 -> {
-                        profileStatusText = getString(R.string.connection_test_testing)
-                        profileStatusColor = context.getColorAttr(android.R.attr.textColorSecondary)
-                    }
-
-                    1 -> {
-                        profileStatusText = getString(R.string.available, profile.ping)
-                        profileStatusColor = context.getColour(R.color.material_green_500)
-                    }
-
-                    2 -> {
-                        profileStatusText = getString(R.string.unavailable)
-                        profileStatusColor = context.getColour(R.color.material_red_500)
-                    }
-
-                    3 -> {
-                        val err = profile.error ?: ""
-                        val msg = Protocols.genFriendlyMsg(err)
-                        profileStatusText = if (msg != err) msg else getString(R.string.unavailable)
-                        profileStatusColor = context.getColour(R.color.material_red_500)
-                    }
-                }
-
-                val text = SpannableStringBuilder().apply {
-                    append(profile.displayName())
-                    append("\n")
-                    append(
-                        profile.typeLabel(context),
-                        ForegroundColorSpan(context.getProtocolColor(profile.type)),
-                        SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    append(" ")
-                    append(
-                        profileStatusText,
-                        ForegroundColorSpan(profileStatusColor),
-                        SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                }
-
-                binding.nowTesting.text = text
-                binding.progress.text = "$progress / $proxyN"
             }
         }
 
@@ -4612,188 +4685,51 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
-    fun urlTest(targetProfileIds: Set<Long>? = null) {
-        if (DataStore.runningTest) return else DataStore.runningTest = true
-        val isAll = isCurrentAllGroups()
-        val group = DataStore.currentGroup()
-        val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
-        val dialog = test.builder.show()
-        val testJobs = mutableListOf<Job>()
-        val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
-        val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
-        val targetUrl = if (isAll) DataStore.connectionTestURL else DataStore.groupUrlTestUrl(group.id)
-        val service = (activity as? MainActivity)?.connection?.service
-        Logs.d(
-            "URLTestTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} " +
-                    "concurrent=${DataStore.connectionTestConcurrent} timeout=${DataStore.connectionTestTimeout}ms " +
-                    "link=$targetUrl serviceState=${DataStore.serviceState} " +
-                    "currentProfile=${DataStore.currentProfile} network=${SagerNet.underlyingNetwork} " +
-                    "targetProfiles=${targetProfileIds?.size}"
-        )
+    fun urlTest(targetProfileIds: Set<Long>? = null) = startLatencyTest(false, targetProfileIds)
 
-        val mainJob = runOnDefaultDispatcher {
-            val allList = if (isAll) {
-                SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-            } else {
-                if (DataStore.isGroupDisabled(group.id)) emptyList() else SagerDatabase.proxyDao.getByGroup(group.id)
-            }
-            val profilesList = if (targetProfileIds != null) {
-                allList.filter { it.id in targetProfileIds }
-            } else {
-                allList
-            }
-            test.proxyN = profilesList.size
-            val profiles = ConcurrentLinkedQueue(profilesList)
-            Logs.d("URLTestTrace batch=loaded profiles=${profilesList.size}")
-            repeat(DataStore.connectionTestConcurrent) { workerId ->
-                testJobs.add(launch(Dispatchers.IO) {
-                    val urlTest = UrlTest(targetUrl, service)
-                    while (isActive) {
-                        val profile = profiles.poll() ?: break
-                        profile.status = 0
-                        Logs.d(
-                            "URLTestTrace batch=dispatch worker=$workerId profileId=${profile.id} " +
-                                    "profile=${profile.displayName()} isCurrent=${profile.id == DataStore.currentProfile}"
-                        )
+    fun tcpPingTest(targetProfileIds: Set<Long>? = null) = startLatencyTest(true, targetProfileIds)
 
-                        try {
-                            val result = kotlinx.coroutines.withTimeoutOrNull(urlTest.totalTimeoutMillis(profile)) {
-                                urlTest.doTest(profile)
-                            } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
-                            profile.status = 1
-                            profile.ping = result
-                            profile.error = null
-                            Logs.d("URLTest ${profile.displayName()}: done, ping=${result}ms")
-                        } catch (e: PluginManager.PluginNotFoundException) {
-                            profile.status = 2
-                            profile.error = e.readableMessage
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            profile.status = 3
-                            profile.error = e.readableMessage
-                            Logs.w(
-                                "URLTestTrace batch=result worker=$workerId profileId=${profile.id} " +
-                                        "profile=${profile.displayName()} failed error=${e.readableMessage}"
-                            )
-                        }
-
-                        if (!isActive) break
-                        try {
-                            SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
-                            DataStore.recordProfileTestTimestamp(profile.id)
-                            if (profile.id == DataStore.selectedProxy) {
-                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
-                            }
-                            ProfileManager.postUpdate(profile, false)
-                        } catch (e: Exception) {
-                            Logs.w(e)
-                        }
-
-                        test.update(profile)
-                    }
-                })
-            }
-
-            testJobs.joinAll()
-            Logs.d("URLTestTrace batch=finished profiles=${profilesList.size}")
-
-            runOnMainDispatcher {
-                test.cancel()
-            }
+    private fun startLatencyTest(
+        tcp: Boolean,
+        ids: Set<Long>?,
+        retryGroup: Long? = null,
+        retryScope: String? = null,
+        retryUrl: String? = null,
+    ) {
+        if (DataStore.runningTest || view == null || !isAdded) return
+        val keepExpanded = retryGroup != null && activeLatencyTest?.isExpanded == true
+        activeLatencyTest?.detach()
+        val group = adapter.groupList.getOrNull(groupPager.currentItem) ?: DataStore.currentGroup()
+        val groupId = retryGroup ?: group.id
+        val all = groupId == ALL_GROUPS_SENTINEL_ID
+        val name = if (all) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
+        val scope = retryScope ?: if (ids == null) name else "$name (${ids.size})"
+        val url = when {
+            tcp -> null
+            retryUrl != null -> retryUrl
+            all -> DataStore.connectionTestURL
+            else -> DataStore.groupUrlTestUrl(groupId)
         }
-        test.cancel = { test.finish(mainJob, dialog) }
-        test.minimize = {
-            test.dialogStatus.set(1)
-            test.notification = ConnectionTestNotification(
-                dialog.context,
-                "[$displayName] ${getString(R.string.connection_test)}"
-            )
-            dialog.hide()
-            test.scheduleSort()
-        }
+        val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
+        activeLatencyTest = test
+        test.start()
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
-    fun tcpPingTest(targetProfileIds: Set<Long>? = null) {
-        if (DataStore.runningTest) return else DataStore.runningTest = true
-        val isAll = isCurrentAllGroups()
-        val group = DataStore.currentGroup()
-        val test = TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)
-        val dialog = test.builder.show()
-        val testJobs = mutableListOf<Job>()
-        val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
-        val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
-        Logs.d("TcpPingTrace batch=start isAll=$isAll groupId=${group.id} group=${group.name} targetProfiles=${targetProfileIds?.size}")
-        val tcpPing = io.nekohasekai.sagernet.bg.proto.TcpPing()
+    private val profileAccess = Mutex()
 
-        val mainJob = runOnDefaultDispatcher {
-            val allList = if (isAll) {
-                SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-            } else {
-                if (DataStore.isGroupDisabled(group.id)) emptyList() else SagerDatabase.proxyDao.getByGroup(group.id)
+    private fun selectNode(id: Long, toggleIfSelected: Boolean) {
+        runOnDefaultDispatcher {
+            profileAccess.withLock {
+                val previous = DataStore.selectedProxy
+                if (id != previous) {
+                    DataStore.selectedProxy = id
+                    onMainDispatcher { updateSelectedProxySnapshot(id) }
+                    ProfileManager.postUpdate(previous, noTraffic = true)
+                    if (DataStore.serviceState != BaseService.State.Stopped) scheduleSwitchProfile(id)
+                } else if (toggleIfSelected && SagerNet.isTv) {
+                    if (DataStore.serviceState.started) SagerNet.stopService() else SagerNet.startService()
+                }
             }
-            val profilesList = if (targetProfileIds != null) {
-                allList.filter { it.id in targetProfileIds }
-            } else {
-                allList
-            }
-            test.proxyN = profilesList.size
-            val profiles = ConcurrentLinkedQueue(profilesList)
-            repeat(DataStore.connectionTestConcurrent) { workerId ->
-                testJobs.add(launch(Dispatchers.IO) {
-                    while (isActive) {
-                        val profile = profiles.poll() ?: break
-                        profile.status = 0
-                        try {
-                            val result = tcpPing.doTest(profile)
-                            profile.status = 1
-                            profile.ping = result
-                            profile.error = null
-                            Logs.d("TcpPing ${profile.displayName()}: done, ping=${result}ms")
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            profile.status = 3
-                            profile.ping = 0
-                            profile.error = e.readableMessage
-                            Logs.w("TcpPing ${profile.displayName()} failed error=${e.readableMessage}")
-                        }
-
-                        if (!isActive) break
-                        try {
-                            SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error)
-                            DataStore.recordProfileTestTimestamp(profile.id)
-                            if (profile.id == DataStore.selectedProxy) {
-                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
-                            }
-                            ProfileManager.postUpdate(profile, false)
-                        } catch (e: Exception) {
-                            Logs.w(e)
-                        }
-
-                        test.update(profile)
-                    }
-                })
-            }
-
-            testJobs.joinAll()
-            Logs.d("TcpPingTrace batch=finished profiles=${profilesList.size}")
-
-            runOnMainDispatcher {
-                test.cancel()
-            }
-        }
-        test.cancel = { test.finish(mainJob, dialog) }
-        test.minimize = {
-            test.dialogStatus.set(1)
-            test.notification = ConnectionTestNotification(
-                dialog.context,
-                "[$displayName] TCP Ping"
-            )
-            dialog.hide()
-            test.scheduleSort()
         }
     }
 
@@ -6118,8 +6054,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             return with(configurationListView) {
                 !hasActiveTouch && !isFastScrolling && !isComputingLayout &&
                     scrollState == RecyclerView.SCROLL_STATE_IDLE &&
-                    (!isShown || !isResumed || hasWindowFocus() ||
-                        parent.activeLatencyTest?.dialogStatus?.get() == 0)
+                    (!isShown || !isResumed || hasWindowFocus())
             }
         }
 
@@ -7013,7 +6948,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return true
             }
 
-            fun reloadProfiles(afterLatencyTest: Boolean = false) {
+            fun reloadProfiles(afterLatencyTest: Boolean = false, sortOnceByDelay: Boolean = false) {
                 if (!::proxyGroup.isInitialized) return
                 hasTriggeredLoad = true
                 val generation = reloadGeneration.incrementAndGet()
@@ -7050,7 +6985,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     val currentOrder = if (isAll) DataStore.allGroupsOrder else groupSnapshot.order
                     cachedGroupOrder = currentOrder
-                    when (currentOrder) {
+                    when (if (sortOnceByDelay) GroupOrder.BY_DELAY else currentOrder) {
                         GroupOrder.ORIGIN -> {
                             newProfiles = if (isAll) {
                                 newProfiles.sortedBy { it.id }
@@ -7106,7 +7041,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
 
                     var selectedProfileIndex = -1
-                    if (shouldScrollToSelected) {
+                    if (shouldScrollToSelected && !sortOnceByDelay) {
                         if (isMultiSelect) {
                             if (firstMultiSelected != null) {
                                 selectedProfileIndex = newProfileIds.indexOf(firstMultiSelected)
@@ -7195,7 +7130,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         }
 
-        val profileAccess = Mutex()
         val reloadAccess = Mutex()
 
         inner class ConfigurationHolder(val view: View) : RecyclerView.ViewHolder(view),
@@ -7472,32 +7406,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
 
             private fun selectProfile(proxyEntity: ProxyEntity) {
-                val pf = parentFragment as? ConfigurationFragment ?: return
-                runOnDefaultDispatcher {
-                    var update: Boolean
-                    var lastSelected: Long
-                    profileAccess.withLock {
-                        update = DataStore.selectedProxy != proxyEntity.id
-                        lastSelected = DataStore.selectedProxy
-                        DataStore.selectedProxy = proxyEntity.id
-                        onMainDispatcher {
-                            pf.updateSelectedProxySnapshot(proxyEntity.id)
-                        }
-                    }
-
-                    if (update) {
-                        ProfileManager.postUpdate(lastSelected, noTraffic = true)
-                        if (DataStore.serviceState != BaseService.State.Stopped) {
-                            pf.scheduleSwitchProfile(proxyEntity.id)
-                        }
-                    } else if (SagerNet.isTv) {
-                        if (DataStore.serviceState.started) {
-                            SagerNet.stopService()
-                        } else {
-                            SagerNet.startService()
-                        }
-                    }
-                }
+                (parentFragment as? ConfigurationFragment)?.selectNode(proxyEntity.id, true)
             }
 
             private fun removeProfile(proxyEntity: ProxyEntity) {

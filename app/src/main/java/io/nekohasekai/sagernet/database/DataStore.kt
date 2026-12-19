@@ -487,6 +487,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
             configurationStore.putString(Key.TUN_IMPLEMENTATION, TunImplementation.SING_TUN.toString())
         }
     var profileTrafficStatistics by configurationStore.boolean(Key.PROFILE_TRAFFIC_STATISTICS) { true }
+    var trafficHistoryEnabled by configurationStore.boolean(Key.TRAFFIC_HISTORY) { true }
+    var activeConnectionStatsEnabled by configurationStore.boolean(Key.ACTIVE_CONNECTION_STATS) { true }
 
     var yacdURL by configurationStore.string("yacdURL") { "http://127.0.0.1:9090/ui" }
     var customDashboardListJson by configurationStore.string("customDashboardListJson") { "" }

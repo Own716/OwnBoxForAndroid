@@ -167,6 +167,9 @@ object BackupCodec {
         Key.MIXED_PORT to DataStore.mixedPort.toString(),
         Key.ALLOW_ACCESS to DataStore.allowAccess,
         Key.SPEED_INTERVAL to DataStore.speedInterval.toString(),
+        Key.PROFILE_TRAFFIC_STATISTICS to DataStore.profileTrafficStatistics,
+        Key.TRAFFIC_HISTORY to DataStore.trafficHistoryEnabled,
+        Key.ACTIVE_CONNECTION_STATS to DataStore.activeConnectionStatsEnabled,
         Key.SHOW_DIRECT_SPEED to DataStore.showDirectSpeed,
         Key.SHOW_LANDING_IP to DataStore.showLandingIp,
     )

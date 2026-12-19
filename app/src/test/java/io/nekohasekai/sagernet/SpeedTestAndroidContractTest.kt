@@ -37,7 +37,7 @@ class SpeedTestAndroidContractTest {
             .substringBefore("private fun formatSpeedTestSnapshot")
         val formatter = source
             .substringAfter("private fun formatSpeedTestSnapshot")
-            .substringBefore("inner class TestDialog")
+            .substringBefore("private var activeLatencyTest:")
         assertTrue(source.contains("confirmSpeedTest()"))
         assertTrue(source.contains("sessionFactory = ::AndroidSpeedTestSession"))
         assertTrue(lifecycle.contains("speedTestRunner?.cancel()"))
@@ -250,27 +250,34 @@ class SpeedTestAndroidContractTest {
     @Test
     fun urlTestQueueResultClearingAndRecoverableHidingRemainWired() {
         val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
-        val urlTest = fragment
+        val entry = fragment
             .substringAfter("fun urlTest(targetProfileIds:")
             .substringBefore("inner class GroupPagerAdapter")
+        val batch = fragment.substringAfter("inner class LatencyTest(").substringBefore("fun urlTestSingle(")
         val actions = fragment
             .substringAfter("R.id.action_connection_test_clear_results ->")
             .substringBefore("R.id.action_remove_duplicate ->")
 
-        assertTrue(urlTest.contains("repeat(DataStore.connectionTestConcurrent)"))
-        assertTrue(urlTest.contains("val urlTest = UrlTest(targetUrl, service)"))
-        assertTrue(urlTest.contains("profile.ping = result"))
-        assertTrue(urlTest.contains("ProfileManager.postUpdate(profile, false)"))
-        val testDialog = fragment.substringAfter("inner class TestDialog(").substringBefore("fun urlTestSingle(")
-        for (batch in listOf(urlTest.substringBefore("fun tcpPingTest("), urlTest.substringAfter("fun tcpPingTest("))) {
-            assertTrue(batch.contains("TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)"))
-            assertTrue(batch.contains("test.update(profile)"))
-            assertTrue(batch.contains("test.scheduleSort()"))
-            assertTrue(batch.contains("test.finish(mainJob, dialog)"))
-        }
-        assertTrue(testDialog.contains("page.proxyGroup.id == groupId"))
-        assertTrue(testDialog.contains("reloadProfiles(afterLatencyTest = true)"))
-        assertTrue(testDialog.contains("DataStore.runningTest = false"))
+        assertTrue(entry.contains("startLatencyTest(false, targetProfileIds)"))
+        assertTrue(entry.contains("startLatencyTest(true, targetProfileIds)"))
+        assertTrue(entry.contains("val groupId = retryGroup ?: group.id"))
+        assertTrue(batch.contains("val concurrency = DataStore.connectionTestConcurrent"))
+        assertTrue(batch.contains("repeat(minOf(concurrency, candidates.size))"))
+        assertTrue(batch.contains("UrlTest(targetUrl, service)"))
+        assertTrue(batch.contains("test.doTest(profile)"))
+        assertTrue(batch.contains("updatePingResult(profile.id, profile.status, profile.ping, profile.error)"))
+        assertTrue(batch.contains("ProfileManager.postUpdate(profile, false)"))
+        assertTrue(batch.contains("order.record(profile.id, profile.status, profile.ping)"))
+        assertTrue(batch.contains("scheduleSort()"))
+        assertTrue(batch.contains("page.proxyGroup.id == groupId"))
+        assertTrue(batch.contains("reloadProfiles(afterLatencyTest = true)"))
+        assertTrue(batch.contains("DataStore.runningTest = false"))
+        assertTrue(batch.contains("startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)"))
+        val sort = batch.substringAfter("LatencyPanel.Action.SORT ->").substringBefore("fun start()")
+        assertTrue(sort.contains("sortOnceByDelay = true"))
+        assertFalse(sort.contains("dismiss("))
+        assertFalse(sort.contains("order = GroupOrder"))
+        assertFalse(batch.substringAfter("LatencyPanel.Action.FASTEST ->").substringBefore("LatencyPanel.Action.SORT ->").contains("dismiss("))
 
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
@@ -306,12 +313,14 @@ class SpeedTestAndroidContractTest {
         }
 
         // Tests must read the full group even when the list currently hides every row.
-        val queue = urlTest.substringBefore("test.proxyN =")
-        assertTrue(queue.contains("SagerDatabase.proxyDao.getByGroup(group.id)"))
+        val queue = batch.substringAfter("val candidates =").substringBefore("stats.total =")
+        assertTrue(queue.contains("SagerDatabase.proxyDao.getByGroup(groupId)"))
         assertTrue(queue.contains("SagerDatabase.proxyDao.getAll()"))
         assertFalse(queue.contains("manuallyHiddenIds"))
         assertFalse(queue.contains("hideUnavailableProfiles"))
-        assertTrue(testDialog.indexOf("mainJob.join()") in 0 until testDialog.indexOf("DataStore.restoreTestResults()"))
+        // Structured children finish before the finally block reconciles hidden nodes.
+        assertTrue(batch.indexOf("kotlinx.coroutines.coroutineScope {") in 0 until batch.indexOf("} finally {"))
+        assertTrue(batch.indexOf("} finally {") in 0 until batch.indexOf("DataStore.restoreTestResults()"))
         val reload = fragment.substringAfter("fun reloadProfiles(afterLatencyTest:")
         assertTrue(reload.contains("DataStore.hideUnavailableProfiles"))
         assertTrue(reload.contains("DataStore.manuallyHiddenIds()"))

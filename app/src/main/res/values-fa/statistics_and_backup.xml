@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statistics_recording">آمار و ثبت داده‌ها</string>
+    <string name="node_totals_summary">حجم ارسال و دریافت هر گره را ثبت می‌کند. با خاموش کردن، مقادیر قبلی حفظ می‌شوند.</string>
+    <string name="traffic_history_title">تاریخچهٔ ترافیک</string>
+    <string name="traffic_history_summary">ترافیک روزانه و مصرف هر نشست، گره و برنامه ثبت می‌شود. با خاموش کردن، تاریخچه و سرعت لحظه‌ای حفظ می‌شوند.</string>
+    <string name="active_connection_stats_title">آمار اتصال‌های فعال</string>
+    <string name="active_connection_stats_summary">تعداد اتصال‌ها را برای نمودار زنده ثبت می‌کند. در حالت خاموش نیز فهرست اتصال‌ها در دسترس است.</string>
+    <string name="webdav_redirect_error">تغییر مسیر WebDAV پشتیبانی نمی‌شود (HTTP %1$d). نشانی نهایی پوشهٔ WebDAV را وارد کنید.</string>
+</resources>

@@ -1345,13 +1345,13 @@ func (b *BoxInstance) CloseAllConnections() {
 	b.trafficManager.CloseAllConnections()
 }
 
-func (b *BoxInstance) ClearClosedConnections() {
+func (b *BoxInstance) ClearClosedConnections(keepTraffic bool) {
 	if b == nil || b.trafficManager == nil {
 		return
 	}
-	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
-	b.appTrafficMu.Unlock()
+	if keepTraffic {
+		b.SampleConnections(true, false)
+	}
 	b.trafficManager.Clear()
 }
 
@@ -1398,29 +1398,29 @@ func (b *BoxInstance) GetCoreMemoryBytes() int64 {
 	return int64(ms.HeapInuse + ms.StackInuse)
 }
 
-func (b *BoxInstance) GetActiveConnectionCount() int32 {
-	if b == nil || b.trafficManager == nil {
-		return 0
+// SampleConnections shares the active snapshot. A count-only request never
+// copies closed connections or allocates per-application accounting state.
+func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
+	if b == nil || b.trafficManager == nil || (!history && !countActive) {
+		return -1
 	}
-	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
-	b.appTrafficMu.Unlock()
-
-	var count int32
-	for _, m := range b.trafficManager.Connections() {
-		if m == nil || m.OutboundType == constant.TypeDNS {
-			continue
-		}
-		count++
-	}
-	return count
-}
-
-func (b *BoxInstance) collectAppTrafficDeltasLocked() {
-	if b == nil || b.trafficManager == nil {
-		return
+	if history {
+		b.appTrafficMu.Lock()
+		defer b.appTrafficMu.Unlock()
 	}
 	conns := b.trafficManager.Connections()
+	var count int32 = -1
+	if countActive {
+		count = 0
+	}
+	if !history {
+		for _, m := range conns {
+			if m != nil && m.OutboundType != constant.TypeDNS {
+				count++
+			}
+		}
+		return count
+	}
 	closedConns := b.trafficManager.ClosedConnections()
 
 	if b.appConnSeen == nil {
@@ -1506,6 +1506,9 @@ func (b *BoxInstance) collectAppTrafficDeltasLocked() {
 	}
 
 	for _, m := range conns {
+		if countActive && m != nil && m.OutboundType != constant.TypeDNS {
+			count++
+		}
 		processConn(m)
 	}
 	for _, m := range closedConns {
@@ -1517,14 +1520,19 @@ func (b *BoxInstance) collectAppTrafficDeltasLocked() {
 			delete(b.appConnSeen, id)
 		}
 	}
+	return count
 }
 
-func (b *BoxInstance) DrainAppTrafficDeltaJSON() string {
+// A periodic drain immediately follows SampleConnections. On-demand reads
+// and the final flush must still collect any outstanding bytes first.
+func (b *BoxInstance) DrainAppTrafficDeltaJSON(refresh bool) string {
 	if b == nil || b.trafficManager == nil {
 		return ""
 	}
+	if refresh {
+		b.SampleConnections(true, false)
+	}
 	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
 	if len(b.appPending) == 0 {
 		b.appTrafficMu.Unlock()
 		return ""

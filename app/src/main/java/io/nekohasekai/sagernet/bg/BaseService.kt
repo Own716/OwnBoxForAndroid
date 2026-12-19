@@ -496,7 +496,7 @@ class BaseService {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
             val box = currentData.proxy?.box ?: return
-            runCatching { box.clearClosedConnections() }
+            runCatching { box.clearClosedConnections(currentData.proxy?.looper?.recordHistory == true) }
         }
 
         override fun queryActiveDnsJson(paramsJson: String): String {
@@ -623,8 +623,10 @@ class BaseService {
         private fun drainActiveBoxAppTraffic() {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
-            currentData.proxy?.box?.let { box ->
-                runCatching { box.drainAppTrafficDeltaJSON() }.getOrNull()?.let { json ->
+            val proxy = currentData.proxy ?: return
+            if (proxy.looper?.recordHistory != true) return
+            proxy.box.let { box ->
+                runCatching { box.drainAppTrafficDeltaJSON(true) }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
                 runCatching { box.consumeToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->

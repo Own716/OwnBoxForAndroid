@@ -86,13 +86,44 @@ internal object WebdavBackupPaths {
         return httpUrl
     }
 
-    fun buildHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    // Some DAV servers enforce a trailing slash on collections. Keep the exact
+    // request method and credentials, and never replay a write at a new path.
+    fun directoryRedirect(current: HttpUrl, location: String?): HttpUrl? {
+        val next = location?.let { current.resolve(it) } ?: return null
+        if (next.scheme != current.scheme || next.host != current.host || next.port != current.port ||
+            next.username.isNotEmpty() || next.password.isNotEmpty() || next.fragment != null ||
+            next.encodedQuery != current.encodedQuery) return null
+        val path = current.encodedPath
+        return next.takeIf {
+            if (path.endsWith('/')) path != "/" && it.encodedPath == path.dropLast(1)
+            else it.encodedPath == "$path/"
+        }
+    }
+
+    fun buildHttpClient(redirectError: (Int) -> String = { "Check the WebDAV directory URL (HTTP $it)" }): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val response = chain.proceed(request)
+            if (response.code !in 300..399) return@addInterceptor response
+            val target = if (request.method in setOf("PROPFIND", "MKCOL") &&
+                response.code in setOf(301, 302, 307, 308)) {
+                directoryRedirect(request.url, response.header("Location"))
+            } else null
+            response.close()
+            if (target == null) throw java.io.IOException(redirectError(response.code))
+            val retry = chain.proceed(request.newBuilder().url(target).build())
+            if (retry.code in 300..399) {
+                retry.close()
+                throw java.io.IOException(redirectError(retry.code))
+            }
+            retry
+        }
         .build()
 
     fun readBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
@@ -353,7 +384,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     zip = true
                 )
                 
-                val client = WebdavBackupPaths.buildHttpClient()
+                val client = WebdavBackupPaths.buildHttpClient { activity.getString(R.string.webdav_redirect_error, it) }
 
                 // 规范化并校验 URL（非内网地址强制 HTTPS）
                 val httpsMsg = (context ?: app).getString(R.string.webdav_https_required)
@@ -496,7 +527,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         val activity = requireActivity()
         restoreJob = runOnDefaultDispatcher {
             try {
-                val client = WebdavBackupPaths.buildHttpClient()
+                val client = WebdavBackupPaths.buildHttpClient { activity.getString(R.string.webdav_redirect_error, it) }
                 val httpsMsg = (context ?: app).getString(R.string.webdav_https_required)
                 val baseHttpUrl = WebdavBackupPaths.validateServerUrl(
                     DataStore.webdavServer ?: "",

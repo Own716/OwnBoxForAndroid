@@ -80,13 +80,19 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        val profileTrafficStatistics =
-            findPreference<SwitchPreferenceCompat>(Key.PROFILE_TRAFFIC_STATISTICS)
+        val statsSettings = listOf(Key.PROFILE_TRAFFIC_STATISTICS, Key.TRAFFIC_HISTORY, Key.ACTIVE_CONNECTION_STATS)
+            .mapNotNull { findPreference<SwitchPreferenceCompat>(it) }
+        statsSettings.forEach { pref ->
+            pref.setOnPreferenceChangeListener { _, _ ->
+                needReload()
+                true
+            }
+        }
         val speedInterval = findPreference<SimpleMenuPreference>(Key.SPEED_INTERVAL)
-        if (profileTrafficStatistics != null && speedInterval != null) {
-            profileTrafficStatistics.isEnabled = speedInterval.value.toString() != "0"
+        if (speedInterval != null) {
+            statsSettings.forEach { it.isEnabled = speedInterval.value.toString() != "0" }
             speedInterval.setOnPreferenceChangeListener { _, newValue ->
-                profileTrafficStatistics.isEnabled = newValue.toString() != "0"
+                statsSettings.forEach { it.isEnabled = newValue.toString() != "0" }
                 needReload()
                 true
             }

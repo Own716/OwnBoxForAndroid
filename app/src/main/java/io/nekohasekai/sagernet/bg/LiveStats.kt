@@ -87,7 +87,7 @@ object LiveStatsRecorder {
 
     /** Record one tick of the running core; rates are in bytes/sec. */
     @Synchronized
-    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?) {
+    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?, activeConns: Int) {
         val now = SystemClock.elapsedRealtime()
         val cpuMs = Process.getElapsedCpuTime()
         val wall = now - lastTick
@@ -98,7 +98,6 @@ object LiveStatsRecorder {
         if (gap) return
 
         val memBytes = box?.let { runCatching { it.getCoreMemoryBytes() }.getOrNull() } ?: 0L
-        val activeConns = box?.let { runCatching { it.getActiveConnectionCount() }.getOrNull() } ?: -1
 
         point[LiveStatsBatch.PROXY_DOWN] = proxyDown.toFloat()
         point[LiveStatsBatch.PROXY_UP] = proxyUp.toFloat()

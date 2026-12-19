@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statistics_recording">통계 및 기록</string>
+    <string name="node_totals_summary">노드 카드에 업로드 및 다운로드 누적량을 기록합니다. 꺼도 기존 값은 유지됩니다.</string>
+    <string name="traffic_history_title">트래픽 기록</string>
+    <string name="traffic_history_summary">세션, 일별, 노드별, 앱별 트래픽을 기록합니다. 꺼도 기존 기록과 실시간 속도는 유지됩니다.</string>
+    <string name="active_connection_stats_title">활성 연결 통계</string>
+    <string name="active_connection_stats_summary">실시간 그래프에 연결 수를 기록합니다. 꺼도 연결 목록을 볼 수 있습니다.</string>
+    <string name="webdav_redirect_error">지원하지 않는 WebDAV 리디렉션입니다(HTTP %1$d). 최종 WebDAV 디렉터리 주소를 입력하세요.</string>
+</resources>

@@ -126,6 +126,8 @@ object Key {
 
     const val TUN_IMPLEMENTATION = "tunImplementation"
     const val PROFILE_TRAFFIC_STATISTICS = "profileTrafficStatistics"
+    const val TRAFFIC_HISTORY = "trafficHistoryEnabled"
+    const val ACTIVE_CONNECTION_STATS = "activeConnectionStatsEnabled"
 
     const val PROFILE_DIRTY = "profileDirty"
     const val PROFILE_ID = "profileId"

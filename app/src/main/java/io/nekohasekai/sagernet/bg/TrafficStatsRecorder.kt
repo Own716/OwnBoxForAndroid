@@ -206,6 +206,9 @@ object TrafficStatsRecorder {
             val now = System.currentTimeMillis()
             if (!force && now - lastFlushMs < FLUSH_INTERVAL_MS) return
             lastFlushMs = now
+            if (pendingDaily.isEmpty && pendingProfiles.isEmpty() && pendingApps.isEmpty() &&
+                pendingHosts.isEmpty() && pendingRules.isEmpty() && pendingHours.isEmpty() &&
+                lastPruneDay == pendingDay) return
 
             snapshotDay = pendingDay
             daily = pendingDaily

@@ -180,12 +180,6 @@
             app:title="@string/speed_interval"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:icon="@drawable/solar_database_linear"
-            app:key="profileTrafficStatistics"
-            app:summary="@string/profile_traffic_statistics_summary"
-            app:title="@string/profile_traffic_statistics" />
-        <SwitchPreferenceCompat
             app:icon="@drawable/solar_tag_horizontal_linear"
             app:key="showGroupInNotification"
             app:title="@string/show_group_in_notification" />
@@ -201,6 +195,27 @@
             app:key="notificationPermission"
             app:persistent="false"
             app:title="@string/notification_permission" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/statistics_recording">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_database_linear"
+            app:key="profileTrafficStatistics"
+            app:summary="@string/node_totals_summary"
+            app:title="@string/profile_traffic_statistics" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_pie_chart_2_linear"
+            app:key="trafficHistoryEnabled"
+            app:summary="@string/traffic_history_summary"
+            app:title="@string/traffic_history_title" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_chart_2_linear"
+            app:key="activeConnectionStatsEnabled"
+            app:summary="@string/active_connection_stats_summary"
+            app:title="@string/active_connection_stats_title" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_misc">

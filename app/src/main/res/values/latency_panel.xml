@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="latency_panel_progress">%1$d/%2$d tested · %3$d passed</string>
+    <string name="latency_panel_done">%1$s · %2$d/%3$d passed</string>
+    <string name="latency_panel_seconds">%1$d s</string>
+    <string name="latency_panel_quickest">Best %1$d ms</string>
+    <string name="latency_panel_success">Passed</string>
+    <string name="latency_panel_failure">Failed</string>
+    <string name="latency_panel_remaining">Remaining</string>
+    <string name="latency_panel_skipped">Skipped</string>
+    <string name="latency_panel_empty">No eligible nodes</string>
+    <string name="latency_panel_background">Run in background</string>
+    <string name="latency_panel_retry">Retry failed (%1$d)</string>
+    <string name="latency_panel_fastest">Select fastest</string>
+    <string name="latency_panel_sort">Sort by latency</string>
+    <string name="latency_panel_chart">Latency distribution</string>
+    <string name="latency_panel_median">Median %1$d ms</string>
+    <string name="latency_panel_top">Fastest 3</string>
+    <string name="latency_panel_errors">Failures</string>
+    <string name="latency_panel_timeout">Timeout</string>
+    <string name="latency_panel_dns">DNS</string>
+    <string name="latency_panel_refused">Refused</string>
+    <string name="latency_panel_other">Other</string>
+    <string name="latency_panel_expand">Show test summary</string>
+    <string name="latency_panel_collapse">Collapse test summary</string>
+    <string name="latency_panel_rate">%1$d%% passed</string>
+    <string name="latency_panel_unavailable">Node is no longer available</string>
+    <string name="latency_panel_failed">Test interrupted. Please try again.</string>
+    <string name="latency_panel_retry_scope">Retry · %1$s</string>
+    <string name="latency_panel_range_low">≤100 ms</string>
+    <string name="latency_panel_range_mid">101–300 ms</string>
+    <string name="latency_panel_range_high">>300 ms</string>
+    <string name="latency_panel_under_second">&lt;1 s</string>
+</resources>

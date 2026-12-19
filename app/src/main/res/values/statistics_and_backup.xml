@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statistics_recording">Statistics and recording</string>
+    <string name="node_totals_summary">Accumulate uploads and downloads on node cards. Existing totals are kept when off.</string>
+    <string name="traffic_history_title">Traffic history</string>
+    <string name="traffic_history_summary">Record session, daily, node and app traffic. Turning this off keeps history and live speeds.</string>
+    <string name="active_connection_stats_title">Active connection statistics</string>
+    <string name="active_connection_stats_summary">Sample connection counts for live charts. You can still view connections on demand when off.</string>
+    <string name="webdav_redirect_error">Unsupported WebDAV redirect (HTTP %1$d). Enter the final WebDAV directory URL.</string>
+</resources>

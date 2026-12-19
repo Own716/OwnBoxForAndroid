@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statistics_recording">统计与记录</string>
+    <string name="node_totals_summary">累计节点卡片上的上传和下载流量。关闭后保留已有数据。</string>
+    <string name="traffic_history_title">流量历史统计</string>
+    <string name="traffic_history_summary">记录会话、每日、节点和应用流量。关闭后保留历史，不影响实时网速。</string>
+    <string name="active_connection_stats_title">活跃连接统计</string>
+    <string name="active_connection_stats_summary">为实时图表采集连接数。关闭后仍可按需查看分流连接。</string>
+    <string name="webdav_redirect_error">WebDAV 返回了不兼容的重定向（HTTP %1$d），请填写最终的 WebDAV 目录地址。</string>
+</resources>

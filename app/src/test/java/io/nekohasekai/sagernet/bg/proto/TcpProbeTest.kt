@@ -98,10 +98,15 @@ class TcpProbeTest {
     @Test fun tcpActionHasNoOtherTestOrLatencyBadge() {
         val root = File("src/main/java/io/nekohasekai/sagernet")
         val ui = root.resolve("ui/ConfigurationFragment.kt").readText()
-        val batch = ui.substringAfter("fun tcpPingTest(").substringBefore("inner class GroupPagerAdapter")
-        val sources = listOf(batch, root.resolve("bg/proto/TcpPing.kt").readText(),
+        val entry = ui.substringAfter("fun tcpPingTest(").substringBefore("private fun startLatencyTest(")
+        val batch = ui.substringAfter("inner class LatencyTest(").substringBefore("fun urlTestSingle(")
+        val tcpBranch = batch.substringAfter("profile.ping = if (ping != null)").substringBefore("else {")
+        val sources = listOf(entry, tcpBranch, root.resolve("bg/proto/TcpPing.kt").readText(),
             root.resolve("bg/proto/TcpProbe.kt").readText())
-        assertTrue(batch.contains("tcpPing.doTest(profile)"))
+        assertTrue(entry.contains("startLatencyTest(true, targetProfileIds)"))
+        assertTrue(batch.contains("val ping = if (tcp) io.nekohasekai.sagernet.bg.proto.TcpPing() else null"))
+        assertTrue(batch.contains("val urlTest = if (tcp) null else UrlTest("))
+        assertTrue(tcpBranch.contains("ping.doTest(profile)"))
         assertTrue(batch.contains("profile.ping = 0"))
         assertTrue(sources.none { it.contains("urltest", ignoreCase = true) || it.contains("TestInstance(") })
         assertTrue(!ui.contains("· URL") && !ui.contains("LatencyHistory"))

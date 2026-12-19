@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="latency_panel_progress">已测 %1$d/%2$d · 成功 %3$d</string>
+    <string name="latency_panel_done">%1$s · 成功 %2$d/%3$d</string>
+    <string name="latency_panel_seconds">%1$d 秒</string>
+    <string name="latency_panel_quickest">最快 %1$d ms</string>
+    <string name="latency_panel_success">成功</string>
+    <string name="latency_panel_failure">失败</string>
+    <string name="latency_panel_remaining">剩余</string>
+    <string name="latency_panel_skipped">已跳过</string>
+    <string name="latency_panel_empty">没有可测试的节点</string>
+    <string name="latency_panel_background">转到后台</string>
+    <string name="latency_panel_retry">重试失败 (%1$d)</string>
+    <string name="latency_panel_fastest">选择最快的</string>
+    <string name="latency_panel_sort">按延迟排序</string>
+    <string name="latency_panel_chart">延迟分布</string>
+    <string name="latency_panel_median">中位数 %1$d ms</string>
+    <string name="latency_panel_top">最快节点</string>
+    <string name="latency_panel_errors">失败原因</string>
+    <string name="latency_panel_timeout">超时</string>
+    <string name="latency_panel_dns">DNS 解析失败</string>
+    <string name="latency_panel_refused">连接被拒绝</string>
+    <string name="latency_panel_other">其他</string>
+    <string name="latency_panel_expand">展开测试摘要</string>
+    <string name="latency_panel_collapse">收起测试摘要</string>
+    <string name="latency_panel_rate">成功率 %1$d%%</string>
+    <string name="latency_panel_unavailable">节点已被移除或所在分组已停用</string>
+    <string name="latency_panel_failed">测试中断，请重试</string>
+    <string name="latency_panel_retry_scope">重试 · %1$s</string>
+    <string name="latency_panel_range_low">≤100 ms</string>
+    <string name="latency_panel_range_mid">101–300 ms</string>
+    <string name="latency_panel_range_high">>300 ms</string>
+    <string name="latency_panel_under_second">不到 1 秒</string>
+</resources>
