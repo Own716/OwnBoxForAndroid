@@ -626,6 +626,7 @@ object SmoothMotion {
             for (i in 0 until childCount) {
                 getChildAt(i).translationY = overscrollOffsetPx
             }
+            io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.onOverscrollChanged(this)
             invalidate()
         }
 

@@ -5,9 +5,11 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.SystemClock
@@ -18,6 +20,7 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.MaterialColors
 import io.nekohasekai.sagernet.R
@@ -67,8 +70,10 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private class MarkerItem {
+        var kind = 0
         var x = 0f
         var text = ""
+        var lines: List<String> = emptyList()
         var hasFlag = false
         val flag = RectF()
     }
@@ -82,7 +87,15 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         var width = 0f
     }
 
-    private class CardLine(val kind: Int, val row: Int, val focus: Boolean, val text: String, val values: Int)
+    private class CardLine(
+        val kind: Int,
+        val row: Int,
+        val focus: Boolean,
+        val text: String,
+        val values: Int,
+        val markerKind: Int = -1,
+        val noteFirst: Boolean = false,
+    )
 
     companion object {
         /** A newer point than this is the current one: the window ends at it rather than now. */
@@ -194,7 +207,10 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
 
         private fun surfaceOf(context: Context): Int =
-            ColorUtils.setAlphaComponent(MaterialColors.getColor(context, R.attr.colorSurface, Color.WHITE), 255)
+            ColorUtils.setAlphaComponent(ContextCompat.getColor(context, R.color.panel_surface), 255)
+
+        private fun groundOf(context: Context): Int =
+            ColorUtils.setAlphaComponent(ContextCompat.getColor(context, R.color.panel_ground), 255)
 
         /** The theme's primary when it has a hue (the white and black themes do not), else the desktop blue. */
         fun proxyColor(context: Context): Int {
@@ -202,12 +218,21 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             val hsl = FloatArray(3)
             ColorUtils.colorToHSL(primary, hsl)
             val chromatic = hsl[1] >= 0.3f && hsl[2] in 0.2f..0.8f
-            return separate(if (chromatic) primary else SERIES_BLUE, surfaceOf(context), 3.0)
+            return separate(if (chromatic) primary else SERIES_BLUE, groundOf(context), 3.0)
         }
 
-        fun directColor(context: Context): Int = separate(CONTEXT_GREY, surfaceOf(context), 3.0)
+        fun directColor(context: Context): Int = separate(CONTEXT_GREY, groundOf(context), 3.0)
 
-        fun coreColor(context: Context): Int = separate(CORE_GREEN, surfaceOf(context), 3.0)
+        fun coreColor(context: Context): Int = separate(CORE_GREEN, groundOf(context), 3.0)
+
+        fun cpuColor(context: Context): Int =
+            separate(ContextCompat.getColor(context, R.color.panel_teal), groundOf(context), 3.0)
+
+        fun ramColor(context: Context): Int =
+            separate(ContextCompat.getColor(context, R.color.panel_blue), groundOf(context), 3.0)
+
+        fun connectionsColor(context: Context): Int =
+            separate(ContextCompat.getColor(context, R.color.panel_amber), groundOf(context), 3.0)
 
         /** ThemeManager's separate(): walks the lightness away from [surface] until the contrast reaches [target]. */
         private fun separate(color: Int, surface: Int, target: Double): Int {
@@ -250,24 +275,30 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun withAlpha(color: Int, alpha: Int) = ColorUtils.setAlphaComponent(color, alpha)
 
     private val surface = surfaceOf(context)
-    private val ink = MaterialColors.getColor(
-        context, R.attr.colorOnSurface, if (ColorUtils.calculateLuminance(surface) > 0.5) Color.BLACK else Color.WHITE
-    )
-    private val cInk2 = withAlpha(ink, 205)
-    private val cMuted = withAlpha(ink, 150)
-    private val cGrid = withAlpha(ink, 24)
-    private val cAxis = withAlpha(ink, 70)
-    private val cBorder = withAlpha(ink, 60)
-    private val cHairline = withAlpha(ink, 92)
+    private val panelGround = ColorUtils.setAlphaComponent(ContextCompat.getColor(context, R.color.panel_ground), 255)
+    private val panelLine = ContextCompat.getColor(context, R.color.panel_line)
+    private val ink = ContextCompat.getColor(context, R.color.panel_ink)
+    private val cInk2 = withAlpha(ink, 212)
+    private val cMuted = ContextCompat.getColor(context, R.color.panel_muted)
+    private val cGrid = withAlpha(ink, 26)
+    private val cAxis = withAlpha(ink, 64)
+    private val cBorder = panelLine
+    private val cHairline = withAlpha(ink, 96)
     private val cStopped = withAlpha(ink, 10)
-    private val cHatch = withAlpha(ink, 56)
+    private val cHatch = withAlpha(ink, 28)
     private val gridStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = cGrid
-        strokeWidth = dp(0.8f)
+        strokeWidth = dp(0.9f)
         pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
     }
     private val cFocus = withAlpha(ink, 18)
-    private val cLabel = withAlpha(ink, 150)
+    private val cLabel = withAlpha(cMuted, 220)
+    private val panelClipPath = Path()
+    private val washShaders = HashMap<Int, LinearGradient>()
+    private var washShaderTop = Float.NaN
+    private var washShaderBottom = Float.NaN
+    private var washShaderCompact = false
+    private var haloBg = surface
 
     private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private fun textPaint(size: Float, face: Typeface = Typeface.DEFAULT) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -280,8 +311,12 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val pSmall = textPaint(11f)
     private val pSmallMedium = textPaint(11f, medium)
     private val pSmallBold = textPaint(11f, Typeface.DEFAULT_BOLD)
+    private val pFlag = textPaint(10.5f, medium)
     private val pLabel = textPaint(10f)
     private val pTitle = textPaint(14f, Typeface.DEFAULT_BOLD)
+    private val cEventStart = cpuColor(context)
+    private val cEventSwitch = proxyColor(context)
+    private val cEventStop = directColor(context)
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(3f)
@@ -293,11 +328,32 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
-    private val events = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val glowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = dp(5f)
+    }
+    private val ringStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.75f)
+    }
+    private val crosshairV = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
-        color = cHairline
-        pathEffect = DashPathEffect(floatArrayOf(dp(2f), dp(3f)), 0f)
+        color = withAlpha(ink, 112)
+        pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
+    }
+    private val crosshairH = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(0.8f)
+        color = withAlpha(ink, 60)
+        pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
+    }
+    private val eventLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.1f)
+        pathEffect = DashPathEffect(floatArrayOf(dp(2.5f), dp(3f)), 0f)
     }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -305,7 +361,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val flat = Paint().apply { style = Paint.Style.FILL }
-    private val dashUp = DashPathEffect(floatArrayOf(dp(5f), dp(4f)), 0f)
+    private val dashUp = DashPathEffect(floatArrayOf(dp(4f), dp(4.5f)), 0f)
     private val metrics = Paint.FontMetrics()
     private val hairline = dp(1f)
 
@@ -316,9 +372,10 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private val pillH = textHeight(pSmallBold) + dp(4f)
     private val axisH = max(dp(22f), pillH + dp(6f))
-    private val flagH = max(dp(17f), textHeight(pSmall) + dp(3f))
+    private val flagLineH = max(dp(14f), textHeight(pFlag) + dp(1.5f))
     private val cardRowH = max(dp(19f), textHeight(pBase) + dp(3f))
     private val compactRowH = max(dp(16f), textHeight(pSmall) + dp(2f))
+    private val noteRowH = max(dp(16f), textHeight(pSmall) + dp(2f))
     private val messageLineH = max(dp(17f), textHeight(pBase) + dp(1f))
     private val messageTitleH = max(dp(20f), textHeight(pTitle) + dp(3f))
 
@@ -470,6 +527,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val linePath = Path()
     private val fillPath = Path()
     private val markerItems = ArrayList<MarkerItem>()
+    private val placedFlags = ArrayList<RectF>()
     private var markerCount = 0
     private val axisLabels = ArrayList<AxisLabel>()
     private var axisCount = 0
@@ -626,10 +684,19 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun drawFull(canvas: Canvas, series: LiveSeries?) {
         valid = false
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val gutter = min(w * 0.31f, pSmall.measureText("999 MB/s") + dp(10f))
-        plot.set(gutter, max(dp(10f), textHeight(pSmall) / 2), w - dp(8f), h - axisH)
+        haloBg = if (background != null) panelGround else surface
+        val padL = paddingLeft.toFloat()
+        val padT = paddingTop.toFloat()
+        val padR = paddingRight.toFloat()
+        val padB = paddingBottom.toFloat()
+        val innerW = (width - padL - padR).coerceAtLeast(0f)
+        val gutter = min(innerW * 0.31f, pSmall.measureText("999 MB/s") + dp(12f))
+        plot.set(
+            padL + gutter,
+            padT + max(dp(10f), textHeight(pSmall) / 2),
+            width - padR - dp(10f),
+            height - padB - axisH,
+        )
         if (plot.width() < dp(40f) || plot.height() < dp(24f)) return
         if (!prepare(series)) {
             drawMessage(canvas, emptyTitle, emptyBody)
@@ -660,8 +727,13 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (flags) {
             layoutMarkers()
             for (k in 0 until markerCount) {
-                val x = markerItems[k].x
-                canvas.drawLine(x, plot.top, x, plot.bottom, events)
+                val item = markerItems[k]
+                eventLinePaint.color = if (item.kind == LiveStatsBatch.MARKER_STOPPED) {
+                    cHairline
+                } else {
+                    withAlpha(accentOf(item.kind), 108)
+                }
+                canvas.drawLine(item.x, plot.top, item.x, plot.bottom, eventLinePaint)
             }
         }
         drawSeries(canvas)
@@ -676,20 +748,34 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun drawCompact(canvas: Canvas, series: LiveSeries?) {
         valid = false
-        panel.set(dp(1.5f), dp(1.5f), width - dp(1.5f), height - dp(1.5f))
-        if (panel.width() <= dp(2f) || panel.height() <= dp(2f)) return
-        val strip = min(textHeight(pLabel), panel.height() / 3)
-        val padX = dp(5f)
-        plot.set(panel.left + padX, panel.top + strip, panel.right - padX, panel.bottom - strip)
+        haloBg = panelGround
+        val inset = dp(0.5f)
+        val corner = dp(12f)
+        panel.set(inset, inset, width - inset, height - inset)
+        if (panel.width() <= dp(4f) || panel.height() <= dp(4f)) return
+        fill.shader = null
+        fill.color = panelGround
+        canvas.drawRoundRect(panel, corner, corner, fill)
+        border.color = panelLine
+        canvas.drawRoundRect(panel, corner, corner, border)
+
+        val padY = dp(3f)
+        val strip = min(textHeight(pLabel) + dp(2f), (panel.height() - padY * 2) / 3)
+        val padX = dp(10f)
+        plot.set(panel.left + padX, panel.top + padY + strip, panel.right - padX, panel.bottom - padY - strip)
         if (plot.width() <= 1f || plot.height() <= 1f) return
+        canvas.drawLine(plot.left, plot.top, plot.right, plot.top, gridStroke)
+        flat.color = cGrid
+        canvas.drawRect(plot.left, plot.bottom.roundToInt().toFloat(), plot.right, plot.bottom.roundToInt().toFloat() + hairline, flat)
+
         val hasData = prepare(series)
         val scale = scaleFor(peak())
         scaleTop = if (scale.top > 0) scale.top else 1.0
         drawnTop = scaleTop
         if (hasData && !allHidden) drawSeries(canvas)
         val top = topLabel ?: scale.label(scale.top).also { topLabel = it }
-        drawText(canvas, pLabel, top, plot.left, panel.top + strip / 2, Paint.Align.LEFT, cLabel)
-        drawText(canvas, pLabel, "0", plot.left, panel.bottom - strip / 2, Paint.Align.LEFT, cLabel)
+        drawText(canvas, pLabel, top, plot.left, panel.top + padY + strip / 2, Paint.Align.LEFT, cLabel)
+        drawText(canvas, pLabel, "0", plot.left, panel.bottom - padY - strip / 2, Paint.Align.LEFT, cLabel)
         valid = hasData
         if (!valid) return
         resolveAnchor()
@@ -708,6 +794,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawHaloText(canvas: Canvas, paint: Paint, text: String, x: Float, yMid: Float, align: Paint.Align, color: Int) {
+        halo.color = haloBg
         halo.textSize = paint.textSize
         halo.typeface = paint.typeface
         halo.textAlign = align
@@ -716,10 +803,38 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawDot(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
-        fill.color = surface
+        fill.shader = null
+        fill.color = haloBg
         canvas.drawCircle(x, y, r + dp(2f), fill)
         fill.color = color
         canvas.drawCircle(x, y, r, fill)
+    }
+
+    private fun drawBeacon(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        coreR: Float,
+        cutoutR: Float,
+        haloR: Float,
+        color: Int,
+        haloAlpha: Int,
+    ) {
+        fill.shader = null
+        fill.color = withAlpha(color, haloAlpha)
+        canvas.drawCircle(x, y, haloR, fill)
+        fill.color = haloBg
+        canvas.drawCircle(x, y, cutoutR, fill)
+        fill.color = color
+        canvas.drawCircle(x, y, coreR, fill)
+    }
+
+    private fun drawRingDot(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
+        fill.shader = null
+        fill.color = haloBg
+        canvas.drawCircle(x, y, r + dp(0.9f), fill)
+        ringStroke.color = color
+        canvas.drawCircle(x, y, r, ringStroke)
     }
 
     private fun drawGrid(canvas: Canvas, scale: Scale) {
@@ -736,9 +851,9 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
                 canvas.drawLine(plot.left, y, plot.right, y, gridStroke)
             }
             val label = gridLabels[i] ?: scale.label(g).also { gridLabels[i] = it }
-            val available = plot.left - dp(6f)
+            val available = (plot.left - paddingLeft - dp(8f)).coerceAtLeast(1f)
             pSmall.textScaleX = min(1f, available / pSmall.measureText(label).coerceAtLeast(1f))
-            drawText(canvas, pSmall, label, available, y, Paint.Align.RIGHT, cMuted)
+            drawText(canvas, pSmall, label, plot.left - dp(6f), y, Paint.Align.RIGHT, cMuted)
             pSmall.textScaleX = 1f
         }
     }
@@ -779,9 +894,9 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         canvas.save()
         canvas.clipRect(x0, plot.top, x1, plot.bottom)
         line.pathEffect = null
-        line.strokeWidth = hairline
+        line.strokeWidth = dp(0.8f)
         line.color = cHatch
-        val step = dp(6f)
+        val step = dp(8f)
         val h = plot.height()
         var x = floor((x0 - h) / step) * step
         while (x < x1) {
@@ -789,8 +904,18 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             x += step
         }
         canvas.restore()
-        if (x1 - x0 > stoppedWidth + dp(16f)) {
-            drawHaloText(canvas, pSmallMedium, stoppedText, (x0 + x1) / 2, plot.centerY(), Paint.Align.CENTER, cInk2)
+        if (x1 - x0 > stoppedWidth + dp(20f)) {
+            val bw = stoppedWidth + dp(14f)
+            val bh = max(dp(20f), textHeight(pSmallMedium) + dp(6f))
+            val cx = (x0 + x1) / 2f
+            val cy = plot.centerY()
+            rect.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
+            fill.shader = null
+            fill.color = withAlpha(surface, 236)
+            canvas.drawRoundRect(rect, dp(6f), dp(6f), fill)
+            border.color = panelLine
+            canvas.drawRoundRect(rect, dp(6f), dp(6f), border)
+            drawText(canvas, pSmallMedium, stoppedText, cx, cy, Paint.Align.CENTER, cInk2)
         }
     }
 
@@ -809,6 +934,29 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         return true
     }
 
+    private fun accentOf(kind: Int): Int = when (kind) {
+        LiveStatsBatch.MARKER_STARTED -> cEventStart
+        LiveStatsBatch.MARKER_SWITCHED -> cEventSwitch
+        else -> cEventStop
+    }
+
+    private fun glyphOf(kind: Int): String = when (kind) {
+        LiveStatsBatch.MARKER_STARTED -> "▶"
+        LiveStatsBatch.MARKER_SWITCHED -> "⇄"
+        else -> "■"
+    }
+
+    private fun wrapMarkerText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        if (text.isEmpty() || paint.measureText(text) <= maxWidth) return listOf(text)
+        val arrowIdx = text.indexOf(" → ")
+        if (arrowIdx > 0) {
+            val from = text.substring(0, arrowIdx)
+            val to = "→ " + text.substring(arrowIdx + 3)
+            return wrap(from, paint, maxWidth) + wrap(to, paint, maxWidth)
+        }
+        return wrap(text, paint, maxWidth)
+    }
+
     private fun layoutMarkers() {
         markerCount = 0
         for (m in 0 until markers.size) {
@@ -818,47 +966,55 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             val text = flagText(marker)
             if (markerCount == markerItems.size) markerItems.add(MarkerItem())
             val item = markerItems[markerCount++]
+            item.kind = marker.kind
             item.x = x.roundToInt().toFloat()
             item.text = text
+            item.lines = emptyList()
             item.hasFlag = false
         }
 
-        lane0Count = 0
-        lane1Count = 0
-        val pad = dp(4f)
-        val lane0Top = plot.top + dp(2f)
-        val lane1Top = lane0Top + flagH + dp(3f)
-        val allowLane1 = lane1Top + flagH <= plot.bottom - dp(8f)
+        placedFlags.clear()
+        val gap = dp(4f)
+        val chromeW = dp(26f)
+        val padY = dp(4f)
+        val minLeft = plot.left + dp(2f)
+        val maxRight = plot.right - dp(2f)
+        val maxFlagW = max(dp(96f), maxRight - minLeft)
+        val maxTextW = (maxFlagW - chromeW).coerceAtLeast(dp(48f))
 
         // Prioritize newest events first so rapid switches never get hidden by older labels.
         for (k in markerCount - 1 downTo 0) {
             val item = markerItems[k]
-            val w = ceil(pSmall.measureText(item.text)) + dp(12f)
-            var fx = item.x + dp(3f)
-            if (fx + w > plot.right) fx = item.x - dp(3f) - w
-            if (fx < plot.left) fx = plot.left
-            if (fx + w > plot.right) continue
+            val lines = wrapMarkerText(item.text, pFlag, maxTextW)
+            var textW = 0f
+            for (l in lines) textW = max(textW, pFlag.measureText(l))
+            val w = min(maxFlagW, ceil(textW) + chromeW)
+            val h = lines.size * flagLineH + padY * 2
 
-            val checkL = fx - pad
-            val checkR = fx + w + pad
-            val yTop = when {
-                fitsInLane(lane0Left, lane0Right, lane0Count, checkL, checkR) -> {
-                    lane0Left[lane0Count] = fx
-                    lane0Right[lane0Count] = fx + w
-                    lane0Count++
-                    lane0Top
+            var fx = item.x + dp(5f)
+            if (fx + w > maxRight) fx = item.x - dp(5f) - w
+            fx = fx.coerceIn(minLeft, max(minLeft, maxRight - w))
+
+            var yTop = plot.top + dp(3f)
+            var adjusted = true
+            while (adjusted) {
+                adjusted = false
+                for (p in placedFlags) {
+                    val overlaps = fx - gap < p.right &&
+                        fx + w + gap > p.left &&
+                        yTop - gap < p.bottom &&
+                        yTop + h + gap > p.top
+                    if (overlaps) {
+                        yTop = p.bottom + gap
+                        adjusted = true
+                    }
                 }
-                allowLane1 && fitsInLane(lane1Left, lane1Right, lane1Count, checkL, checkR) -> {
-                    lane1Left[lane1Count] = fx
-                    lane1Right[lane1Count] = fx + w
-                    lane1Count++
-                    lane1Top
-                }
-                else -> Float.NaN
             }
-            if (!yTop.isNaN()) {
+            if (yTop + h <= plot.bottom - dp(8f)) {
+                item.lines = lines
                 item.hasFlag = true
-                item.flag.set(fx, yTop, fx + w, yTop + flagH)
+                item.flag.set(fx, yTop, fx + w, yTop + h)
+                placedFlags.add(item.flag)
             }
         }
     }
@@ -876,88 +1032,161 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawFlags(canvas: Canvas) {
+        val padY = dp(4f)
         for (k in 0 until markerCount) {
             val item = markerItems[k]
             if (!item.hasFlag) continue
             val flag = item.flag
-            fill.color = withAlpha(surface, 240)
-            canvas.drawRoundRect(flag, dp(4f), dp(4f), fill)
-            border.color = cAxis
-            canvas.drawRoundRect(flag, dp(4f), dp(4f), border)
-            drawText(canvas, pSmall, item.text, flag.left + dp(6f), flag.centerY(), Paint.Align.LEFT, cInk2)
+            val accent = accentOf(item.kind)
+            val glyph = glyphOf(item.kind)
+
+            fill.shader = null
+            fill.color = withAlpha(surface, 248)
+            canvas.drawRoundRect(flag, dp(7f), dp(7f), fill)
+            border.color = withAlpha(accent, 84)
+            canvas.drawRoundRect(flag, dp(7f), dp(7f), border)
+
+            fill.color = accent
+            rect.set(flag.left + dp(3.5f), flag.top + dp(4f), flag.left + dp(6f), flag.bottom - dp(4f))
+            canvas.drawRoundRect(rect, dp(2f), dp(2f), fill)
+
+            if (item.x < flag.left || item.x > flag.right) {
+                val ay = flag.centerY().coerceIn(plot.top, plot.bottom)
+                drawDot(canvas, item.x, ay, dp(2.2f), accent)
+            } else {
+                drawDot(canvas, item.x, plot.top, dp(2.2f), accent)
+            }
+
+            val firstLineCy = flag.top + padY + flagLineH / 2f
+            drawText(canvas, pFlag, glyph, flag.left + dp(13f), firstLineCy, Paint.Align.CENTER, accent)
+            var ly = firstLineCy
+            val textX = flag.left + dp(20f)
+            for (lineText in item.lines) {
+                drawText(canvas, pFlag, lineText, textX, ly, Paint.Align.LEFT, ink)
+                ly += flagLineH
+            }
         }
     }
 
     private fun markerText(marker: Marker, note: Boolean): String = when (marker.kind) {
-        LiveStatsBatch.MARKER_STARTED -> "▶︎ " +
-            if (note) context.getString(R.string.live_graph_started, marker.text) else shortName(marker.text)
+        LiveStatsBatch.MARKER_STARTED ->
+            if (note) context.getString(R.string.live_graph_started, marker.text) else marker.text
 
         LiveStatsBatch.MARKER_SWITCHED -> {
             val parts = marker.text.split('\t', limit = 2)
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
                 if (note) {
-                    "⇄ " + context.getString(
-                        R.string.live_graph_switched_from_to,
-                        shortName(parts[0], 18),
-                        shortName(parts[1], 18),
-                    )
+                    context.getString(R.string.live_graph_switched_from_to, parts[0], parts[1])
                 } else {
-                    "⇄ ${shortName(parts[0], 8)} → ${shortName(parts[1], 8)}"
+                    "${parts[0]} → ${parts[1]}"
                 }
             } else {
-                "⇄ " + if (note) context.getString(R.string.live_graph_switched, marker.text) else shortName(marker.text, 12)
+                if (note) context.getString(R.string.live_graph_switched, marker.text) else marker.text
             }
         }
 
-        else -> "■ $stoppedText"
+        else -> stoppedText
+    }
+
+    private fun washShaderFor(color: Int): LinearGradient {
+        if (washShaderTop != plot.top || washShaderBottom != plot.bottom || washShaderCompact != compact) {
+            washShaders.clear()
+            washShaderTop = plot.top
+            washShaderBottom = plot.bottom
+            washShaderCompact = compact
+        }
+        return washShaders.getOrPut(color) {
+            val colors = if (compact) {
+                intArrayOf(withAlpha(color, 62), withAlpha(color, 26), withAlpha(color, 3))
+            } else {
+                intArrayOf(withAlpha(color, 58), withAlpha(color, 24), withAlpha(color, 2))
+            }
+            LinearGradient(
+                0f,
+                plot.top,
+                0f,
+                plot.bottom,
+                colors,
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
     }
 
     private fun drawSeries(canvas: Canvas) {
         if (nb == 0) return
         canvas.save()
         if (compact) {
-            canvas.clipRect(panel)
+            panelClipPath.reset()
+            panelClipPath.addRoundRect(panel, dp(12f), dp(12f), Path.Direction.CW)
+            canvas.clipPath(panelClipPath)
         } else {
-            canvas.clipRect(plot.left, plot.top - dp(8f), plot.right + dp(8f), plot.bottom + dp(1f))
+            canvas.clipRect(plot.left, plot.top - dp(8f), plot.right + dp(9f), plot.bottom + dp(2f))
         }
         for (j in drawOrder) {
             if (!seriesOn[j]) continue
             val row = rows[seriesRow[j]]
             val column = columns[seriesColumn[j]]
             val dashed = !compact && column.dashed
-            line.strokeWidth = dp(if (compact) 1.6f else if (dashed) 1.5f else 2f)
-            line.color = row.color
-            line.pathEffect = if (dashed) dashUp else null
             val wash = row.wash && column.wash
-            val washColor = withAlpha(row.color, if (compact) 36 else 26)
+            val glow = compact || (!dashed && wash)
+            line.strokeWidth = dp(
+                when {
+                    compact -> 1.9f
+                    dashed -> 1.5f
+                    wash -> 2.2f
+                    else -> 1.85f
+                }
+            )
+            line.color = when {
+                compact -> row.color
+                dashed -> withAlpha(row.color, 175)
+                wash -> row.color
+                else -> withAlpha(row.color, 225)
+            }
+            line.pathEffect = if (dashed) dashUp else null
             var start = -1
             for (i in 0..nb) {
                 val ok = i < nb && !valueAt(i, j).isNaN()
                 if (start >= 0 && (!ok || bucketBrk[i])) {
-                    drawRun(canvas, j, start, i - 1, wash, washColor, row.color)
+                    drawRun(canvas, j, start, i - 1, wash, glow, row.color)
                     start = -1
                 }
                 if (ok && start < 0) start = i
             }
-            val last = valueAt(nb - 1, j)
-            if (last.isNaN()) continue
-            val ex = bucketX[nb - 1]
-            val ey = yOf(last.toDouble())
-            if (compact) {
-                fill.color = row.color
-                canvas.drawCircle(ex, ey, dp(2.2f), fill)
-            } else {
-                drawDot(canvas, ex, ey, dp(3.5f), row.color)
-            }
         }
         line.pathEffect = null
+        fill.shader = null
         canvas.restore()
+
+        if (compact) {
+            canvas.save()
+            canvas.clipPath(panelClipPath)
+        }
+        for (j in drawOrder) {
+            if (!seriesOn[j]) continue
+            val last = valueAt(nb - 1, j)
+            if (last.isNaN()) continue
+            val row = rows[seriesRow[j]]
+            val dashed = !compact && columns[seriesColumn[j]].dashed
+            val ex = bucketX[nb - 1]
+            val ey = yOf(last.toDouble())
+            when {
+                compact -> drawBeacon(canvas, ex, ey, dp(2.3f), dp(3.4f), dp(5.4f), row.color, 44)
+                dashed -> drawRingDot(canvas, ex, ey, dp(3.1f), row.color)
+                else -> drawBeacon(canvas, ex, ey, dp(3.3f), dp(5f), dp(7.5f), row.color, 38)
+            }
+        }
+        if (compact) {
+            canvas.restore()
+        }
     }
 
-    private fun drawRun(canvas: Canvas, j: Int, a: Int, b: Int, wash: Boolean, washColor: Int, color: Int) {
+    private fun drawRun(canvas: Canvas, j: Int, a: Int, b: Int, wash: Boolean, glow: Boolean, color: Int) {
         if (a == b) {
+            fill.shader = null
             fill.color = color
-            canvas.drawCircle(bucketX[a], yOf(valueAt(a, j).toDouble()), dp(1.5f), fill)
+            canvas.drawCircle(bucketX[a], yOf(valueAt(a, j).toDouble()), dp(1.8f), fill)
             return
         }
         val n = b - a + 1
@@ -971,8 +1200,14 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             fillPath.lineTo(xs[n - 1], plot.bottom)
             fillPath.lineTo(xs[0], plot.bottom)
             fillPath.close()
-            fill.color = washColor
+            fill.shader = washShaderFor(color)
             canvas.drawPath(fillPath, fill)
+            fill.shader = null
+        }
+        if (glow) {
+            glowLine.strokeWidth = dp(if (compact) 4.5f else 5f)
+            glowLine.color = withAlpha(color, if (compact) 34 else 26)
+            canvas.drawPath(linePath, glowLine)
         }
         canvas.drawPath(linePath, line)
     }
@@ -1050,7 +1285,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         for (k in 0 until axisCount) {
             val label = axisLabels[k]
             val half = label.width / 2
-            if (label.x - half < dp(2f) || label.x + half > plot.right + dp(6f) || label.x - half < lastRight + dp(14f)) continue
+            if (label.x - half < paddingLeft + dp(2f) || label.x + half > plot.right + dp(6f) || label.x - half < lastRight + dp(14f)) continue
             if (!crossX.isNaN() && abs(label.x - crossX) < half + dp(40f)) continue
             drawText(canvas, pSmall, label.text, label.x, labelY, Paint.Align.CENTER, cMuted)
             lastRight = label.x + half
@@ -1058,13 +1293,17 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawMessage(canvas: Canvas, title: String, body: String) {
-        val lines = wrap(body, pBase, max(dp(120f), plot.width() - dp(32f)))
-        val cx = plot.centerX()
-        var y = plot.centerY() - (messageTitleH + lines.size * messageLineH) / 2 + messageTitleH * 0.4f
-        drawHaloText(canvas, pTitle, title, cx, y, Paint.Align.CENTER, ink)
+        val availW = (width - paddingLeft - paddingRight).toFloat()
+        val lines = wrap(body, pBase, max(dp(120f), availW - dp(40f)))
+        val cx = paddingLeft + availW / 2f
+        val gap = dp(6f)
+        val totalH = messageTitleH + gap + lines.size * messageLineH
+        var y = paddingTop + (height - paddingTop - paddingBottom - totalH) / 2f + messageTitleH * 0.5f
+        drawText(canvas, pTitle, title, cx, y, Paint.Align.CENTER, ink)
+        y += messageTitleH * 0.5f + gap + messageLineH * 0.45f
         for (text in lines) {
+            drawText(canvas, pBase, text, cx, y, Paint.Align.CENTER, cMuted)
             y += messageLineH
-            drawHaloText(canvas, pBase, text, cx, y + dp(3f), Paint.Align.CENTER, cInk2)
         }
     }
 
@@ -1094,30 +1333,55 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         val cx = bx.roundToInt().toFloat()
         val cy = yOf(focusValue)
         val hy = cy.coerceIn(plot.top, plot.bottom).roundToInt().toFloat()
-        flat.color = cHairline
-        canvas.drawRect(cx, plot.top, cx + hairline, plot.bottom, flat)
-        canvas.drawRect(plot.left, hy, plot.right, hy + hairline, flat)
+        canvas.drawLine(cx + 0.5f, plot.top, cx + 0.5f, plot.bottom, crosshairV)
+        canvas.drawLine(plot.left, hy + 0.5f, plot.right, hy + 0.5f, crosshairH)
         val other = dp(if (compact) 2.5f else 3f)
         for (j in 0 until ns) {
             if (!seriesOn[j] || j == focus) continue
             val v = valueAt(ap, j)
             if (!v.isNaN()) drawDot(canvas, bx, yOf(v.toDouble()), other, rows[seriesRow[j]].color)
         }
-        drawDot(canvas, bx, cy, dp(if (compact) 3.5f else 5f), rows[seriesRow[focus]].color)
+        val focusColor = rows[seriesRow[focus]].color
+        if (compact) {
+            drawBeacon(canvas, bx, cy, dp(3.1f), dp(4.5f), dp(6.8f), focusColor, 48)
+        } else {
+            drawBeacon(canvas, bx, cy, dp(4.2f), dp(6.2f), dp(9f), focusColor, 44)
+        }
         if (!compact) {
-            drawPill(canvas, clock(bucketTo[ap] + wallOffset, true), cx + 0.5f, plot.bottom + dp(3f), true)
-            drawPill(canvas, axis.format(focusValue), plot.left, hy, false)
+            drawPill(canvas, clock(bucketTo[ap] + wallOffset, true), cx + 0.5f, plot.bottom + dp(3f), centered = true)
+            drawPill(canvas, axis.format(focusValue), plot.left - dp(4f), hy, centered = false, alignRight = true)
         }
         drawCard(canvas, cx + 0.5f, cy, focus)
     }
 
-    private fun drawPill(canvas: Canvas, text: String, x: Float, y: Float, centered: Boolean) {
-        val w = ceil(pSmallBold.measureText(text)) + dp(12f)
-        val left = (if (centered) x - w / 2 else x).coerceIn(dp(2f), max(dp(2f), width - w - dp(2f)))
+    private fun drawPill(canvas: Canvas, text: String, x: Float, y: Float, centered: Boolean, alignRight: Boolean = false) {
+        val rawTextW = pSmallBold.measureText(text)
+        val padX = dp(6f)
+        val minBound = paddingLeft + dp(2f)
+        val maxBound = width - paddingRight - dp(2f)
+        if (alignRight) {
+            val maxW = (x - minBound).coerceAtLeast(padX * 2 + dp(8f))
+            val maxTextW = (maxW - padX * 2).coerceAtLeast(1f)
+            val scaleX = min(1f, maxTextW / rawTextW.coerceAtLeast(1f))
+            val w = ceil(rawTextW * scaleX) + padX * 2
+            val left = (x - w).coerceAtLeast(minBound)
+            val pillTop = y - pillH / 2
+            rect.set(left, pillTop, left + w, pillTop + pillH)
+            fill.shader = null
+            fill.color = ink
+            canvas.drawRoundRect(rect, dp(6f), dp(6f), fill)
+            pSmallBold.textScaleX = scaleX
+            drawText(canvas, pSmallBold, text, rect.centerX(), rect.centerY(), Paint.Align.CENTER, surface)
+            pSmallBold.textScaleX = 1f
+            return
+        }
+        val w = ceil(rawTextW) + padX * 2
+        val left = (if (centered) x - w / 2 else x).coerceIn(minBound, max(minBound, maxBound - w))
         val pillTop = if (centered) y else y - pillH / 2
         rect.set(left, pillTop, left + w, pillTop + pillH)
+        fill.shader = null
         fill.color = ink
-        canvas.drawRoundRect(rect, dp(4f), dp(4f), fill)
+        canvas.drawRoundRect(rect, dp(6f), dp(6f), fill)
         drawText(canvas, pSmallBold, text, rect.centerX(), rect.centerY(), Paint.Align.CENTER, surface)
     }
 
@@ -1160,21 +1424,50 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             }
             cardLines.add(CardLine(CARD_TOTAL, -1, false, totalText, offset))
         }
+        val minX = if (compact) dp(2f) else plot.left + dp(4f)
+        val maxX = if (compact) width - dp(4f) else width - paddingRight - dp(4f)
+        val maxCardW = max(dp(160f), maxX - minX)
+        val noteIndent = dp(13f)
+        val maxNoteTextW = max(dp(64f), maxCardW - padX * 2 - noteIndent)
+
+        var hasNotes = false
         if (withEvents) {
             val reach = kms / 2 + pointIntervalMs / 2
             val tx = bucketTx[ap]
             for (marker in markers) {
-                if (abs(marker.t - tx) <= reach) cardLines.add(CardLine(CARD_NOTE, -1, false, markerText(marker, true), -1))
+                if (abs(marker.t - tx) <= reach) {
+                    val wrapped = wrapMarkerText(markerText(marker, true), subFont, maxNoteTextW)
+                    for (idx in wrapped.indices) {
+                        cardLines.add(
+                            CardLine(
+                                kind = CARD_NOTE,
+                                row = -1,
+                                focus = false,
+                                text = wrapped[idx],
+                                values = -1,
+                                markerKind = marker.kind,
+                                noteFirst = idx == 0,
+                            )
+                        )
+                    }
+                    hasNotes = true
+                }
             }
         }
 
         var nameW = font.measureText(totalText)
         var noteW = 0f
+        var dataLinesH = 0f
+        var noteLinesH = 0f
         for (cardLine in cardLines) {
             if (cardLine.kind == CARD_NOTE) {
-                noteW = max(noteW, font.measureText(cardLine.text))
-            } else if (cardLine.kind == CARD_ROW) {
-                nameW = max(nameW, font.measureText(rowNames[cardLine.row]))
+                noteW = max(noteW, noteIndent + subFont.measureText(cardLine.text))
+                noteLinesH += noteRowH
+            } else {
+                if (cardLine.kind == CARD_ROW) {
+                    nameW = max(nameW, font.measureText(rowNames[cardLine.row]))
+                }
+                dataLinesH += rowH
             }
         }
         val vc = cardColumns.size
@@ -1190,13 +1483,17 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         val headW = valueFont.measureText(head)
         val subW = if (sub.isEmpty()) 0f else dp(8f) + subFont.measureText(sub)
-        val w = ceil(maxOf(dp(14f) + nameW + colsTotal, noteW, headW + subW + dp(16f) + if (multi) colsTotal else 0f)) + padX * 2
-        val h = dp(8f) + headH + dp(6f) + cardLines.size * rowH + dp(6f)
+        val w = min(
+            maxCardW,
+            ceil(maxOf(dp(14f) + nameW + colsTotal, noteW, headW + subW + dp(16f) + if (multi) colsTotal else 0f)) + padX * 2,
+        )
+        val noteGap = if (hasNotes && dataLinesH > 0f) dp(6f) else 0f
+        val h = dp(8f) + headH + dp(6f) + dataLinesH + noteGap + noteLinesH + dp(6f)
         var x = cx + dp(16f)
-        if (x + w > width - dp(4f)) x = cx - dp(16f) - w
-        x = max(dp(if (compact) 2f else 4f), x)
-        val lo = if (compact) dp(2f) else max(dp(4f), plot.top)
-        val hi = max(lo, if (compact) height - h - dp(2f) else min(height - h - dp(4f), plot.bottom - h))
+        if (x + w > maxX) x = cx - dp(16f) - w
+        x = max(minX, x)
+        val lo = if (compact) dp(2f) else max(paddingTop + dp(4f), plot.top)
+        val hi = max(lo, if (compact) height - h - dp(2f) else min(height - paddingBottom - h - dp(4f), plot.bottom - h))
         val y = (anchorY - h / 2).coerceIn(lo, hi)
         var acc = x + padX + dp(14f) + nameW
         for (k in 0 until vc) {
@@ -1205,10 +1502,11 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
 
         rect.set(x, y, x + w, y + h)
+        fill.shader = null
         fill.color = surface
-        canvas.drawRoundRect(rect, dp(7f), dp(7f), fill)
+        canvas.drawRoundRect(rect, dp(10f), dp(10f), fill)
         border.color = cBorder
-        canvas.drawRoundRect(rect, dp(7f), dp(7f), border)
+        canvas.drawRoundRect(rect, dp(10f), dp(10f), border)
         var ly = y + dp(8f) + headH / 2
         drawText(canvas, valueFont, head, x + padX, ly, Paint.Align.LEFT, ink)
         if (sub.isNotEmpty()) drawText(canvas, subFont, sub, x + padX + headW + dp(8f), ly, Paint.Align.LEFT, cMuted)
@@ -1218,30 +1516,54 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         val separator = (y + dp(8f) + headH + dp(2f)).roundToInt().toFloat()
         flat.color = cGrid
         canvas.drawRect(x + 1, separator, x + w - 1, separator + hairline, flat)
-        ly = separator + dp(4f) + rowH / 2
+        var curY = separator + dp(4f)
+        var drewNoteSep = false
         for (cardLine in cardLines) {
             val lx = x + padX
             when (cardLine.kind) {
                 CARD_ROW -> {
+                    ly = curY + rowH / 2f
                     val row = rows[cardLine.row]
                     if (cardLine.focus) {
-                        flat.color = cFocus
-                        canvas.drawRect(x + dp(3f), ly - rowH / 2, x + w - dp(3f), ly + rowH / 2, flat)
+                        fill.shader = null
+                        fill.color = cFocus
+                        rect.set(x + dp(4f), ly - rowH / 2, x + w - dp(4f), ly + rowH / 2)
+                        canvas.drawRoundRect(rect, dp(5f), dp(5f), fill)
                     }
+                    fill.shader = null
                     fill.color = row.color
                     canvas.drawCircle(lx + dp(4f), ly, dp(3.5f), fill)
                     drawText(canvas, font, rowNames[cardLine.row], lx + dp(14f), ly, Paint.Align.LEFT, ink)
+                    curY += rowH
                 }
 
-                CARD_TOTAL -> drawText(canvas, font, totalText, lx + dp(14f), ly, Paint.Align.LEFT, cInk2)
-                else -> drawText(canvas, font, cardLine.text, lx, ly, Paint.Align.LEFT, cInk2)
+                CARD_TOTAL -> {
+                    ly = curY + rowH / 2f
+                    drawText(canvas, font, totalText, lx + dp(14f), ly, Paint.Align.LEFT, cInk2)
+                    curY += rowH
+                }
+
+                else -> {
+                    if (!drewNoteSep && dataLinesH > 0f) {
+                        val nSep = (curY + dp(2.5f)).roundToInt().toFloat()
+                        flat.color = cGrid
+                        canvas.drawRect(x + padX, nSep, x + w - padX, nSep + hairline, flat)
+                        curY += dp(6f)
+                        drewNoteSep = true
+                    }
+                    ly = curY + noteRowH / 2f
+                    if (cardLine.noteFirst) {
+                        drawText(canvas, subFont, glyphOf(cardLine.markerKind), lx + dp(4f), ly, Paint.Align.CENTER, accentOf(cardLine.markerKind))
+                    }
+                    drawText(canvas, subFont, cardLine.text, lx + noteIndent, ly, Paint.Align.LEFT, ink)
+                    curY += noteRowH
+                }
             }
             if (cardLine.values >= 0) {
                 for (k in 0 until vc) {
                     drawText(canvas, valueFont, cardValues[cardLine.values + k], rights[k], ly, Paint.Align.RIGHT, ink)
                 }
             }
-            ly += rowH
         }
     }
 

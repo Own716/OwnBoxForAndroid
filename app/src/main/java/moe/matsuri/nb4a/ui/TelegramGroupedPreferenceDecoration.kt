@@ -89,7 +89,7 @@ class TelegramGroupedPreferenceDecoration(
             val isFirst = pos == 0 || adapter.getItem(pos - 1) is PreferenceCategory
             val isLast = pos == adapter.itemCount - 1 || adapter.getItem(pos + 1) is PreferenceCategory
 
-            outRect.top = if (isFirst) dp2px(2) else 0
+            outRect.top = if (isFirst) (if (pos == 0) dp2px(6) else dp2px(2)) else 0
             outRect.bottom = if (isLast) dp2px(8) else 0
 
             applyGroupRipple(view, isFirst, isLast)
@@ -264,9 +264,10 @@ class TelegramGroupedPreferenceDecoration(
             else -> Color.parseColor("#F5F5F7")
         }
 
-        fun applyTo(recyclerView: RecyclerView) {
+        fun applyTo(recyclerView: RecyclerView, styleFormText: Boolean = false) {
             val ctx = recyclerView.context
             val bgColor = resolvedBgColor(ctx)
+            recyclerView.clipToPadding = false
             recyclerView.setBackgroundColor(bgColor)
             (recyclerView.parent as? View)?.setBackgroundColor(bgColor)
             (recyclerView.parent?.parent as? View)?.let { gp ->
@@ -280,10 +281,16 @@ class TelegramGroupedPreferenceDecoration(
             // 避免重复添加
             for (i in 0 until recyclerView.itemDecorationCount) {
                 if (recyclerView.getItemDecorationAt(i) is TelegramGroupedPreferenceDecoration) {
+                    recyclerView.post {
+                        io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.refreshScrollTarget(recyclerView.rootView)
+                    }
                     return
                 }
             }
-            recyclerView.addItemDecoration(TelegramGroupedPreferenceDecoration(ctx))
+            recyclerView.addItemDecoration(TelegramGroupedPreferenceDecoration(ctx, styleFormText = styleFormText))
+            recyclerView.post {
+                io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.refreshScrollTarget(recyclerView.rootView)
+            }
         }
     }
 }

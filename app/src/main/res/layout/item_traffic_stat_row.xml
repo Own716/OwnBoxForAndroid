@@ -8,9 +8,9 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:paddingHorizontal="6dp"
-    android:paddingTop="9dp"
-    android:paddingBottom="8dp">
+    android:paddingHorizontal="10dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -114,9 +114,9 @@
     <LinearLayout
         android:id="@+id/stat_bar_track"
         android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:layout_marginTop="5dp"
-        android:background="#14808080"
+        android:layout_height="4dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_traffic_bar_track"
         android:orientation="horizontal">
 
         <View

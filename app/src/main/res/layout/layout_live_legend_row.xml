@@ -8,22 +8,22 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="40dp"
+    android:minHeight="38dp"
     android:orientation="horizontal"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
     <View
         android:id="@+id/live_legend_dot"
-        android:layout_width="10dp"
-        android:layout_height="10dp"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
         android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/live_legend_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="9dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:textSize="13sp"

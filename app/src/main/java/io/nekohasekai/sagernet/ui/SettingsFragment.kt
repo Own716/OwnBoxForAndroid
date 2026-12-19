@@ -107,5 +107,8 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
             DrawableCompat.setTint(tinted, primaryTextColor)
             toolbar.navigationIcon = tinted
         }
+        view?.post {
+            if (isAdded) SeamlessAppBarHelper.refreshScrollTarget(requireView())
+        }
     }
 }

@@ -12,14 +12,14 @@
     android:background="?android:attr/selectableItemBackground">
 
     <FrameLayout
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_marginEnd="12dp">
 
         <View
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_circle_icon" />
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_diag_icon_tile" />
 
         <ImageView
             android:id="@+id/iv_platform_icon"
@@ -43,7 +43,7 @@
             android:layout_height="wrap_content"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="@color/panel_ink"
             tools:text="Gemini" />
 
         <TextView
@@ -51,7 +51,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="11.5sp"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="@color/panel_muted"
             tools:text="AI" />
 
     </LinearLayout>

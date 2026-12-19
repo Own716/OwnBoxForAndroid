@@ -266,13 +266,13 @@
 
     <!-- Neutral-theme AppBarLayout overrides: keep opaque surface so transparent window
          background doesn't cause visual bleed on black/white/gray themes. -->
-    <style name="Widget.SagerNet.AppBarLayout.Black">
+    <style name="Widget.SagerNet.AppBarLayout.Black" parent="Widget.SagerNet.AppBarLayout">
         <item name="android:background">@color/black</item>
     </style>
-    <style name="Widget.SagerNet.AppBarLayout.White">
+    <style name="Widget.SagerNet.AppBarLayout.White" parent="Widget.SagerNet.AppBarLayout">
         <item name="android:background">@color/md3_surface</item>
     </style>
-    <style name="Widget.SagerNet.AppBarLayout.LightGray">
+    <style name="Widget.SagerNet.AppBarLayout.LightGray" parent="Widget.SagerNet.AppBarLayout">
         <item name="android:background">@color/md3_surface</item>
     </style>
 

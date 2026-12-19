@@ -21,8 +21,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingTop="8dp"
-            android:paddingBottom="48dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="32dp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp">
             <!-- Card 1: Throne-style Realtime Traffic Graph -->
@@ -30,15 +30,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 style="@style/PanelCard"
-                android:layout_marginTop="12dp">
+                android:layout_marginTop="12dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/panel_line">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingStart="14dp"
-                    android:paddingTop="13dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="14dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="15dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="16dp">
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -64,6 +66,11 @@
                                 style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:minWidth="40dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:textSize="11.5sp"
                                 android:text="1m"
                                 tools:ignore="HardcodedText" />
                             <RadioButton
@@ -71,6 +78,11 @@
                                 style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:minWidth="40dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:textSize="11.5sp"
                                 android:text="2m"
                                 tools:ignore="HardcodedText" />
                             <RadioButton
@@ -78,6 +90,11 @@
                                 style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:minWidth="40dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:textSize="11.5sp"
                                 android:text="5m"
                                 tools:ignore="HardcodedText" />
                             <RadioButton
@@ -85,6 +102,11 @@
                                 style="@style/PanelSegment"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:minWidth="40dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:textSize="11.5sp"
                                 android:text="10m"
                                 tools:ignore="HardcodedText" />
                         </RadioGroup>
@@ -92,11 +114,11 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp">
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
                         <Space
                             android:layout_width="0dp"
                             android:layout_height="1dp"
@@ -119,8 +141,8 @@
                                 android:textAppearance="?android:attr/textAppearanceSmall"
                                 android:textColor="@color/panel_muted"
                                 tools:text="↓ 下载"
-                                android:minHeight="40dp"
-                                android:textSize="12sp" />
+                                android:minHeight="32dp"
+                                android:textSize="11.5sp" />
                         </FrameLayout>
                         <FrameLayout
                             android:layout_width="0dp"
@@ -140,32 +162,43 @@
                                 android:textAppearance="?android:attr/textAppearanceSmall"
                                 android:textColor="@color/panel_muted"
                                 tools:text="↑ 上传"
-                                android:minHeight="40dp"
-                                android:textSize="12sp" />
+                                android:minHeight="32dp"
+                                android:textSize="11.5sp" />
                         </FrameLayout>
                     </LinearLayout>
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/panel_line" />
                     <LinearLayout
                         android:id="@+id/live_legend"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical" />
+                        android:divider="@drawable/divider_traffic_row"
+                        android:orientation="vertical"
+                        android:showDividers="middle" />
                     <io.nekohasekai.sagernet.widget.LiveChartView
                         android:id="@+id/live_traffic_chart"
                         android:layout_width="match_parent"
-                        android:layout_height="212dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="220dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_traffic_chart_canvas"
+                        android:paddingHorizontal="4dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="4dp"
                         android:contentDescription="@string/live_graph_traffic" />
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="10dp"
                         android:text="@string/live_graph_legend_hint"
                         android:textAppearance="?android:attr/textAppearanceSmall"
                         android:textColor="@color/panel_muted"
-                        android:textSize="12sp"
-                        android:background="@drawable/bg_panel_tag"
-                        android:padding="9dp"
-                        android:lineSpacingExtra="2dp" />
+                        android:textSize="11.5sp"
+                        android:background="@drawable/bg_traffic_inset_panel"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp"
+                        android:lineSpacingExtra="3dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
             <!-- Card 2: Core Process CPU, RAM & Active Connections -->
@@ -173,16 +206,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                style="@style/PanelCard">
+                style="@style/PanelCard"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/panel_line">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="14dp"
-                    android:paddingTop="13dp"
-                    android:paddingBottom="14dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="15dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="16dp">
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -191,11 +225,12 @@
                         android:textColor="@color/panel_ink"
                         android:textStyle="bold"
                         android:textSize="16sp"
-                        android:layout_marginBottom="6dp" />
+                        android:layout_marginBottom="4dp" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
                         <TextView
                             android:layout_width="0dp"
@@ -203,7 +238,8 @@
                             android:layout_weight="1"
                             android:text="@string/live_graph_cpu"
                             android:textAppearance="?android:attr/textAppearanceSmall"
-                            android:textColor="@color/panel_muted" />
+                            android:textColor="@color/panel_muted"
+                            android:textSize="13sp" />
                         <TextView
                             android:id="@+id/live_cpu_value"
                             android:layout_width="0dp"
@@ -213,20 +249,21 @@
                             android:textColor="@color/panel_ink"
                             tools:text="2.4%"
                             android:textStyle="bold"
-                            android:textSize="13sp"
+                            android:textSize="13.5sp"
                             android:layout_weight="2.2"
                             android:gravity="end" />
                     </LinearLayout>
                     <io.nekohasekai.sagernet.widget.LiveChartView
                         android:id="@+id/live_cpu_chart"
                         android:layout_width="match_parent"
-                        android:layout_height="58dp"
-                        android:layout_marginTop="2dp"
+                        android:layout_height="68dp"
+                        android:layout_marginTop="6dp"
                         android:contentDescription="@string/live_graph_cpu" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
                         <TextView
                             android:layout_width="0dp"
@@ -234,7 +271,8 @@
                             android:layout_weight="1"
                             android:text="@string/live_graph_ram"
                             android:textAppearance="?android:attr/textAppearanceSmall"
-                            android:textColor="@color/panel_muted" />
+                            android:textColor="@color/panel_muted"
+                            android:textSize="13sp" />
                         <TextView
                             android:id="@+id/live_ram_value"
                             android:layout_width="0dp"
@@ -244,34 +282,35 @@
                             android:textColor="@color/panel_ink"
                             tools:text="28.4 MB"
                             android:textStyle="bold"
-                            android:textSize="13sp"
+                            android:textSize="13.5sp"
                             android:layout_weight="2.2"
                             android:gravity="end" />
                     </LinearLayout>
                     <io.nekohasekai.sagernet.widget.LiveChartView
                         android:id="@+id/live_ram_chart"
                         android:layout_width="match_parent"
-                        android:layout_height="58dp"
-                        android:layout_marginTop="2dp"
+                        android:layout_height="68dp"
+                        android:layout_marginTop="6dp"
                         android:contentDescription="@string/live_graph_ram" />
                     <LinearLayout
                         android:id="@+id/live_connections_header"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingVertical="2dp">
+                        android:paddingVertical="4dp">
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="@string/live_graph_connections"
                             android:textAppearance="?android:attr/textAppearanceSmall"
-                            android:textColor="@color/panel_muted" />
+                            android:textColor="@color/panel_muted"
+                            android:textSize="13sp" />
                         <TextView
                             android:id="@+id/live_connections_value"
                             android:layout_width="0dp"
@@ -281,15 +320,15 @@
                             android:textColor="@color/panel_ink"
                             tools:text="12"
                             android:textStyle="bold"
-                            android:textSize="13sp"
+                            android:textSize="13.5sp"
                             android:layout_weight="2.2"
                             android:gravity="end" />
                     </LinearLayout>
                     <io.nekohasekai.sagernet.widget.LiveChartView
                         android:id="@+id/live_connections_chart"
                         android:layout_width="match_parent"
-                        android:layout_height="58dp"
-                        android:layout_marginTop="2dp"
+                        android:layout_height="68dp"
+                        android:layout_marginTop="6dp"
                         android:contentDescription="@string/live_graph_connections" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -298,16 +337,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                style="@style/PanelCard">
+                style="@style/PanelCard"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/panel_line">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="14dp"
-                    android:paddingTop="13dp"
-                    android:paddingBottom="14dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="15dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="16dp">
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -332,25 +372,25 @@
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:minWidth="0dp"
-                            android:paddingHorizontal="8dp"
+                            android:paddingHorizontal="10dp"
                             android:text="@string/traffic_stats_clear_short"
                             android:textAllCaps="false"
                             android:textColor="@color/panel_muted"
                             android:textSize="12sp"
+                            app:cornerRadius="10dp"
                             app:icon="@drawable/ic_baseline_delete_24"
                             app:iconPadding="4dp"
                             app:iconSize="16dp"
                             app:iconTint="@color/panel_muted"
-                            android:minHeight="44dp" />
+                            android:minHeight="36dp" />
                     </LinearLayout>
                     <!-- Period Selector -->
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
+                        android:layout_marginTop="8dp"
                         android:fillViewport="true"
-                        android:scrollbarStyle="outsideOverlay"
-                        android:scrollbars="horizontal">
+                        android:scrollbars="none">
                         <RadioGroup
                             style="@style/PanelStrip"
                             android:id="@+id/stats_period_chips"
@@ -397,9 +437,10 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_traffic_inset_panel"
                         android:orientation="vertical"
-                        android:padding="0dp">
+                        android:padding="14dp">
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -423,10 +464,11 @@
                                 android:layout_marginStart="9dp" />
                         </LinearLayout>
                         <LinearLayout
+                            android:id="@+id/summary_bar_track"
                             android:layout_width="match_parent"
-                            android:layout_height="4dp"
-                            android:layout_marginTop="8dp"
-                            android:background="#1A808080"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_traffic_bar_track"
                             android:orientation="horizontal">
                             <View
                                 android:id="@+id/summary_bar_proxy"
@@ -448,12 +490,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="horizontal"
-                            android:layout_marginTop="10dp">
+                            android:layout_marginTop="12dp">
                             <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:orientation="vertical"
+                                android:paddingEnd="12dp">
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
@@ -481,7 +524,6 @@
                                         android:id="@+id/tv_summary_proxy"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
                                         android:fontFeatureSettings="tnum"
                                         android:textColor="@color/panel_ink"
                                         android:textSize="14sp"
@@ -496,18 +538,19 @@
                                     android:textColor="@color/panel_muted"
                                     android:textSize="11sp"
                                     tools:text="↓ 1.1 GB  ↑ 100 MB"
-                                    android:layout_marginTop="2dp" />
+                                    android:layout_marginTop="3dp" />
                             </LinearLayout>
                             <View
                                 android:layout_width="1dp"
                                 android:layout_height="match_parent"
+                                android:layout_marginVertical="2dp"
                                 android:background="@color/panel_line" />
                             <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:orientation="vertical"
-                                android:paddingStart="10dp">
+                                android:paddingStart="12dp">
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
@@ -535,7 +578,6 @@
                                         android:id="@+id/tv_summary_direct"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
                                         android:fontFeatureSettings="tnum"
                                         android:textColor="@color/panel_ink"
                                         android:textSize="14sp"
@@ -550,7 +592,7 @@
                                     android:textColor="@color/panel_muted"
                                     android:textSize="11sp"
                                     tools:text="↓ 200 MB  ↑ 20 MB"
-                                    android:layout_marginTop="2dp" />
+                                    android:layout_marginTop="3dp" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -558,8 +600,8 @@
                     <io.nekohasekai.sagernet.widget.DailyBarChartView
                         android:id="@+id/daily_bar_chart"
                         android:layout_width="match_parent"
-                        android:layout_height="128dp"
-                        android:layout_marginTop="10dp"
+                        android:layout_height="144dp"
+                        android:layout_marginTop="12dp"
                         android:visibility="gone"
                         tools:visibility="visible" />
                     <!-- Dimension Switcher -->
@@ -568,7 +610,7 @@
                         android:id="@+id/stats_dimension_group"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp">
+                        android:layout_marginTop="12dp">
                         <RadioButton
                             android:id="@+id/btn_dim_daily"
                             style="@style/PanelSegment"
@@ -596,22 +638,23 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:background="#0D808080"
+                        android:background="@drawable/bg_traffic_table_header"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="6dp"
-                        android:paddingVertical="6dp">
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="2dp">
                         <TextView
                             android:id="@+id/tv_table_col_name"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1.35"
                             android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical|start"
                             android:text="@string/traffic_stats_col_date"
                             android:textColor="@color/panel_muted"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
-                            android:minHeight="38dp" />
+                            android:minHeight="36dp" />
                         <TextView
                             android:id="@+id/tv_table_col_1"
                             android:layout_width="0dp"
@@ -620,12 +663,12 @@
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
-                            android:gravity="end"
+                            android:gravity="center_vertical|end"
                             android:text="@string/live_graph_proxy"
                             android:textColor="@color/panel_muted"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
-                            android:minHeight="38dp" />
+                            android:minHeight="36dp" />
                         <TextView
                             android:id="@+id/tv_table_col_2"
                             android:layout_width="0dp"
@@ -634,12 +677,12 @@
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
-                            android:gravity="end"
+                            android:gravity="center_vertical|end"
                             android:text="@string/live_graph_direct"
                             android:textColor="@color/panel_muted"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
-                            android:minHeight="38dp" />
+                            android:minHeight="36dp" />
                         <TextView
                             android:id="@+id/tv_table_col_total"
                             android:layout_width="0dp"
@@ -648,18 +691,18 @@
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
-                            android:gravity="end"
+                            android:gravity="center_vertical|end"
                             android:text="@string/live_graph_total"
                             android:textColor="@color/panel_ink"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
-                            android:minHeight="38dp" />
+                            android:minHeight="36dp" />
                     </LinearLayout>
                     <LinearLayout
                         android:id="@+id/stats_table_rows"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:divider="?android:attr/listDivider"
+                        android:divider="@drawable/divider_traffic_row"
                         android:orientation="vertical"
                         android:showDividers="middle" />
                     <TextView
@@ -667,10 +710,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
-                        android:paddingVertical="24dp"
+                        android:paddingVertical="28dp"
                         android:text="@string/traffic_stats_empty"
                         android:textColor="@color/panel_muted"
-                        android:textSize="13sp"
+                        android:textSize="12.5sp"
                         android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_stats_expand"

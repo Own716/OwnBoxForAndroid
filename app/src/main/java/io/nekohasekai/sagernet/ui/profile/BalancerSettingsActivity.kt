@@ -1344,9 +1344,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     }
 
     override fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
-        listView.addItemDecoration(
-            TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
-        )
+        TelegramGroupedPreferenceDecoration.applyTo(listView, styleFormText = true)
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
             reloadExplicitNodes()
         }

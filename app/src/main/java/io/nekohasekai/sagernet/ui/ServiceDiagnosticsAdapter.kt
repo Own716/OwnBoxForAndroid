@@ -194,7 +194,8 @@ class ServiceDiagnosticsAdapter(
 
     inner class ItemViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootCard = itemView.findViewById<MaterialCardView>(R.id.card_service_root)
-        private val viewIconBg = itemView.findViewById<View>(R.id.view_icon_bg)
+        private val layoutRowBg = itemView.findViewById<LinearLayout>(R.id.layout_service_row_bg)
+        private val viewRowDivider = itemView.findViewById<View>(R.id.view_row_divider)
         private val icon = itemView.findViewById<ImageView>(R.id.service_icon)
         private val tvName = itemView.findViewById<TextView>(R.id.tv_service_name)
         private val tvSub = itemView.findViewById<TextView>(R.id.tv_service_sub)
@@ -220,24 +221,36 @@ class ServiceDiagnosticsAdapter(
                 .setBottomLeftCornerSize(if (last) radius else 0f)
                 .setBottomRightCornerSize(if (last) radius else 0f)
                 .build()
-            viewIconBg.background = GradientDrawable().apply {
-                cornerRadius = 10f * density
-                setColor(Color.WHITE)
-            }
+            layoutRowBg.setBackgroundResource(
+                when {
+                    first && last -> R.drawable.bg_diag_group_single
+                    first -> R.drawable.bg_diag_group_top
+                    last -> R.drawable.bg_diag_group_bottom
+                    else -> R.drawable.bg_diag_group_middle
+                }
+            )
+            viewRowDivider.isVisible = !last
             btnRefresh.contentDescription = context.getString(R.string.panel_test_scope, tvName.text)
             btnRefresh.isEnabled = item.state != ServiceTestState.TESTING
 
             fun createBadge(color: Int): GradientDrawable {
-                val alphaColor = Color.argb(
-                    21,
+                val fillColor = Color.argb(
+                    24,
+                    Color.red(color),
+                    Color.green(color),
+                    Color.blue(color)
+                )
+                val strokeColor = Color.argb(
+                    44,
                     Color.red(color),
                     Color.green(color),
                     Color.blue(color)
                 )
                 return GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 12f * density
-                    setColor(alphaColor)
+                    cornerRadius = 999f * density
+                    setColor(fillColor)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
             }
 

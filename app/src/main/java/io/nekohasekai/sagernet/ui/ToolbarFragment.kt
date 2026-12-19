@@ -96,6 +96,7 @@ open class ToolbarFragment : Fragment {
                 insets
             }
             ViewCompat.requestApplyInsets(appbar)
+            SeamlessAppBarHelper.attach(view, appbar)
         }
     }
 

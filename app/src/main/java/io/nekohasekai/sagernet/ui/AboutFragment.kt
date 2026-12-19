@@ -71,7 +71,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         val background = ContextCompat.getColor(requireContext(), R.color.about_page)
         toolbar.setTitleTextColor(ContextCompat.getColor(requireContext(), R.color.about_primary))
         view.setBackgroundColor(background)
-        view.findViewById<View>(R.id.appbar).setBackgroundColor(background)
+        SeamlessAppBarHelper.attach(view, view.findViewById(R.id.appbar))
         val version = SagerNet.appVersionNameForDisplay
         binding.aboutHeroVersion.text = if (isPreview) version.replace("-preview", "") else version
         if (isPreview) {

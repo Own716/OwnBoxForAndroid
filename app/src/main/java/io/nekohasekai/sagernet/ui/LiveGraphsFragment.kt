@@ -2,6 +2,11 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -11,10 +16,12 @@ import android.text.format.Formatter
 import android.util.LruCache
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.IdRes
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -238,22 +245,21 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             events = true,
         )
         val core = getString(R.string.live_graph_core)
-        val coreColor = LiveChartView.coreColor(context)
         val valueCol = listOf(LiveChartView.Column("v", "", dashed = false, wash = true))
         binding.liveCpuChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.CPU))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.cpuColor(context), true, intArrayOf(LiveStatsBatch.CPU))),
             valueCol,
             percentAxis,
             compact = true,
         )
         binding.liveRamChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.MEMORY))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.ramColor(context), true, intArrayOf(LiveStatsBatch.MEMORY))),
             valueCol,
             bytesAxis,
             compact = true,
         )
         binding.liveConnectionsChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.CONNECTIONS))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.connectionsColor(context), true, intArrayOf(LiveStatsBatch.CONNECTIONS))),
             valueCol,
             countAxis,
             compact = true,
@@ -270,11 +276,11 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
             legend.add(LegendRow(item, row))
         }
-        val secondary = MaterialColors.getColor(context, android.R.attr.textColorSecondary, 0xff808080.toInt())
+        val legendLineColor = ContextCompat.getColor(context, R.color.panel_muted)
         binding.liveColumnDown.text = "↓ " + getString(R.string.live_graph_down)
         binding.liveColumnUp.text = "↑ " + getString(R.string.live_graph_up)
-        binding.liveColumnDown.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(secondary, false), null, null, null)
-        binding.liveColumnUp.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(secondary, true), null, null, null)
+        binding.liveColumnDown.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(legendLineColor, false), null, null, null)
+        binding.liveColumnUp.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(legendLineColor, true), null, null, null)
         binding.liveColumnDown.setOnClickListener { toggleColumn(COLUMN_DOWN) }
         binding.liveColumnUp.setOnClickListener { toggleColumn(COLUMN_UP) }
 
@@ -372,6 +378,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
         binding.dotSummaryProxy.background = dot(proxyColor, filled = true)
         binding.dotSummaryDirect.background = dot(directColor, filled = true)
+        binding.summaryBarTrack.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.summaryBarTrack.clipToOutline = true
         binding.summaryBarProxy.setBackgroundColor(proxyColor)
         binding.summaryBarDirect.setBackgroundColor(directColor)
 
@@ -1027,6 +1035,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 rowPool[i]
             } else {
                 ItemTrafficStatRowBinding.inflate(layoutInflater, binding.statsTableRows, true).also {
+                    it.statBarTrack.outlineProvider = ViewOutlineProvider.BACKGROUND
+                    it.statBarTrack.clipToOutline = true
                     rowPool.add(it)
                 }
             }
@@ -1314,15 +1324,48 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
     }
 
-    private fun lineKey(color: Int, dashed: Boolean) = GradientDrawable().apply {
+    private fun lineKey(color: Int, dashed: Boolean): Drawable {
         val density = resources.displayMetrics.density
-        shape = GradientDrawable.LINE
-        if (dashed) {
-            setStroke((1.5f * density).toInt().coerceAtLeast(1), color, 4f * density, 3f * density)
-        } else {
-            setStroke((2f * density).toInt().coerceAtLeast(1), color)
+        val strokePx = (if (dashed) 1.6f else 2.2f) * density
+        val widthPx = (18f * density).toInt()
+        val heightPx = (10f * density).toInt()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.color = color
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+            if (dashed) {
+                pathEffect = DashPathEffect(floatArrayOf(4f * density, 3.5f * density), 0f)
+            }
         }
-        setSize((14 * density).toInt(), (8 * density).toInt())
+        return object : Drawable() {
+            override fun getIntrinsicWidth(): Int = widthPx
+            override fun getIntrinsicHeight(): Int = heightPx
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val cy = b.exactCenterY()
+                val pad = strokePx / 2f
+                val startX = b.left + pad
+                val endX = b.right - pad
+                if (endX > startX) {
+                    canvas.drawLine(startX, cy, endX, cy, paint)
+                }
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                paint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
     }
 
     private suspend fun pull() {

@@ -106,6 +106,11 @@ abstract class ThemedActivity : AppCompatActivity {
 
         // Increase spacing between Delete and Confirm buttons on secondary toolbars (e.g. GroupSettingsActivity)
         if (findViewById<View>(R.id.toolbar_title_view) == null) {
+            if (findViewById<View?>(R.id.fragment_holder) == null) {
+                findViewById<AppBarLayout?>(R.id.appbar)?.let { appbar ->
+                    SeamlessAppBarHelper.attach(content, appbar)
+                }
+            }
             findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)?.let { tb ->
                 tb.clipChildren = false
                 tb.clipToPadding = false

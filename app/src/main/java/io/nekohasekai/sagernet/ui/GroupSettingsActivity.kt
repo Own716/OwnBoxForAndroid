@@ -661,9 +661,7 @@ class GroupSettingsActivity(
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
             setDivider(null)
             setDividerHeight(0)
-            listView.addItemDecoration(
-                TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
-            )
+            TelegramGroupedPreferenceDecoration.applyTo(listView, styleFormText = true)
             val host = activity ?: (requireActivity() as? GroupSettingsActivity)
             activity = host
             if (host != null) {

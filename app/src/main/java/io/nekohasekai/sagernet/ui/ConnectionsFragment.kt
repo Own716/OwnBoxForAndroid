@@ -222,10 +222,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         recyclerConnections.layoutManager = LinearLayoutManager(requireContext())
         recyclerConnections.adapter = adapter
         recyclerConnections.itemAnimator = null
-        view.findViewById<AppBarLayout>(R.id.appbar).apply {
-            isLiftOnScroll = false
-            setBackgroundResource(R.color.panel_surface)
-        }
+        SeamlessAppBarHelper.attach(view, view.findViewById(R.id.appbar))
         currentFilterChipKeys = emptyList()
         updateTotalStatsUi()
         placePanelActions(view, toolbar)
