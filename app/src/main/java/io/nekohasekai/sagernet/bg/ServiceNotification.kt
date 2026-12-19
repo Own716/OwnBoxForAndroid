@@ -92,6 +92,9 @@ class ServiceNotification(
 
     private val connectStartTime = System.currentTimeMillis()
     private var lastStats: SpeedDisplayData = SpeedDisplayData()
+    @Volatile private var lastStandardSpeed: SpeedDisplayData? = null
+    private var lastStandardDirect = false
+    private var lastStandardAt = 0L
     private data class ToolboxSpeed(val requestId: String, val direct: Boolean, val tx: Long, val rx: Long)
     private var toolboxSpeed: ToolboxSpeed? = null
     private var toolboxSpeedExpiry: Job? = null
@@ -353,6 +356,7 @@ class ServiceNotification(
                 builder
             }
             applyFormattedLiveUpdate(target, card, showCapsule)
+            notifyLocked(builder)
         } else {
             if (lastShowCapsule != null) {
                 liveUpdates.reset()
@@ -360,9 +364,17 @@ class ServiceNotification(
                 lastCollapsedText = null
                 rebuildBuilderLocked(currentTitle)
             }
-            applyStandardSpeedContent(builder, withToolboxSpeed(stats))
+            val display = withToolboxSpeed(stats)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val direct = showDirectSpeed
+            // Skip identical notifications only. Widgets and live updates have separate refresh rules.
+            if (display == lastStandardSpeed && direct == lastStandardDirect && now - lastStandardAt < 30_000L) return
+            applyStandardSpeedContent(builder, display)
+            notifyLocked(builder)
+            lastStandardAt = now
+            lastStandardDirect = direct
+            lastStandardSpeed = display.copy()
         }
-        notifyLocked(builder)
     }
 
     suspend fun postNotificationTitle(newTitle: String) {
@@ -560,6 +572,7 @@ class ServiceNotification(
     }
 
     private fun rebuildBuilderLocked(baseTitle: String): NotificationCompat.Builder {
+        lastStandardSpeed = null
         val fresh = createBaseBuilder(baseTitle)
         applyActionsLocked(fresh)
         builder = fresh
@@ -667,6 +680,7 @@ class ServiceNotification(
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_SCREEN_ON -> {
+                lastStandardSpeed = null
                 listenPostSpeed = true
                 if (DataStore.liveUpdateEnabled &&
                     LiveUpdateFormatter.requiresEgressProbe(LiveUpdateFormatter.getTemplates()) &&
@@ -720,6 +734,7 @@ class ServiceNotification(
         }
 
     private fun notifyLocked(target: NotificationCompat.Builder) {
+        lastStandardSpeed = null
         val notification = liveUpdates.build(target) { resolveLiveUpdateIconRes(service as Context) }
         NotificationManagerCompat.from(service as Service).notify(notificationId, notification)
         liveUpdates.posted(notificationId)

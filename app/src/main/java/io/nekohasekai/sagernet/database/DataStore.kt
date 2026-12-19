@@ -95,7 +95,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // main
 
-    var runningTest = false
+    @Volatile var runningTest = false
 
     fun currentGroupId(): Long {
         val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
@@ -486,9 +486,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         set(_) {
             configurationStore.putString(Key.TUN_IMPLEMENTATION, TunImplementation.SING_TUN.toString())
         }
-    var profileTrafficStatistics by configurationStore.boolean(Key.PROFILE_TRAFFIC_STATISTICS) { true }
+    // Keep the history opt-out across upgrades. Node totals and active counts follow speedInterval.
     var trafficHistoryEnabled by configurationStore.boolean(Key.TRAFFIC_HISTORY) { true }
-    var activeConnectionStatsEnabled by configurationStore.boolean(Key.ACTIVE_CONNECTION_STATS) { true }
 
     var yacdURL by configurationStore.string("yacdURL") { "http://127.0.0.1:9090/ui" }
     var customDashboardListJson by configurationStore.string("customDashboardListJson") { "" }

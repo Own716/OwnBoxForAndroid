@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="statistics_recording">統計と記録</string>
-    <string name="node_totals_summary">ノードごとの送受信量を累計します。オフにしても既存の値は保持されます。</string>
-    <string name="traffic_history_title">通信量の履歴</string>
-    <string name="traffic_history_summary">セッション別、日別、ノード別、アプリ別に記録します。オフにしても履歴と現在の速度表示は維持されます。</string>
-    <string name="active_connection_stats_title">アクティブな接続数の統計</string>
-    <string name="active_connection_stats_summary">グラフ用に接続数を記録します。オフでも接続一覧を確認できます。</string>
+    <string name="resume_traffic_history">通信量の記録を再開</string>
+    <string name="resume_traffic_history_detail">日別・ノード別・アプリ別の通信量をこの端末に記録します。再開後に記録だけをオフにする設定はありません。続行しますか？</string>
     <string name="webdav_redirect_error">WebDAV のリダイレクトに対応していません（HTTP %1$d）。転送先の WebDAV ディレクトリ URL を入力してください。</string>
 </resources>

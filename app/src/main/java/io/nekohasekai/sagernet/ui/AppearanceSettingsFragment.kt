@@ -16,7 +16,6 @@ import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
-import androidx.preference.SwitchPreferenceCompat
 import androidx.preference.TwoStatePreference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Action
@@ -80,22 +79,9 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        val statsSettings = listOf(Key.PROFILE_TRAFFIC_STATISTICS, Key.TRAFFIC_HISTORY, Key.ACTIVE_CONNECTION_STATS)
-            .mapNotNull { findPreference<SwitchPreferenceCompat>(it) }
-        statsSettings.forEach { pref ->
-            pref.setOnPreferenceChangeListener { _, _ ->
-                needReload()
-                true
-            }
-        }
-        val speedInterval = findPreference<SimpleMenuPreference>(Key.SPEED_INTERVAL)
-        if (speedInterval != null) {
-            statsSettings.forEach { it.isEnabled = speedInterval.value.toString() != "0" }
-            speedInterval.setOnPreferenceChangeListener { _, newValue ->
-                statsSettings.forEach { it.isEnabled = newValue.toString() != "0" }
-                needReload()
-                true
-            }
+        findPreference<SimpleMenuPreference>(Key.SPEED_INTERVAL)?.setOnPreferenceChangeListener { _, _ ->
+            needReload()
+            true
         }
 
         val motionPref = findPreference<Preference>(Key.MOTION_EFFECT_LEVEL)

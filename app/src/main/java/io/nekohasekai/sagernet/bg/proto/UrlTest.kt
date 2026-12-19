@@ -27,7 +27,7 @@ class UrlTest(
             DataStore.currentProfile == profile.id && service != null
         ) {
             // Opening a second tunnel with the same key can move the peer's UDP endpoint.
-            val latency = service.urlTestActiveAmneziaWG(profile.id, link, timeout)
+            val latency = awaitProbeCall { service.urlTestActiveAmneziaWG(profile.id, link, timeout) }
             if (latency > 0) return latency
         }
         return TestInstance(profile, link, timeout).doTest()

@@ -44,6 +44,7 @@ import io.nekohasekai.sagernet.databinding.LayoutLiveGraphsBinding
 import io.nekohasekai.sagernet.databinding.LayoutLiveLegendRowBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.widget.DailyBarChartView
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.LiveChartView
@@ -191,6 +192,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         binding = LayoutLiveGraphsBinding.bind(view)
         toolbar.setTitle(R.string.menu_traffic_charts)
         toolbar.inflateMenu(R.menu.live_graphs_menu)
+        toolbar.menu.findItem(R.id.action_resume_history)?.isVisible =
+            !DataStore.trafficHistoryEnabled && DataStore.speedInterval > 0
         toolbar.setOnMenuItemClickListener(this)
 
         val context = requireContext()
@@ -336,6 +339,19 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_resume_history -> {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.resume_traffic_history)
+                    .setMessage(R.string.resume_traffic_history_detail)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        DataStore.trafficHistoryEnabled = true
+                        item.isVisible = false
+                        needReload()
+                    }
+                    .show()
+                return true
+            }
             R.id.action_live_smooth -> {
                 smooth = !smooth
                 item.isChecked = smooth

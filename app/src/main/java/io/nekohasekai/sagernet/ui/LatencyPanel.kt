@@ -61,7 +61,16 @@ internal class LatencyPanel(
     private val actionInk = Theme.resolveReadableThemeColor(context, accent, card)
     private val primaryFill = Theme.resolveReadableThemeColor(context, accent, card, 3.0)
     private val onPrimary = Theme.resolveOnPrimaryColor(context, primaryFill)
-    private val start = SystemClock.elapsedRealtime()
+    private val start = batch.startedAt
+    private var lastSince: Long? = null
+    private val lastTick = object : Runnable {
+        override fun run() {
+            if (exiting || !batch.waitingForLast) return
+            val seconds = (SystemClock.elapsedRealtime() - (lastSince ?: return)) / 1000L
+            caption.text = str(R.string.latency_panel_last, batch.finished, batch.total, seconds)
+            postDelayed(this, 1000)
+        }
+    }
     private var elapsed = 0L
     var expanded = false
         private set
@@ -302,10 +311,19 @@ internal class LatencyPanel(
             !batch.complete && batch.total == 0 -> str(R.string.connection_test_testing)
             batch.total == 0 -> str(R.string.latency_panel_empty)
             !batch.complete -> str(R.string.latency_panel_progress, batch.finished, batch.total, batch.success)
-            else -> str(R.string.latency_panel_done, if (elapsed == 0L) str(R.string.latency_panel_under_second) else str(R.string.latency_panel_seconds, elapsed), batch.success, batch.total) +
-                (first?.let { " · " + str(R.string.latency_panel_quickest, it.ms) } ?: "")
+            else -> buildString {
+                append(str(R.string.latency_panel_done, batch.success, batch.failures.size))
+                if (batch.skipped > 0) append(" · ").append(str(R.string.latency_panel_skipped)).append(' ').append(batch.skipped)
+                append('\n')
+                append(if (elapsed == 0L) str(R.string.latency_panel_under_second) else str(R.string.latency_panel_seconds, elapsed))
+                if (first != null) append(" · ").append(str(R.string.latency_panel_quickest, first.ms))
+            }
         }
         progress.scaleX = if (batch.total > 0) batch.finished.toFloat() / batch.total else 0f
+        if (batch.waitingForLast && lastSince == null) {
+            lastSince = SystemClock.elapsedRealtime()
+            postDelayed(lastTick, 1000)
+        }
 
         if (!expanded) return
         counts[0].text = batch.success.toString()
@@ -324,6 +342,7 @@ internal class LatencyPanel(
     }
 
     fun completed() {
+        removeCallbacks(lastTick)
         removeCallbacks(refreshTask)
         elapsed = (SystemClock.elapsedRealtime() - start) / 1000
         close.isVisible = true
@@ -369,6 +388,7 @@ internal class LatencyPanel(
         if (exiting) return
         exiting = true
         TransitionManager.endTransitions(host)
+        removeCallbacks(lastTick)
         removeCallbacks(refreshTask)
         host.removeOnLayoutChangeListener(relayout)
         anchor?.removeOnLayoutChangeListener(relayout)

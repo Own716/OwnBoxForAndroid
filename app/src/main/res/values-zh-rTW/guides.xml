@@ -118,11 +118,11 @@
     <string name="guide_ui_live_update_island_notes">部分非支持原生實況膠囊或流體雲的舊版本手機系統會自動降級為標準展開常駐通知卡片展示，不影響底層代理使用。</string>
     <string name="guide_ui_live_update_island_recommendation">追求狀態欄一眼查看當前節點或出口國家的，推薦開啟「實況通知」並直接選用「策略組模式」或「極簡 IP 模式」預設。</string>
     <string name="guide_ui_notification_speed_and_group_title">通知欄網速、直連速度、流量統計與顯示群組</string>
-    <string name="guide_ui_notification_speed_and_group_badge">推薦: 開啟統計與直連</string>
+    <string name="guide_ui_notification_speed_and_group_badge">流量與通知</string>
     <string name="guide_ui_notification_speed_and_group_summary">摺疊單行展示代理速率、展開通知獨立成行展示直連速率；支持自訂刷新間隔、群組顯示與歷史流量統計。</string>
-    <string name="guide_ui_notification_speed_and_group_desc">通知欄資料呈現包含四項基礎設定檔：\n1. 顯示直連的速度：採用摺疊首屏優先與分行獨立排佈設計——摺疊態僅緊湊單行展示代理出站網速；下拉展開通知後，直連網速獨立成行展示（直連: ↑.. ↓..），輕鬆察覺國內應用後臺走流。\n2. 速率更新間隔（預設 1000ms）：控制主頁底部狀態欄與通知欄速度數字的刷新頻率（如 500ms / 1000ms / 2000ms）。\n3. 節點流量統計（預設開啟）：累計保存每個節點歷史上產生的上傳/下載位元組總量，便於和機場賬單對賬。\n4. 通知欄顯示群組：控制是否在通知標題展示所屬訂閱群組名或策略組名，在策略組下可清楚看到“當前策略組 + 實際落地節點”。</string>
+    <string name="guide_ui_notification_speed_and_group_desc">通知欄可顯示代理及直連速度，也可顯示群組名稱。速率更新間隔預設為 1000 ms。啟用速率更新時，節點流量、流量歷史與活躍連線數預設自動統計。舊版已關閉歷史記錄的使用者，可從「流量圖表」右上角選單恢復記錄。</string>
     <string name="guide_ui_notification_speed_and_group_notes">過短的刷新間隔（如 200ms）會增加低端機型主線程每秒重繪次數，日常沒有必要設定得比 1000ms 更頻繁。</string>
-    <string name="guide_ui_notification_speed_and_group_recommendation">推薦開啟「顯示直連的速度」「節點流量統計」和「通知欄顯示群組」，速率更新間隔保持預設的 1000ms。</string>
+    <string name="guide_ui_notification_speed_and_group_recommendation">建議保留預設的速率更新間隔，按需顯示直連速度和群組名稱。</string>
     <string name="guide_ui_notification_actions_and_lockscreen_title">通知快捷操作按鈕與系統/鎖屏通知權限</string>
     <string name="guide_ui_notification_actions_and_lockscreen_badge">按需自訂</string>
     <string name="guide_ui_notification_actions_and_lockscreen_summary">可自由挑選最多 3 個通知欄快捷操作按鈕，並一鍵直達系統通知渠道頁面控制鎖屏顯示。</string>
@@ -276,7 +276,7 @@
     <string name="guide_tool_traffic_chart_title">側邊欄「流量圖表」與三維度流量統計</string>
     <string name="guide_tool_traffic_chart_badge">全新可視化統計</string>
     <string name="guide_tool_traffic_chart_summary">無需開啟儀表盤即可查看代理/直連實時網速波形、節點切換標記、真實內核內存及按日期/節點/應用三張明細表。</string>
-    <string name="guide_tool_traffic_chart_desc">側邊欄內置「流量圖表」入口，集實時網路監視與歷史流量對賬於一體：\n1. 實時速率曲線與節點切換氣泡：支持 1m / 2m / 5m / 10m 時間窗口、平滑線條開關、單條曲線點按隱藏或長按獨顯；每次手動切換節點或策略組自動換線時，圖表頂部實時打點記錄切換氣泡，支持觸摸十字準星時間聯動。\n2. 核心與後臺服務實時監控：同頁提供 CPU 佔用、內核與後臺服務真實物理內存及活躍連線數三組小圖（打開頁按需採樣，待機零額外耗電）。\n3. 三維度流量統計與趨勢柱狀圖：支持按「本次會話 / 今日 / 近 7 天 / 近 30 天 / 全部累計」統計並自帶近期趨勢柱狀圖，提供「按日期」「按節點（策略組自動歸屬到實際承接流量的具體節點）」「按應用」三張明細表；點選列表行可看上下行拆分或一鍵跳轉對應分應用設定與分流連線。</string>
+    <string name="guide_tool_traffic_chart_desc">側邊欄內置「流量圖表」入口，集實時網路監視與歷史流量對賬於一體：\n1. 實時速率曲線與節點切換氣泡：支持 1m / 2m / 5m / 10m 時間窗口、平滑線條開關、單條曲線點按隱藏或長按獨顯；每次手動切換節點或策略組自動換線時，圖表頂部實時打點記錄切換氣泡，支持觸摸十字準星時間聯動。\n2. 核心與後臺服務實時監控：同頁提供 CPU 佔用、內核與後臺服務真實物理內存及活躍連線數三組小圖（未檢視圖表且沒有流量時會降低取樣頻率）。\n3. 三維度流量統計與趨勢柱狀圖：支持按「本次會話 / 今日 / 近 7 天 / 近 30 天 / 全部累計」統計並自帶近期趨勢柱狀圖，提供「按日期」「按節點（策略組自動歸屬到實際承接流量的具體節點）」「按應用」三張明細表；點選列表行可看上下行拆分或一鍵跳轉對應分應用設定與分流連線。</string>
     <string name="guide_tool_traffic_chart_notes">流量統計記錄保存在本地獨立賬本中、自動清理過期舊資料，不會使你的設定檔備份體積膨脹；關閉頁面後實時曲線採樣同步靜默休眠。</string>
     <string name="guide_tool_traffic_chart_recommendation">日常想直觀瞭解哪款應用跑了最多代理流量、策略組實際把流量分給了哪個節點時，直接點開側邊欄「流量圖表」查看最清楚。</string>
     <string name="guide_tool_network_diagnostics_title">網路診斷頁：落地 IP 風險評估與流媒體/AI 解鎖檢測</string>

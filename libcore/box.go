@@ -3,6 +3,7 @@ package libcore
 import (
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -502,6 +503,7 @@ type BoxInstance struct {
 
 	appTrafficMu sync.Mutex
 	appConnSeen  map[uuid.UUID]appConnTrafficMark
+	appSample    uint64
 	appPending   map[appTrafficKey]*appTrafficDeltaItem
 
 	toolboxTrafficMu     sync.Mutex
@@ -518,6 +520,16 @@ type BoxInstance struct {
 	urlTestMu      sync.Mutex
 	urlTestClients map[string]*cachedUrlTestClient
 	urlTestGen     atomic.Uint64
+	probeCtx       context.Context
+	cancelProbe    context.CancelFunc
+}
+
+// CancelUrlTest interrupts only an isolated test, never the running VPN or a
+// shared main-instance client. The owner still closes its box after UrlTest returns.
+func (b *BoxInstance) CancelUrlTest() {
+	if b != nil && b.isURLTest && b.cancelProbe != nil {
+		b.cancelProbe()
+	}
 }
 
 func (b *BoxInstance) resetUrlTestClients() {
@@ -728,6 +740,9 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		ruleSetPaths:    savedRuleSetPaths,
 		inlineRuleSets:  savedInlineRuleSets,
 	}
+	if b.isURLTest {
+		b.probeCtx, b.cancelProbe = context.WithCancel(ctx)
+	}
 	b.urlTestTrace("create-box", "ok elapsed=%s", time.Since(createStarted))
 
 	// selector
@@ -930,13 +945,27 @@ func (b *BoxInstance) QueryStats(tag, direct string) int64 {
 		return 0
 	}
 	resp, err := b.v2api.GetStats(context.Background(), &v2rayapi.GetStatsRequest{
-		Name:   fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", tag, direct),
+		Name:   "outbound>>>" + tag + ">>>traffic>>>" + direct,
 		Reset_: true,
 	})
 	if err != nil || resp.Stat == nil {
 		return 0
 	}
 	return resp.Stat.Value
+}
+
+// QueryTrafficBatch uses the same tag delimiter as SetV2rayStats. Read only
+// the selected counters: GetStats resets each one. Return big-endian pairs of
+// 64-bit uplink and downlink deltas in the caller's order in a single JNI call.
+func (b *BoxInstance) QueryTrafficBatch(tags string) []byte {
+	result := make([]byte, 16*(strings.Count(tags, "\n")+1))
+	offset := 0
+	for tag := range strings.SplitSeq(tags, "\n") {
+		binary.BigEndian.PutUint64(result[offset*16:], uint64(b.QueryStats(tag, "uplink")))
+		binary.BigEndian.PutUint64(result[offset*16+8:], uint64(b.QueryStats(tag, "downlink")))
+		offset++
+	}
+	return result
 }
 
 func (b *BoxInstance) SelectOutbound(tag string) bool {
@@ -1356,8 +1385,9 @@ func (b *BoxInstance) ClearClosedConnections(keepTraffic bool) {
 }
 
 type appConnTrafficMark struct {
-	up   int64
-	down int64
+	up     int64
+	down   int64
+	sample uint64
 }
 
 type appTrafficKey struct {
@@ -1430,16 +1460,19 @@ func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
 		b.appPending = make(map[appTrafficKey]*appTrafficDeltaItem)
 	}
 
-	seenNow := make(map[uuid.UUID]struct{}, len(conns)+len(closedConns))
+	// The two snapshots may overlap if a connection closed during the read.
+	// Mark the existing entry instead of allocating a second UUID map per tick.
+	b.appSample++
+	previousSize := len(b.appConnSeen)
 
 	processConn := func(m *trafficcontrol.TrackerMetadata) {
 		if m == nil || m.OutboundType == constant.TypeDNS {
 			return
 		}
-		if _, dup := seenNow[m.ID]; dup {
+		prev := b.appConnSeen[m.ID]
+		if prev.sample == b.appSample {
 			return
 		}
-		seenNow[m.ID] = struct{}{}
 
 		var up, down int64
 		if m.Upload != nil {
@@ -1448,8 +1481,7 @@ func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
 		if m.Download != nil {
 			down = m.Download.Load()
 		}
-		prev := b.appConnSeen[m.ID]
-		b.appConnSeen[m.ID] = appConnTrafficMark{up: up, down: down}
+		b.appConnSeen[m.ID] = appConnTrafficMark{up: up, down: down, sample: b.appSample}
 
 		dUp := up - prev.up
 		dDown := down - prev.down
@@ -1515,10 +1547,17 @@ func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
 		processConn(m)
 	}
 
-	for id := range b.appConnSeen {
-		if _, ok := seenNow[id]; !ok {
+	for id, mark := range b.appConnSeen {
+		if mark.sample != b.appSample {
 			delete(b.appConnSeen, id)
 		}
+	}
+	if previousSize > 2048 && len(b.appConnSeen) < previousSize/4 {
+		compact := make(map[uuid.UUID]appConnTrafficMark, len(b.appConnSeen))
+		for id, mark := range b.appConnSeen {
+			compact[id] = mark
+		}
+		b.appConnSeen = compact
 	}
 	return count
 }
@@ -1543,7 +1582,7 @@ func (b *BoxInstance) DrainAppTrafficDeltaJSON(refresh bool) string {
 			items = append(items, *item)
 		}
 	}
-	b.appPending = make(map[appTrafficKey]*appTrafficDeltaItem)
+	clear(b.appPending)
 	b.appTrafficMu.Unlock()
 
 	if len(items) == 0 {
@@ -1638,13 +1677,17 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 			latency, err = urlTestDirect(fbClient, fallback)
 		}
 	} else {
-		latency, err = urlTest(i, link, primaryTimeout)
-		if err != nil {
+		ctx := i.probeCtx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		latency, err = urlTest(ctx, i, link, primaryTimeout)
+		if err != nil && ctx.Err() == nil {
 			primaryErr := err
 			fallback := getFallbackLink(link)
 			boxPlatformLogWriter.WriteMessage(sblog.LevelDebug, fmt.Sprintf("box.UrlTest primary failed: %v, trying fallback: %s", err, fallback))
 			var fbErr error
-			latency, fbErr = urlTest(i, fallback, fallbackTimeout)
+			latency, fbErr = urlTest(ctx, i, fallback, fallbackTimeout)
 			if fbErr != nil {
 				err = primaryErr
 			} else {
@@ -1685,8 +1728,8 @@ func newUrlTestTransportAndClient(outbound adapter.Outbound, hostname string) (*
 	return transport, client
 }
 
-func doUrlTestProbe(client *http.Client, link string, timeoutMs int32) (int32, bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+func doUrlTestProbe(parent context.Context, client *http.Client, link string, timeoutMs int32) (int32, bool, error) {
+	ctx, cancel := context.WithTimeout(parent, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
 	var connReused atomic.Bool
@@ -1726,7 +1769,10 @@ func doUrlTestProbe(client *http.Client, link string, timeoutMs int32) (int32, b
 // 阶段一（预热）：通过 outbound 建立代理隧道并完成目标端 HTTP 握手，将保活长连接推入连接池；
 // 阶段二（测量）：复用连接池中已就绪的长连接发送探测，测得纯 1-RTT 网络往返时延（~150-250ms）；
 // 对于主代理实例，保留短时保活连接池，同节点手动重测可直接 1-RTT 秒出结果。
-func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
+func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout int32) (int32, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	outbound := instance.Outbound().Default()
 	if outbound == nil {
 		return 0, E.New("no default outbound")
@@ -1763,7 +1809,7 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 		instance.urlTestMu.Unlock()
 
 		if hitClient != nil {
-			lat, reused, err := doUrlTestProbe(hitClient.client, link, reqTimeout)
+			lat, reused, err := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 			if err == nil {
 				instance.urlTestMu.Lock()
 				if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
@@ -1774,7 +1820,7 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 					return lat, nil
 				}
 				// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
-				lat2, _, err2 := doUrlTestProbe(hitClient.client, link, reqTimeout)
+				lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 				if err2 == nil {
 					return lat2, nil
 				}
@@ -1794,13 +1840,13 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 		defer transport.CloseIdleConnections()
 	}
 
-	pass1Ms, _, err := doUrlTestProbe(client, link, reqTimeout)
+	pass1Ms, _, err := doUrlTestProbe(ctx, client, link, reqTimeout)
 	if err != nil {
 		transport.CloseIdleConnections()
 		return 0, err
 	}
 
-	pass2Ms, _, err2 := doUrlTestProbe(client, link, reqTimeout)
+	pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
 	if !instance.isURLTest {
 		instance.urlTestMu.Lock()
 		stored := false

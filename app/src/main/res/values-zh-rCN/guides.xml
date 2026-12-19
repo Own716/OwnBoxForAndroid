@@ -118,11 +118,11 @@
     <string name="guide_ui_live_update_island_notes">部分非支持原生实况胶囊或流体云的旧版本手机系统会自动降级为标准展开常驻通知卡片展示，不影响底层代理使用。</string>
     <string name="guide_ui_live_update_island_recommendation">追求状态栏一眼查看当前节点或出口国家的，推荐开启「实况通知」并直接选用「策略组模式」或「极简 IP 模式」预设。</string>
     <string name="guide_ui_notification_speed_and_group_title">通知栏网速、直连速度、流量统计与显示分组</string>
-    <string name="guide_ui_notification_speed_and_group_badge">推荐: 开启统计与直连</string>
+    <string name="guide_ui_notification_speed_and_group_badge">流量与通知</string>
     <string name="guide_ui_notification_speed_and_group_summary">折叠单行展示代理速率、展开通知独立成行展示直连速率；支持自定义刷新间隔、分组显示与历史流量统计。</string>
-    <string name="guide_ui_notification_speed_and_group_desc">通知栏数据呈现包含四项基础配置：\n1. 显示直连的速度：采用折叠首屏优先与分行独立排布设计——折叠态仅紧凑单行展示代理出站网速；下拉展开通知后，直连网速独立成行展示（直连: ↑.. ↓..），轻松察觉国内应用后台走流。\n2. 速率更新间隔（默认 1000ms）：控制主页底部状态栏与通知栏速度数字的刷新频率（如 500ms / 1000ms / 2000ms）。\n3. 节点流量统计（默认开启）：累计保存每个节点历史上产生的上传/下载字节总量，便于和机场账单对账。\n4. 通知栏显示分组：控制是否在通知标题展示所属订阅分组名或策略组名，在策略组下可清楚看到“当前策略组 + 实际落地节点”。</string>
+    <string name="guide_ui_notification_speed_and_group_desc">通知栏可以显示代理和直连速度，也可以显示分组名称。速率更新间隔默认为 1000 ms。开启速率更新时，节点流量、流量历史和活跃连接数默认自动统计。旧版已关闭历史记录的用户，可从「流量图表」右上角菜单恢复记录。</string>
     <string name="guide_ui_notification_speed_and_group_notes">过短的刷新间隔（如 200ms）会增加低端机型主线程每秒重绘次数，日常没有必要设置得比 1000ms 更频繁。</string>
-    <string name="guide_ui_notification_speed_and_group_recommendation">推荐开启「显示直连的速度」「节点流量统计」和「通知栏显示分组」，速率更新间隔保持默认的 1000ms。</string>
+    <string name="guide_ui_notification_speed_and_group_recommendation">建议保留默认的速率更新间隔，按需显示直连速度和分组名称。</string>
     <string name="guide_ui_notification_actions_and_lockscreen_title">通知快捷操作按钮与系统/锁屏通知权限</string>
     <string name="guide_ui_notification_actions_and_lockscreen_badge">按需自定义</string>
     <string name="guide_ui_notification_actions_and_lockscreen_summary">可自由挑选最多 3 个通知栏快捷操作按钮，并一键直达系统通知渠道页面控制锁屏显示。</string>
@@ -276,7 +276,7 @@
     <string name="guide_tool_traffic_chart_title">侧边栏「流量图表」与三维度流量统计</string>
     <string name="guide_tool_traffic_chart_badge">全新可视化统计</string>
     <string name="guide_tool_traffic_chart_summary">无需开启仪表盘即可查看代理/直连实时网速波形、节点切换标记、真实内核内存及按日期/节点/应用三张明细表。</string>
-    <string name="guide_tool_traffic_chart_desc">侧边栏内置「流量图表」入口，集实时网络监视与历史流量对账于一体：\n1. 实时速率曲线与节点切换气泡：支持 1m / 2m / 5m / 10m 时间窗口、平滑线条开关、单条曲线点按隐藏或长按独显；每次手动切换节点或策略组自动换线时，图表顶部实时打点记录切换气泡，支持触摸十字准星时间联动。\n2. 核心与后台服务实时监控：同页提供 CPU 占用、内核与后台服务真实物理内存及活跃连接数三组小图（打开页按需采样，待机零额外耗电）。\n3. 三维度流量统计与趋势柱状图：支持按「本次会话 / 今日 / 近 7 天 / 近 30 天 / 全部累计」统计并自带近期趋势柱状图，提供「按日期」「按节点（策略组自动归属到实际承接流量的具体节点）」「按应用」三张明细表；点击列表行可看上下行拆分或一键跳转对应分应用设置与分流连接。</string>
+    <string name="guide_tool_traffic_chart_desc">侧边栏内置「流量图表」入口，集实时网络监视与历史流量对账于一体：\n1. 实时速率曲线与节点切换气泡：支持 1m / 2m / 5m / 10m 时间窗口、平滑线条开关、单条曲线点按隐藏或长按独显；每次手动切换节点或策略组自动换线时，图表顶部实时打点记录切换气泡，支持触摸十字准星时间联动。\n2. 核心与后台服务实时监控：同页提供 CPU 占用、内核与后台服务真实物理内存及活跃连接数三组小图（未查看图表且没有流量时会降低采样频率）。\n3. 三维度流量统计与趋势柱状图：支持按「本次会话 / 今日 / 近 7 天 / 近 30 天 / 全部累计」统计并自带近期趋势柱状图，提供「按日期」「按节点（策略组自动归属到实际承接流量的具体节点）」「按应用」三张明细表；点击列表行可看上下行拆分或一键跳转对应分应用设置与分流连接。</string>
     <string name="guide_tool_traffic_chart_notes">流量统计记录保存在本地独立账本中、自动清理过期旧数据，不会使你的配置备份体积膨胀；关闭页面后实时曲线采样同步静默休眠。</string>
     <string name="guide_tool_traffic_chart_recommendation">日常想直观了解哪款应用跑了最多代理流量、策略组实际把流量分给了哪个节点时，直接点开侧边栏「流量图表」查看最清楚。</string>
     <string name="guide_tool_network_diagnostics_title">网络诊断页：落地 IP 风险评估与流媒体/AI 解锁检测</string>

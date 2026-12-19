@@ -9,14 +9,17 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ktx.tryResume
-import io.nekohasekai.sagernet.ktx.tryResumeWithException
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import io.nekohasekai.sagernet.ktx.tryResume as resumeOnce
+import io.nekohasekai.sagernet.ktx.tryResumeWithException as failOnce
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.suspendCoroutine
+import java.util.concurrent.atomic.AtomicReference
 
 class TestInstance(profile: ProxyEntity, val link: String, private val timeout: Int) :
     BoxInstance(profile) {
@@ -29,15 +32,17 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
     }
 
     suspend fun doTest(): Int {
-        return suspendCoroutine { c ->
+        return suspendCancellableCoroutine { c ->
+            val probing = AtomicReference<libcore.BoxInstance?>()
             val totalStarted = SystemClock.elapsedRealtime()
             processes = GuardedProcessPool {
                 Logs.w("URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName stage=plugin-exit elapsed=${SystemClock.elapsedRealtime() - totalStarted}ms error=${it.readableMessage}")
-                c.tryResumeWithException(it)
+                c.failOnce(it)
             }
-            runOnDefaultDispatcher {
+            val worker = runOnIoDispatcher {
                 var stage = "init"
                 try {
+                    if (!c.isActive) return@runOnIoDispatcher
                     trace(
                         "begin",
                         "mode=isolated-box currentProfile=${DataStore.currentProfile} " +
@@ -47,11 +52,13 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     )
                     var started = SystemClock.elapsedRealtime()
                     init()
+                    ensureActive()
                     trace("init", "ok elapsed=${SystemClock.elapsedRealtime() - started}ms")
 
                     stage = "launch"
                     started = SystemClock.elapsedRealtime()
                     launch()
+                    ensureActive()
                     trace(
                         "launch",
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms plugins=${processes.processCount}"
@@ -77,20 +84,26 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     stage = "core-urltest"
                     started = SystemClock.elapsedRealtime()
                     trace("core-urltest", "begin")
+                    probing.set(box)
+                    ensureActive()
                     val latency = Libcore.urlTest(box, link, timeout)
                     trace(
                         "core-urltest",
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms latency=${latency}ms"
                     )
-                    c.tryResume(latency)
+                    c.resumeOnce(latency)
+                } catch (e: CancellationException) {
+                    c.cancel(e)
                 } catch (e: Exception) {
+                    if (!c.isActive) return@runOnIoDispatcher
                     Logs.w(
                         "URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName " +
                                 "stage=$stage failed totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms " +
                                 "error=${e.readableMessage}"
                     )
-                    c.tryResumeWithException(e)
+                    c.failOnce(e)
                 } finally {
+                    probing.set(null)
                     val closeStarted = SystemClock.elapsedRealtime()
                     runCatching { close() }
                         .onFailure {
@@ -105,6 +118,11 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                                 "totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms"
                     )
                 }
+            }
+            c.invokeOnCancellation {
+                worker.cancel()
+                // Signal the request only. The worker owns close(), including partial starts.
+                probing.get()?.cancelUrlTest()
             }
         }
     }

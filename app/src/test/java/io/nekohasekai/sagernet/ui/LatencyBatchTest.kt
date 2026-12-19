@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LatencyBatchTest {
+    @Test fun waitForOneRemainingEndsOnTimeoutOrSkip() {
+        val batch = LatencyBatch()
+        assertFalse(batch.waitingForLast)
+        batch.total = 9
+        repeat(7) { batch.record(it.toLong(), "Node $it", 30 + it) }
+        assertFalse(batch.waitingForLast)
+        batch.skip()
+        assertTrue(batch.waitingForLast)
+        batch.fail(9, LatencyBatch.Failure.TIMEOUT)
+        assertFalse(batch.waitingForLast)
+        assertEquals(9, batch.finished)
+        assertEquals(1, batch.causes[LatencyBatch.Failure.TIMEOUT.ordinal])
+        assertEquals(3, batch.fastest.size)
+        val retry = LatencyBatch().apply { total = 1 }
+        assertTrue(retry.waitingForLast)
+        retry.skip()
+        assertFalse(retry.waitingForLast)
+    }
+
     @Test fun countsAndRanksOnlyCurrentResults() {
         val batch = LatencyBatch()
         batch.total = 8

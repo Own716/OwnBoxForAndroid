@@ -68,7 +68,7 @@ internal class TcpPing {
                         ?.takeIf { it.isNotBlank() } ?: direct
                 }
                 if (resolver == "local" || resolver == "hosts") {
-                    (network?.getAllByName(host) ?: InetAddress.getAllByName(host)).toList()
+                    awaitProbeCall { (network?.getAllByName(host) ?: InetAddress.getAllByName(host)).toList() }
                 } else {
                     queryResolver(host, resolver)
                 }
@@ -99,7 +99,7 @@ internal class TcpPing {
                     val params = JSONObject().put("domain", host).put("server", server)
                         .put("mode", "custom").put("type", type).put("direct", true)
                         .put("timeout-ms", minOf(timeout, 1500))
-                    val response = JSONObject(Libcore.queryDns(params.toString()))
+                    val response = JSONObject(awaitProbeCall { Libcore.queryDns(params.toString()) })
                     val answers = response.optJSONArray("answers")
                     buildList<InetAddress> {
                         if (answers != null && response.optString("rcode") == "NOERROR") {

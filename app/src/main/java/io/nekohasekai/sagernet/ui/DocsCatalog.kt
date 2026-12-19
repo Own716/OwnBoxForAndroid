@@ -270,7 +270,7 @@ class DocsCatalog(text: (Int) -> String) {
             desc = text(R.string.guide_ui_notification_speed_and_group_desc),
             notes = text(R.string.guide_ui_notification_speed_and_group_notes),
             recommendation = text(R.string.guide_ui_notification_speed_and_group_recommendation),
-            keywords = "直连速度 速率更新间隔 流量统计 显示分组 通知栏 showDirectSpeed speedInterval profileTrafficStatistics showGroupInNotification",
+            keywords = "直连速度 速率更新间隔 流量统计 显示分组 通知栏 showDirectSpeed speedInterval showGroupInNotification",
         ),
         DocEntry(
             id = "ui_notification_actions_and_lockscreen",

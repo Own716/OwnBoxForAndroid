@@ -18,6 +18,11 @@
         android:title="@string/live_graph_events"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_resume_history"
+        android:title="@string/resume_traffic_history"
+        android:visible="false"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_live_show_all"
         android:title="@string/live_graph_show_all"
         app:showAsAction="never" />

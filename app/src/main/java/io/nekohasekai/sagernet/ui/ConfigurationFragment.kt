@@ -208,6 +208,9 @@ class ConfigurationFragment @JvmOverloads constructor(
     companion object {
         /** Synthetic ProxyGroup ID used for the "All Groups" tab. Must be negative and != RecyclerView.NO_ID (-1L). */
         const val ALL_GROUPS_SENTINEL_ID = -2L
+        // Shared across recreated home fragments, just like the background test notification.
+        // Only the main dispatcher changes the owner. A late completion must not unlock its successor.
+        private var runningLatency: LatencyTest? = null
         val recentlyUpdatedGroupIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
@@ -4432,7 +4435,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         private val order = LiveLatencyOrder()
         private var pendingSort: Job? = null
         private var resultsChanged = false
-        private val stats = LatencyBatch()
+        private val stats = LatencyBatch(android.os.SystemClock.elapsedRealtime())
         private val title = (if (tcp) "TCP Ping" else "URLTest") + " · " +
             (if (retry) getString(R.string.latency_panel_retry_scope, scopeName) else scopeName)
         private var panel: LatencyPanel? = null
@@ -4447,7 +4450,39 @@ class ConfigurationFragment @JvmOverloads constructor(
         fun detach() {
             panel?.dismiss(false)
             panel = null
-            if (stats.complete) activeLatencyTest = null
+            if (stats.complete && activeLatencyTest === this) activeLatencyTest = null
+        }
+
+        private fun release() {
+            if (runningLatency !== this) return
+            runningLatency = null
+            DataStore.runningTest = false
+            notification?.cancel()
+            notification = null
+        }
+
+        fun stop(animated: Boolean) {
+            if (stopped || stats.complete) return
+            stopped = true
+            pendingSort?.cancel()
+            dismiss(animated)
+            release()
+            job.cancel()
+        }
+
+        fun matches(group: Long, useTcp: Boolean, ids: Set<Long>?) =
+            groupId == group && useTcp == tcp && targets == ids
+
+        fun showPanel() {
+            if (panel != null) {
+                safeSnackbar(title + " · " + getString(R.string.connection_test_testing))
+                return
+            }
+            notification?.cancel()
+            notification = null
+            val host = requireView().findViewById<android.widget.FrameLayout>(R.id.latency_host)
+            val anchor = (activity as? MainActivity)?.binding?.snackbarAnchor
+            panel = LatencyPanel(host, anchor, stats, title, initiallyExpanded, ::action)
         }
 
         private fun dismiss(animated: Boolean = true) {
@@ -4460,12 +4495,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (activeLatencyTest !== this || panel == null || stopped) return
             when (action) {
                 LatencyPanel.Action.DISMISS -> dismiss()
-                LatencyPanel.Action.STOP -> {
-                    stopped = true
-                    panel?.dismiss(true)
-                    panel = null
-                    job.cancel()
-                }
+                LatencyPanel.Action.STOP -> stop(true)
                 LatencyPanel.Action.BACKGROUND -> {
                     panel?.dismiss(true)
                     panel = null
@@ -4506,10 +4536,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         fun start() {
-            val host = requireView().findViewById<android.widget.FrameLayout>(R.id.latency_host)
-            val anchor = (activity as? MainActivity)?.binding?.snackbarAnchor
-            panel = LatencyPanel(host, anchor, stats, title, initiallyExpanded, ::action)
+            showPanel()
             val service = (activity as? MainActivity)?.connection?.service
+            runningLatency = this
             DataStore.runningTest = true
             job = runOnMainDispatcher {
                 var error = false
@@ -4543,9 +4572,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         }
                                         profile.status = 1
                                         profile.error = null
-                                    } catch (e: CancellationException) {
-                                        throw e
                                     } catch (e: Exception) {
+                                        if (!isActive) break
                                         failure = LatencyBatch.classify(e)
                                         profile.status = if (e is PluginManager.PluginNotFoundException) 2 else 3
                                         profile.ping = 0
@@ -4559,6 +4587,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         Logs.w(e)
                                         false
                                     }
+                                    if (!isActive) break
                                     if (saved) {
                                         try {
                                             DataStore.recordProfileTestTimestamp(profile.id)
@@ -4573,6 +4602,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         }
                                     }
                                     onMainDispatcher {
+                                        if (runningLatency !== this@LatencyTest) return@onMainDispatcher
                                         when {
                                             !saved -> stats.skip()
                                             failure != null -> stats.fail(profile.id, failure)
@@ -4596,16 +4626,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                     Logs.w(e)
                 } finally {
                     pendingSort?.cancel()
-                    notification?.cancel()
-                    notification = null
                     try {
                         withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                             DataStore.restoreTestResults()
                         }
+                    } catch (e: Exception) {
+                        Logs.w(e)
                     } finally {
-                        DataStore.runningTest = false
+                        release()
                         stats.complete = true
-                        if (isAdded && view != null && ::adapter.isInitialized) {
+                        if (!stopped && activeLatencyTest === this@LatencyTest && isAdded && view != null && ::adapter.isInitialized) {
                             if (showHiddenProfiles) refreshHiddenProfiles()
                             adapter.groupFragments.values.toList().forEach { page ->
                                 if (page.isAdded && page.view != null && (all || page.isAllGroupsTab ||
@@ -4696,11 +4726,19 @@ class ConfigurationFragment @JvmOverloads constructor(
         retryScope: String? = null,
         retryUrl: String? = null,
     ) {
-        if (DataStore.runningTest || view == null || !isAdded) return
+        if (view == null || !isAdded) return
+        val previous = runningLatency
+        if (DataStore.runningTest && previous == null) {
+            safeSnackbar(R.string.latency_panel_speed_running)
+            return
+        }
         val keepExpanded = retryGroup != null && activeLatencyTest?.isExpanded == true
-        activeLatencyTest?.detach()
         val group = adapter.groupList.getOrNull(groupPager.currentItem) ?: DataStore.currentGroup()
         val groupId = retryGroup ?: group.id
+        if (previous != null && previous === activeLatencyTest && previous.matches(groupId, tcp, ids)) {
+            previous.showPanel()
+            return
+        }
         val all = groupId == ALL_GROUPS_SENTINEL_ID
         val name = if (all) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
         val scope = retryScope ?: if (ids == null) name else "$name (${ids.size})"
@@ -4711,6 +4749,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             else -> DataStore.groupUrlTestUrl(groupId)
         }
         val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
+        previous?.stop(animated = false)
+        activeLatencyTest?.detach()
         activeLatencyTest = test
         test.start()
     }

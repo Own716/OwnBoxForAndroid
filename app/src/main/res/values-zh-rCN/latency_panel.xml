@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="latency_panel_speed_running">正在测速，请先停止测速或等它完成</string>
+    <string name="latency_panel_last">已测 %1$d/%2$d · 等待最后一项 · %3$d 秒</string>
     <string name="latency_panel_progress">已测 %1$d/%2$d · 成功 %3$d</string>
-    <string name="latency_panel_done">%1$s · 成功 %2$d/%3$d</string>
+    <string name="latency_panel_done">已完成 · 成功 %1$d · 失败 %2$d</string>
     <string name="latency_panel_seconds">%1$d 秒</string>
     <string name="latency_panel_quickest">最快 %1$d ms</string>
     <string name="latency_panel_success">成功</string>

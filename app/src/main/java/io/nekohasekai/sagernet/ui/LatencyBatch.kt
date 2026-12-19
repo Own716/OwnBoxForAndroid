@@ -1,7 +1,7 @@
 package io.nekohasekai.sagernet.ui
 
 /** Main-thread summary of just this batch. Never mix in stale node results. */
-internal class LatencyBatch {
+internal class LatencyBatch(val startedAt: Long = 0L) {
     enum class Failure { TIMEOUT, DNS, REFUSED, OTHER }
 
     var total = 0
@@ -15,6 +15,7 @@ internal class LatencyBatch {
     val buckets = IntArray(10)
     private val times = mutableListOf<Int>()
     val finished get() = success + failures.size + skipped
+    val waitingForLast get() = !complete && total > 0 && total - finished == 1
     val fastest = mutableListOf<Hit>()
     data class Hit(val id: Long, val name: String, val ms: Int)
 

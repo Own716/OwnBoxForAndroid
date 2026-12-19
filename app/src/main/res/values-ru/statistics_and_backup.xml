@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="statistics_recording">Сбор статистики</string>
-    <string name="node_totals_summary">Суммировать входящий и исходящий трафик в карточках узлов. При отключении накопленные значения сохраняются.</string>
-    <string name="traffic_history_title">История трафика</string>
-    <string name="traffic_history_summary">Учитывать трафик по сеансам, дням, узлам и приложениям. Отключение не удаляет историю и не влияет на показ скорости.</string>
-    <string name="active_connection_stats_title">Статистика активных соединений</string>
-    <string name="active_connection_stats_summary">Считать соединения для графика. Список соединений доступен и без сбора статистики.</string>
+    <string name="resume_traffic_history">Возобновить запись трафика</string>
+    <string name="resume_traffic_history_detail">На устройстве будет сохраняться статистика по дням, узлам и приложениям. Отдельного выключателя для неё больше нет. Продолжить?</string>
     <string name="webdav_redirect_error">Неподдерживаемое перенаправление WebDAV (HTTP %1$d). Укажите конечный адрес каталога WebDAV.</string>
 </resources>

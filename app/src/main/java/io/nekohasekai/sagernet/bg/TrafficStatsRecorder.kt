@@ -362,8 +362,15 @@ object TrafficStatsRecorder {
         return root.toString()
     }
 
+    // All callers hold the recorder lock. A batch can touch hundreds of nodes in one second.
+    private var lastDayCheckSecond = Long.MIN_VALUE
+
     private fun rollDayIfNeeded() {
-        val today = TrafficStatsDb.formatDay()
+        val now = System.currentTimeMillis()
+        val second = now / 1000L
+        if (second == lastDayCheckSecond) return
+        val today = TrafficStatsDb.formatDay(now)
+        lastDayCheckSecond = second
         if (today == pendingDay) return
         val oldDay = pendingDay
         val oldDaily = pendingDaily

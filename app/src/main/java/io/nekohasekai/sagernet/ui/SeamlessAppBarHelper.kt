@@ -35,7 +35,6 @@ object SeamlessAppBarHelper {
         val recyclers = LinkedHashSet<RecyclerView>()
         val scrollViews = LinkedHashSet<View>()
         val appBars = LinkedHashSet<AppBarLayout>()
-        var hasNestedAppBar = false
         var pager: ViewPager2? = null
     }
 
@@ -97,7 +96,6 @@ object SeamlessAppBarHelper {
         private val attachedRecyclers = LinkedHashMap<RecyclerView, RecyclerView.OnScrollListener>()
         private val attachedScrollViews = LinkedHashMap<View, ViewTreeObserver.OnScrollChangedListener>()
         private val attachedAppBars = LinkedHashMap<AppBarLayout, AppBarLayout.OnOffsetChangedListener>()
-        private val appBarOffsets = LinkedHashMap<AppBarLayout, Int>()
         private var attachedPager: ViewPager2? = null
         private var pagerCallback: ViewPager2.OnPageChangeCallback? = null
 
@@ -105,7 +103,6 @@ object SeamlessAppBarHelper {
         private val pagerRect = Rect()
         private val viewRect = Rect()
 
-        private var hasNestedAppBar = false
         private var currentFadeTop = -1
         private var lastBoundsWidth = -1
 
@@ -122,7 +119,6 @@ object SeamlessAppBarHelper {
                 found.appBars.add(mainAppBar)
             }
             collectScrollables(host, mainAppBar, found)
-            hasNestedAppBar = found.hasNestedAppBar
 
             // Detach removed / detached RecyclerViews
             val rvIter = attachedRecyclers.entries.iterator()
@@ -171,16 +167,13 @@ object SeamlessAppBarHelper {
                 val (ab, listener) = abIter.next()
                 if (ab !in found.appBars || !ab.isAttachedToWindow) {
                     ab.removeOnOffsetChangedListener(listener)
-                    appBarOffsets.remove(ab)
                     abIter.remove()
                 }
             }
             for (ab in found.appBars) {
                 if (ab !in attachedAppBars) {
-                    val listener = AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
-                        appBarOffsets[ab] = verticalOffset
+                    val listener = AppBarLayout.OnOffsetChangedListener { _, _ ->
                         updateBounds()
-                        updateFadeState()
                     }
                     ab.addOnOffsetChangedListener(listener)
                     attachedAppBars[ab] = listener
@@ -236,8 +229,10 @@ object SeamlessAppBarHelper {
         private fun computeScrollOffset(v: View): Int {
             return when {
                 v is RecyclerView -> {
+                    // Pulling a short list against its edge must not dim the first row.
+                    if (!v.canScrollVertically(-1)) return 0
                     val raw = v.computeVerticalScrollOffset()
-                    val base = if (raw == 0 && v.canScrollVertically(-1)) rampPx.roundToInt() else raw
+                    val base = if (raw == 0) rampPx.roundToInt() else raw
                     val overscroll = (v.getTag(R.id.motion_tag_overscroll_offset) as? Float) ?: 0f
                     val pullUpPx = if (overscroll < 0f) (-overscroll).roundToInt() else 0
                     maxOf(base, pullUpPx)
@@ -262,7 +257,15 @@ object SeamlessAppBarHelper {
 
         private fun resolveFadeTop(): Int {
             val minTop = mainAppBar.bottom
-            if (hasNestedAppBar) return minTop
+            // CoordinatorLayout moves its scrolling child after the offset callback.
+            // Follow the bar itself so the fade never crosses the pinned controls.
+            for (bar in attachedAppBars.keys) {
+                if (bar === mainAppBar || !isActiveInViewport(bar)) continue
+                if (host.getGlobalVisibleRect(hostRect) && bar.getGlobalVisibleRect(viewRect)) {
+                    return maxOf(minTop, viewRect.bottom - hostRect.top)
+                }
+                return minTop
+            }
 
             val toolsTabParent = rootView.findViewById<View?>(R.id.tools_tab)?.parent as? View
             if (toolsTabParent != null && toolsTabParent.parent === host && toolsTabParent.bottom > 0) {
@@ -315,11 +318,7 @@ object SeamlessAppBarHelper {
             if (cleanedUp) return
             var maxOffset = 0
 
-            for (ab in attachedAppBars.keys) {
-                if (!ab.isAttachedToWindow || !ab.isShown) continue
-                val off = -(appBarOffsets[ab] ?: 0)
-                if (off > maxOffset) maxOffset = off
-            }
+            // Collapsing a header alone does not put list content above the viewport.
             for (rv in attachedRecyclers.keys) {
                 if (!isActiveInViewport(rv)) continue
                 val off = computeScrollOffset(rv)
@@ -336,7 +335,7 @@ object SeamlessAppBarHelper {
 
         private fun updateAlphaFromOffset(offsetPx: Int) {
             val fraction = (offsetPx.toFloat() / rampPx).coerceIn(0f, 1f)
-            val newAlpha = (fraction * 255f).roundToInt()
+            val newAlpha = (fraction * fraction * (3f - 2f * fraction) * 255f).roundToInt()
             if (fadeDrawable.alpha != newAlpha) {
                 fadeDrawable.alpha = newAlpha
                 host.invalidate()
@@ -362,7 +361,6 @@ object SeamlessAppBarHelper {
                 ab.removeOnOffsetChangedListener(listener)
             }
             attachedAppBars.clear()
-            appBarOffsets.clear()
 
             attachedPager?.let { pager ->
                 pagerCallback?.let { pager.unregisterOnPageChangeCallback(it) }
@@ -406,32 +404,16 @@ object SeamlessAppBarHelper {
 
         val density = rootView.resources.displayMetrics.density
         val isDarkCanvas = ColorUtils.calculateLuminance(canvasColor) < 0.25
-        val fadeHeightPx = ((if (isDarkCanvas) 40f else 42f) * density).roundToInt()
-        val rampPx = 10f * density
-        val positions = floatArrayOf(0f, 0.22f, 0.34f, 0.47f, 0.60f, 0.73f, 0.86f, 1.0f)
-        val fadeColors = if (isDarkCanvas) {
-            intArrayOf(
-                canvasColor,
-                canvasColor,
-                ColorUtils.setAlphaComponent(canvasColor, 232),
-                ColorUtils.setAlphaComponent(canvasColor, 184),
-                ColorUtils.setAlphaComponent(canvasColor, 122),
-                ColorUtils.setAlphaComponent(canvasColor, 62),
-                ColorUtils.setAlphaComponent(canvasColor, 20),
-                ColorUtils.setAlphaComponent(canvasColor, 0),
-            )
-        } else {
-            intArrayOf(
-                canvasColor,
-                canvasColor,
-                ColorUtils.setAlphaComponent(canvasColor, 240),
-                ColorUtils.setAlphaComponent(canvasColor, 198),
-                ColorUtils.setAlphaComponent(canvasColor, 138),
-                ColorUtils.setAlphaComponent(canvasColor, 76),
-                ColorUtils.setAlphaComponent(canvasColor, 26),
-                ColorUtils.setAlphaComponent(canvasColor, 0),
-            )
-        }
+        val fadeHeightPx = ((if (isDarkCanvas) 14f else 16f) * density).roundToInt()
+        val rampPx = 24f * density
+        val positions = floatArrayOf(0f, 0.20f, 0.45f, 0.72f, 1f)
+        val fadeColors = intArrayOf(
+            ColorUtils.setAlphaComponent(canvasColor, 185),
+            ColorUtils.setAlphaComponent(canvasColor, 107),
+            ColorUtils.setAlphaComponent(canvasColor, 48),
+            ColorUtils.setAlphaComponent(canvasColor, 14),
+            ColorUtils.setAlphaComponent(canvasColor, 0),
+        )
 
         (appbar.getTag(R.id.appbar) as? Controller)?.cleanup()
 
@@ -544,8 +526,8 @@ object SeamlessAppBarHelper {
             if (child === mainAppBar || child.id == R.id.appbar || child.visibility != View.VISIBLE) continue
             when (child) {
                 is AppBarLayout -> {
-                    out.hasNestedAppBar = true
                     out.appBars.add(child)
+                    continue
                 }
                 is ViewPager2 -> {
                     if (out.pager == null) out.pager = child

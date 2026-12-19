@@ -14,6 +14,20 @@ import org.junit.Test
 class BackupCompatibilityTest {
 
     @Test
+    fun legacySwitchesAreIgnoredAndHistoryOptOutSurvivesRestore() {
+        val disabled = KeyValuePair(Key.TRAFFIC_HISTORY).put(false)
+        val old = listOf(
+            KeyValuePair(Key.PROFILE_TRAFFIC_STATISTICS).put(false),
+            KeyValuePair(Key.ACTIVE_CONNECTION_STATS).put(false),
+            KeyValuePair(Key.TRAFFIC_HISTORY).put(true),
+        )
+        assertEquals(listOf(Key.TRAFFIC_HISTORY), BackupCodec.filterExportableSettings(old).map { it.key })
+        assertEquals(false, BackupCodec.settingsForRestore(listOf(disabled), old).single().boolean)
+        assertEquals(false, BackupCodec.settingsForRestore(listOf(disabled), emptyList()).single().boolean)
+        assertEquals(false, BackupCodec.settingsForRestore(old, listOf(disabled)).single().boolean)
+    }
+
+    @Test
     fun resolveProfilesKeySupportsCurrentAndLegacySchemas() {
         val modern = JSONObject().put("profiles", JSONArray().put("p1"))
         assertEquals("profiles", BackupCodec.resolveProfilesKey(modern))

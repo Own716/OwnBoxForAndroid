@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="statistics_recording">統計與記錄</string>
-    <string name="node_totals_summary">累計節點卡片上的上傳與下載流量。關閉後保留已有資料。</string>
-    <string name="traffic_history_title">流量歷史統計</string>
-    <string name="traffic_history_summary">記錄工作階段、每日、節點和應用程式流量。關閉後保留歷史，不影響即時速度。</string>
-    <string name="active_connection_stats_title">活躍連線統計</string>
-    <string name="active_connection_stats_summary">為即時圖表記錄連線數。關閉後仍可按需查看分流連線。</string>
+    <string name="resume_traffic_history">恢復流量歷史記錄</string>
+    <string name="resume_traffic_history_detail">恢復後會在本機記錄每日、各節點和各應用程式的流量。恢復後沒有獨立的關閉開關，是否繼續？</string>
     <string name="webdav_redirect_error">WebDAV 傳回不相容的重新導向（HTTP %1$d），請填寫最終的 WebDAV 目錄網址。</string>
 </resources>
