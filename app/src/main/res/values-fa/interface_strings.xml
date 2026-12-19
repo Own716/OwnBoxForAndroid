@@ -1446,7 +1446,9 @@
     <string name="ui_rr_word">هر خط یک واژه مانند example</string>
     <string name="ui_rr_regex">هر خط یک عبارت منظم مانند ^api[.]example[.]org$</string>
     <string name="ui_rr_network">هر خط یک شبکه مانند tcp یا udp</string>
-    <string name="ui_rr_protocol">هر خط یک پروتکل مانند tls یا http</string>
+    <string name="ui_rr_protocol">هر خط یک پروتکل مانند tls، http، wireguard یا tailscale-disco</string>
+    <string name="rr_route_only">تبدیل دامنه به IP فقط برای مسیریابی</string>
+    <string name="rr_route_only_summary">قوانین با IP بررسی می‌شوند. اگر خروجی از نام دامنه پشتیبانی کند، نام اصلی دامنه ارسال می‌شود.</string>
     <string name="ui_save">ذخیره</string>
     <string name="ui_discard">حذف تغییرات</string>
     <string name="ui_canceling">لغو می‌شود...</string>

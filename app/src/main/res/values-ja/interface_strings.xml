@@ -1446,7 +1446,9 @@
     <string name="ui_rr_word">キーワードを 1 行に 1 件 (例 example)</string>
     <string name="ui_rr_regex">正規表現を 1 行に 1 件 (例 ^api[.]example[.]org$)</string>
     <string name="ui_rr_network">ネットワークを 1 行に 1 件 (例 tcp または udp)</string>
-    <string name="ui_rr_protocol">プロトコルを 1 行に 1 件 (例 tls または http)</string>
+    <string name="ui_rr_protocol">1 行に 1 プロトコルを入力（例 tls、http、wireguard、tailscale-disco）</string>
+    <string name="rr_route_only">ルーティング用にのみ名前解決</string>
+    <string name="rr_route_only_summary">解決した IP でルールを照合します。送信先がドメイン名に対応している場合は元の名前を渡します。</string>
     <string name="ui_save">プロモーション</string>
     <string name="ui_discard">変更を破棄</string>
     <string name="ui_canceling">キャンセル...</string>

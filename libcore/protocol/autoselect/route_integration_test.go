@@ -169,6 +169,31 @@ func newTestAutoSelectWithRoute(t *testing.T, opts AutoSelectOptions, members ..
 	return g, mgr
 }
 
+type udpIPOnlyPipe struct{ *routePipeOutbound }
+
+func (o *udpIPOnlyPipe) IPOnly(metadata *adapter.InboundContext) bool {
+	return metadata.Network == N.NetworkUDP
+}
+
+func TestRouteOnlyPreservesIPForStrategyFallback(t *testing.T) {
+	domain := newRoutePipeOutbound("domain", nil)
+	ip := &udpIPOnlyPipe{newRoutePipeOutbound("ip", nil)}
+	g, _ := newTestAutoSelectWithRoute(t, AutoSelectOptions{
+		Outbounds: []string{"domain", "ip"},
+	}, domain, ip)
+	defer g.Close()
+	udp := &adapter.InboundContext{Network: N.NetworkUDP}
+	if !g.IPOnly(udp) || g.IPOnly(&adapter.InboundContext{Network: N.NetworkTCP}) {
+		t.Fatal("IP requirement must follow the network and cover retries")
+	}
+	if !g.PinOutbound("domain") || g.IPOnly(udp) {
+		t.Fatal("a pinned domain-capable member should keep the domain")
+	}
+	if !g.PinOutbound("ip") || !g.IPOnly(udp) {
+		t.Fatal("a pinned IP-only member needs the resolved IP")
+	}
+}
+
 func TestAutoSelectNotOutboundGroupSoRouterInvokesHandlers(t *testing.T) {
 	nodeA := newRoutePipeOutbound("node-a", []byte("OK-A"))
 	nodeB := newRoutePipeOutbound("node-b", []byte("OK-B"))

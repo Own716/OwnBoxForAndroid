@@ -26,6 +26,7 @@ import (
 
 var (
 	_ adapter.Outbound                      = (*AutoSelect)(nil)
+	_ adapter.IPOnlyOutbound                = (*AutoSelect)(nil)
 	_ adapter.ConnectionHandler             = (*AutoSelect)(nil)
 	_ adapter.PacketConnectionHandler       = (*AutoSelect)(nil)
 	_ adapter.InterfaceUpdateListener       = (*AutoSelect)(nil)
@@ -314,6 +315,40 @@ func (g *AutoSelect) outboundByTag(tag string) adapter.Outbound {
 		return loaded
 	}
 	return nil
+}
+
+// The router decides whether to discard resolved IPs before AutoSelect chooses
+// a site-specific member or retries a failed dial. Preserve IPs if any eligible
+// fallback needs them. Do not expose Selected: that would bypass our dialer.
+func (g *AutoSelect) IPOnly(metadata *adapter.InboundContext) bool {
+	return needsResolvedIP(g, metadata, 0)
+}
+
+func needsResolvedIP(ob adapter.Outbound, metadata *adapter.InboundContext, depth int) bool {
+	if ob == nil || !common.Contains(ob.Network(), metadata.Network) {
+		return false
+	}
+	if depth >= 16 {
+		return true
+	}
+	switch member := ob.(type) {
+	case *AutoSelect:
+		if tag := member.PinnedOutbound(); tag != "" {
+			return needsResolvedIP(member.outboundByTag(tag), metadata, depth+1)
+		}
+		for _, tag := range member.tags {
+			if needsResolvedIP(member.outboundByTag(tag), metadata, depth+1) {
+				return true
+			}
+		}
+	case adapter.OutboundGroup:
+		return needsResolvedIP(member.Selected(metadata.Network), metadata, depth+1)
+	case adapter.FlowOutbound:
+		return true
+	case adapter.IPOnlyOutbound:
+		return member.IPOnly(metadata)
+	}
+	return false
 }
 
 func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {

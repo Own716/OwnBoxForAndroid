@@ -187,6 +187,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             "method" to (act == "reject"),
             "no_drop" to (act == "reject"),
             "strategy" to (act == "resolve"),
+            "route_only" to (act == "resolve"),
             "sniffer" to (act == "sniff"),
             "override_address" to (act in setOf("route", "route-options")),
             "override_port" to (act in setOf("route", "route-options"))

@@ -8,7 +8,9 @@
     <string name="ui_rr_word">每行一个域名关键字，例如 example</string>
     <string name="ui_rr_regex">每行一个正则表达式，例如 ^api[.]example[.]org$</string>
     <string name="ui_rr_network">每行一种网络协议，例如 tcp 或 udp</string>
-    <string name="ui_rr_protocol">每行一种协议，例如 tls 或 http</string>
+    <string name="ui_rr_protocol">每行一种协议，例如 tls、http、wireguard 或 tailscale-disco</string>
+    <string name="rr_route_only">仅用于路由匹配</string>
+    <string name="rr_route_only_summary">用解析出的 IP 匹配规则。出站支持域名时，仍将原域名交给它处理。</string>
     <string name="ui_inactive_hotspot">开启热点后显示</string>
     <string name="ui_unset">未设置</string>
     <string name="ui_preview_hong_kong">香港</string>

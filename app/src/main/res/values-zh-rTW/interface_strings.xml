@@ -1019,7 +1019,9 @@
     <string name="ui_rr_word">每行一個域名關鍵字，例如 example</string>
     <string name="ui_rr_regex">每行一個正則表達式，例如 ^api[.]example[.]org$</string>
     <string name="ui_rr_network">每行一種網路協議，例如 tcp 或 udp</string>
-    <string name="ui_rr_protocol">每行一種協議，例如 tls 或 http</string>
+    <string name="ui_rr_protocol">每行一種協議，例如 tls、http、wireguard 或 tailscale-disco</string>
+    <string name="rr_route_only">僅用於路由比對</string>
+    <string name="rr_route_only_summary">用解析出的 IP 比對規則。若出站支援網域名稱，仍會將原始網域名稱交給它處理。</string>
     <string name="ui_save">保存</string>
     <string name="ui_discard">放棄修改</string>
     <string name="ui_canceling">正在取消…</string>

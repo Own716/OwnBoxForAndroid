@@ -1445,7 +1445,9 @@
     <string name="ui_rr_word">По одному ключевому слову в строке, например example</string>
     <string name="ui_rr_regex">По одному регулярному выражению в строке, например ^api[.]example[.]org$</string>
     <string name="ui_rr_network">По одному типу сети в строке, например tcp или udp</string>
-    <string name="ui_rr_protocol">По одному протоколу в строке, например tls или http</string>
+    <string name="ui_rr_protocol">По одному протоколу в строке, например tls, http, wireguard или tailscale-disco</string>
+    <string name="rr_route_only">Разрешать адрес только для маршрутизации</string>
+    <string name="rr_route_only_summary">Правила проверяются по IP. Если исходящее подключение поддерживает доменные имена, ему передаётся исходное имя.</string>
     <string name="ui_save">Сохранить</string>
     <string name="ui_discard">Отбрасывать изменения</string>
     <string name="ui_canceling">Отмена...</string>

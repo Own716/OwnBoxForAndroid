@@ -33,6 +33,11 @@
             app:entries="@array/rr_strategy_entries"
             app:entryValues="@array/rr_strategy_values"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:icon="@drawable/baseline_wrap_text_24"
+            app:key="rr_route_only"
+            app:title="@string/rr_route_only"
+            app:summary="@string/rr_route_only_summary" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/rr_common">
@@ -183,6 +188,7 @@
             app:title="@string/route_rule_network_is_expensive" />
         <EditTextPreference
             app:key="rr_sniffer"
+            app:dialogMessage="@string/ui_rr_protocol"
             app:title="@string/rr_sniffer"
             app:useSimpleSummaryProvider="true" />
         <Preference

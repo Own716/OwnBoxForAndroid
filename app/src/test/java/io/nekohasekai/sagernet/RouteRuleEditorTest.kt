@@ -10,6 +10,36 @@ import org.junit.Test
 import java.io.File
 
 class RouteRuleEditorTest {
+    @Test fun routeOnlyStaysOptInAndBelongsToResolveAction() {
+        val original = """{"action":"resolve","strategy":"prefer_ipv4","invert":true}"""
+        val config = Editor.change(original, "route_only", true)
+        val rule = RuleEntity(domains = "example.org", config = config)
+        assertTrue(Editor.problems(rule).isEmpty())
+        val result = JSONObject(Editor.validationConfig(rule)).getJSONObject("route").getJSONArray("rules").getJSONObject(0)
+        assertTrue(result.getBoolean("route_only"))
+        assertEquals("prefer_ipv4", result.getString("strategy"))
+        val children = listOf("one.test", "two.test").map { name ->
+            SingBoxOptions.Rule_DefaultOptions().apply {
+                domain = listOf(name)
+                Editor.applyAction(this, config)
+            }
+        }
+        val group = JSONObject(Editor.invertedGroup(children)!!.asMap())
+        assertTrue(group.getBoolean("route_only"))
+        assertFalse(group.getJSONArray("rules").getJSONObject(0).has("route_only"))
+        val disabled = Editor.change(config, "route_only", false)
+        assertFalse(JSONObject(disabled).has("route_only"))
+        assertTrue(Editor.problems(rule.copy(config = Editor.change(config, "action", "route"))).any { it.field == "route_only" })
+    }
+
+    @Test fun wireGuardAndTailscaleAreValidSniffersAndProtocolMatchers() {
+        val names = "wireguard\ntailscale-disco"
+        val config = Editor.change("""{"action":"sniff"}""", "sniffer", names)
+        assertTrue(Editor.problems(RuleEntity(network = "udp", config = config)).isEmpty())
+        assertTrue(Editor.problems(RuleEntity(protocol = names)).isEmpty())
+        assertTrue(Editor.problems(RuleEntity(protocol = "invalid-protocol")).isNotEmpty())
+    }
+
     private fun sourceFile(relative: String): File {
         return sequenceOf(File(relative), File("app", relative), File("../app", relative))
             .firstOrNull { it.exists() } ?: File(relative)

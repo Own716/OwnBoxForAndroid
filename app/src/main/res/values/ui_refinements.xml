@@ -8,7 +8,9 @@
     <string name="ui_rr_word">One keyword per line, e.g. example</string>
     <string name="ui_rr_regex">One regular expression per line, e.g. ^api[.]example[.]org$</string>
     <string name="ui_rr_network">One network per line, e.g. tcp or udp</string>
-    <string name="ui_rr_protocol">One protocol per line, e.g. tls or http</string>
+    <string name="ui_rr_protocol">One protocol per line, e.g. tls, http, wireguard or tailscale-disco</string>
+    <string name="rr_route_only">Resolve for routing only</string>
+    <string name="rr_route_only_summary">Match rules using the resolved IP and forward the original domain when the outbound supports it.</string>
     <string name="ui_inactive_hotspot">Available when the hotspot is on</string>
     <string name="ui_unset">Not set</string>
     <string name="ui_preview_hong_kong">Hong Kong</string>
