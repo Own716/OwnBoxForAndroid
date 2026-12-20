@@ -17,6 +17,8 @@
     <string name="group_name">分組名稱</string>
     <string name="group_status_empty_subscription">尚未更新</string>
     <string name="group_no_difference">%s: 沒有變化</string>
+    <string name="group_order_changed">%s：節點順序已調整，設定內容未變。</string>
+    <string name="backup_not_file">請選擇 .json 或 .zip 格式的備份檔案，目前檔案為 %s。</string>
     <string name="group_updated">%1$s: 更新了 %2$d 個代理</string>
     <string name="group_added">已新增：
 \n%s</string>
@@ -367,4 +369,6 @@
     <string name="hide_unavailable_profiles_sum">測試失敗的設定會隱藏，仍參加下次全組測試，測通後自動恢復。</string>
     <string name="strategy_member_checking">檢查中</string>
     <string name="strategy_no_delay">暫無延遲</string>
+    <string name="vmess_auto_eof_hint">目前 VMess 使用 TLS 和自動加密。可嘗試將加密方式改為 aes-128-gcm 或 chacha20-poly1305。</string>
+    <string name="vless_encryption_unsupported">目前核心不支援 VLESS Encryption。參數會保留，但連線時不生效。</string>
 </resources>

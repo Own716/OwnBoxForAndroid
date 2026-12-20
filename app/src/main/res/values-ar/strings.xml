@@ -52,6 +52,8 @@
     <string name="group_diff">الفارق (%s)</string>
     <string name="group_show_diff">الفارق</string>
     <string name="group_no_difference">%s: لا فرق</string>
+    <string name="group_order_changed">%s: تغيّر ترتيب العُقد فقط.</string>
+    <string name="backup_not_file">اختر ملف نسخة احتياطية بصيغة ‎.json أو ‎.zip بدلاً من %s.</string>
     <string name="grpc_service_name">اسم خدمة gRPC</string>
     <string name="http_path">مسار HTTP</string>
     <string name="http_host">مضيف HTTP</string>

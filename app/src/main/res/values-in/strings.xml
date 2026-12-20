@@ -77,6 +77,8 @@
     <string name="group_show_diff">Diff</string>
     <string name="group_updated">%s: Diperbarui %d proxy</string>
     <string name="group_no_difference">%s: Tidak ada perbedaan</string>
+    <string name="group_order_changed">%s: Hanya urutan simpul yang berubah.</string>
+    <string name="backup_not_file">Pilih berkas cadangan .json atau .zip sebagai pengganti %s.</string>
     <string name="group_status_empty">Grup kosong</string>
     <string name="group_status_empty_subscription">Belum diperbarui</string>
     <string name="group_edit_subscription">Ubah langganan</string>

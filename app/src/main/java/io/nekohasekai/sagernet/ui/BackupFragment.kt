@@ -54,6 +54,18 @@ import java.io.BufferedOutputStream
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+internal enum class LocalBackupFormat {
+    JSON, ZIP;
+
+    companion object {
+        fun fromName(name: String): LocalBackupFormat? = when {
+            name.endsWith(".json", ignoreCase = true) -> JSON
+            name.endsWith(".zip", ignoreCase = true) -> ZIP
+            else -> null
+        }
+    }
+}
+
 internal object WebdavBackupPaths {
     const val DEFAULT_PATH = "OwnBox"
     const val LEGACY_PATH = "Throne"
@@ -921,7 +933,8 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             .substringAfterLast('/')
             .substringAfter(':')
 
-        if (!fileName.endsWith(".json") && !fileName.endsWith(".zip")) {
+        val format = LocalBackupFormat.fromName(fileName)
+        if (format == null) {
             onMainDispatcher {
                 val res = (context ?: SagerNet.application).resources
                 safeSnackbar(res.getString(R.string.backup_not_file, fileName))
@@ -931,7 +944,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
         try {
             val content = requireContext().contentResolver.openInputStream(file)!!.use { input ->
-                if (fileName.endsWith(".zip", ignoreCase = true)) {
+                if (format == LocalBackupFormat.ZIP) {
                     WebdavBackupPaths.readBackupJsonFromZip(input)
                 } else {
                     WebdavBackupPaths.readBoundedBytes(input, WebdavBackupPaths.MAX_BACKUP_BYTES)

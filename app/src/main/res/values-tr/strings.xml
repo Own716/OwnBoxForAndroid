@@ -61,6 +61,8 @@
     <string name="group_show_diff">Fark</string>
     <string name="group_updated">%s: %d vekil sunucu güncellendi</string>
     <string name="group_no_difference">%s: Farklılık yok</string>
+    <string name="group_order_changed">%s: Yalnızca düğüm sırası değişti.</string>
+    <string name="backup_not_file">%s yerine .json veya .zip biçiminde bir yedek dosyası seçin.</string>
     <string name="group_status_proxies_subscription">%d Vekil Sunucu | %s güncellendi</string>
     <string name="group_status_proxies">%d Vekil Sunucu</string>
     <string name="group_status_empty_subscription">Henüz güncellenmedi</string>

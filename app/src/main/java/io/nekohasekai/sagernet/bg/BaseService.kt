@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.v2ray.encryptionHint
 import io.nekohasekai.sagernet.ktx.*
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.plugin.PluginManager
@@ -284,15 +285,16 @@ class BaseService {
         }
 
         override fun urlTest(): Int {
-            if (data?.proxy?.box == null) {
-                error("core not started")
-            }
+            val proxy = data?.proxy ?: error("core not started")
+            val box = proxy.box ?: error("core not started")
+            val bean = proxy.profile.vmessBean
             try {
-                return Libcore.urlTest(
-                    data!!.proxy!!.box, DataStore.connectionTestURL, DataStore.connectionTestTimeout
-                )
+                return Libcore.urlTest(box, DataStore.connectionTestURL, DataStore.connectionTestTimeout)
             } catch (e: Exception) {
-                error(Protocols.genFriendlyMsg(e.readableMessage))
+                val message = e.readableMessage
+                val hint = bean?.encryptionHint(message)
+                val friendly = Protocols.genFriendlyMsg(message)
+                error(if (hint == null) friendly else "$friendly · ${SagerNet.application.getString(hint.message)}")
             }
         }
 

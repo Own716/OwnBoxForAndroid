@@ -43,6 +43,7 @@
     <string name="group_status_proxies">프록시 %d개</string>
     <string name="group_status_proxies_subscription">프록시 %1$d개 | %2$s에 업데이트됨</string>
     <string name="group_no_difference">%s: 차이 없음</string>
+    <string name="group_order_changed">%s: 노드 순서만 변경되었습니다.</string>
     <string name="group_updated">%1$s: 프록시 %2$d개 업데이트됨</string>
     <string name="group_show_diff">차이</string>
     <string name="group_diff">차이 (%s)</string>
@@ -429,7 +430,7 @@
     <string name="backup_rules">라우팅 규칙</string>
     <string name="backup_settings">설정</string>
     <string name="backup_summary">라우팅 설정을 구성과 함께 백업하지 않으면 사용자 지정 아웃바운드가 손실됩니다.</string>
-    <string name="backup_not_file">백업 파일이 아닙니다: .json을 예상했으나 %s</string>
+    <string name="backup_not_file">%s 대신 .json 또는 .zip 형식의 백업 파일을 선택하세요.</string>
     <string name="backup_not_throne_desktop">Throne 데스크톱 백업이 아닙니다: .thrbackup을 예상했으나 %s</string>
     <string name="action_import_throne_desktop">Throne 데스크톱에서 가져오기</string>
     <string name="backup_import_throne_desktop_summary">Throne 데스크톱 .thrbackup에서 프로필, 라우트, 설정을 가져옵니다(사용자 지정 아이콘 무시). 선택한 범주의 기존 데이터를 덮어씁니다.</string>

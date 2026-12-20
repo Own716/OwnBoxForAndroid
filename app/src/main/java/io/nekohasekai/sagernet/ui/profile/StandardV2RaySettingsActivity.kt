@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.profile
 
 import android.os.Bundle
 import androidx.preference.EditTextPreference
+import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
@@ -13,6 +14,7 @@ import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.hasVlessEncryption
 import moe.matsuri.nb4a.proxy.PreferenceBinding
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 import moe.matsuri.nb4a.proxy.Type
@@ -131,6 +133,14 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
         alterId.preference.isVisible = isVmess
         encryption.preference.isVisible = isVmess || isVless
         vlessEncryption.preference.isVisible = isVless
+        if (isVless) {
+            val field = vlessEncryption.preference as EditTextPreference
+            val defaultSummary = EditTextPreference.SimpleSummaryProvider.getInstance()
+            field.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
+                if (hasVlessEncryption(it.text)) it.context.getString(R.string.vless_encryption_unsupported)
+                else defaultSummary.provideSummary(it)
+            }
+        }
         username.preference.isVisible = isHttp
         password.preference.isVisible = isHttp
 

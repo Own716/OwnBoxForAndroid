@@ -88,6 +88,7 @@
     <string name="group_status_proxies">%d Proxies</string>
     <string name="group_status_proxies_subscription">%1$d Proxies | Updated on %2$s</string>
     <string name="group_no_difference">%s: No difference</string>
+    <string name="group_order_changed">%s: Node order updated. Configurations are unchanged.</string>
     <string name="group_updated">%1$s: Updated %2$d proxies</string>
     <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
@@ -723,7 +724,7 @@
     <string name="backup_rules">Routing rules</string>
     <string name="backup_settings">Settings</string>
     <string name="backup_summary">Includes node groups, routing rules, per-app proxy lists, and full preferences for seamless device migration.</string>
-    <string name="backup_not_file">Not an backup file: excepted .json, but %s</string>
+    <string name="backup_not_file">Choose a .json or .zip backup file instead of %s.</string>
     <string name="backup_not_throne_desktop">Not a Throne desktop backup: expected .thrbackup, but %s</string>
     <string name="invalid_backup_file">Invalid backup file</string>
     <string name="backup_import">Import</string>
@@ -2405,4 +2406,7 @@
     <string name="already_hidden_profiles">Failed profiles are already hidden</string>
     <string name="hidden_profiles_count">Hidden %d failed profiles. Retest to restore.</string>
     <string name="all_profiles_hidden">All %d profiles are hidden. Retest to restore reachable profiles.</string>
+    <string name="vmess_auto_eof_hint">For VMess with TLS and auto, try aes-128-gcm or chacha20-poly1305.</string>
+    <string name="vless_encryption_unsupported">This core does not support VLESS Encryption. The setting is saved but has no effect.</string>
+    <string name="vmess_auto_eof" translatable="false">Auto · EOF</string>
 </resources>

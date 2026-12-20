@@ -40,6 +40,7 @@
     <string name="group_status_proxies">%d پراکسی‌ها</string>
     <string name="group_status_proxies_subscription">%1$d پراکسی‌ها | به‌روزرسانی شدند در %2$s</string>
     <string name="group_no_difference">%s: بدون تفاوت</string>
+    <string name="group_order_changed">%s: فقط ترتیب گره‌ها تغییر کرد.</string>
     <string name="group_updated">%1$s · تعداد گره‌های به‌روزشده %2$d</string>
     <string name="group_show_diff">تفاوت‌ها</string>
     <string name="group_diff">تفاوت‌ها (%s)</string>
@@ -466,7 +467,7 @@
     <string name="backup_rules">دستورالعمل‌های مسیریابی</string>
     <string name="backup_settings">تنظیمات</string>
     <string name="backup_summary">اگر از دستورالعمل‌های مسیریابی با پیکربندی‌ها، پشتیبان‌گیری نشود، خروجی‌های سفارشی از بین خواهند رفت.</string>
-    <string name="backup_not_file">یک فایل پشتیبانی نیست.: انتظار می‌رود یک فایل .json باشد اما %s است.</string>
+    <string name="backup_not_file">به‌جای %s یک فایل پشتیبان با پسوند ‎.json یا ‎.zip انتخاب کنید.</string>
     <string name="backup_not_throne_desktop">پشتیبان Throne دسکتاپ نیست: انتظار .thrbackup می‌رفت اما %s است</string>
     <string name="action_import_throne_desktop">ورود از Throne دسکتاپ</string>
     <string name="backup_import_throne_desktop_summary">ورود پروفایل‌ها، مسیرها و تنظیمات از فایل .thrbackup دسکتاپ Throne. آیکون‌های سفارشی نادیده گرفته می‌شوند. داده‌های موجود در دسته‌های انتخاب‌شده بازنویسی می‌شوند.</string>

@@ -11,6 +11,13 @@ import kotlinx.coroutines.delay
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
+// RawUpdater counts reordered rows but deliberately omits them from the content diff.
+internal fun subscriptionSummary(changed: Int, hasDetails: Boolean): Int = when {
+    hasDetails -> R.string.group_updated
+    changed > 0 -> R.string.group_order_changed
+    else -> R.string.group_no_difference
+}
+
 class GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interface {
 
     override suspend fun confirm(message: String): Boolean {
@@ -66,22 +73,14 @@ class GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interfac
             )
         }
 
-        val hasDiff = changed > 0 || status.isNotBlank() || duplicate.isNotEmpty() || retained.isNotEmpty()
-        if (hasDiff) {
-            context.snackbar(context.getString(R.string.group_updated, group.name, changed)).show()
+        val summaryId = subscriptionSummary(changed, status.isNotBlank())
+        val summary = if (summaryId == R.string.group_updated) {
+            context.getString(summaryId, group.displayName(), changed)
         } else {
-            context.snackbar(
-                    context.getString(
-                            R.string.group_no_difference, group.displayName()
-                    )
-            ).show()
+            context.getString(summaryId, group.displayName())
         }
-
-        val dialogMessage = if (status.isNotBlank()) {
-            status.trim()
-        } else {
-            context.getString(R.string.group_no_difference, group.displayName())
-        }
+        context.snackbar(summary).show()
+        val dialogMessage = status.trim().ifEmpty { summary }
 
         onMainDispatcher {
             if (context.isFinishing || context.isDestroyed) return@onMainDispatcher

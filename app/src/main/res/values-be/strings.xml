@@ -91,6 +91,8 @@
     <string name="group_show_diff">Розніца</string>
     <string name="group_updated">%s: Абноўлены %d проксі</string>
     <string name="group_no_difference">%s: няма розніцы</string>
+    <string name="group_order_changed">%s: Змяніўся толькі парадак вузлоў.</string>
+    <string name="backup_not_file">Выберыце рэзервовую копію ў фармаце .json або .zip замест %s.</string>
     <string name="group_status_proxies_subscription">%d проксі | Абноўлена %s</string>
     <string name="group_status_proxies">%d проксі</string>
     <string name="group_status_empty_subscription">Пакуль не абноўлена</string>

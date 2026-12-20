@@ -40,6 +40,7 @@
     <string name="group_status_proxies">%d проксі</string>
     <string name="group_status_proxies_subscription">%d проксі | Оновлено %s</string>
     <string name="group_no_difference">%s: Немає різниці</string>
+    <string name="group_order_changed">%s: Змінився лише порядок вузлів.</string>
     <string name="group_updated">%s: Оновлено %d проксі</string>
     <string name="group_show_diff">Різниця</string>
     <string name="group_diff">Різниця (%s)</string>
@@ -452,7 +453,7 @@
     <string name="backup_rules">Правила маршрутизації</string>
     <string name="backup_settings">Налаштування</string>
     <string name="backup_summary">Якщо налаштування маршрутизації не будуть збережені разом з конфігураціями, власні вихідні з\'єднання будуть втрачені.</string>
-    <string name="backup_not_file">Не є файлом резервної копії: очікувався .json, але отримано %s</string>
+    <string name="backup_not_file">Виберіть резервну копію у форматі .json або .zip замість %s.</string>
     <string name="backup_not_throne_desktop">Це не резервна копія Throne для ПК: очікувався .thrbackup, але %s</string>
     <string name="action_import_throne_desktop">Імпорт із Throne для ПК</string>
     <string name="backup_import_throne_desktop_summary">Імпорт профілів, маршрутів і налаштувань із .thrbackup Throne для ПК. Користувацькі піктограми ігноруються. Наявні дані вибраних категорій буде перезаписано.</string>

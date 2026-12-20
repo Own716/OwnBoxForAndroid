@@ -36,6 +36,7 @@
     <string name="group_status_proxies">%d proxys</string> 
     <string name="group_status_proxies_subscription">%d proxys | Actualizado el %s</string> 
     <string name="group_no_difference">%s: Sin diferencia</string> 
+    <string name="group_order_changed">%s: Se ha actualizado el orden de los nodos sin cambiar su configuración.</string>
     <string name="group_updated">%s: %d proxys actualizados</string> 
     <string name="group_show_diff">Diferencia</string> 
     <string name="group_diff">Diferencia (%s)</string> 
@@ -437,7 +438,7 @@
     <string name="backup_rules">Reglas de enrutamiento</string> 
     <string name="backup_settings">Ajustes</string> 
     <string name="backup_summary">Si no se realiza un respaldo de los ajustes de enrutamiento con las configuraciones, se perderán las salidas personalizadas.</string> 
-    <string name="backup_not_file">No es un archivo de respaldo: excepto .json, pero %s</string> 
+    <string name="backup_not_file">Selecciona una copia de seguridad .json o .zip en lugar de %s.</string>
     <string name="backup_not_throne_desktop">No es una copia de Throne de escritorio: se esperaba .thrbackup, pero %s</string>
     <string name="action_import_throne_desktop">Importar desde Throne de escritorio</string>
     <string name="backup_import_throne_desktop_summary">Importa perfiles, rutas y ajustes desde un .thrbackup de Throne de escritorio. Se ignoran los iconos personalizados. Los datos existentes de las categorías seleccionadas se sobrescribirán.</string>

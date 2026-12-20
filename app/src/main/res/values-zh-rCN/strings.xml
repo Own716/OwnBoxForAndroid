@@ -43,6 +43,7 @@
     <string name="group_status_proxies">%d 个配置</string>
     <string name="group_status_proxies_subscription">%1$d 个配置 | 更新于 %2$s</string>
     <string name="group_no_difference">%s: 没有变化</string>
+    <string name="group_order_changed">%s：节点顺序已调整，配置内容未变。</string>
     <string name="group_updated">%1$s: 更新了 %2$d 个节点</string>
     <string name="group_show_diff">变化</string>
     <string name="group_delete_confirm_prompt">您确定要删除这个分组吗\?</string>
@@ -574,7 +575,7 @@
     <string name="backup_import">导入</string>
     <string name="backup_summary">包含节点分组、路由规则、分应用名单与完整高级设置，换机或重装时可一键无损还原。</string>
     <string name="backup_settings">设置</string>
-    <string name="backup_not_file">不是一个备份文件，预期 .json，但 %s</string>
+    <string name="backup_not_file">请选择 .json 或 .zip 格式的备份文件，当前文件为 %s。</string>
     <string name="backup_not_throne_desktop">不是 Throne 电脑版备份文件，预期 .thrbackup，但 %s</string>
     <string name="backup_rules">路由规则</string>
     <string name="nat_result_hint">NAT 测试结果</string>
@@ -2329,4 +2330,6 @@
     <string name="already_hidden_profiles">失效配置已隐藏</string>
     <string name="hidden_profiles_count">已隐藏 %d 个失效配置，复测成功后恢复</string>
     <string name="all_profiles_hidden">已隐藏全部 %d 个配置，复测成功后自动恢复</string>
+    <string name="vmess_auto_eof_hint">当前 VMess 使用 TLS 和自动加密。可尝试将加密方式改为 aes-128-gcm 或 chacha20-poly1305。</string>
+    <string name="vless_encryption_unsupported">当前内核不支持 VLESS Encryption。参数会保留，但连接时不生效。</string>
 </resources>

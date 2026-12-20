@@ -25,6 +25,7 @@
     <string name="group_show_diff">差分</string>
     <string name="group_updated">%1$s：更新された %2$d プロキシ</string>
     <string name="group_no_difference">%s：違いなし</string>
+    <string name="group_order_changed">%s：ノードの順序のみ変更されました。</string>
     <string name="group_status_proxies_subscription">%1$d プロキシ| %2$s で更新</string>
     <string name="group_status_proxies">%d プロキシ</string>
     <string name="group_status_empty_subscription">まだ更新されていません</string>
@@ -435,7 +436,7 @@
     <string name="backup_rules">ルーティングルール</string>
     <string name="backup_settings">設定</string>
     <string name="backup_summary">ルーティング設定を構成と一緒にバックアップしないと、カスタムアウトバウンドが失われます。</string>
-    <string name="backup_not_file">バックアップファイルではありません: .json を期待しましたが %s でした</string>
+    <string name="backup_not_file">%s ではなく、.json または .zip 形式のバックアップを選択してください。</string>
     <string name="backup_not_throne_desktop">Throne デスクトップのバックアップではありません: .thrbackup を期待しましたが %s でした</string>
     <string name="action_import_throne_desktop">Throne デスクトップからインポート</string>
     <string name="backup_import_throne_desktop_summary">Throne デスクトップの .thrbackup からプロファイル、ルート、設定をインポートします（カスタムアイコンは無視）。選択したカテゴリの既存データは上書きされます。</string>

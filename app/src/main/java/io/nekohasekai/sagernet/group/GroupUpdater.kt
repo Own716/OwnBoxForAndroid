@@ -125,11 +125,21 @@ abstract class GroupUpdater {
         val updating = Collections.synchronizedSet<Long>(mutableSetOf())
         val progress = Collections.synchronizedMap<Long, Progress>(mutableMapOf())
 
-        fun startUpdate(proxyGroup: ProxyGroup, byUser: Boolean) {
-            runOnDefaultDispatcher {
-                executeUpdate(proxyGroup, byUser)
+        // Manual refresh must survive navigation. The card only awaits its own request.
+        private val manualUpdates = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        fun startUpdate(proxyGroup: ProxyGroup, byUser: Boolean): Deferred<Boolean> =
+            manualUpdates.async {
+                try {
+                    executeUpdate(proxyGroup, byUser)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A listener can also fail outside the download step. Never crash the awaiting UI.
+                    Logs.w(e)
+                    false
+                }
             }
-        }
 
         suspend fun executeUpdate(proxyGroup: ProxyGroup, byUser: Boolean): Boolean {
             return supervisorScope {

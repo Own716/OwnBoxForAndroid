@@ -42,6 +42,7 @@
     <string name="group_status_proxies">%d 個代理</string>
     <string name="group_status_proxies_subscription">%1$d 個代理 | 更新於 %2$s</string>
     <string name="group_no_difference">%s: 沒有變化</string>
+    <string name="group_order_changed">%s：節點順序已調整，設定內容未變。</string>
     <string name="group_updated">%1$s: 更新了 %2$d 個代理</string>
     <string name="group_show_diff">變化</string>
     <string name="group_delete_confirm_prompt">您真的希望刪除這個群組嗎？</string>
@@ -465,7 +466,7 @@
     <string name="backup_importing">正在匯入…</string>
     <string name="backup_groups_and_configurations">分組和設定檔</string>
     <string name="backup_summary">如果路由規則不與設定檔一起備份，則自訂出站將丟失。</string>
-    <string name="backup_not_file">不是一個備份檔案，預計 .json，但 %s</string>
+    <string name="backup_not_file">請選擇 .json 或 .zip 格式的備份檔案，目前檔案為 %s。</string>
     <string name="backup_not_throne_desktop">不是 Throne 電腦版備份檔案，預期 .thrbackup，但 %s</string>
     <string name="action_import_throne_desktop">從 Throne 電腦版匯入</string>
     <string name="backup_import_throne_desktop_summary">從 Throne 電腦版 .thrbackup 匯入設定檔、路由與設定（忽略自訂圖示）。勾選的類別將覆蓋本機現有資料。</string>
@@ -1109,4 +1110,6 @@
     <string name="already_hidden_profiles">失效設定已隱藏</string>
     <string name="hidden_profiles_count">已隱藏 %d 個失效設定，重新測試成功後恢復</string>
     <string name="all_profiles_hidden">已隱藏全部 %d 個設定，重新測試成功後自動恢復</string>
+    <string name="vmess_auto_eof_hint">目前 VMess 使用 TLS 和自動加密。可嘗試將加密方式改為 aes-128-gcm 或 chacha20-poly1305。</string>
+    <string name="vless_encryption_unsupported">目前核心不支援 VLESS Encryption。參數會保留，但連線時不生效。</string>
 </resources>

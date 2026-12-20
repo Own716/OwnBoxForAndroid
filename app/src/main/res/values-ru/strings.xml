@@ -62,7 +62,7 @@
 <string name="backup_import">Импортировать</string>
 <string name="backup_import_summary">При импорте существующие данные будут перезаписаны.</string>
 <string name="backup_importing">Импортирование…</string>
-<string name="backup_not_file">Не файл резервной копии: ожидался .json, а не %s</string>
+<string name="backup_not_file">Выберите резервную копию в формате .json или .zip вместо %s.</string>
 <string name="backup_not_throne_desktop">Это не резервная копия Throne для ПК: ожидался .thrbackup, а не %s</string>
 <string name="action_import_throne_desktop">Импорт из Throne для ПК</string>
 <string name="backup_import_throne_desktop_summary">Импорт профилей, маршрутов и настроек из .thrbackup Throne для ПК. Пользовательские значки игнорируются. Существующие данные выбранных категорий будут перезаписаны.</string>
@@ -198,6 +198,7 @@
 <string name="group_name">Имя группы</string>
 <string name="group_name_required">Требуется название группы</string>
 <string name="group_no_difference">%s: Не отличаются</string>
+    <string name="group_order_changed">%s: Изменился только порядок узлов.</string>
 <string name="group_not_subscription">Тип группы не является подпиской</string>
 <string name="group_order">Сортировка</string>
 <string name="group_order_by_delay">По задержке</string>

@@ -52,8 +52,13 @@ internal class LatencyPanel(
         Theme.usingNightMode(context) -> .16f
         else -> .10f
     }
-    private val card = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(surface, accent, tint), 255)
-    private val dark = ColorUtils.calculateLuminance(card) < .4
+    private val tinted = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(surface, accent, tint), 255)
+    private val dark = ColorUtils.calculateLuminance(tinted) < .4
+    // Lift the floating panel off a black list without washing out tinted themes.
+    private val card = if (dark) {
+        val lift = if (Theme.isBlackTheme(context)) .115f else .048f
+        ColorUtils.setAlphaComponent(ColorUtils.blendARGB(tinted, ink, lift), 255)
+    } else tinted
     private val good = if (dark) 0xFF77E2AA.toInt() else 0xFF157347.toInt()
     private val bad = if (dark) 0xFFFF9693.toInt() else 0xFFB62C36.toInt()
     private val warm = if (dark) 0xFFFFC85C.toInt() else 0xFF995500.toInt()
@@ -106,7 +111,9 @@ internal class LatencyPanel(
         isVerticalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         elevation = dp(7).toFloat()
-        background = shape(card, 24)
+        background = shape(card, 24).apply {
+            if (dark) setStroke(dp(1), ColorUtils.blendARGB(card, ink, .20f))
+        }
         clipToOutline = true
         root.setPadding(dp(16), dp(10), dp(16), dp(14))
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

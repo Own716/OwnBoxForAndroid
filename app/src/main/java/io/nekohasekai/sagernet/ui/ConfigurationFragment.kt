@@ -106,6 +106,8 @@ import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
 import io.nekohasekai.sagernet.fmt.toUniversalLink
+import io.nekohasekai.sagernet.fmt.v2ray.EncryptionHint
+import io.nekohasekai.sagernet.fmt.v2ray.encryptionHint
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.RawUpdater
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
@@ -211,7 +213,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         // Shared across recreated home fragments, just like the background test notification.
         // Only the main dispatcher changes the owner. A late completion must not unlock its successor.
         private var runningLatency: LatencyTest? = null
-        val recentlyUpdatedGroupIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
             Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -5597,7 +5598,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         private val subscriptionCardGeneration = AtomicLong(0L)
-        private var btnUpdateResetRunnable: Runnable? = null
+        private var pendingUpdateId: Long? = null
+        private var successfulUpdateId: Long? = null
 
         private data class SubscriptionCardSnapshot(
             val currentGroup: ProxyGroup,
@@ -5898,67 +5900,55 @@ class ConfigurationFragment @JvmOverloads constructor(
             layoutTraffic?.isVisible = true
             tvTitle?.text = currentGroup.groupLabel(root.context)
 
-            val isUpdating = GroupUpdater.updating.contains(currentGroup.id)
             val cardScaleFactor = UiScaleManager.profileCardFactor()
             val scaledIconSize = (dp2px(14) * cardScaleFactor).toInt().coerceAtLeast(dp2px(10))
             btnUpdate?.iconSize = scaledIconSize
             btnUpdate?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp2px(11) * cardScaleFactor)
 
-            val normalColor = root.context.getColorAttr(android.R.attr.textColorSecondary)
-            val emeraldColor = 0xFF10B981.toInt()
-
-            btnUpdateResetRunnable?.let { btnUpdate?.removeCallbacks(it) }
-            btnUpdateResetRunnable = null
-
-            if (isUpdating) {
-                btnUpdate?.text = ""
-                btnUpdate?.isEnabled = false
-                val avd = androidx.core.content.ContextCompat.getDrawable(root.context, R.drawable.avd_solar_cloud_download)
-                btnUpdate?.icon = avd
-                (avd as? android.graphics.drawable.Animatable)?.start()
-            } else if (recentlyUpdatedGroupIds.remove(currentGroup.id)) {
-                btnUpdate?.isEnabled = false
-                if (DataStore.hapticFeedback) {
-                    btnUpdate?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            btnUpdate?.let { button ->
+                button.isVisible = true
+                fun renderButton() {
+                    val busy = pendingUpdateId == currentGroup.id || GroupUpdater.updating.contains(currentGroup.id)
+                    val success = !busy && successfulUpdateId == currentGroup.id
+                    val color = if (success) 0xFF10B981.toInt() else root.context.getColorAttr(android.R.attr.textColorSecondary)
+                    button.iconTint = android.content.res.ColorStateList.valueOf(color)
+                    button.setTextColor(color)
+                    button.isEnabled = !busy && !success
+                    if (busy) {
+                        button.text = ""
+                        button.setIconResource(R.drawable.avd_solar_cloud_download)
+                        (button.icon as? android.graphics.drawable.Animatable)?.start()
+                    } else {
+                        button.setIconResource(if (success) R.drawable.solar_checklist_minimalistic_linear else R.drawable.solar_cloud_download_linear)
+                        button.setText(if (success) R.string.msg_updated else R.string.group_update)
+                    }
                 }
-                btnUpdate?.setIconResource(R.drawable.solar_checklist_minimalistic_linear)
-                btnUpdate?.iconTint = android.content.res.ColorStateList.valueOf(emeraldColor)
-                btnUpdate?.setTextColor(emeraldColor)
-                btnUpdate?.text = getString(R.string.msg_updated)
-
-                val resetRunnable = Runnable {
-                    btnUpdateResetRunnable = null
-                    if (!isAdded || view == null) return@Runnable
-                    btnUpdate?.setIconResource(R.drawable.solar_cloud_download_linear)
-                    btnUpdate?.iconTint = android.content.res.ColorStateList.valueOf(normalColor)
-                    btnUpdate?.setTextColor(normalColor)
-                    btnUpdate?.text = root.context.getString(R.string.group_update)
-                    btnUpdate?.isEnabled = true
+                renderButton()
+                button.setOnClickListener {
+                    if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    val groupId = currentGroup.id
+                    pendingUpdateId = groupId
+                    successfulUpdateId = null
+                    renderButton()
+                    val update = GroupUpdater.startUpdate(currentGroup, true)
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val success = update.await()
+                        if (pendingUpdateId != groupId) return@launch
+                        pendingUpdateId = null
+                        if (proxyGroup.id != groupId) return@launch
+                        if (!success || GroupUpdater.updating.contains(groupId)) {
+                            renderButton()
+                            return@launch
+                        }
+                        successfulUpdateId = groupId
+                        if (DataStore.hapticFeedback) button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        renderButton()
+                        delay(1800)
+                        if (successfulUpdateId != groupId) return@launch
+                        successfulUpdateId = null
+                        if (proxyGroup.id == groupId) renderButton()
+                    }
                 }
-                btnUpdateResetRunnable = resetRunnable
-                btnUpdate?.postDelayed(resetRunnable, 1800)
-            } else {
-                btnUpdate?.setIconResource(R.drawable.solar_cloud_download_linear)
-                btnUpdate?.iconTint = android.content.res.ColorStateList.valueOf(normalColor)
-                btnUpdate?.setTextColor(normalColor)
-                btnUpdate?.text = root.context.getString(R.string.group_update)
-                btnUpdate?.isEnabled = true
-            }
-
-            btnUpdate?.isVisible = true
-            btnUpdate?.setOnClickListener {
-                if (DataStore.hapticFeedback) {
-                    it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                }
-                btnUpdateResetRunnable?.let { r -> btnUpdate.removeCallbacks(r) }
-                btnUpdateResetRunnable = null
-                recentlyUpdatedGroupIds.add(currentGroup.id)
-                btnUpdate.text = ""
-                btnUpdate.isEnabled = false
-                val avd = androidx.core.content.ContextCompat.getDrawable(it.context, R.drawable.avd_solar_cloud_download)
-                btnUpdate.icon = avd
-                (avd as? android.graphics.drawable.Animatable)?.start()
-                GroupUpdater.startUpdate(currentGroup, true)
             }
 
             val usedBytes = snapshot.usedBytes
@@ -6100,10 +6090,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         override fun onDestroyView() {
             subscriptionCardGeneration.incrementAndGet()
-            btnUpdateResetRunnable?.let { r ->
-                view?.findViewById<View>(R.id.btn_card_update)?.removeCallbacks(r)
-            }
-            btnUpdateResetRunnable = null
+            pendingUpdateId = null
+            successfulUpdateId = null
             activeNodePopupMenu?.dismiss()
             activeNodePopupMenu = null
             super.onDestroyView()
@@ -7372,7 +7360,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileStatus.setOnClickListener {
                     val proxyEntity = entity
                     if (proxyEntity.status == 3) {
-                        alert(proxyEntity.error ?: "<?>" ).tryToShow()
+                        val error = proxyEntity.error ?: "<?>"
+                        val hint = proxyEntity.vmessBean?.encryptionHint(error)
+                        alert(if (hint == null) error else "${getString(hint.message)}\n\n$error").tryToShow()
                     }
                 }
                 profileStatus.isFocusable = false
@@ -7446,7 +7436,11 @@ class ConfigurationFragment @JvmOverloads constructor(
 
 
             private fun selectProfile(proxyEntity: ProxyEntity) {
-                (parentFragment as? ConfigurationFragment)?.selectNode(proxyEntity.id, true)
+                val fragment = parentFragment as? ConfigurationFragment ?: return
+                if (proxyEntity.vmessBean?.encryptionHint(null) == EncryptionHint.VLESS_ENCRYPTION) {
+                    fragment.safeSnackbar(R.string.vless_encryption_unsupported)
+                }
+                fragment.selectNode(proxyEntity.id, true)
             }
 
             private fun removeProfile(proxyEntity: ProxyEntity) {
@@ -7607,6 +7601,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             ) {
                 val isCompact = snap.compactProfileRows || snap.profileViewMode == 1
                 val secondary = snap.secondaryTextColor
+                val autoEof = proxyEntity.status == 3 &&
+                    proxyEntity.vmessBean?.encryptionHint(proxyEntity.error) == EncryptionHint.VMESS_AUTO_EOF
 
                 if (isCompact) {
                     val pingTs = DataStore.getProfileTestTimestampMs(proxyEntity.id)
@@ -7636,7 +7632,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 appendPart("$ping ms", color)
                             }
                             2, 3 -> {
-                                appendPart(getString(R.string.unavailable), snap.redColor)
+                                val label = if (autoEof) R.string.vmess_auto_eof else R.string.unavailable
+                                appendPart(getString(label), snap.redColor)
                             }
                             else -> {}
                         }
@@ -7669,7 +7666,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     3 -> {
                         val error = proxyEntity.error ?: "<?>"
-                        val friendly = Protocols.genFriendlyMsg(error)
+                        val friendly = if (autoEof) getString(R.string.vmess_auto_eof)
+                            else Protocols.genFriendlyMsg(error)
                         appendPart(
                             if (friendly.isNotBlank()) friendly else getString(R.string.unavailable),
                             snap.redColor,
