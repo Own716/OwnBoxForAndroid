@@ -21,13 +21,10 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toDrawable
-import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.databinding.LayoutAboutBinding
@@ -36,6 +33,7 @@ import io.nekohasekai.sagernet.plugin.PluginManager.loadString
 import io.nekohasekai.sagernet.ui.about.ContributorCloudView
 import io.nekohasekai.sagernet.ui.about.ContributorItem
 import io.nekohasekai.sagernet.ui.about.ContributorRepository
+import io.nekohasekai.sagernet.ui.about.UpdateDialog
 import io.nekohasekai.sagernet.ui.about.addAboutLink
 import io.nekohasekai.sagernet.ui.about.contributorBadge
 import io.nekohasekai.sagernet.ui.about.showAboutSheet
@@ -44,7 +42,6 @@ import io.nekohasekai.sagernet.ui.motion.SmoothMotion
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.widget.ListListener
-import java.io.StringReader
 import java.util.Properties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,9 +52,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import libcore.Libcore
 import moe.matsuri.nb4a.plugin.Plugins
-import moe.matsuri.nb4a.utils.Util
 import org.json.JSONArray
-import org.json.JSONObject
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
@@ -259,7 +254,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                     if (preview) R.drawable.ic_about_preview else R.drawable.ic_about_release,
                     getString(if (preview) R.string.check_update_preview else R.string.check_update_release),
                     if (preview == isPreview) getString(R.string.about_current_channel) else "",
-                ) { checkUpdate(targetIsPreview = preview) }
+                ) { UpdateDialog.open(this@AboutContent, preview) }
             }
             val info = Libcore.versionBox()
             list.addAboutLink(R.drawable.ic_about_core, getString(R.string.about_core),
@@ -291,185 +286,14 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             }
         }
 
-        fun checkUpdate(targetIsPreview: Boolean = false) {
-            runOnIoDispatcher {
-                val client = Libcore.newHttpClient().apply {
-                    modernTLS()
-                    tryProxyOutbound()
-                }
-                try {
-                    val isCurrentlyPreview = isPreview
-                    val currentCompareVersion = if (isCurrentlyPreview && BuildConfig.PRE_VERSION_NAME.isNotBlank()) {
-                        BuildConfig.PRE_VERSION_NAME
-                    } else {
-                        BuildConfig.VERSION_NAME
-                    }
-
-                    var releaseCompareVersion: String? = null
-                    var releaseDisplayName: String? = null
-                    var releaseUrl: String? = null
-
-                    // 1. 首先尝试 GitHub Releases API
-                    try {
-                        if (targetIsPreview) {
-                            // 检查预览版更新：抓取 releases 列表（每页 100 条），选取版本号最高的非草稿预发布版
-                            val response = client.newRequest().apply {
-                                setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases?per_page=100")
-                                setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
-                                setHeader("Accept", "application/vnd.github.v3+json")
-                            }.execute()
-                            val responseStr = Util.getStringBox(response.contentString)
-                            selectBestRelease(JSONArray(responseStr), targetIsPreview = true)?.let { candidate ->
-                                releaseCompareVersion = candidate.tag
-                                releaseDisplayName = candidate.displayName
-                                releaseUrl = candidate.htmlUrl
-                            }
-                        } else {
-                            // 检查正式版更新：首先尝试 /releases/latest (官方稳定版接口)
-                            try {
-                                val response = client.newRequest().apply {
-                                    setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases/latest")
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
-                                    setHeader("Accept", "application/vnd.github.v3+json")
-                                }.execute()
-                                val responseStr = Util.getStringBox(response.contentString)
-                                val release = JSONObject(responseStr)
-                                val tag = release.optString("tag_name").trim()
-                                val name = release.optString("name").trim()
-                                if (!release.optBoolean("draft", false) &&
-                                    !release.optBoolean("prerelease", false) &&
-                                    tag.isNotBlank() &&
-                                    !isPreKeyword(tag) &&
-                                    !isPreKeyword(name)
-                                ) {
-                                    releaseCompareVersion = tag
-                                    releaseDisplayName = name.ifBlank { tag }
-                                    releaseUrl = resolveTrustedReleaseUrl(release.optString("html_url"), tag)
-                                }
-                            } catch (e: Exception) {
-                                Logs.w("GitHub /releases/latest query failed, trying /releases", e)
-                            }
-
-                            // 若 /releases/latest 未取到，在 /releases 列表中查找版本号最高的非预发布正式版本
-                            if (releaseCompareVersion.isNullOrBlank()) {
-                                val response = client.newRequest().apply {
-                                    setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases?per_page=100")
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
-                                    setHeader("Accept", "application/vnd.github.v3+json")
-                                }.execute()
-                                val responseStr = Util.getStringBox(response.contentString)
-                                selectBestRelease(JSONArray(responseStr), targetIsPreview = false)?.let { candidate ->
-                                    releaseCompareVersion = candidate.tag
-                                    releaseDisplayName = candidate.displayName
-                                    releaseUrl = candidate.htmlUrl
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Logs.w("GitHub API check failed, falling back to static metadata", e)
-                    }
-
-                    // 2. 若 API 受到 403 限流或网络异常，优先直连实时仓库配置并降级 CDN 兜底源
-                    if (releaseCompareVersion.isNullOrBlank() || releaseUrl.isNullOrBlank()) {
-                        val staticUrls = buildFallbackMetadataUrls(System.currentTimeMillis())
-                        var propsContent: String? = null
-                        for (staticUrl in staticUrls) {
-                            try {
-                                val resp = client.newRequest().apply {
-                                    setURL(staticUrl)
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
-                                }.execute()
-                                val body = Util.getStringBox(resp.contentString)
-                                if (body.contains("VERSION_NAME=")) {
-                                    propsContent = body
-                                    break
-                                }
-                            } catch (e: Exception) {
-                                Logs.w("Failed to fetch $staticUrl: ${e.message}")
-                            }
-                        }
-                        if (!propsContent.isNullOrBlank()) {
-                            val props = Properties().apply {
-                                load(StringReader(propsContent))
-                            }
-                            val targetVer = resolveFallbackVersion(props, targetIsPreview)
-                            if (targetVer.isNotBlank()) {
-                                releaseCompareVersion = "v$targetVer"
-                                releaseDisplayName = "v$targetVer"
-                                releaseUrl = "https://github.com/Own716/OwnBoxForAndroid/releases/tag/v$targetVer"
-                            }
-                        }
-                    }
-
-                    val compareTag = releaseCompareVersion?.trim().orEmpty()
-                    val targetUrl = releaseUrl?.trim().orEmpty()
-                    if (compareTag.isBlank() || targetUrl.isBlank()) {
-                        throw IllegalStateException(getString(R.string.msg_version_failed))
-                    }
-
-                    val shownVersion = releaseDisplayName?.trim()?.ifBlank { compareTag } ?: compareTag
-                    val cmp = compareVersionNames(compareTag, currentCompareVersion)
-                    val haveUpdate = cmp > 0
-
-                    runOnMainDispatcher {
-                        val context = context ?: return@runOnMainDispatcher
-                        if (haveUpdate) {
-                            val dialogTitle = if (targetIsPreview) {
-                                R.string.update_dialog_title_preview
-                            } else {
-                                R.string.update_dialog_title_release
-                            }
-                            MaterialAlertDialogBuilder(context)
-                                .setTitle(dialogTitle)
-                                .setMessage(
-                                    context.getString(
-                                        R.string.update_dialog_message,
-                                        SagerNet.appVersionNameForDisplay,
-                                        shownVersion
-                                    )
-                                )
-                                .setPositiveButton(R.string.yes) { _, _ ->
-                                    val safeUrl = resolveTrustedReleaseUrl(targetUrl, compareTag)
-                                    val intent = Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                    context.startActivity(intent)
-                                }
-                                .setNegativeButton(R.string.no, null)
-                                .show()
-                        } else {
-                            if (!targetIsPreview && isCurrentlyPreview) {
-                                Toast.makeText(
-                                    app,
-                                    context.getString(
-                                        R.string.check_update_release_no_but_preview_newer,
-                                        shownVersion,
-                                        SagerNet.appVersionNameForDisplay
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else if (targetIsPreview) {
-                                Toast.makeText(app, R.string.check_update_preview_no, Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(app, R.string.check_update_release_no, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Logs.w(e)
-                    runOnMainDispatcher {
-                        Toast.makeText(app, e.readableMessage, Toast.LENGTH_SHORT).show()
-                    }
-                } finally {
-                    runCatching { client.close() }
-                }
-            }
-        }
-
         companion object {
 
             data class ReleaseCandidate(
                 val tag: String,
                 val displayName: String,
                 val htmlUrl: String,
+                val notes: String = "",
+                val assets: JSONArray? = null,
             )
 
             private val numberRegex = Regex("\\d+")
@@ -513,17 +337,22 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             tag = tag,
                             displayName = name.ifBlank { tag },
                             htmlUrl = htmlUrl,
+                            notes = rel.optString("body"),
+                            assets = rel.optJSONArray("assets") ?: JSONArray(),
                         )
                     }
                 }
                 return best
             }
 
-            fun buildFallbackMetadataUrls(cacheBuster: Long): List<String> = listOf(
-                "https://raw.githubusercontent.com/Own716/OwnBoxForAndroid/main/nb4a.properties?t=$cacheBuster",
-                "https://fastly.jsdelivr.net/gh/Own716/OwnBoxForAndroid@main/nb4a.properties?t=$cacheBuster",
-                "https://cdn.jsdelivr.net/gh/Own716/OwnBoxForAndroid@main/nb4a.properties?t=$cacheBuster",
-            )
+            fun buildFallbackMetadataUrls(cacheBuster: Long, preview: Boolean): List<String> {
+                val branch = if (preview) "beta1-1.15" else "main"
+                return listOf(
+                    "https://raw.githubusercontent.com/Own716/OwnBoxForAndroid/$branch/nb4a.properties?t=$cacheBuster",
+                    "https://fastly.jsdelivr.net/gh/Own716/OwnBoxForAndroid@$branch/nb4a.properties?t=$cacheBuster",
+                    "https://cdn.jsdelivr.net/gh/Own716/OwnBoxForAndroid@$branch/nb4a.properties?t=$cacheBuster",
+                )
+            }
 
             fun resolveFallbackVersion(props: Properties, targetIsPreview: Boolean): String {
                 return if (targetIsPreview) {
