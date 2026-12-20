@@ -2,7 +2,7 @@
 <resources>
     <string name="rl_tip">长按拖动可调整规则顺序</string>
     <string name="rl_guide">规则使用说明</string>
-    <string name="rl_body">自定义分流模式下，只有开启的规则才会生效。屏蔽规则优先匹配。长按拖动可调整顺序，侧滑可删除，点铅笔可编辑。展开规则只会显示完整内容。</string>
+    <string name="rl_body">已开启的自定义规则按列表从上到下匹配，屏蔽规则也一样。如需按规则选择性屏蔽 QUIC，请先关闭「核心设置」里的「拦截 QUIC (UDP 443)」。长按拖动可调整顺序，侧滑可删除，点铅笔可编辑。展开规则只会显示完整内容。</string>
     <string name="rl_channel">前往交流群</string>
     <string name="rl_basic">基本设置</string>
     <string name="rl_common">匹配条件</string>

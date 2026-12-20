@@ -2,7 +2,7 @@
 <resources>
     <string name="rl_tip">Order matters. Long press to reorder rules.</string>
     <string name="rl_guide">How routing works</string>
-    <string name="rl_body">In custom routing mode, only enabled rules apply. Block rules take priority. Long press and drag to reorder, swipe to delete, or tap the pencil to edit. Expanding a rule only reveals its contents.</string>
+    <string name="rl_body">In custom mode, enabled rules match from top to bottom, including block rules. For selective QUIC blocking, turn off Block QUIC (UDP 443) in Core Settings. Long press and drag to reorder, swipe to delete, or tap the pencil to edit. Expanding a rule only reveals its contents.</string>
     <string name="rl_channel">Community</string>
     <string name="rl_basic">Basic settings</string>
     <string name="rl_common">Match conditions</string>

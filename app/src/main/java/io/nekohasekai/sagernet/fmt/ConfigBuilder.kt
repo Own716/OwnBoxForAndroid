@@ -43,6 +43,7 @@ import io.nekohasekai.sagernet.ktx.isIpAddressV6
 import io.nekohasekai.sagernet.ktx.unwrapIPV6Host
 import io.nekohasekai.sagernet.ktx.mkPort
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.utils.LandingProbeSocketFactory
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
 import io.nekohasekai.sagernet.utils.PackageCache
 import libcore.Libcore
@@ -105,6 +106,39 @@ internal val LANDING_IP_PROBE_DOMAINS: List<String> = listOf(
     "api.ip.sb",
     "ident.me",
 )
+
+// A shared mixed listener cannot identify Android packages reliably. Match
+// both the inbound and the probe source. A pure VPN can match our app UID
+// through its package. Never create a domain-only fallback.
+internal class LandingProbeScope private constructor(
+    val inbound: List<String>,
+    val sources: List<String>?,
+    val packages: List<String>?,
+) {
+    companion object {
+        fun create(mixed: Boolean, vpnPackage: String?): LandingProbeScope? = when {
+            mixed -> LandingProbeScope(listOf(TAG_MIXED), listOf(LandingProbeSocketFactory.SOURCE + "/32"), null)
+            !vpnPackage.isNullOrBlank() -> LandingProbeScope(listOf("tun-in"), null, listOf(vpnPackage))
+            else -> null
+        }
+    }
+
+    fun routeRule(target: String) = Rule_DefaultOptions().apply {
+        inbound = this@LandingProbeScope.inbound
+        source_ip_cidr = sources
+        package_name = packages
+        domain = LANDING_IP_PROBE_DOMAINS + "cloudflare.com"
+        outbound = target
+    }
+
+    fun dnsRule() = DNSRule_DefaultOptions().apply {
+        inbound = this@LandingProbeScope.inbound
+        source_ip_cidr = sources
+        package_name = packages
+        domain = LANDING_IP_PROBE_DOMAINS
+        server = "dns-remote"
+    }
+}
 
 internal fun syncRuleSetDownloadDetours(
     ruleSets: List<RuleSet>?,
@@ -1839,7 +1873,6 @@ fun buildConfig(
             }
         }
 
-        val earlyRejectUserRules = mutableListOf<SingBoxOptions.Rule>()
         val invalidRuleNames = linkedSetOf<String>()
         val userRulesStartIndex = route.rules.size
 
@@ -2179,14 +2212,10 @@ fun buildConfig(
                     if (!fallbackRule.checkEmpty()) generatedSubRules.add(fallbackRule)
                 }
 
-                val targetRuleBucket: MutableList<SingBoxOptions.Rule> = if (!isSmartRouting && routingAction == "reject") {
-                    earlyRejectUserRules
-                } else {
-                    route.rules
-                }
+                // 按用户排列顺序追加整条规则，包括屏蔽和反选条件。
                 val invertedGroup = RouteRuleEditor.invertedGroup(generatedSubRules)
                 if (invertedGroup != null) {
-                    targetRuleBucket.add(invertedGroup)
+                    route.rules.add(invertedGroup)
                     route.rule_set.addAll(ruleSets)
                     continue
                 }
@@ -2205,7 +2234,7 @@ fun buildConfig(
                                 subRule.domain?.isNotEmpty() == true ||
                                 subRule.domain_suffix?.isNotEmpty() == true
                             if (hasSelectors) {
-                                targetRuleBucket.add(Rule_DefaultOptions().apply {
+                                route.rules.add(Rule_DefaultOptions().apply {
                                     package_name = subRule.package_name
                                     user_id = subRule.user_id
                                     rule_set = subRule.rule_set
@@ -2217,7 +2246,7 @@ fun buildConfig(
                                 }.excludeAwgTransport(chainCtx.awgMappingTags))
                             }
                         }
-                        targetRuleBucket.add(subRule)
+                        route.rules.add(subRule)
                         route.rule_set.addAll(ruleSets)
                         Logs.d("[ConfigBuilder] Route rule '${rule.displayName()}' condition added -> ${subRule.outbound ?: subRule.action}")
                     }
@@ -2418,27 +2447,24 @@ fun buildConfig(
             })
             dns.rules = testRules
         } else {
-            // Google Play 商店与核心海外服务防误杀 DNS 专线规则：
-            // 使用后缀匹配（覆盖 services.googleapis.cn / dl.google.com 等下载域名），
-            // 并插入在首条 dns-direct 用户规则之前，防止被 geosite:cn 提前劫持至国内 DNS
-            val googlePlayDnsRule = DNSRule_DefaultOptions().apply {
-                domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
-                server = "dns-remote"
-            }
-            val landingProbeDnsRule = DNSRule_DefaultOptions().apply {
-                domain = LANDING_IP_PROBE_DOMAINS
-                server = "dns-remote"
+            val landingProbe = LandingProbeScope.create(
+                mixed = !DataStore.mixedInboundDisabled,
+                vpnPackage = if (isVPN && SagerNet.isInitialized()) SagerNet.application.packageName else null,
+            )
+            // 自定义模式下由用户规则和 DNS 设置决定 Google 域名的解析路径。
+            val protectedDnsRules = buildList {
+                if (isSmartRouting || DataStore.globalMode) {
+                    add(DNSRule_DefaultOptions().apply {
+                        domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
+                        server = "dns-remote"
+                    })
+                }
+                landingProbe?.let { add(it.dnsRule()) }
             }
             val firstDirectDnsIdx = dns.rules.indexOfFirst {
                 it is DNSRule_DefaultOptions && it.server == "dns-direct"
             }
-            if (firstDirectDnsIdx >= 0) {
-                dns.rules.add(firstDirectDnsIdx, googlePlayDnsRule)
-                dns.rules.add(firstDirectDnsIdx + 1, landingProbeDnsRule)
-            } else {
-                dns.rules.add(googlePlayDnsRule)
-                dns.rules.add(landingProbeDnsRule)
-            }
+            dns.rules.addAll(if (firstDirectDnsIdx >= 0) firstDirectDnsIdx else dns.rules.size, protectedDnsRules)
 
             // 所属国家/地区核心应用与常用域名后缀静态直连保底名单（仅在智能分流模式下附加，避免覆盖自定义路由）
             val domesticCoreDomainSuffixes = io.nekohasekai.sagernet.route.SmartRouteRules.domesticCoreDomainSuffixes(DataStore.smartRouteCountry)
@@ -2561,33 +2587,8 @@ fun buildConfig(
                 })
             }
 
-            // 6.5 内置落地 IP 与风险检测域名强制走主代理出站（同时覆盖纯 TUN 与混合入站模式），
-            // 避免在绕过大陆或智能分流模式下误命中直连而瞬间测出国内真实出口 IP
-            topRouteRules.add(Rule_DefaultOptions().apply {
-                domain = LANDING_IP_PROBE_DOMAINS
-                outbound = mainProxyTag
-            })
-            if (!DataStore.mixedInboundDisabled) {
-                topRouteRules.add(Rule_DefaultOptions().apply {
-                    inbound = listOf(TAG_MIXED)
-                    domain = listOf("cloudflare.com")
-                    outbound = mainProxyTag
-                })
-            } else if (isVPN && SagerNet.isInitialized()) {
-                val selfPkg = SagerNet.application.packageName
-                if (selfPkg.isNotBlank()) {
-                    topRouteRules.add(Rule_DefaultOptions().apply {
-                        package_name = listOf(selfPkg)
-                        domain = listOf("cloudflare.com")
-                        outbound = mainProxyTag
-                    })
-                }
-            }
-
-            // 7. 用户自定义屏蔽 (reject) 规则优先于保底规则
-            if (earlyRejectUserRules.isNotEmpty()) {
-                topRouteRules.addAll(earlyRejectUserRules)
-            }
+            // 7. 仅应用内检测使用主出站，普通应用访问同一站点仍遵循分流规则。
+            landingProbe?.let { topRouteRules.add(it.routeRule(mainProxyTag)) }
 
             // 8. 仅智能分流内置 Play 保护。自定义路由中的商店和推送预设与普通规则同序匹配。
             if (isSmartRouting) {

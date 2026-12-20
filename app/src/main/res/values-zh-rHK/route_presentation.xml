@@ -2,7 +2,7 @@
 <resources>
     <string name="rl_tip">長按拖曳可調整規則順序</string>
     <string name="rl_guide">規則使用說明</string>
-    <string name="rl_body">在自訂分流模式下，只有開啟的規則才會生效。封鎖規則優先比對。長按拖曳可調整順序，側滑可刪除，點選鉛筆可編輯。展開規則只會顯示完整內容。</string>
+    <string name="rl_body">已開啟的自訂規則依清單由上至下比對，封鎖規則也一樣。如需按規則選擇性封鎖 QUIC，請先關閉「核心設定」中的全域 UDP 443 攔截。長按拖曳可調整順序，側滑可刪除，點選鉛筆可編輯。展開規則只會顯示完整內容。</string>
     <string name="rl_channel">前往交流群組</string>
     <string name="rl_basic">基本設定</string>
     <string name="rl_common">比對條件</string>

@@ -459,6 +459,7 @@ object LandingIpManager {
             val mixedPort = DataStore.mixedPort
             if (mixedPort <= 0) return null
             // Route probe traffic over HTTP CONNECT so hostnames resolve inside the core, never via local DNS.
+            builder.socketFactory(LandingProbeSocketFactory)
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", mixedPort)))
             if (DataStore.mixedInboundNeedsAuth) {
                 val credential = Credentials.basic(DataStore.mixedUsername, DataStore.mixedPassword)
@@ -478,6 +479,9 @@ object LandingIpManager {
         }
         return builder.build()
     }
+
+    internal suspend fun probeEgress(url: String): String? =
+        executeStrictGet(url, USER_AGENT, timeoutMs = 5000L)
 
     private suspend fun executeStrictGet(url: String, ua: String, myGen: Long? = null, timeoutMs: Long = 2800L): String? {
         coroutineContext.ensureActive()
