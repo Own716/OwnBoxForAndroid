@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rl_tip">长按拖动可调整规则顺序</string>
+    <string name="rl_guide">规则使用说明</string>
+    <string name="rl_body">自定义分流模式下，只有开启的规则才会生效。屏蔽规则优先匹配。长按拖动可调整顺序，侧滑可删除，点铅笔可编辑。展开规则只会显示完整内容。</string>
+    <string name="rl_channel">前往交流群</string>
+    <string name="rl_basic">基本设置</string>
+    <string name="rl_common">匹配条件</string>
+    <string name="rl_more">高级选项</string>
+    <string name="rl_show">端口、协议、网络类型和自定义 JSON</string>
+    <string name="rl_advanced">高级匹配</string>
+    <string name="rl_config">高级配置</string>
+    <string name="rl_compat">兼容性说明</string>
+    <string name="rl_missing">节点已失效 · 请重新选择</string>
+    <string name="rl_expand">展开全部</string>
+    <string name="rl_collapse">收起</string>
+    <string name="rl_remaining">还有 %1$d 项</string>
+    <string name="rl_domains">还有 %1$d 个域名</string>
+    <string name="rl_details">查看全部</string>
+    <string name="rl_heading">%1$s（%2$d）</string>
+    <string name="rl_domestic">国内应用直连</string>
+    <string name="rl_domestic_info">微信、支付宝、淘宝等应用走直连</string>
+    <string name="rl_foreign">海外应用代理</string>
+    <string name="rl_foreign_info">Telegram、YouTube 等应用走代理</string>
+    <string name="rl_ads_info">拦截常见广告域名</string>
+    <string name="rl_play_info">下载一直等待时，让商店下载走代理</string>
+    <string name="rl_fcm_info">让 Google 推送消息走直连</string>
+    <string name="rl_regex">域名正则</string>
+    <string name="rl_network">传输协议</string>
+    <string name="rl_port">端口</string>
+    <string name="rl_source_port">源端口</string>
+    <string name="rl_raw">自定义 JSON</string>
+</resources>

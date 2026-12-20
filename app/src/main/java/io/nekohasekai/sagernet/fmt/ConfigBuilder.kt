@@ -2589,8 +2589,8 @@ fun buildConfig(
                 topRouteRules.addAll(earlyRejectUserRules)
             }
 
-            // 8. Google Play 防误杀专线保护：置于用户第一条直连/绕过规则之前（避免覆盖用户自定义节点分流，同时防止被 geosite:cn 截断）
-            if (!DataStore.globalMode) {
+            // 8. 仅智能分流内置 Play 保护。自定义路由中的商店和推送预设与普通规则同序匹配。
+            if (isSmartRouting) {
                 val googlePlayRouteRules = buildList {
                     add(Rule_DefaultOptions().apply {
                         domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES

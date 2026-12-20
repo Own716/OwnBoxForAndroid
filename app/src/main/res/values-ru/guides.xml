@@ -170,7 +170,7 @@
     <string name="guide_perapp_google_play_solution_summary">Магазин может отображать страницы, даже если его служба загрузки не может подключиться.</string>
     <string name="guide_perapp_google_play_solution_desc">Проверьте выбор VPN для Google Play, сервисов Google Play и диспетчера загрузки. Повторите с тем же узлом и всеми приложениями.</string>
     <string name="guide_perapp_google_play_solution_notes">Если загрузки работают с другим узлом, проверьте маршрут провайдера.</string>
-    <string name="guide_perapp_google_play_solution_recommendation">Проверяйте одно изменение за раз перед редактированием расширенных настроек сети.</string>
+    <string name="guide_perapp_google_play_solution_recommendation">В меню маршрутизации справа вверху выберите предустановку для загрузок Google Play. В режиме пользовательских правил она направляет загрузки через основной прокси. Правило можно изменить, переместить, отключить или удалить.</string>
     <string name="guide_core_smart_route_and_sniff_title">Регион маршрутизации и обнюхивание трафика</string>
     <string name="guide_core_smart_route_and_sniff_badge">Ядро</string>
     <string name="guide_core_smart_route_and_sniff_summary">Выбранный регион влияет на адреса, использующие прямые маршруты.</string>

@@ -693,6 +693,13 @@
     <string name="route_preset_title">分流規則一鍵預設</string>
     <string name="preset_bypass_cn_apps">預設：常用國內應用直連白名單 (微信/支付寶/淘寶/抖音等)</string>
     <string name="preset_proxy_foreign_apps">預設：常用海外應用走代理 (Telegram/YouTube/Twitter/ChatGPT等)</string>
+    <string name="google_preset_play">Google Play 下載修復</string>
+    <string name="google_preset_fcm">Google FCM 訊息推送</string>
+    <string name="google_preset_overlap">「%1$s」等現有規則可能匹配相同流量。將預設加到頂端後會優先匹配，原有規則的內容及相對順序不變。</string>
+    <string name="google_preset_prepend">加到頂端</string>
+    <string name="google_preset_exists">已有相同規則，請檢查出口和順序</string>
+    <string name="google_preset_disabled">相同規則已停用，可在清單中手動啟用</string>
+    <string name="google_preset_failed">無法新增預設</string>
     <string name="preset_applied_toast">預設分流規則已成功加入</string>
     <string name="preset_cn_apps">勾選常用國內應用</string>
     <string name="preset_foreign_apps">勾選常用海外應用</string>

@@ -138,6 +138,13 @@
     <string name="route_preset_title">ルーティングルールプリセット</string>
     <string name="preset_bypass_cn_apps">プリセット: 一般的な国内アプリをバイパス</string>
     <string name="preset_proxy_foreign_apps">プリセット: プロキシ共通グローバルアプリ</string>
+    <string name="google_preset_play">Google Play ダウンロード修復</string>
+    <string name="google_preset_fcm">Google FCM 通知</string>
+    <string name="google_preset_overlap">「%1$s」も同じ通信に一致する可能性があります。既存のルールの順序を維持したまま先頭に追加しますか？</string>
+    <string name="google_preset_prepend">先頭に追加</string>
+    <string name="google_preset_exists">同じルールがあります。送信先と順序を確認してください。</string>
+    <string name="google_preset_disabled">同じルールが無効です。一覧で有効にしてください。</string>
+    <string name="google_preset_failed">プリセットを追加できませんでした。</string>
     <string name="preset_applied_toast">事前設定ルールは正常に適用されます</string>
     <string name="filter_regex_hint">HK|JP|US</string>
     <string name="filter_regex_dialog_message">マッチノード名、別々のキーワードを「|」など、HK|JP|US</string>

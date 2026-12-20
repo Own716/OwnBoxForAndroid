@@ -138,6 +138,13 @@
     <string name="route_preset_title">Предустановленное правило маршрутизации</string>
     <string name="preset_bypass_cn_apps">Предустановлено: обход обычных отечественных приложений</string>
     <string name="preset_proxy_foreign_apps">Прокси для популярных зарубежных приложений</string>
+    <string name="google_preset_play">Загрузки Google Play</string>
+    <string name="google_preset_fcm">Уведомления FCM</string>
+    <string name="google_preset_overlap">Этот трафик может соответствовать правилу «%1$s». Добавить новое правило в начало? Порядок остальных правил сохранится.</string>
+    <string name="google_preset_prepend">В начало</string>
+    <string name="google_preset_exists">Правило уже есть. Проверьте выход и порядок.</string>
+    <string name="google_preset_disabled">Правило отключено. Включите его в списке.</string>
+    <string name="google_preset_failed">Не удалось добавить правило.</string>
     <string name="preset_applied_toast">Успешно применяются предустановленные правила</string>
     <string name="filter_regex_hint">HK|JP|US</string>
     <string name="filter_regex_dialog_message">Имена узлов сопоставления, отдельные ключевые слова с « |», например HK | JP | US</string>

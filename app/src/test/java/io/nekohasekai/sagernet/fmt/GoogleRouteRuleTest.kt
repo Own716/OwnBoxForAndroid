@@ -31,23 +31,14 @@ class GoogleRouteRuleTest {
     }
 
     @Test
-    fun testProfileManagerGooglePlayRuleEnrichment() {
-        val profileManagerSource = sourceFile("src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt").readText()
-
-        // Verify Play Store rule keeps Play/GMS/GSF packages without hijacking system DownloadManager
-        assertFalse(
-            "Default Play Store routing rule must not force-add com.android.providers.downloads",
-            profileManagerSource.contains("rule.packages = rule.packages + setOf(\n                            \"com.android.vending\",\n                            \"com.google.android.gms\",\n                            \"com.google.android.gsf\",\n                            \"com.android.providers.downloads\"")
-        )
-        assertTrue(profileManagerSource.contains("\"com.google.android.gsf\""))
-        assertTrue(profileManagerSource.contains("\"com.android.vending\""))
-        assertTrue(profileManagerSource.contains("\"com.google.android.gms\""))
-
-        // Verify Play Store CDN and gateway domains are present
-        assertTrue(profileManagerSource.contains("playstoregatewayadapter-pa.googleapis.com"))
-        assertTrue(profileManagerSource.contains("firebaselogging-pa.googleapis.com"))
-        assertTrue(profileManagerSource.contains("ggpht.com"))
-        assertTrue(profileManagerSource.contains("gvt1.com"))
+    fun loadingRulesNeverSeedsOrRewritesPlayRules() {
+        val source = sourceFile("src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt").readText()
+        val load = source.substringAfter("suspend fun getRules()")
+        assertTrue(load.contains("rulesDao.allRules()"))
+        assertFalse(load.contains("rulesDao.updateRule"))
+        assertFalse(load.contains("route_play_store"))
+        assertFalse(load.contains("googleapis.cn"))
+        assertFalse(load.contains("com.android.vending"))
     }
 
     @Test

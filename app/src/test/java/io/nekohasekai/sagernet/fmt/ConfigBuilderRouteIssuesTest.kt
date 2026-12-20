@@ -54,8 +54,12 @@ class ConfigBuilderRouteIssuesTest {
         assertTrue("Expected DataStore.blockQuic toggle guard", blockQuicIf >= 0)
         assertTrue("Expected needSniff guard in topRouteRules", sniffIf >= 0)
         assertTrue("Expected earlyRejectUserRules injection in topRouteRules", rejectBucketAdd >= 0)
-        assertTrue("Expected suffix-based Google Play protection rule", playSuffixAdd >= 0)
-        assertTrue("Expected firstUserDirectIdx lookup so user proxy rules precede Play fallback", firstUserDirectLookup >= 0)
+        assertTrue("Smart routing alone may insert automatic Google Play rules",
+            smartDomesticGuard > rejectBucketAdd && playSuffixAdd > smartDomesticGuard &&
+                text.substring(smartDomesticGuard, playSuffixAdd).contains("val googlePlayRouteRules = buildList"))
+        assertTrue("Smart Play protection must stay before domestic bypass", firstUserDirectLookup > playSuffixAdd)
+        assertTrue("The existing DNS protection must be independent of the smart-only routing guard",
+            text.indexOf("val googlePlayDnsRule =") in 0 until topRouteStart)
         assertTrue("Expected domesticCoreDomainSuffixes scoped to isSmartRouting", smartDomesticGuard >= 0 && domesticAdd > smartDomesticGuard)
 
         assertTrue("needSniff must precede Google Play rules", sniffIf < playSuffixAdd)
@@ -88,15 +92,9 @@ class ConfigBuilderRouteIssuesTest {
             "ConfigBuilder must not force com.android.providers.downloads into user rule packages",
             configBuilder.contains("com.android.providers.downloads"),
         )
-        val beforeStripSection = profileManager.substringBefore("Strip legacy injected system download manager packages")
         assertFalse(
-            "ProfileManager default rule definitions/upgrades must not inject com.android.providers.downloads",
-            beforeStripSection.contains("com.android.providers.downloads"),
-        )
-        assertTrue(
-            "ProfileManager must actively strip legacy com.android.providers.downloads from existing Play Store rules",
-            profileManager.contains("rule.packages = rule.packages - setOf(") &&
-                profileManager.contains("\"com.android.providers.downloads\""),
+            "Reading rules must not add or strip the user's DownloadManager package",
+            profileManager.contains("com.android.providers.downloads"),
         )
         assertTrue(
             "VpnService TUN whitelist must keep DownloadManager allowed so Play Store downloads keep working",

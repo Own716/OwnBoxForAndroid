@@ -829,6 +829,13 @@
     <string name="route_preset_title">分流规则一键预设</string>
     <string name="preset_bypass_cn_apps">预设：常用国内应用直连白名单 (微信/支付宝/淘宝/抖音等)</string>
     <string name="preset_proxy_foreign_apps">预设：常用海外应用走代理 (Telegram/YouTube/Twitter/ChatGPT等)</string>
+    <string name="google_preset_play">Google Play 下载修复</string>
+    <string name="google_preset_fcm">Google FCM 消息推送</string>
+    <string name="google_preset_overlap">“%1$s” 可能匹配相同流量。要把预设放在顶部吗？原有规则及其相对顺序将保留。</string>
+    <string name="google_preset_prepend">添加到顶部</string>
+    <string name="google_preset_exists">已有相同规则，请检查它的出口和顺序</string>
+    <string name="google_preset_disabled">相同规则已关闭，可在列表中手动开启</string>
+    <string name="google_preset_failed">添加预设失败</string>
     <string name="preset_applied_toast">预设分流规则已成功添加</string>
     <string name="preset_cn_apps">勾选常用国内应用</string>
     <string name="preset_foreign_apps">勾选常用海外应用</string>

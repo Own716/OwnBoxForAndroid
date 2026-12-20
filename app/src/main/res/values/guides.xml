@@ -170,7 +170,7 @@
     <string name="guide_perapp_google_play_solution_summary">The store can display pages even when its download service cannot connect.</string>
     <string name="guide_perapp_google_play_solution_desc">Check the VPN selection for Google Play, Google Play services and Download Manager. Retry with the same node and all apps included.</string>
     <string name="guide_perapp_google_play_solution_notes">If downloads work with a different node, check the provider route as well.</string>
-    <string name="guide_perapp_google_play_solution_recommendation">Test one change at a time before editing advanced network settings.</string>
+    <string name="guide_perapp_google_play_solution_recommendation">In custom routing, open the top-right menu and choose Routing rule presets → Google Play download fix. It sends download domains to the main proxy. Edit, move, disable or delete the rule at any time.</string>
     <string name="guide_core_smart_route_and_sniff_title">Routing region and traffic sniffing</string>
     <string name="guide_core_smart_route_and_sniff_badge">Core</string>
     <string name="guide_core_smart_route_and_sniff_summary">The selected region influences which addresses use direct routes.</string>

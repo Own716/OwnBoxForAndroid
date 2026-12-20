@@ -519,6 +519,13 @@
     <string name="route_preset_title">Routing rule presets</string>
     <string name="preset_bypass_cn_apps">Preset: Bypass common domestic apps</string>
     <string name="preset_proxy_foreign_apps">Preset: Proxy common global apps</string>
+    <string name="google_preset_play">Google Play download fix</string>
+    <string name="google_preset_fcm">Google FCM push</string>
+    <string name="google_preset_overlap">“%1$s” may also match this traffic. Add the preset at the top? Existing rules will keep their order.</string>
+    <string name="google_preset_prepend">Add first</string>
+    <string name="google_preset_exists">This rule already exists. Check its outbound and position.</string>
+    <string name="google_preset_disabled">This rule is disabled. Turn it on in the list to use it.</string>
+    <string name="google_preset_failed">Could not add the preset.</string>
     <string name="preset_applied_toast">Preset rules applied successfully</string>
     <string name="preset_cn_apps">Select domestic apps</string>
     <string name="preset_foreign_apps">Select overseas apps</string>

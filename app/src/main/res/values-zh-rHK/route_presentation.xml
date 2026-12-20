@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rl_tip">長按拖曳可調整規則順序</string>
+    <string name="rl_guide">規則使用說明</string>
+    <string name="rl_body">在自訂分流模式下，只有開啟的規則才會生效。封鎖規則優先比對。長按拖曳可調整順序，側滑可刪除，點選鉛筆可編輯。展開規則只會顯示完整內容。</string>
+    <string name="rl_channel">前往交流群組</string>
+    <string name="rl_basic">基本設定</string>
+    <string name="rl_common">比對條件</string>
+    <string name="rl_more">進階選項</string>
+    <string name="rl_show">連接埠、通訊協定、網路類型和自訂 JSON</string>
+    <string name="rl_advanced">進階比對</string>
+    <string name="rl_config">進階設定</string>
+    <string name="rl_compat">相容性說明</string>
+    <string name="rl_missing">節點已失效 · 請重新選擇</string>
+    <string name="rl_expand">全部展開</string>
+    <string name="rl_collapse">收合</string>
+    <string name="rl_remaining">還有 %1$d 項</string>
+    <string name="rl_domains">還有 %1$d 個網域</string>
+    <string name="rl_details">檢視全部</string>
+    <string name="rl_heading">%1$s（%2$d）</string>
+    <string name="rl_domestic">中國大陸應用程式直連</string>
+    <string name="rl_domestic_info">微信、支付寶、淘寶等應用程式使用直連</string>
+    <string name="rl_foreign">海外應用程式代理</string>
+    <string name="rl_foreign_info">Telegram、YouTube 等應用程式使用代理</string>
+    <string name="rl_ads_info">封鎖常見廣告網域</string>
+    <string name="rl_play_info">下載一直等待時，讓商店下載使用代理</string>
+    <string name="rl_fcm_info">讓 Google 推播訊息使用直連</string>
+    <string name="rl_regex">網域正規表示式</string>
+    <string name="rl_network">傳輸協定</string>
+    <string name="rl_port">連接埠</string>
+    <string name="rl_source_port">來源連接埠</string>
+    <string name="rl_raw">自訂 JSON</string>
+</resources>

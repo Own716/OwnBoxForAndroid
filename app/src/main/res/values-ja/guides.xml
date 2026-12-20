@@ -170,7 +170,7 @@
     <string name="guide_perapp_google_play_solution_summary">ダウンロードサービスが接続できない場合でも、ページを表示できます。</string>
     <string name="guide_perapp_google_play_solution_desc">Google Play、Google Playサービス、ダウンロードマネージャのVPN選択を確認してください。 同じノードと含まれているすべてのアプリで再試行してください。</string>
     <string name="guide_perapp_google_play_solution_notes">ダウンロードが異なるノードで動作する場合、プロバイダのルートもチェックします。</string>
-    <string name="guide_perapp_google_play_solution_recommendation">高度なネットワーク設定を編集する前に、変更点を 1 つずつテストしてください。</string>
+    <string name="guide_perapp_google_play_solution_recommendation">カスタムルーティングで右上のメニューから「ルーティングルールプリセット → Google Play ダウンロード修復」を選びます。メインプロキシを使用するルールが追加されます。編集、並べ替え、無効化、削除が可能です。</string>
     <string name="guide_core_smart_route_and_sniff_title">ルーティング領域とトラフィックスニッフィング</string>
     <string name="guide_core_smart_route_and_sniff_badge">コア</string>
     <string name="guide_core_smart_route_and_sniff_summary">選択された領域は、直接ルートを使用するアドレスに影響します。</string>

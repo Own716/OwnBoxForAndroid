@@ -138,6 +138,13 @@
     <string name="route_preset_title">پیش‌فرضهای قواعد مسیریابی</string>
     <string name="preset_bypass_cn_apps">پیش‌فرض: دور زدن کاربردهای خانگی رایج</string>
     <string name="preset_proxy_foreign_apps">پیش‌فرض: کاربردهای جهانی مشترک پیشکار</string>
+    <string name="google_preset_play">رفع مشکل دانلود Google Play</string>
+    <string name="google_preset_fcm">اعلان‌های Google FCM</string>
+    <string name="google_preset_overlap">ممکن است «%1$s» نیز با این ترافیک مطابقت داشته باشد. قانون جدید در ابتدای فهرست قرار گیرد؟ ترتیب قوانین فعلی حفظ می‌شود.</string>
+    <string name="google_preset_prepend">افزودن به ابتدا</string>
+    <string name="google_preset_exists">قانون از قبل موجود است. خروجی و ترتیب را بررسی کنید.</string>
+    <string name="google_preset_disabled">این قانون غیرفعال است. آن را در فهرست فعال کنید.</string>
+    <string name="google_preset_failed">افزودن پیش‌تنظیم ناموفق بود.</string>
     <string name="preset_applied_toast">قوانین پیش‌فرض با موفقیت اعمال شدند</string>
     <string name="filter_regex_hint">HK|JP|US</string>
     <string name="filter_regex_dialog_message">نام گره‌ها را تطبیق دهید، کلمات کلیدی را با \"|\" جدا کنید، برای مثال HK|JP|US</string>

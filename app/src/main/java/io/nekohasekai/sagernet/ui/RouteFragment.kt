@@ -1,18 +1,23 @@
 package io.nekohasekai.sagernet.ui
 
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
-import androidx.core.content.ContextCompat
+import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.*
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
@@ -22,8 +27,13 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutEmptyRouteBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteItemBinding
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.route.GoogleRoutePreset
+import io.nekohasekai.sagernet.route.GoogleRoutePreset.Result as PresetResult
+import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.ui.route.*
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
+import kotlinx.coroutines.*
 
 internal fun reorderRuleItems(ruleList: MutableList<RuleEntity>, from: Int, to: Int): List<RuleEntity> {
     if (from == to || from <= 0 || to <= 0) return emptyList()
@@ -202,11 +212,31 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 }
             }
 
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    viewHolder?.itemView?.animate()?.scaleX(0.98f)?.scaleY(0.98f)?.setDuration(140)?.start()
+                }
+            }
+
+            override fun onChildDraw(
+                canvas: android.graphics.Canvas, recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder,
+                dX: Float, dY: Float, actionState: Int, isCurrentlyActive: Boolean,
+            ) {
+                super.onChildDraw(canvas, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+                if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    val view = viewHolder.itemView
+                    view.alpha = 1f - 0.55f * (kotlin.math.abs(dX) / view.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                }
+            }
+
             override fun clearView(
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder,
             ) {
                 super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.alpha = 1f
+                viewHolder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
                 ruleAdapter.commitMove()
             }
         }).attachToRecyclerView(ruleListView)
@@ -280,14 +310,16 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 startActivity(Intent(requireContext(), AssetsActivity::class.java))
             }
             R.id.action_preset_routes -> {
-                val presets = arrayOf(
-                    getString(R.string.preset_bypass_cn_apps),
-                    getString(R.string.preset_proxy_foreign_apps),
-                    getString(R.string.route_opt_block_ads)
-                )
+                undoManager.flush()
+                val playName = getString(R.string.google_preset_play)
+                val fcmName = getString(R.string.google_preset_fcm)
                 MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.route_preset_title)
-                    .setItems(presets) { _, which ->
+                    .setAdapter(PresetAdapter()) { _, which ->
+                        when (which) {
+                            3 -> return@setAdapter addGooglePreset(GoogleRoutePreset.PLAY, playName)
+                            4 -> return@setAdapter addGooglePreset(GoogleRoutePreset.FCM, fcmName)
+                        }
                         runOnDefaultDispatcher {
                             when (which) {
                                 0 -> {
@@ -333,6 +365,50 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         return true
     }
 
+    private fun addGooglePreset(preset: GoogleRoutePreset, name: String, confirmed: RuleEntity? = null) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    SagerDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+                        val dao = SagerDatabase.rulesDao
+                        val result = preset.plan(name, dao.allRules(), confirmed)
+                        if (result is PresetResult.Add) dao.createRule(result.rule)
+                        result
+                    }).also {
+                        if (it is PresetResult.Add && !DataStore.smartMode && !DataStore.globalMode) {
+                            autoReloadServiceIfStarted()
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                snackbar(R.string.google_preset_failed).show()
+                return@launch
+            }
+            when (result) {
+                is PresetResult.Conflict -> MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(name)
+                    .setMessage(getString(R.string.google_preset_overlap, result.rule.displayName()))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.google_preset_prepend) { _, _ ->
+                        addGooglePreset(preset, name, result.rule)
+                    }
+                    .show()
+                is PresetResult.Existing -> {
+                    ruleAdapter.focusRule(result.rule.id)
+                    snackbar(if (result.rule.enabled) R.string.google_preset_exists else R.string.google_preset_disabled).show()
+                }
+                is PresetResult.Add -> {
+                    withContext(Dispatchers.IO) { ruleAdapter.reload() }
+                    ruleListView.post { ruleListView.scrollToPosition(0) }
+                    snackbar(R.string.preset_applied_toast).show()
+                }
+            }
+        }
+    }
+
     // Translate the original built-in labels for display only. Never rename stored rules.
     private fun ruleTitle(rule: RuleEntity): String {
         val title = rule.displayName()
@@ -363,6 +439,12 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
+
+        fun focusRule(id: Long) {
+            val index = ruleList.indexOfFirst { it.id == id }
+            if (index >= 0) ruleListView.scrollToPosition(index + 1)
+        }
+
         suspend fun reload() {
             val rules = ProfileManager.getRules()
             ruleListView.post {
@@ -427,7 +509,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
 
         fun remove(index: Int) {
-            ruleList.removeAt(index - 1)
+            expandedIds.remove(ruleList.removeAt(index - 1).id)
             notifyItemRemoved(index)
         }
 
@@ -471,6 +553,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     autoReloadServiceIfStarted()
                 }
             } else ruleListView.post {
+                expandedIds.remove(ruleId)
                 ruleList.removeAt(index)
                 ruleAdapter.notifyItemRemoved(index + 1)
                 autoReloadServiceIfStarted()
@@ -479,71 +562,159 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
         override suspend fun onCleared() {
             ruleListView.post {
+                expandedIds.clear()
                 ruleList.clear()
                 ruleAdapter.notifyDataSetChanged()
                 autoReloadServiceIfStarted()
             }
         }
 
-        inner class DocumentHolder(binding: LayoutEmptyRouteBinding) : RecyclerView.ViewHolder(binding.root) {
-            fun bind() {
-                itemView.setOnClickListener {
-                    it.context.launchCustomTab("https://t.me/OwnBoxs")
+        private val expandedIds = mutableSetOf<Long>()
+
+        inner class DocumentHolder(private val binding: LayoutEmptyRouteBinding) : RecyclerView.ViewHolder(binding.root) {
+            fun bind() = with(binding) {
+                val prefs = root.context.getSharedPreferences("route_ui", android.content.Context.MODE_PRIVATE)
+                panel.isVisible = !prefs.getBoolean("tip_dismissed", false)
+                val tint = root.context.getColorAttr(R.attr.primaryOrTextPrimary)
+                panel.tintedBackground(tint, 16, 15)
+                about.compoundDrawableTintList = ColorStateList.valueOf(about.currentTextColor)
+                about.setOnClickListener {
+                    MaterialAlertDialogBuilder(it.context)
+                        .setTitle(R.string.rl_guide)
+                        .setMessage(getString(R.string.rl_body) + "\n\n" + getString(R.string.route_warn))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(R.string.rl_channel) { _, _ -> root.context.launchCustomTab("https://t.me/OwnBoxs") }
+                        .show()
+                }
+                dismiss.setOnClickListener {
+                    prefs.edit().putBoolean("tip_dismissed", true).apply()
+                    panel.isVisible = false
                 }
             }
         }
 
-        inner class RuleHolder(binding: LayoutRouteItemBinding) : RecyclerView.ViewHolder(binding.root) {
-
+        inner class RuleHolder(private val binding: LayoutRouteItemBinding) : RecyclerView.ViewHolder(binding.root) {
             lateinit var rule: RuleEntity
-            val profileName = binding.profileName
-            val profileType = binding.profileType
-            val routeOutbound = binding.routeOutbound
-            val editButton = binding.edit
-            val shareLayout = binding.share
-            val enableSwitch = binding.enable
+            private lateinit var summary: RuleSummary
+            private val surface = binding.root.cardBackgroundColor.defaultColor
+            private val accent = readableOn(itemView.context.getColorAttr(R.attr.primaryOrTextPrimary), surface)
+            private val titleColor = binding.profileName.currentTextColor
+            private val secondary = readableOn(binding.profileType.currentTextColor, surface)
+            private var resize: ValueAnimator? = null
 
-            fun bind(ruleEntity: RuleEntity) {
-                rule = ruleEntity
-                profileName.text = ruleTitle(rule)
-                profileType.text = rule.mkSummary()
-                routeOutbound.text = when (rule.outbound) {
-                    0L -> getString(R.string.route_proxy)
-                    -1L -> getString(R.string.route_bypass)
-                    -2L -> getString(R.string.route_block)
-                    else -> rule.displayOutbound()
-                }
-
-                // 根据路由类型设置文字颜色
-                val colorRes = when {
-                    rule.hasMissingOutbound() -> R.color.color_route_block
-                    rule.outbound == -2L -> R.color.color_route_block   // 屏蔽：红色
-                    rule.outbound == -1L -> R.color.color_route_direct  // 直连：绿色
-                    rule.outbound == 0L -> R.color.color_route_proxy    // 代理：蓝色
-                    else -> R.color.color_route_config                  // 配置：紫色
-                }
-                routeOutbound.setTextColor(ContextCompat.getColor(itemView.context, colorRes))
-
-                itemView.setOnClickListener(null)
-                itemView.isClickable = false
-                itemView.isFocusable = false
-                enableSwitch.setOnCheckedChangeListener(null)
-                enableSwitch.isChecked = rule.enabled
-                enableSwitch.setOnCheckedChangeListener { _, isChecked ->
-                    runOnDefaultDispatcher {
-                        rule.enabled = isChecked
-                        SagerDatabase.rulesDao.updateRule(rule)
-                        autoReloadServiceIfStarted()
-                    }
-                }
-                editButton.setOnClickListener {
+            init {
+                binding.disclosure.maxWidth = (itemView.resources.displayMetrics.widthPixels * 0.48f).toInt()
+                binding.disclosure.setTextColor(accent)
+                binding.disclosure.compoundDrawableTintList = ColorStateList.valueOf(accent)
+                binding.edit.setOnClickListener {
                     startActivity(Intent(it.context, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_ROUTE_ID, rule.id)
                     })
                 }
+                binding.disclosure.setOnClickListener {
+                    if (summary.useDialog) {
+                        summary.showDetails(it.context, binding.profileName.text)
+                    } else {
+                        val expanding = expandedIds.add(rule.id)
+                        if (!expanding) expandedIds.remove(rule.id)
+                        resizeSummary(expanding)
+                    }
+                }
+            }
+
+            fun bind(ruleEntity: RuleEntity) = with(binding) {
+                resize?.cancel()
+                rule = ruleEntity
+                summary = RuleSummary(rule)
+                profileName.text = ruleTitle(rule)
+                routeOutbound.bindAction(rule, summary.action, surface)
+                showSummary(!summary.useDialog && rule.id in expandedIds)
+                enable.contentDescription = profileName.text
+                enable.setOnCheckedChangeListener(null)
+                enable.isChecked = rule.enabled
+                updateEnabled(rule.enabled, false)
+                enable.setOnCheckedChangeListener { _, checked ->
+                    val changed = rule
+                    updateEnabled(checked, true)
+                    runOnDefaultDispatcher {
+                        changed.enabled = checked
+                        SagerDatabase.rulesDao.updateRule(changed)
+                        autoReloadServiceIfStarted()
+                    }
+                }
+            }
+
+            private fun updateEnabled(enabled: Boolean, animate: Boolean) = with(binding) {
+                profileName.setTextColor(if (enabled) titleColor else secondary)
+                profileType.setTextColor(secondary)
+                val target = if (enabled) 1f else 0.74f
+                edit.animate().cancel()
+                if (animate) edit.animate().alpha(target).setDuration(160).start()
+                else edit.alpha = target
+            }
+
+            private fun showSummary(expanded: Boolean) = with(binding) {
+                profileType.isVisible = summary.entries.isNotEmpty()
+                profileType.maxLines = if (expanded) Int.MAX_VALUE else 3
+                profileType.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+                profileType.text = if (expanded) summary.expandedText(root.context, titleColor)
+                    else summary.previewText(root.context)
+                val remaining = summary.remaining
+                val visible = expanded || summary.useDialog || remaining > 0
+                disclosure.isVisible = visible
+                val action = when {
+                    summary.useDialog -> R.string.rl_details
+                    expanded -> R.string.rl_collapse
+                    else -> R.string.rl_expand
+                }
+                disclosure.text = if (!expanded && remaining > 0) {
+                    val count = getString(summary.remainingLabel, remaining)
+                    val label = getString(action)
+                    val space = disclosure.maxWidth - disclosure.paddingStart - dp2px(24)
+                    val full = "$count   $label"
+                    if (disclosure.paint.measureText(full) <= space) full else "$count\n$label"
+                } else getString(action)
+                val icon = when {
+                    expanded -> R.drawable.ic_baseline_expand_less_24
+                    summary.useDialog -> R.drawable.ic_chevron_right_24
+                    else -> R.drawable.ic_baseline_expand_more_24
+                }
+                disclosure.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, icon, 0)
+                if (!visible && profileType.isVisible) {
+                    // Wrapping varies with font scale and screen width. Never leave clipped text inaccessible.
+                    val bound = summary
+                    profileType.doOnLayout {
+                        if (summary === bound && rule.id !in expandedIds) {
+                            val layout = profileType.layout ?: return@doOnLayout
+                            disclosure.isVisible = (0 until layout.lineCount).any { i -> layout.getEllipsisCount(i) > 0 } ||
+                                summary.preview.any { row -> row.label == R.string.rr_rule_set && RuleSets.isUrl(row.value) }
+                        }
+                    }
+                }
+            }
+
+            private fun resizeSummary(expanding: Boolean) = with(binding.profileType) {
+                resize?.cancel()
+                val startHeight = height
+                showSummary(expanding)
+                measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+                val end = measuredHeight
+                // When the header has scrolled above the viewport, keep the same rule in sight.
+                if (!expanding && itemView.top < ruleListView.paddingTop && bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                    (ruleListView.layoutManager as FixedLinearLayoutManager).scrollToPositionWithOffset(bindingAdapterPosition, 0)
+                }
+                resize = ValueAnimator.ofInt(startHeight, end).apply {
+                    duration = 190
+                    addUpdateListener { animator ->
+                        layoutParams = layoutParams.apply { height = animator.animatedValue as Int }
+                    }
+                    doOnEnd {
+                        layoutParams = layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+                        resize = null
+                    }
+                }
+                resize?.start()
             }
         }
-
     }
-
 }

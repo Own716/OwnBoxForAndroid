@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rl_tip">Order matters. Long press to reorder rules.</string>
+    <string name="rl_guide">How routing works</string>
+    <string name="rl_body">In custom routing mode, only enabled rules apply. Block rules take priority. Long press and drag to reorder, swipe to delete, or tap the pencil to edit. Expanding a rule only reveals its contents.</string>
+    <string name="rl_channel">Community</string>
+    <string name="rl_basic">Basic settings</string>
+    <string name="rl_common">Match conditions</string>
+    <string name="rl_more">Advanced options</string>
+    <string name="rl_show">Ports, protocols, network types and custom JSON</string>
+    <string name="rl_advanced">Advanced matching</string>
+    <string name="rl_config">Advanced configuration</string>
+    <string name="rl_compat">Compatibility</string>
+    <string name="rl_missing">Missing node · Reselect</string>
+    <string name="rl_expand">Expand all</string>
+    <string name="rl_collapse">Collapse</string>
+    <string name="rl_remaining">%1$d more</string>
+    <string name="rl_domains">%1$d more domains</string>
+    <string name="rl_details">View all</string>
+    <string name="rl_heading">%1$s (%2$d)</string>
+    <string name="rl_domestic">Direct for Chinese apps</string>
+    <string name="rl_domestic_info">WeChat, Alipay, Taobao and more</string>
+    <string name="rl_foreign">Proxy for overseas apps</string>
+    <string name="rl_foreign_info">Telegram, YouTube, ChatGPT and more</string>
+    <string name="rl_ads_info">Block common advertising domains</string>
+    <string name="rl_play_info">Use the proxy for pending store downloads</string>
+    <string name="rl_fcm_info">Use a direct connection for Google push messages</string>
+    <string name="rl_regex">Domain regex</string>
+    <string name="rl_network">Transport</string>
+    <string name="rl_port">Port</string>
+    <string name="rl_source_port">Source port</string>
+    <string name="rl_raw">Custom JSON</string>
+</resources>

@@ -170,7 +170,7 @@
     <string name="guide_perapp_google_play_solution_summary">فروشگاه می‌تواند صفحات را حتی زمانی که سرویس دانلود آن نمی‌تواند به اینترنت متصل شود، نمایش دهد.</string>
     <string name="guide_perapp_google_play_solution_desc">گزینش VPN برای گوگل پلی، سرویس‌های گوگل پلی و مدیر بارگیری را بررسی کنید. با همان گره و همه‌ی برنامه‌های کاربردی شامل شده دوباره سعی کنید.</string>
     <string name="guide_perapp_google_play_solution_notes">اگر دانلودها با گره دیگری کار می‌کنند، مسیر ارائه‌دهنده را نیز بررسی کنید.</string>
-    <string name="guide_perapp_google_play_solution_recommendation">قبل از ویرایش تنظیمات پیشرفته شبکه، یک تغییر را در یک زمان آزمایش کنید.</string>
+    <string name="guide_perapp_google_play_solution_recommendation">در مسیریابی سفارشی از منوی بالای صفحه، پیش‌تنظیم رفع مشکل دانلود Google Play را انتخاب کنید. این قانون از پراکسی اصلی استفاده می‌کند و می‌توانید آن را ویرایش، جابه‌جا، غیرفعال یا حذف کنید.</string>
     <string name="guide_core_smart_route_and_sniff_title">مسیریابی منطقه و شنیدن ترافیک</string>
     <string name="guide_core_smart_route_and_sniff_badge">هسته</string>
     <string name="guide_core_smart_route_and_sniff_summary">منطقه انتخاب شده بر روی آدرس‌هایی که از مسیرهای مستقیم استفاده می‌کنند تأثیر می‌گذارد.</string>

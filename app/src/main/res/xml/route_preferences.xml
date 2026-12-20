@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
-    <PreferenceCategory app:title="@string/rr_basic">
+    <PreferenceCategory app:title="@string/rl_basic">
         <EditTextPreference
             app:icon="@drawable/solar_tag_linear"
             app:key="routeName"
@@ -10,6 +10,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/solar_play_circle_linear"
             app:key="rr_action"
+            app:persistent="false"
             app:title="@string/rr_action"
             app:entries="@array/rr_action_entries"
             app:entryValues="@array/rr_action_values"
@@ -22,6 +23,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_block_24"
             app:key="rr_method"
+            app:persistent="false"
             app:title="@string/rr_method"
             app:entries="@array/rr_method_entries"
             app:entryValues="@array/rr_method_values"
@@ -29,6 +31,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/baseline_wrap_text_24"
             app:key="rr_strategy"
+            app:persistent="false"
             app:title="@string/rr_strategy"
             app:entries="@array/rr_strategy_entries"
             app:entryValues="@array/rr_strategy_values"
@@ -36,14 +39,16 @@
         <SwitchPreferenceCompat
             app:icon="@drawable/baseline_wrap_text_24"
             app:key="rr_route_only"
+            app:persistent="false"
             app:title="@string/rr_route_only"
             app:summary="@string/rr_route_only_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/rr_common">
+    <PreferenceCategory app:title="@string/rl_common">
         <EditTextPreference
             app:icon="@drawable/solar_link_broken_linear"
             app:key="rr_domain_suffix"
+            app:persistent="false"
             app:title="@string/rr_domain_suffix"
             app:dialogMessage="@string/ui_rr_suffix"
             app:useSimpleSummaryProvider="true" />
@@ -70,11 +75,6 @@
             app:title="@string/apps"
             app:summary="@string/rr_apps_modes" />
         <Preference
-            app:icon="@drawable/solar_transmission_linear"
-            app:key="rr_network_type"
-            app:title="@string/route_rule_network_type"
-            app:persistent="false" />
-        <Preference
             app:key="rr_match_or_hint"
             app:summary="@string/rr_match_or_hint"
             app:selectable="false"
@@ -84,40 +84,44 @@
     <Preference
         app:icon="@drawable/ic_baseline_expand_more_24"
         app:key="rr_toggle"
-        app:title="@string/rr_advanced"
-        app:summary="@string/rr_show_advanced"
+        app:title="@string/rl_more"
+        app:summary="@string/rl_show"
         app:persistent="false" />
 
     <PreferenceCategory
         app:key="rr_advanced"
-        app:title="@string/rr_advanced"
+        app:title="@string/rl_advanced"
         app:isPreferenceVisible="false">
         <Preference
-            app:icon="@drawable/solar_refresh_circle_linear"
-            app:key="rr_ruleset_auto_update"
-            app:title="@string/rule_set_auto_update_title"
+            app:icon="@drawable/solar_transmission_linear"
+            app:key="rr_network_type"
+            app:title="@string/route_rule_network_type"
             app:persistent="false" />
         <EditTextPreference
             app:icon="@drawable/solar_magnifer_linear"
             app:key="rr_domain_keyword"
+            app:persistent="false"
             app:title="@string/rr_domain_keyword"
             app:dialogMessage="@string/ui_rr_word"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_code_file_linear"
             app:key="rr_domain_regex"
+            app:persistent="false"
             app:title="@string/rr_domain_regex"
             app:dialogMessage="@string/ui_rr_regex"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_target_linear"
             app:key="rr_domain"
+            app:persistent="false"
             app:title="@string/rr_legacy_domain"
             app:dialogMessage="@string/ui_rr_exact"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_shield_keyhole_linear"
             app:key="rr_ip_is_private"
+            app:persistent="false"
             app:title="@string/rr_ip_is_private" />
         <EditTextPreference
             app:icon="@drawable/solar_map_point_wave_linear"
@@ -128,6 +132,7 @@
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_shield_linear"
             app:key="rr_source_ip_is_private"
+            app:persistent="false"
             app:title="@string/rr_source_ip_is_private" />
         <EditTextPreference
             app:icon="@drawable/solar_socket_linear"
@@ -156,6 +161,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/solar_tuning_square_2_linear"
             app:key="rr_ip_version"
+            app:persistent="false"
             app:title="@string/rr_ip_version"
             app:entries="@array/rr_ip_version_entries"
             app:entryValues="@array/rr_ip_version_values"
@@ -163,38 +169,56 @@
         <EditTextPreference
             app:icon="@drawable/solar_tag_horizontal_linear"
             app:key="rr_inbound"
+            app:persistent="false"
             app:title="@string/rr_inbound"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_restart_square_linear"
             app:key="rr_invert"
+            app:persistent="false"
             app:title="@string/rr_invert" />
         <EditTextPreference
             app:icon="@drawable/solar_pen_new_square_linear"
             app:key="rr_override_address"
+            app:persistent="false"
             app:title="@string/rr_override_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/solar_tuning_linear"
             app:key="rr_override_port"
+            app:persistent="false"
             app:title="@string/rr_override_port"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:key="rr_no_drop"
+            app:persistent="false"
             app:title="@string/rr_no_drop" />
         <SwitchPreferenceCompat
             app:icon="@drawable/solar_card_2_linear"
             app:key="rr_network_is_expensive"
+            app:persistent="false"
             app:title="@string/route_rule_network_is_expensive" />
         <EditTextPreference
             app:key="rr_sniffer"
+            app:persistent="false"
             app:dialogMessage="@string/ui_rr_protocol"
             app:title="@string/rr_sniffer"
             app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:key="rr_config_section"
+        app:title="@string/rl_config"
+        app:isPreferenceVisible="false">
+        <Preference
+            app:icon="@drawable/solar_refresh_circle_linear"
+            app:key="rr_ruleset_auto_update"
+            app:title="@string/rule_set_auto_update_title"
+            app:persistent="false" />
         <Preference
             app:icon="@drawable/solar_settings_minimalistic_linear"
             app:key="rr_limits"
-            app:title="@string/rr_advanced"
+            app:title="@string/rl_compat"
             app:summary="@string/rr_limits"
             app:selectable="false" />
         <moe.matsuri.nb4a.ui.EditConfigPreference

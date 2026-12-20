@@ -138,6 +138,13 @@
     <string name="route_preset_title">라우팅 규칙 사전 설정</string>
     <string name="preset_bypass_cn_apps">사전 설정: 일반적인 국내 앱 우회</string>
     <string name="preset_proxy_foreign_apps">사전 설정: 프록시 일반 전역 앱</string>
+    <string name="google_preset_play">Google Play 다운로드 복구</string>
+    <string name="google_preset_fcm">Google FCM 푸시</string>
+    <string name="google_preset_overlap">‘%1$s’ 규칙도 이 트래픽과 일치할 수 있습니다. 기존 순서를 유지하고 맨 위에 추가할까요?</string>
+    <string name="google_preset_prepend">맨 위에 추가</string>
+    <string name="google_preset_exists">동일한 규칙이 있습니다. 아웃바운드와 순서를 확인하세요.</string>
+    <string name="google_preset_disabled">규칙이 꺼져 있습니다. 목록에서 직접 켜세요.</string>
+    <string name="google_preset_failed">프리셋을 추가할 수 없습니다.</string>
     <string name="preset_applied_toast">미리 설정된 규칙이 성공적으로 적용되었습니다</string>
     <string name="filter_regex_hint">HK|JP|US</string>
     <string name="filter_regex_dialog_message">일치 노드 이름, 별도의 키워드 \"|\", 예, HK|JP|US</string>

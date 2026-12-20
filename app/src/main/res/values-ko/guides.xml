@@ -170,7 +170,7 @@
     <string name="guide_perapp_google_play_solution_summary">다운로드 서비스가 연결되지 않을 때에도 스토어는 페이지를 표시할 수 있습니다.</string>
     <string name="guide_perapp_google_play_solution_desc">Google Play, Google Play 서비스 및 다운로드 관리자에 대한 VPN 선택을 확인하십시오. 동일한 노드와 모든 앱이 포함되어 있습니다.</string>
     <string name="guide_perapp_google_play_solution_notes">다른 노드와 함께 작업을 다운로드하면 공급자 경로도 확인할 수 있습니다.</string>
-    <string name="guide_perapp_google_play_solution_recommendation">고급 네트워크 설정을 편집하기 전에 한 번에 하나씩 변경 사항을 테스트합니다.</string>
+    <string name="guide_perapp_google_play_solution_recommendation">사용자 지정 라우팅에서 오른쪽 위 메뉴의 라우팅 규칙 사전 설정 → Google Play 다운로드 복구를 선택하세요. 기본 프록시를 사용하는 규칙이 추가됩니다. 편집, 이동, 비활성화 및 삭제가 가능합니다.</string>
     <string name="guide_core_smart_route_and_sniff_title">라우팅 지역 및 트래픽 스니핑</string>
     <string name="guide_core_smart_route_and_sniff_badge">코어</string>
     <string name="guide_core_smart_route_and_sniff_summary">선택한 지역은 어떤 주소가 직접 경로를 사용하는지에 영향을 미칩니다.</string>

@@ -19,11 +19,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
 
     companion object {
         val NETWORK_TYPES = listOf("wifi", "cellular", "ethernet", "other")
-        private val ADVANCED_JSON_FIELDS = setOf(
-            "domain_keyword", "domain_regex", "domain", "ip_is_private", "source_ip_is_private",
-            "ip_version", "inbound", "invert", "override_address", "override_port",
-            "no_drop", "network_is_expensive", "sniffer"
-        )
+        private val BASIC_FIELDS = setOf("action", "method", "strategy", "route_only", "domain_suffix")
     }
 
     fun bind() {
@@ -40,7 +36,6 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         }
         for (field in RouteRuleEditor.fields) {
             val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
-            preference.isPersistent = false
             if (preference is EditTextPreference) preference.setOnBindEditTextListener { edit ->
                 edit.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 edit.isSingleLine = false
@@ -83,17 +78,20 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             preferenceScreenState()
             true
         }
+        expanded = countAdvancedSet() > 0
         refresh()
     }
 
     fun refresh() {
-        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return
-        for (field in RouteRuleEditor.fields) {
-            val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
-            when (preference) {
-                is SwitchPreferenceCompat -> preference.isChecked = obj.optBoolean(field)
-                is ListPreference -> preference.value = RouteRuleEditor.text(DataStore.serverConfig, field)
-                is EditTextPreference -> preference.text = RouteRuleEditor.text(DataStore.serverConfig, field)
+        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull()
+        if (obj != null) {
+            for (field in RouteRuleEditor.fields) {
+                val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
+                when (preference) {
+                    is SwitchPreferenceCompat -> preference.isChecked = obj.optBoolean(field)
+                    is ListPreference -> preference.value = RouteRuleEditor.text(DataStore.serverConfig, field)
+                    is EditTextPreference -> preference.text = RouteRuleEditor.text(DataStore.serverConfig, field)
+                }
             }
         }
         updateRuleSetSummary()
@@ -155,8 +153,9 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         )) {
             if (legacyKey.isNotBlank()) count++
         }
-        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return count
-        for (field in ADVANCED_JSON_FIELDS) {
+        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return count + 1
+        for (field in obj.keys()) {
+            if (field in BASIC_FIELDS) continue
             if (field in RouteRuleEditor.booleans) {
                 if (obj.optBoolean(field)) count++
             } else if (field in RouteRuleEditor.lists) {
@@ -170,14 +169,15 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
 
     private fun preferenceScreenState() {
         pref("rr_advanced").isVisible = expanded
+        pref("rr_config_section").isVisible = expanded
         val advancedCount = countAdvancedSet()
         pref("rr_toggle").apply {
             title = if (advancedCount > 0) {
-                context.getString(R.string.route_rule_advanced_count, advancedCount)
+                context.getString(R.string.rl_heading, context.getString(R.string.rl_more), advancedCount)
             } else {
-                context.getString(R.string.rr_advanced)
+                context.getString(R.string.rl_more)
             }
-            setSummary(if (expanded) R.string.rr_hide_advanced else R.string.rr_show_advanced)
+            setSummary(if (expanded) R.string.rr_hide_advanced else R.string.rl_show)
             setIcon(if (expanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24)
         }
         val act = runCatching { RouteRuleEditor.json(DataStore.serverConfig).optString("action").ifBlank { "route" } }.getOrDefault("route")
