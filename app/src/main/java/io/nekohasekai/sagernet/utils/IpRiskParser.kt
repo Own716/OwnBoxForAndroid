@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
+import com.google.common.net.InetAddresses
+import org.json.JSONObject
 import java.util.Locale
 
 enum class IpRiskSeverity(
@@ -20,17 +22,23 @@ enum class IpRiskGroup {
     PROXY,
 }
 
+enum class RiskSource(val label: String) {
+    SCAMALYTICS("Scamalytics"), IPPURE("IPPure"), PROXYCHECK("ProxyCheck")
+}
+
 data class IpRiskCheckItem(
     val group: IpRiskGroup,
     val key: String,
     val label: String,
     val hit: Boolean?,
-)
+    val observations: Map<String, Boolean> = emptyMap(),
+    val failed: Boolean = false,
+) {
+    val conflict: Boolean get() = observations.values.distinct().size > 1
+}
 
 data class IpRiskReport(
     val ip: String,
-    val score: Int,
-    val severity: IpRiskSeverity,
     val country: String,
     val countryCode: String,
     val countryFlag: String,
@@ -52,29 +60,47 @@ data class IpRiskReport(
     val proxyCheckType: String = "",
     val isBroadcastIp: Boolean? = null,
     val isResidentialIp: Boolean? = null,
-    val scoreBreakdownNote: String = "",
+    val residentialSource: String = "IPPure",
+    val scamalyticsSeverity: IpRiskSeverity? = null,
+    val proxyCheckConfidence: Int? = null,
+    val sources: List<RiskSource> = emptyList(),
+    val failedSources: List<RiskSource> = emptyList(),
 ) {
-    val hasHigherRiskWarning: Boolean
-        get() = severity >= IpRiskSeverity.HIGH && (displayRating?.severity ?: IpRiskSeverity.LOW) < IpRiskSeverity.HIGH
-
-    // Only compare provider fraud scores. A risk-only response has a different label.
-    val displayRating: IpDisplayRating?
+    // Provider scores measure different things. Never average them or adjust for hosting.
+    val displayRating: IpDisplayRating? = when {
+        scamalyticsScore != null && scamalyticsScore in 0..100 ->
+            IpDisplayRating(scamalyticsScore, "Scamalytics", severity = scamalyticsSeverity
+                ?: IpRiskParser.parseSeverity("", scamalyticsScore))
+        ippureScore != null && ippureScore in 0..100 -> IpDisplayRating(ippureScore, "IPPure", isFraud = false)
+        proxyCheckScore != null && proxyCheckScore in 0..100 ->
+            IpDisplayRating(proxyCheckScore, "ProxyCheck", isFraud = false)
+        else -> null
+    }
+    val score get() = displayRating?.value
+    val severity get() = displayRating?.severity
+    val blacklistChecks get() = checks.filter { it.group == IpRiskGroup.BLACKLIST }
+    val hasConflictingResults: Boolean
         get() {
-            val scam = scamalyticsScore?.takeIf { it in 0..100 }
-            val pure = ippureScore?.takeIf { it in 0..100 }
-            return when {
-                scam != null && (pure == null || scam <= pure) -> IpDisplayRating(scam, "Scamalytics")
-                pure != null -> IpDisplayRating(pure, "IPPure")
-                proxyCheckScore != null && proxyCheckScore in 0..100 ->
-                    IpDisplayRating(proxyCheckScore, "ProxyCheck", isFraud = false)
-                else -> null
-            }
+            if (checks.any { it.conflict }) return true
+            val scores = listOfNotNull(scamalyticsScore, ippureScore, proxyCheckScore)
+            return scores.size > 1 && scores.max() - scores.min() >= 30
         }
+
+    fun isFresh(now: Long): Boolean {
+        // A missing feed or a partially decoded page should not suppress a retry for five minutes.
+        val partial = failedSources.isNotEmpty() || score == null || blacklistChecks.any { it.hit == null } ||
+            (RiskSource.IPPURE in sources && ippureScore == null) ||
+            (RiskSource.PROXYCHECK in sources && proxyCheckScore == null)
+        return now - queryTimestamp in 0 until (if (partial) 30_000L else 300_000L)
+    }
 }
 
-data class IpDisplayRating(val value: Int, val source: String, val isFraud: Boolean = true) {
-    val severity: IpRiskSeverity get() = IpRiskParser.parseSeverity("", value)
-}
+data class IpDisplayRating(
+    val value: Int,
+    val source: String,
+    val isFraud: Boolean = true,
+    val severity: IpRiskSeverity = IpRiskParser.parseSeverity("", value),
+)
 
 data class IpPureRiskSignal(
     val ip: String,
@@ -96,17 +122,56 @@ data class ProxyCheckSignal(
     val type: String = "",
     val provider: String = "",
     val org: String = "",
-)
+    val vpn: Boolean? = null,
+    val tor: Boolean? = null,
+    val hosting: Boolean? = null,
+    val confidence: Int? = null,
+) {
+    val hasDetections get() = (risk != null && risk in 0..100) || isProxy != null || vpn != null || tor != null || hosting != null
+}
 
 object IpRiskParser {
 
+    internal fun sameAddress(first: String, second: String): Boolean {
+        if (first == second) return first.isNotBlank()
+        return InetAddresses.isInetAddress(first) && InetAddresses.isInetAddress(second) &&
+            InetAddresses.forString(first) == InetAddresses.forString(second)
+    }
+
+    internal fun parseProxyCheck(ip: String, body: String): ProxyCheckSignal? {
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (json.optString("status").lowercase(Locale.ROOT) !in listOf("ok", "warning")) return null
+        val key = json.keys().asSequence().firstOrNull { sameAddress(ip, it) } ?: return null
+        val entry = json.optJSONObject(key) ?: return null
+        val detections = entry.optJSONObject("detections") ?: return null
+        val network = entry.optJSONObject("network")
+        fun networkField(name: String) = (network?.opt(name) as? String)?.trim().orEmpty()
+        fun score(name: String) = detections.optString(name).trim().toIntOrNull()?.takeIf { it in 0..100 }
+        val result = ProxyCheckSignal(
+            ip = ip,
+            risk = score("risk"),
+            isProxy = detections.opt("proxy") as? Boolean,
+            vpn = detections.opt("vpn") as? Boolean,
+            tor = detections.opt("tor") as? Boolean,
+            hosting = detections.opt("hosting") as? Boolean,
+            confidence = score("confidence"),
+            type = networkField("type"),
+            provider = networkField("provider"),
+            org = networkField("organisation"),
+        )
+        return result.takeIf { it.hasDetections }
+    }
+
+    private val PRIVACY_SOURCES = setOf("iplocate.io", "ip-api.com", "ipquery.io")
+    private val PAGE_IP = Regex("""<h1\b[^>]*>\s*([0-9a-fA-F:.]+)\s+Fraud Risk""", RegexOption.IGNORE_CASE)
+    private val JSON_IP = Regex(""""ip"\s*:\s*"([0-9a-fA-F:.]+)"""")
     private val COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
     private val SCORE_REGEX = Regex("""Fraud Score:\s*(\d+)(?![.\d])""")
     private val JSON_SCORE_REGEX = Regex("\"score\"\\s*:\\s*\"(\\d+)\"")
     private val JSON_RISK_REGEX = Regex("\"risk\"\\s*:\\s*\"([^\"]+)\"")
     private val PANEL_RISK_REGEX = Regex("""class="panel_title[^"]*"[^>]*>([^<]+)<""")
     private val ROW_REGEX = Regex(
-        """<th\s+class="title[^"]*"[^>]*>([\s\S]*?)</th>|<th>([\s\S]*?)</th>\s*<td[^>]*>([\s\S]*?)</td>"""
+        """<th\s+class="title[^"]*"[^>]*>([\s\S]*?)</th>|<th\b[^>]*>([^<]*(?:<(?!/th>|th\b)[^>]*>[^<]*)*)</th>\s*<td[^>]*>([\s\S]*?)</td>""", RegexOption.IGNORE_CASE
     )
     private val TAG_REGEX = Regex("""<[^>]+>""")
     private val SPACE_REGEX = Regex("""\s+""")
@@ -172,6 +237,8 @@ object IpRiskParser {
     fun parseScamalyticsHtml(ip: String, html: String): IpRiskReport? {
         if (html.isBlank()) return null
         val body = COMMENT_REGEX.replace(html, "")
+        val addresses = listOfNotNull(PAGE_IP.find(body), JSON_IP.find(body))
+        if (addresses.any { !sameAddress(it.groupValues[1], ip) }) return null
         val rawScore = SCORE_REGEX.find(body)?.groupValues?.getOrNull(1)
             ?: JSON_SCORE_REGEX.find(body)?.groupValues?.getOrNull(1)
             ?: return null
@@ -209,7 +276,7 @@ object IpRiskParser {
             if (group == null) {
                 if (section == "residential proxy") {
                     if (name.equals("Score", ignoreCase = true)) {
-                        value.toIntOrNull()?.let { residentialProxyScore = it.coerceIn(0, 100) }
+                        residentialProxyScore = value.toIntOrNull()?.takeIf { it in 0..100 }
                     } else if (name.equals("Last Proxy Provider", ignoreCase = true) &&
                         !value.equals("n/a", ignoreCase = true)
                     ) {
@@ -235,12 +302,13 @@ object IpRiskParser {
                 "no" -> false
                 else -> null
             }
-            parsedChecks[group to name] = hit
-        }
-
-        val serverHit = parsedChecks[IpRiskGroup.PROXY to "Server"] == true
-        if (serverHit && parsedChecks[IpRiskGroup.DATACENTER to "Datacenter"] == null) {
-            parsedChecks[IpRiskGroup.DATACENTER to "Datacenter"] = true
+            val labels = when (group) {
+                IpRiskGroup.DATACENTER -> CANONICAL_DC_PROXY
+                IpRiskGroup.BLACKLIST -> CANONICAL_BLACKLISTS
+                IpRiskGroup.PROXY -> CANONICAL_PROXY_TYPES
+            }
+            val canonical = labels.firstOrNull { it.first.equals(name, ignoreCase = true) } ?: continue
+            parsedChecks[group to canonical.first] = hit
         }
 
         val orderedChecks = buildCanonicalChecks(parsedChecks)
@@ -258,8 +326,8 @@ object IpRiskParser {
 
         return IpRiskReport(
             ip = ip,
-            score = score,
-            severity = severity,
+            scamalyticsSeverity = severity,
+            sources = listOf(RiskSource.SCAMALYTICS),
             country = country,
             countryCode = countryCode,
             countryFlag = countryCodeToFlagEmoji(countryCode),
@@ -283,212 +351,112 @@ object IpRiskParser {
         ipPure: IpPureRiskSignal?,
         proxyCheck: ProxyCheckSignal?,
         basicInfo: LandingIpInfo? = null,
+        expectIpPure: Boolean = ipPure != null,
     ): IpRiskReport? {
-        if (scamalytics == null && ipPure == null && proxyCheck == null) return null
+        val scam = scamalytics?.takeIf { sameAddress(ip, it.ip) }
+        val pure = ipPure?.takeIf {
+            expectIpPure && sameAddress(ip, it.ip) &&
+                (it.fraudScore?.let { score -> score in 0..100 } == true || it.isResidential != null || it.isBroadcast != null)
+        }
+        val pc = proxyCheck?.takeIf { sameAddress(ip, it.ip) && it.hasDetections }
+        val basic = basicInfo?.takeIf { sameAddress(ip, it.ip) }
+        if (scam == null && pure == null && pc == null) return null
 
-        val scamScore = scamalytics?.scamalyticsScore?.takeIf { it in 0..100 }
-        val resProxyScore = scamalytics?.residentialProxyScore
-        val ipPureScore = ipPure?.fraudScore?.takeIf { it in 0..100 }
-        val pcScore = proxyCheck?.risk?.takeIf { it in 0..100 }
-        val pcIsProxy = proxyCheck?.isProxy == true
-        val pcTypeLower = proxyCheck?.type.orEmpty().lowercase(Locale.US)
-
-        val checkMap = LinkedHashMap<Pair<IpRiskGroup, String>, Boolean?>()
-        scamalytics?.checks?.forEach { checkMap[it.group to it.key] = it.hit }
-
-        val pcDcOrVpn = pcTypeLower == "vpn" || pcTypeLower == "hosting" || pcTypeLower == "compromised server"
-        val explicitNotDc = (checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == false) ||
-            (pcTypeLower == "residential" && !pcIsProxy)
-        val trustedBasicHosting = basicInfo?.isHosting == true &&
-            !basicInfo.source.equals("geojs.io", ignoreCase = true) &&
-            !basicInfo.source.equals("ippure.com", ignoreCase = true) &&
-            !explicitNotDc
-        val isDcOrServer = (checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == true) ||
-            (checkMap[IpRiskGroup.PROXY to "Server"] == true) ||
-            trustedBasicHosting ||
-            pcDcOrVpn
-
-        if (isDcOrServer && checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == null) {
-            checkMap[IpRiskGroup.DATACENTER to "Datacenter"] = true
-        } else if ((ipPure?.isResidential == true || pcTypeLower == "residential") &&
-            checkMap[IpRiskGroup.DATACENTER to "Datacenter"] == null &&
-            !pcDcOrVpn
-        ) {
-            checkMap[IpRiskGroup.DATACENTER to "Datacenter"] = false
+        val sources = buildList {
+            if (scam != null) add(RiskSource.SCAMALYTICS)
+            if (pure != null) add(RiskSource.IPPURE)
+            if (pc != null) add(RiskSource.PROXYCHECK)
+        }
+        val failed = RiskSource.entries.filterNot {
+            it in sources || (it == RiskSource.IPPURE && !expectIpPure)
         }
 
-        if (checkMap[IpRiskGroup.PROXY to "Server"] == null && (pcDcOrVpn || trustedBasicHosting)) {
-            checkMap[IpRiskGroup.PROXY to "Server"] = true
+        // Only compare equivalent fields. A generic proxy is not necessarily public or web-based.
+        val items = (scam?.checks ?: buildCanonicalChecks(emptyMap())).toMutableList()
+        if (pc?.isProxy != null || basic?.isProxy != null) {
+            items.add(IpRiskCheckItem(IpRiskGroup.PROXY, "Proxy", "代理", null))
         }
-        if (checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] == null && basicInfo?.isVpn == true) {
-            checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] = true
-        }
-        if (checkMap[IpRiskGroup.PROXY to "Tor Exit Node"] == null && basicInfo?.isTor == true) {
-            checkMap[IpRiskGroup.PROXY to "Tor Exit Node"] = true
-        }
-
-        val isResProxy = (checkMap[IpRiskGroup.DATACENTER to "Residential Proxy"] == true) ||
-            (resProxyScore != null && resProxyScore >= 25)
-        if (isResProxy) {
-            checkMap[IpRiskGroup.DATACENTER to "Residential Proxy"] = true
-        }
-
-        val blacklistHits = checkMap.entries.count { it.key.first == IpRiskGroup.BLACKLIST && it.value == true }
-        val isTor = checkMap[IpRiskGroup.PROXY to "Tor Exit Node"] == true
-        val isAnonVpn = checkMap[IpRiskGroup.PROXY to "Anonymizing VPN"] == true
-        val isPublicOrWebProxy = (checkMap[IpRiskGroup.PROXY to "Public Proxy"] == true) ||
-            (checkMap[IpRiskGroup.PROXY to "Web Proxy"] == true)
-        val isBroadcast = ipPure?.isBroadcast == true
-
-        val isCleanHomeWithResHistory = isResProxy &&
-            !isDcOrServer &&
-            !pcIsProxy &&
-            blacklistHits == 0 &&
-            (scamScore ?: 0) <= 5 &&
-            (resProxyScore == null || resProxyScore < 75)
-
-        val candidates = ArrayList<Int>(4)
-        scamScore?.let { candidates.add(it) }
-        ipPureScore?.let { candidates.add(it) }
-        if (resProxyScore != null && resProxyScore > 0) {
-            if (isCleanHomeWithResHistory) {
-                candidates.add((resProxyScore * 0.42).toInt().coerceIn(15, 25))
-            } else {
-                candidates.add((resProxyScore * 0.68).toInt().coerceIn(30, 75))
+        val orderedChecks = items.map { check ->
+            val observations = linkedMapOf<String, Boolean>()
+            check.hit?.let { observations[RiskSource.SCAMALYTICS.label] = it }
+            val pcValue = when (check.key) {
+                "Datacenter" -> pc?.hosting
+                "Anonymizing VPN" -> pc?.vpn
+                "Tor Exit Node" -> pc?.tor
+                "Proxy" -> pc?.isProxy
+                else -> null
             }
-        }
-        if (pcScore != null) {
-            when {
-                pcIsProxy && pcScore >= 60 -> {
-                    val calibratedPc = if (scamScore != null && scamScore >= 15) {
-                        ((scamScore * 0.45) + (pcScore * 0.55)).toInt()
-                    } else {
-                        minOf(pcScore, 52)
-                    }
-                    candidates.add(calibratedPc)
-                }
-                pcScore > 0 -> candidates.add(pcScore)
+            if (pcValue != null) observations[RiskSource.PROXYCHECK.label] = pcValue
+            val extra = when (check.key) {
+                "Datacenter" -> basic?.isHosting
+                "Anonymizing VPN" -> basic?.isVpn
+                "Tor Exit Node" -> basic?.isTor
+                "Proxy" -> basic?.isProxy
+                else -> null
             }
+            if (basic != null && extra != null && basic.source in PRIVACY_SOURCES) {
+                observations[basic.source] = extra
+            }
+            val unavailable = when (check.key) {
+                "Datacenter", "Anonymizing VPN", "Tor Exit Node" -> scam == null && pc == null
+                "Proxy" -> pc == null
+                else -> scam == null
+            }
+            check.copy(
+                hit = observations.values.distinct().singleOrNull(),
+                observations = observations,
+                failed = observations.isEmpty() && unavailable,
+            )
         }
-
-        var fused = candidates.maxOrNull() ?: 0
-        if (isResProxy) {
-            fused = maxOf(fused, if (isCleanHomeWithResHistory) 15 else 35)
-        }
-        if (isDcOrServer) fused = maxOf(fused, 35)
-        if (isBroadcast) {
-            fused = maxOf(fused, if (fused < 15) 22 else minOf(95, fused + 8))
-        }
-        if (isAnonVpn || isPublicOrWebProxy) fused = maxOf(fused, 60)
-        if (blacklistHits >= 1) {
-            fused = maxOf(fused, (72 + minOf(blacklistHits - 1, 3) * 7).coerceAtMost(95))
-        }
-        if (isTor) fused = maxOf(fused, 85)
-        scamScore?.takeIf { it >= 70 }?.let { fused = maxOf(fused, it) }
-        ipPureScore?.takeIf { it >= 70 }?.let { fused = maxOf(fused, it) }
-        pcScore?.takeIf { it >= 80 }?.let { fused = maxOf(fused, it) }
-        fused = fused.coerceIn(0, 100)
-
-        val severity = parseSeverity("", fused)
-        val orderedChecks = buildCanonicalChecks(checkMap)
 
         val rawCountryCode = sequenceOf(
-            scamalytics?.countryCode,
-            ipPure?.countryCode,
-            basicInfo?.countryCode,
+            scam?.countryCode,
+            pure?.countryCode,
+            basic?.countryCode,
         ).map { normalizeCountryCode(it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val rawCountry = sequenceOf(
-            scamalytics?.country,
-            ipPure?.country,
-            basicInfo?.country,
+            scam?.country,
+            pure?.country,
+            basic?.country,
             rawCountryCode,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val region = sequenceOf(
-            scamalytics?.region,
-            ipPure?.region,
-            basicInfo?.region,
+            scam?.region,
+            pure?.region,
+            basic?.region,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val city = sequenceOf(
-            scamalytics?.city,
-            ipPure?.city,
-            basicInfo?.city,
+            scam?.city,
+            pure?.city,
+            basic?.city,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val asn = sequenceOf(
-            scamalytics?.asn,
-            ipPure?.asn?.let { formatAsn(it) },
-            basicInfo?.asn,
+            scam?.asn,
+            pure?.asn?.let { formatAsn(it) },
+            basic?.asn,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val isp = sequenceOf(
-            scamalytics?.isp,
-            proxyCheck?.provider,
-            ipPure?.org,
-            basicInfo?.isp,
+            scam?.isp,
+            pc?.provider,
+            pure?.org,
+            basic?.isp,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
         val org = sequenceOf(
-            scamalytics?.org,
-            proxyCheck?.org,
-            ipPure?.org,
-            basicInfo?.org,
+            scam?.org,
+            pc?.org,
+            pure?.org,
+            basic?.org,
             isp,
         ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
-        val sources = buildList {
-            if (ipPure != null) add("IPPure")
-            if (proxyCheck != null) add("ProxyCheck")
-            if (scamalytics != null) add("Scamalytics")
-        }.joinToString(" · ")
-
-        val breakdown = buildString {
-            append("主卡优先展示同一 IP 的最低有效欺诈分，机房属性单独列出。")
-            if (scamScore != null || ipPureScore != null || pcScore != null) {
-                append("\n综合风险评分（含代理和黑名单信号）：$fused / 100（${severity.zhLabel}）")
-            }
-            append("\n各数据源原始检测明细：")
-            ipPure?.let {
-                val scorePart = ipPureScore?.toString() ?: "未知"
-                val typeParts = buildList {
-                    when (it.isResidential) {
-                        true -> add("住宅 IP")
-                        false -> add("非住宅 IP")
-                        null -> {}
-                    }
-                    when (it.isBroadcast) {
-                        true -> add("广播 IP")
-                        false -> add("原生 IP")
-                        null -> {}
-                    }
-                }
-                val suffix = if (typeParts.isNotEmpty()) "（${typeParts.joinToString(" · ")}）" else ""
-                append("\n• IPPure 欺诈分：$scorePart$suffix")
-            }
-            proxyCheck?.let {
-                val scorePart = pcScore?.toString() ?: "未知"
-                val typePart = it.type.takeIf { t -> t.isNotBlank() }?.let { t -> "（类型：$t）" }.orEmpty()
-                append("\n• ProxyCheck 风险分：$scorePart$typePart")
-            }
-            scamalytics?.let {
-                append("\n• Scamalytics 欺诈分：${scamScore ?: "未知"}")
-                resProxyScore?.let { rp ->
-                    val prov = it.residentialProxyProvider.takeIf { p -> p.isNotBlank() }?.let { p -> " · $p" }.orEmpty()
-                    append("（住宅代理子分：$rp$prov）")
-                }
-            }
-            val rawNote = scamalytics?.analysisNote?.trim().orEmpty()
-            if (rawNote.isNotEmpty()) {
-                append("\n\nScamalytics 说明：\n$rawNote")
-            }
-        }
-
         return IpRiskReport(
             ip = ip,
-            score = fused,
-            severity = severity,
             country = rawCountry,
             countryCode = rawCountryCode,
             countryFlag = countryCodeToFlagEmoji(rawCountryCode),
@@ -497,21 +465,27 @@ object IpRiskParser {
             asn = asn,
             isp = isp,
             org = org,
-            hostname = scamalytics?.hostname.orEmpty(),
+            hostname = scam?.hostname.orEmpty(),
             checks = orderedChecks,
-            analysisNote = scamalytics?.analysisNote.orEmpty(),
-            source = sources.ifBlank { "Scamalytics" },
-            scamalyticsScore = scamScore,
-            residentialProxyScore = resProxyScore,
-            residentialProxyProvider = scamalytics?.residentialProxyProvider.orEmpty(),
-            ippureScore = ipPureScore,
-            proxyCheckScore = pcScore,
-            proxyCheckType = proxyCheck?.type.orEmpty(),
-            isBroadcastIp = ipPure?.isBroadcast,
-            isResidentialIp = ipPure?.isResidential,
-            scoreBreakdownNote = breakdown,
+            analysisNote = scam?.analysisNote.orEmpty(),
+            sources = sources,
+            failedSources = failed,
+            source = sources.joinToString(" · ") { it.label },
+            scamalyticsScore = scam?.scamalyticsScore?.takeIf { it in 0..100 },
+            scamalyticsSeverity = scam?.scamalyticsSeverity,
+            residentialProxyScore = scam?.residentialProxyScore,
+            residentialProxyProvider = scam?.residentialProxyProvider.orEmpty(),
+            ippureScore = pure?.fraudScore?.takeIf { it in 0..100 },
+            proxyCheckScore = pc?.risk?.takeIf { it in 0..100 },
+            proxyCheckType = pc?.type.orEmpty(),
+            proxyCheckConfidence = pc?.confidence,
+            isBroadcastIp = pure?.isBroadcast,
+            isResidentialIp = pure?.isResidential ?: true.takeIf { pc?.type.equals("Residential", true) },
+            residentialSource = if (pure?.isResidential != null) "IPPure" else "ProxyCheck",
         )
     }
+
+    fun emptyChecks(): List<IpRiskCheckItem> = buildCanonicalChecks(emptyMap())
 
     private fun buildCanonicalChecks(
         parsedChecks: Map<Pair<IpRiskGroup, String>, Boolean?>,

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">منابع معتبر</string>
+    <string name="ip_report_time">زمان بررسی</string>
+    <string name="ip_report_confidence">اطمینان تشخیص</string>
+    <string name="ip_report_disagreement">نتایج منابع متفاوت است</string>
+    <string name="ip_report_failed">بررسی ناموفق</string>
+    <string name="ip_report_hit">شناسایی شد</string>
+    <string name="ip_report_clear">شناسایی نشد</string>
+    <string name="ip_report_blacklist_count">%1$d بررسی، %2$d مورد شناسایی شد</string>
+    <string name="ip_report_conflict">اختلاف منابع</string>
+    <string name="ip_report_explanation">اولین امتیاز اصلی موجود به ترتیب از Scamalytics، IPPure و ProxyCheck نمایش داده می‌شود. معیارها متفاوت‌اند و امتیاز نشان‌دهندهٔ کیفیت اتصال نیست.</string>
+    <string name="ip_report_collapse">بستن</string>
+</resources>

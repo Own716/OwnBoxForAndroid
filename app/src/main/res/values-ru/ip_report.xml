@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">Доступно источников</string>
+    <string name="ip_report_time">Время проверки</string>
+    <string name="ip_report_confidence">Уверенность в обнаружении</string>
+    <string name="ip_report_disagreement">Данные источников расходятся</string>
+    <string name="ip_report_failed">Ошибка проверки</string>
+    <string name="ip_report_hit">Обнаружено</string>
+    <string name="ip_report_clear">Не обнаружено</string>
+    <string name="ip_report_blacklist_count">Проверено %1$d, совпадений %2$d</string>
+    <string name="ip_report_conflict">Расхождение</string>
+    <string name="ip_report_explanation">Показывается первая доступная исходная оценка в порядке Scamalytics, IPPure, ProxyCheck. Критерии источников различаются. Оценка не отражает качество соединения.</string>
+    <string name="ip_report_collapse">Свернуть</string>
+</resources>

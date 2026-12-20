@@ -71,18 +71,18 @@ data class LandingIpInfo(
     val durationMs: Long,
     val queryTimestamp: Long = System.currentTimeMillis(),
     val ipVersion: String = if (ip.contains(":")) "IPv6" else "IPv4",
-    val levelLabel: String = "普通", // 优 / 普通 / 风险
-    val typeLabel: String = "机房",  // 住宅 / 机房 / 商业 / 移动网络
-    val hitTag: String = "无",       // 无 / VPN / 代理 / Tor
+    val levelLabel: String = "未知",
+    val typeLabel: String = "未知",
+    val hitTag: String = "未知",
     val source: String = "iplocate.io",
     val riskLevel: IpRiskLevel = if (levelLabel == "优") IpRiskLevel.CLEAN else if (levelLabel == "风险") IpRiskLevel.HIGH else IpRiskLevel.LOW,
-    val riskScore: Int = if (levelLabel == "优") 10 else if (levelLabel == "风险") 85 else 45,
+    val riskScore: Int? = null,
     val networkType: String = typeLabel,
-    val threatTags: List<String> = if (hitTag == "无") listOf(typeLabel) else listOf(hitTag),
-    val isProxy: Boolean = false,
-    val isVpn: Boolean = false,
-    val isTor: Boolean = false,
-    val isHosting: Boolean = (typeLabel == "机房"),
+    val threatTags: List<String> = emptyList(),
+    val isProxy: Boolean? = null,
+    val isVpn: Boolean? = null,
+    val isTor: Boolean? = null,
+    val isHosting: Boolean? = null,
 ) {
     fun getMaskedIp(): String {
         return if (ip.contains(":")) {
@@ -141,18 +141,14 @@ object LandingIpManager {
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val ipGeoCache = ConcurrentHashMap<String, ConnectionIpGeo>()
     private val ipDetailCache = ConcurrentHashMap<String, LandingIpInfo>()
-    private val ipRiskCache = ConcurrentHashMap<String, IpRiskReport>()
+    private data class RiskKey(val ip: String, val currentEgress: Boolean)
+    private val ipRiskCache = ConcurrentHashMap<RiskKey, IpRiskReport>()
     private val ipPureSignalCache = ConcurrentHashMap<String, Pair<Long, IpPureRiskSignal>>()
     private val profileCountryCache = ConcurrentHashMap<Long, String>()
 
-    fun getCachedRiskReport(rawIp: String): IpRiskReport? {
-        val cleanIp = normalizeIpInput(rawIp)
-        if (cleanIp.isEmpty()) return null
-        val cached = ipRiskCache[cleanIp] ?: return null
-        if (System.currentTimeMillis() - cached.queryTimestamp >= IP_DETAIL_CACHE_TTL_MS) {
-            return null
-        }
-        return cached
+    fun getCachedRiskReport(rawIp: String, isCurrentEgress: Boolean): IpRiskReport? {
+        val key = RiskKey(normalizeIpInput(rawIp), isCurrentEgress)
+        return ipRiskCache[key]?.takeIf { it.isFresh(System.currentTimeMillis()) }
     }
 
     private fun resolveProfileAndGroupNames(profileId: Long): Pair<String, String> {
@@ -174,6 +170,8 @@ object LandingIpManager {
         val v = optString(key, fallback).trim()
         return if (v.isEmpty() || v.equals("null", ignoreCase = true)) fallback else v
     }
+
+    private fun JSONObject.flag(key: String): Boolean? = optCleanString(key).lowercase(Locale.ROOT).toBooleanStrictOrNull()
 
     private fun normalizeIpInput(rawIp: String): String {
         var clean = rawIp.trim()
@@ -666,17 +664,17 @@ object LandingIpManager {
             val body = executeStrictGet(lookupUrl, ua, myGen) ?: return null
             val json = JSONObject(body)
             val ip = json.optString("ip", rawIp).trim()
-            if (ip.isBlank()) return null
+            if (!ip.isIpAddress() || (rawIp.isNotBlank() && !IpRiskParser.sameAddress(ip, rawIp))) return null
 
             val privacy = json.optJSONObject("privacy")
             val company = json.optJSONObject("company")
             val asnObj = json.optJSONObject("asn")
 
-            val isHosting = privacy?.optBoolean("is_hosting", false) ?: false
-            val isProxy = privacy?.optBoolean("is_proxy", false) ?: false
-            val isVpn = privacy?.optBoolean("is_vpn", false) ?: false
-            val isTor = privacy?.optBoolean("is_tor", false) ?: false
-            val isAbuser = privacy?.optBoolean("is_abuser", false) ?: false
+            val isHosting = privacy?.flag("is_hosting")
+            val isProxy = privacy?.flag("is_proxy")
+            val isVpn = privacy?.flag("is_vpn")
+            val isTor = privacy?.flag("is_tor")
+            val isAbuser = privacy?.flag("is_abuser")
 
             val companyName = company?.optCleanString("name").orEmpty()
             val asnName = asnObj?.optCleanString("name").orEmpty()
@@ -687,24 +685,25 @@ object LandingIpManager {
 
             val declaredType = company?.optCleanString("type").orEmpty().ifBlank { asnObj?.optCleanString("type").orEmpty() }
             val typeLabel = when {
-                isHosting || declaredType.equals("hosting", ignoreCase = true) -> "机房"
+                isHosting == true || declaredType.equals("hosting", ignoreCase = true) -> "机房"
                 declaredType.equals("business", ignoreCase = true) -> "商业"
                 declaredType.equals("mobile", ignoreCase = true) -> "移动网络"
-                else -> "住宅"
+                declaredType.equals("residential", ignoreCase = true) -> "住宅"
+                else -> "未知"
             }
 
             val levelLabel = when {
-                isTor || isAbuser -> "风险"
-                typeLabel == "机房" -> "普通"
-                else -> "优"
+                isTor == true || isAbuser == true -> "风险"
+                isAbuser != null && isTor != null -> "普通"
+                else -> "未知"
             }
 
             val hitTags = mutableListOf<String>()
-            if (isTor) hitTags.add("Tor")
-            if (isAbuser) hitTags.add("异常行为")
-            if (isVpn) hitTags.add("VPN")
-            if (isProxy) hitTags.add("代理")
-            val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
+            if (isTor == true) hitTags.add("Tor")
+            if (isAbuser == true) hitTags.add("异常行为")
+            if (isVpn == true) hitTags.add("VPN")
+            if (isProxy == true) hitTags.add("代理")
+            val hitTagLabel = hitTags.joinToString(" / ").ifEmpty { if (isProxy != null && isVpn != null && isTor != null && isAbuser != null) "无" else "未知" }
 
             val dbCc = IpRiskParser.normalizeCountryCode(json.optCleanString("country_code"))
             val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
@@ -733,13 +732,12 @@ object LandingIpManager {
                 hitTag = hitTagLabel,
                 source = "iplocate.io",
                 riskLevel = if (levelLabel == "优") IpRiskLevel.CLEAN else if (levelLabel == "风险") IpRiskLevel.HIGH else IpRiskLevel.LOW,
-                riskScore = if (levelLabel == "优") 10 else if (levelLabel == "风险") 85 else 45,
                 networkType = typeLabel,
-                threatTags = if (hitTagLabel == "无") listOf(typeLabel) else hitTags,
+                threatTags = hitTags,
                 isProxy = isProxy,
                 isVpn = isVpn,
                 isTor = isTor,
-                isHosting = (typeLabel == "机房"),
+                isHosting = isHosting ?: true.takeIf { typeLabel == "机房" },
             )
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -761,26 +759,20 @@ object LandingIpManager {
             val json = JSONObject(body)
             if (json.optString("status") == "success") {
                 val resolvedIp = json.optString("query", rawIp).trim()
-                if (resolvedIp.isBlank()) return null
+                if (!resolvedIp.isIpAddress() || (rawIp.isNotBlank() && !IpRiskParser.sameAddress(resolvedIp, rawIp))) return null
 
-                val isHosting = json.optBoolean("hosting", false)
-                val isMobile = json.optBoolean("mobile", false)
-                val isProxy = json.optBoolean("proxy", false)
-
+                val isHosting = json.flag("hosting")
+                val isMobile = json.flag("mobile")
+                val isProxy = json.flag("proxy")
                 val typeLabel = when {
-                    isHosting -> "机房"
-                    isMobile -> "移动网络"
-                    else -> "住宅"
+                    isHosting == true -> "机房"
+                    isMobile == true -> "移动网络"
+                    else -> "未知"
                 }
-
-                val levelLabel = when {
-                    typeLabel == "机房" -> "普通"
-                    else -> "优"
-                }
-
+                val levelLabel = "未知"
                 val hitTags = mutableListOf<String>()
-                if (isProxy) hitTags.add("代理")
-                val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
+                if (isProxy == true) hitTags.add("代理")
+                val hitTagLabel = hitTags.joinToString(" / ").ifEmpty { if (isProxy != null) "无" else "未知" }
 
                 val org = json.optCleanString("org").ifBlank { json.optCleanString("isp") }.ifBlank { "未知" }
                 val isp = json.optCleanString("isp").ifBlank { org }
@@ -818,12 +810,9 @@ object LandingIpManager {
                     hitTag = hitTagLabel,
                     source = "ip-api.com",
                     riskLevel = if (levelLabel == "优") IpRiskLevel.CLEAN else IpRiskLevel.LOW,
-                    riskScore = if (levelLabel == "优") 10 else 45,
                     networkType = typeLabel,
-                    threatTags = if (hitTagLabel == "无") listOf(typeLabel) else hitTags,
+                    threatTags = hitTags,
                     isProxy = isProxy,
-                    isVpn = false,
-                    isTor = false,
                     isHosting = isHosting,
                 )
             }
@@ -844,7 +833,7 @@ object LandingIpManager {
             val body = executeStrictGet(url, ua, myGen) ?: return null
             val json = JSONObject(body)
             val resolvedIp = json.optString("ip", rawIp).trim()
-            if (resolvedIp.isBlank()) return null
+            if (!resolvedIp.isIpAddress() || (rawIp.isNotBlank() && !IpRiskParser.sameAddress(resolvedIp, rawIp))) return null
 
             val dbCc = IpRiskParser.normalizeCountryCode(json.optCleanString("country_code"))
             val countryCode = IpRiskParser.resolvePreferredCountryCode(dbCc, fallbackCc)
@@ -872,15 +861,8 @@ object LandingIpManager {
                 org = org,
                 asn = asn,
                 durationMs = cost,
-                levelLabel = "普通",
-                typeLabel = "",
-                hitTag = "无",
+                levelLabel = "未知",
                 source = "geojs.io",
-                riskLevel = IpRiskLevel.LOW,
-                riskScore = 10,
-                networkType = "",
-                threatTags = emptyList(),
-                isHosting = false,
             )
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -894,7 +876,7 @@ object LandingIpManager {
             val body = executeStrictGet("https://api.ipquery.io/$rawIp?format=json", ua, myGen) ?: return null
             val json = JSONObject(body)
             val ip = json.optString("ip", rawIp).trim()
-            if (ip.isBlank()) return null
+            if (!ip.isIpAddress() || (rawIp.isNotBlank() && !IpRiskParser.sameAddress(ip, rawIp))) return null
 
             val ispObj = json.optJSONObject("isp")
             val asn = ispObj?.optCleanString("asn").orEmpty()
@@ -911,29 +893,23 @@ object LandingIpManager {
             val state = if (isCountryMatched) locObj?.optCleanString("state").orEmpty() else ""
 
             val riskObj = json.optJSONObject("risk")
-            val isDatacenter = riskObj?.optBoolean("is_datacenter", false) ?: false
-            val isVpn = riskObj?.optBoolean("is_vpn", false) ?: false
-            val isTor = riskObj?.optBoolean("is_tor", false) ?: false
-            val isProxy = riskObj?.optBoolean("is_proxy", false) ?: false
-            val isMobile = riskObj?.optBoolean("is_mobile", false) ?: false
-
+            val isDatacenter = riskObj?.flag("is_datacenter")
+            val isVpn = riskObj?.flag("is_vpn")
+            val isTor = riskObj?.flag("is_tor")
+            val isProxy = riskObj?.flag("is_proxy")
+            val isMobile = riskObj?.flag("is_mobile")
             val typeLabel = when {
-                isMobile -> "移动网络"
-                isDatacenter -> "机房"
-                else -> "住宅"
+                isMobile == true -> "移动网络"
+                isDatacenter == true -> "机房"
+                else -> "未知"
             }
-
-            val levelLabel = when {
-                isTor -> "风险"
-                typeLabel == "机房" -> "普通"
-                else -> "优"
-            }
+            val levelLabel = if (isTor == true) "风险" else "未知"
 
             val hitTags = mutableListOf<String>()
-            if (isTor) hitTags.add("Tor")
-            if (isVpn) hitTags.add("VPN")
-            if (isProxy) hitTags.add("代理")
-            val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
+            if (isTor == true) hitTags.add("Tor")
+            if (isVpn == true) hitTags.add("VPN")
+            if (isProxy == true) hitTags.add("代理")
+            val hitTagLabel = hitTags.joinToString(" / ").ifEmpty { if (isProxy != null && isVpn != null && isTor != null) "无" else "未知" }
 
             val cost = System.currentTimeMillis() - startTime
 
@@ -953,9 +929,8 @@ object LandingIpManager {
                 hitTag = hitTagLabel,
                 source = "ipquery.io",
                 riskLevel = if (levelLabel == "优") IpRiskLevel.CLEAN else if (levelLabel == "风险") IpRiskLevel.HIGH else IpRiskLevel.LOW,
-                riskScore = if (levelLabel == "优") 10 else if (levelLabel == "风险") 85 else 45,
                 networkType = typeLabel,
-                threatTags = if (hitTagLabel == "无") listOf(typeLabel) else hitTags,
+                threatTags = hitTags,
                 isProxy = isProxy,
                 isVpn = isVpn,
                 isTor = isTor,
@@ -1015,16 +990,16 @@ object LandingIpManager {
         val rawCountry = sig.country.ifBlank { countryCode }
         val country = localizeCountry(countryCode, rawCountry)
         val flag = countryCodeToFlagEmoji(countryCode)
-        val isRes = sig.isResidential == true
         val typeLabel = when (sig.isResidential) {
             true -> "住宅"
             false -> "非住宅"
             null -> "未知"
         }
-        val fScore = sig.fraudScore ?: if (isRes) 10 else 40
+        val fScore = sig.fraudScore
         val levelLabel = when {
+            fScore == null -> "未知"
             fScore >= 60 -> "风险"
-            isRes && sig.isBroadcast != true && fScore < 20 -> "优"
+            fScore < 30 -> "优"
             else -> "普通"
         }
         val org = sig.org.ifBlank { "未知" }
@@ -1032,7 +1007,7 @@ object LandingIpManager {
             if (sig.isBroadcast == true) add("广播 IP")
             else if (sig.isBroadcast == false) add("原生 IP")
         }
-        val hitTagLabel = if (hitTags.isEmpty()) "无" else hitTags.joinToString(" / ")
+        val hitTagLabel = hitTags.joinToString(" / ").ifEmpty { "未知" }
         return LandingIpInfo(
             ip = sig.ip,
             country = country,
@@ -1055,8 +1030,7 @@ object LandingIpManager {
             },
             riskScore = fScore,
             networkType = typeLabel,
-            threatTags = if (hitTags.isEmpty()) listOf(typeLabel) else hitTags,
-            isHosting = false,
+            threatTags = hitTags,
         )
     }
 
@@ -1068,29 +1042,13 @@ object LandingIpManager {
     ): ProxyCheckSignal? {
         try {
             val encoded = URLEncoder.encode(cleanIp, "UTF-8")
-            val reqUrl = "https://proxycheck.io/v2/$encoded?vpn=1&risk=1"
+            val reqUrl = "https://proxycheck.io/v3/$encoded"
             val body = (if (directFallback) {
                 executeDirectGet(reqUrl, ua, timeoutMs = timeoutMs)
             } else {
                 executeStrictGet(reqUrl, ua, myGen = null, timeoutMs = timeoutMs)
             }) ?: return null
-            val json = JSONObject(body)
-            val status = json.optString("status").lowercase(Locale.US)
-            if (status != "ok" && status != "warning") return null
-            val ipObj = json.optJSONObject(cleanIp) ?: return null
-            val risk = ipObj.optString("risk").trim().toIntOrNull()?.takeIf { it in 0..100 }
-            val isProxy = ipObj.optCleanString("proxy").equals("yes", ignoreCase = true)
-            val type = ipObj.optCleanString("type")
-            val provider = ipObj.optCleanString("provider")
-            val org = ipObj.optCleanString("organisation").ifBlank { provider }
-            return ProxyCheckSignal(
-                ip = cleanIp,
-                risk = risk,
-                isProxy = isProxy,
-                type = type,
-                provider = provider,
-                org = org,
-            )
+            return IpRiskParser.parseProxyCheck(cleanIp, body)
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
         }
@@ -1118,6 +1076,7 @@ object LandingIpManager {
             org = obj.optCleanString("org"),
             asn = obj.optCleanString("asn"),
             durationMs = obj.optLong("latencyMs", 0L).coerceAtLeast(0L),
+            levelLabel = "未知",
             source = obj.optCleanString("source", "direct"),
         )
     }
@@ -1147,7 +1106,7 @@ object LandingIpManager {
             val directRaw = runCatching {
                 libcore.Libcore.lookupIPDetailDirectJSON(cleanIp, 6000)
             }.getOrDefault("")
-            val parsed = parseDirectIpDetailJson(directRaw)
+            val parsed = parseDirectIpDetailJson(directRaw)?.takeIf { IpRiskParser.sameAddress(it.ip, cleanIp) }
                 ?: return@withContext Result.failure(IOException("Direct IP lookup failed"))
             if (ipDetailCache.size > 64) {
                 ipDetailCache.clear()
@@ -1193,14 +1152,23 @@ object LandingIpManager {
             return@withContext Result.failure(IllegalArgumentException("Private or local IP"))
         }
         if (!forceRefresh) {
-            getCachedRiskReport(cleanIp)?.let { return@withContext Result.success(it) }
+            getCachedRiskReport(cleanIp, isCurrentEgress)?.let { return@withContext Result.success(it) }
         }
         val ua = USER_AGENT.takeIf { it.isNotBlank() }
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         val encoded = URLEncoder.encode(cleanIp, "UTF-8")
         val useDirect = !connected && allowDirectFallback
 
-        val cachedBasic = ipDetailCache[cleanIp] ?: currentCache?.takeIf { it.ip == cleanIp }
+        val generation = queryGeneration.get()
+        val activeProfile = cachedProfileId
+        val cacheKey = RiskKey(cleanIp, isCurrentEgress)
+        if (forceRefresh) {
+            ipRiskCache.remove(cacheKey)
+            if (isCurrentEgress) ipPureSignalCache.remove(cleanIp)
+        }
+        val cachedBasic = (ipDetailCache[cleanIp] ?: currentCache?.takeIf { isCurrentEgress })
+            ?.takeIf { IpRiskParser.sameAddress(it.ip, cleanIp) &&
+                System.currentTimeMillis() - it.queryTimestamp in 0 until IP_DETAIL_CACHE_TTL_MS }
         val (scamReport, proxyCheckSignal, ipPureSignal) = coroutineScope {
             val scamDeferred = async {
                 val url = "https://scamalytics.com/ip/$encoded"
@@ -1218,11 +1186,11 @@ object LandingIpManager {
                 async {
                     if (!forceRefresh) {
                         val hit = ipPureSignalCache[cleanIp]
-                        if (hit != null && System.currentTimeMillis() - hit.first < IP_DETAIL_CACHE_TTL_MS) {
+                        if (hit?.second?.fraudScore != null && System.currentTimeMillis() - hit.first in 0 until IP_DETAIL_CACHE_TTL_MS) {
                             return@async hit.second
                         }
                     }
-                    fetchIpPureSignal(ua, myGen = null, timeoutMs = 4000L)?.takeIf { it.ip == cleanIp }
+                    fetchIpPureSignal(ua, myGen = null, timeoutMs = 4000L)?.takeIf { IpRiskParser.sameAddress(it.ip, cleanIp) }
                 }
             } else {
                 null
@@ -1234,12 +1202,18 @@ object LandingIpManager {
             )
         }
 
+        ensureActive()
+        if (isCurrentEgress && (generation != queryGeneration.get() || activeProfile != cachedProfileId ||
+                currentCache?.let { !IpRiskParser.sameAddress(it.ip, cleanIp) } == true)) {
+            return@withContext Result.failure(IOException("Exit IP changed"))
+        }
         val fused = IpRiskParser.fuseRiskReport(
             ip = cleanIp,
             scamalytics = scamReport,
             ipPure = ipPureSignal,
             proxyCheck = proxyCheckSignal,
             basicInfo = cachedBasic,
+            expectIpPure = isCurrentEgress && connected,
         ) ?: return@withContext Result.failure(IOException("IP risk query failed"))
 
         val localizedCountry = if (fused.countryCode.isNotBlank()) {
@@ -1255,24 +1229,18 @@ object LandingIpManager {
         if (ipRiskCache.size > 64) {
             ipRiskCache.clear()
         }
-        ipRiskCache[cleanIp] = report
+        ipRiskCache[cacheKey] = report
 
         val current = currentCache
-        if (current != null && current.ip == cleanIp && report.countryCode.isNotBlank()) {
-            val activePid = cachedProfileId
+        if (isCurrentEgress && current != null && current.ip == cleanIp && report.countryCode.isNotBlank()) {
+            val activePid = activeProfile
             val (pName, gName) = resolveProfileAndGroupNames(activePid)
             val guardCn = IpRiskParser.shouldGuardUnexpectedCn(report.countryCode, pName, gName)
-            val isResProxy = report.checks.any { it.key == "Residential Proxy" && it.hit == true }
-            val isDc = report.checks.any { it.key == "Datacenter" && it.hit == true }
-            val updatedType = when {
-                isResProxy -> "住宅"
-                isDc -> "机房"
-                else -> current.typeLabel
-            }
             val updatedLevel = when (report.severity) {
                 IpRiskSeverity.HIGH, IpRiskSeverity.VERY_HIGH -> "风险"
-                IpRiskSeverity.LOW -> if (updatedType == "机房") "普通" else "优"
+                IpRiskSeverity.LOW -> "优"
                 IpRiskSeverity.MEDIUM -> "普通"
+                null -> current.levelLabel
             }
             val updated = current.copy(
                 country = if (guardCn) current.country else report.country,
@@ -1284,10 +1252,17 @@ object LandingIpManager {
                 org = report.org.ifBlank { current.org },
                 asn = report.asn.ifBlank { current.asn },
                 levelLabel = updatedLevel,
-                typeLabel = updatedType,
-                riskScore = report.score,
-                queryTimestamp = System.currentTimeMillis(),
+                riskLevel = when (report.severity) {
+                    IpRiskSeverity.VERY_HIGH, IpRiskSeverity.HIGH -> IpRiskLevel.HIGH
+                    IpRiskSeverity.MEDIUM -> IpRiskLevel.MEDIUM
+                    IpRiskSeverity.LOW -> IpRiskLevel.LOW
+                    null -> current.riskLevel
+                },
+                riskScore = report.score ?: current.riskScore,
             )
+            if (generation != queryGeneration.get() || activePid != cachedProfileId || currentCache !== current) {
+                return@withContext Result.success(report)
+            }
             currentCache = updated
             if (!guardCn && activePid > 0L) {
                 recordProfileCountry(activePid, report.countryCode)
@@ -1421,7 +1396,7 @@ object LandingIpManager {
             }
 
             val cachedDetail = ipDetailCache[rawIp]
-            if (cachedDetail != null &&
+            if (!forceRefresh && cachedDetail != null &&
                 System.currentTimeMillis() - cachedDetail.queryTimestamp < IP_DETAIL_CACHE_TTL_MS
             ) {
                 val reusedCandidate = cachedDetail.copy(
@@ -1457,14 +1432,8 @@ object LandingIpManager {
                 org = "未知",
                 asn = "未知",
                 durationMs = System.currentTimeMillis() - startTime,
-                levelLabel = "普通",
-                typeLabel = "机房",
-                hitTag = "无",
+                levelLabel = "未知",
                 source = "ident.me",
-                riskLevel = IpRiskLevel.LOW,
-                riskScore = 20,
-                networkType = "机房",
-                threatTags = listOf("机房"),
             )
             onUpdate?.invoke(preliminaryInfo)
 

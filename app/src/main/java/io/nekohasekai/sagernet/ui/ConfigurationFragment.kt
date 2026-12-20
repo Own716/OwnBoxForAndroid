@@ -4707,8 +4707,22 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 DataStore.restoreTestResults()
                 ProfileManager.postUpdate(profile, false)
+                val hidden = (profile.status == 2 || profile.status == 3) &&
+                    (DataStore.hideUnavailableProfiles || profile.id in DataStore.manuallyHiddenIds())
                 onMainDispatcher {
-                    if (isAdded && view != null) refreshHiddenProfiles()
+                    if (!isAdded || view == null || !::adapter.isInitialized) return@onMainDispatcher
+                    // postUpdate already rebinds this row. Only reconcile lists whose order or
+                    // membership can change, without locating the selected node or the first row.
+                    adapter.groupFragments.values.toList().forEach { page ->
+                        val list = page.adapter ?: return@forEach
+                        if (!page.isAdded || page.view == null) return@forEach
+                        if (!page.isAllGroupsTab && page.proxyGroup.id != profile.groupId) return@forEach
+                        val visible = profile.id in list.configurationList
+                        val shouldShow = showHiddenProfiles || !hidden
+                        if (list.usesDelayOrder() || visible != shouldShow) {
+                            list.reloadProfiles(afterLatencyTest = true)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Logs.w(e)

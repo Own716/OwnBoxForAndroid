@@ -333,6 +333,18 @@ class SpeedTestAndroidContractTest {
     }
 
     @Test
+    fun singleLatencyResultDoesNotRelocateTheList() {
+        val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+        val single = fragment.substringAfter("fun urlTestSingle(").substringBefore("fun urlTest(targetProfileIds:")
+        val result = single.substringAfter("SagerDatabase.proxyDao.updatePingResult(")
+        assertTrue(result.contains("ProfileManager.postUpdate(profile, false)"))
+        assertFalse(single.contains("refreshHiddenProfiles("))
+        assertFalse(single.contains(".scrollTo("))
+        assertFalse(single.contains("reloadProfiles()"))
+        assertTrue(result.contains("reloadProfiles(afterLatencyTest = true)"))
+    }
+
+    @Test
     fun unavailableProfileDeletionRequiresConfirmationAndRechecksEligibility() {
         val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
         val confirm = fragment.substringAfter("fun confirmFailedDeletion(").substringBefore("override fun onMenuItemClick")

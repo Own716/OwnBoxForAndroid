@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">有效数据源</string>
+    <string name="ip_report_time">检测时间</string>
+    <string name="ip_report_confidence">检测置信度</string>
+    <string name="ip_report_disagreement">不同数据源的结果有差异</string>
+    <string name="ip_report_failed">检测失败</string>
+    <string name="ip_report_hit">已命中</string>
+    <string name="ip_report_clear">未命中</string>
+    <string name="ip_report_blacklist_count">已检测 %1$d 项，命中 %2$d 项</string>
+    <string name="ip_report_conflict">来源有分歧</string>
+    <string name="ip_report_explanation">主卡依次采用 Scamalytics、IPPure、ProxyCheck 中首个有效原始分数。各来源的评估标准不同，分数仅供参考，不能衡量节点速度和稳定性。</string>
+    <string name="ip_report_collapse">收起</string>
+</resources>

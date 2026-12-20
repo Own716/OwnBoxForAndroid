@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">유효한 출처</string>
+    <string name="ip_report_time">검사 시간</string>
+    <string name="ip_report_confidence">탐지 신뢰도</string>
+    <string name="ip_report_disagreement">출처별 결과가 다릅니다</string>
+    <string name="ip_report_failed">검사 실패</string>
+    <string name="ip_report_hit">탐지됨</string>
+    <string name="ip_report_clear">탐지되지 않음</string>
+    <string name="ip_report_blacklist_count">%1$d개 확인, %2$d개 감지</string>
+    <string name="ip_report_conflict">결과 불일치</string>
+    <string name="ip_report_explanation">Scamalytics, IPPure, ProxyCheck 순으로 처음 확인된 원본 점수를 표시합니다. 출처마다 평가 기준이 다르며 점수는 연결 품질을 나타내지 않습니다.</string>
+    <string name="ip_report_collapse">접기</string>
+</resources>
