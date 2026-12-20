@@ -94,6 +94,8 @@
     <string name="speed_detail">プロキシ： %1$s↑ %2$s↓
 \nダイレクト： %3$s↑ %4$s↓</string>
     <string name="security_settings">セキュリティ設定</string>
+    <string name="collapse_tile_panel">タイルをタップしたらクイック設定を閉じる</string>
+    <string name="collapse_tile_panel_sum">オフの場合、接続や切断をしてもパネルは開いたままです。VPN の許可が必要なときは閉じます。</string>
     <string name="show_direct_speed">ダイレクト接続のスピードを表示</string>
     <string name="show_stop_sum">クィックタイトルを使えなくなりたいの場合</string>
     <string name="show_stop">中止バタンを表示</string>

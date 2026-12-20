@@ -305,6 +305,8 @@
     <string name="ss_cat">Shadowsocks 设置</string>
     <string name="insecure">不安全</string>
     <string name="deprecated">已废弃</string>
+    <string name="collapse_tile_panel">点击快捷磁贴后收起控制中心</string>
+    <string name="collapse_tile_panel_sum">关闭后，连接或断开时保留面板。需要 VPN 授权时仍会收起。</string>
     <string name="show_direct_speed">显示直连的速度</string>
     <string name="show_direct_speed_sum">在通知中也显示不经过代理的流量速度</string>
     <string name="select_profile">选择配置</string>

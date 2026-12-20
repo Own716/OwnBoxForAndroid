@@ -86,6 +86,8 @@
     <string name="quick_disable">停用</string>
     <string name="group_edit">編輯</string>
     <string name="cag_ws">WebSocket 設定</string>
+    <string name="collapse_tile_panel">點按快捷磁貼後收起控制中心</string>
+    <string name="collapse_tile_panel_sum">關閉後，連線或中斷連線時保留面板。需要 VPN 授權時仍會收起。</string>
     <string name="show_direct_speed">顯示直連速度</string>
     <string name="security_settings">安全設定</string>
     <string name="speed_detail">代理： %1$s↑ %2$s↓

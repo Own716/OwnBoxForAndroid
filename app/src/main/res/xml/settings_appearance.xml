@@ -180,6 +180,12 @@
             app:title="@string/speed_interval"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:icon="@drawable/solar_minimize_square_3_linear"
+            app:key="collapseTilePanel"
+            app:summary="@string/collapse_tile_panel_sum"
+            app:title="@string/collapse_tile_panel" />
+        <SwitchPreferenceCompat
             app:icon="@drawable/solar_tag_horizontal_linear"
             app:key="showGroupInNotification"
             app:title="@string/show_group_in_notification" />

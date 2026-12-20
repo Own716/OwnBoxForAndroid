@@ -189,6 +189,8 @@
     <string name="cag_misc">Misc Settings</string>
     <string name="show_stop">Show Stop Button</string>
     <string name="show_stop_sum">If you don\'t want to use Quick Tile as the switch</string>
+    <string name="collapse_tile_panel">Collapse Quick Settings after tapping the tile</string>
+    <string name="collapse_tile_panel_sum">When off, the panel stays open when connecting or disconnecting. It still closes to request VPN permission.</string>
     <string name="show_direct_speed">Show Direct Speed</string>
     <string name="show_direct_speed_sum">Show the traffic speed without proxy in the notification as
         well</string>

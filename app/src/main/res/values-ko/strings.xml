@@ -74,6 +74,8 @@
     <string name="cag_misc">기타 설정</string>
     <string name="show_stop">정지 버튼 표시</string>
     <string name="show_stop_sum">빠른 설정 타일을 스위치로 사용하지 않으려는 경우</string>
+    <string name="collapse_tile_panel">타일을 탭하면 빠른 설정 닫기</string>
+    <string name="collapse_tile_panel_sum">끄면 연결하거나 연결을 끊어도 패널이 열린 상태로 유지됩니다. VPN 권한이 필요할 때는 닫힙니다.</string>
     <string name="show_direct_speed">직접 연결 속도 표시</string>
     <string name="show_direct_speed_sum">프록시를 거치지 않는 트래픽 속도도 알림에 표시</string>
     <string name="security_settings">TLS 보안 설정</string>

@@ -221,6 +221,8 @@
     <string name="allow_insecure">允許不安全的連線</string>
     <string name="security_settings">安全設定</string>
     <string name="show_direct_speed_sum">在通知中一併顯示未被代理的流量速度</string>
+    <string name="collapse_tile_panel">點按快捷磁貼後收起控制中心</string>
+    <string name="collapse_tile_panel_sum">關閉後，連線或中斷連線時保留面板。需要 VPN 授權時仍會收起。</string>
     <string name="show_direct_speed">顯示直連速度</string>
     <string name="show_stop_sum">如果您不想使用快速設定圖塊進行切換</string>
     <string name="show_stop">顯示停止按鈕</string>

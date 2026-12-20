@@ -418,6 +418,8 @@
 <string name="share_qr_nfc">QR-код</string>
 <string name="share_subscription">Поделиться подпиской</string>
 <string name="show_bottom_bar">Показать нижнюю панель, как в SagerNet</string>
+    <string name="collapse_tile_panel">Сворачивать панель после нажатия плитки</string>
+    <string name="collapse_tile_panel_sum">Если отключено, панель остаётся открытой при подключении и отключении. Для запроса разрешения VPN она свернётся.</string>
 <string name="show_direct_speed">Показать прямую скорость</string>
 <string name="show_direct_speed_sum">Также в уведомлении показывать скорость трафика без прокси</string>
 <string name="show_group_in_notification">Показывать название группы в уведомлении</string>

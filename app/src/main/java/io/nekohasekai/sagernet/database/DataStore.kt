@@ -205,6 +205,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var allowAccess by configurationStore.boolean(Key.ALLOW_ACCESS)
     var speedInterval by configurationStore.stringToInt(Key.SPEED_INTERVAL) { 1000 }
+    val collapseTilePanel by configurationStore.boolean(Key.COLLAPSE_TILE_PANEL)
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
     var liveUpdateEnabled by configurationStore.boolean(Key.LIVE_UPDATE_ENABLED)
     var liveUpdateShowCapsule by configurationStore.boolean(Key.LIVE_UPDATE_SHOW_CAPSULE) { true }
@@ -337,6 +338,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
             }
         } catch (e: Throwable) {
             Logs.w(e)
+        }
+    }
+
+    // A tile can be the first entry point after installing an update. Decide once, in
+    // either process, before the main process records the new version.
+    fun initTilePanelPreference() {
+        val key = Key.COLLAPSE_TILE_PANEL
+        if (configurationStore.getBoolean(key) != null) return
+        PublicDatabase.instance.runInTransaction {
+            if (configurationStore.getBoolean(key) == null) {
+                val upgrading = configurationStore.getInt("last_app_version_code", 0) > 0
+                configurationStore.putBoolean(key, upgrading)
+            }
         }
     }
 

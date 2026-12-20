@@ -74,6 +74,8 @@
     <string name="cag_misc">تنظیمات متفرقه</string>
     <string name="show_stop">نمایش دکمه توقف</string>
     <string name="show_stop_sum">اگر دکمه تغییر وضعیت در نوار اعلان را نمی‌خواهید</string>
+    <string name="collapse_tile_panel">بستن تنظیمات سریع پس از لمس کاشی</string>
+    <string name="collapse_tile_panel_sum">در صورت غیرفعال بودن، پنل هنگام اتصال و قطع اتصال باز می‌ماند. برای درخواست مجوز VPN همچنان بسته می‌شود.</string>
     <string name="show_direct_speed">نمایش سرعت</string>
     <string name="show_direct_speed_sum">نمایش سرعت اتصال، حتی در هنگام غیرفعال بودن پراکسی</string>
     <string name="security_settings">تنظیمات امنیت TLS</string>

@@ -37,6 +37,29 @@ class TrafficUpdaterTest {
     }
 
     @Test
+    fun proxyAndDirectReturnToZeroIndependentlyBetweenBackgroundScans() {
+        val proxy = TrafficLooperData("proxy")
+        val direct = TrafficLooperData("bypass")
+        val samples = listOf(
+            batch(0, 0, 0, 0), batch(50, 20, 10, 30), batch(0, 0, 15, 40), batch(0, 0, 0, 0),
+        ).iterator()
+        val updater = TrafficUpdater(listOf(proxy, direct)) { samples.next() }
+        val cadence = TrafficCadence(1000L)
+        for (time in 0L..3000L step 1000L) {
+            assertEquals(time == 0L, cadence.tick(time, true, false, true, false) { false }.full)
+            updater.updateAll(time)
+            if (time == 2000L) {
+                assertEquals(0L, proxy.txRate + proxy.rxRate)
+                assertEquals(55L, direct.txRate + direct.rxRate)
+            }
+        }
+        assertFalse(samples.hasNext())
+        assertEquals(0L, direct.txRate + direct.rxRate)
+        assertEquals(70L, proxy.tx + proxy.rx)
+        assertEquals(95L, direct.tx + direct.rx)
+    }
+
+    @Test
     fun switchDoesNotCreditOldNodeAndZeroIntervalKeepsBytes() {
         val old = TrafficLooperData("proxy")
         val next = TrafficLooperData("idle", ignore = true)

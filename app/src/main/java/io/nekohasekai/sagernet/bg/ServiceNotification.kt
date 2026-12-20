@@ -88,7 +88,7 @@ class ServiceNotification(
         }
     }
 
-    var listenPostSpeed = true
+    @Volatile var listenPostSpeed = true
 
     private val connectStartTime = System.currentTimeMillis()
     private var lastStats: SpeedDisplayData = SpeedDisplayData()
@@ -682,6 +682,10 @@ class ServiceNotification(
             Intent.ACTION_SCREEN_ON -> {
                 lastStandardSpeed = null
                 listenPostSpeed = true
+                // Signal after enabling delivery, even on two screen wakes within five seconds.
+                if (service.data.state.started && !service.data.isSmartStopped) {
+                    service.data.proxy?.looper?.triggerWakeup()
+                }
                 if (DataStore.liveUpdateEnabled &&
                     LiveUpdateFormatter.requiresEgressProbe(LiveUpdateFormatter.getTemplates()) &&
                     (currentEgressIp.isNullOrEmpty() || currentEgressCountry.isNullOrEmpty())

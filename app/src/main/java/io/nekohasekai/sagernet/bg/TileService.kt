@@ -133,8 +133,18 @@ class TileService : BaseTileService(), SagerConnection.Callback {
 
     @Suppress("DEPRECATION")
     private fun toggle() {
-        // Use the public collapse API. A single, explicit activity handles the action after unlock.
-        if (Build.VERSION.SDK_INT >= 34) {
+        if (!DataStore.collapseTilePanel) {
+            ServiceToggleActivity.toggle(this) { intent ->
+                // System consent and restricted background starts need a visible activity.
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startActivityAndCollapse(PendingIntent.getActivity(
+                        this, 1004, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    ))
+                } else {
+                    startActivityAndCollapse(intent)
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(ServiceToggleActivity.pendingIntent(this))
         } else {
             startActivityAndCollapse(ServiceToggleActivity.intentFor(this))
@@ -195,23 +205,35 @@ class ServiceToggleActivity : Activity() {
         }
 
         // Both entry points run on the main thread of :bg, including legacy widget broadcasts.
-        fun toggle(context: Context, fromWidget: Boolean = false) {
+        fun toggle(
+            context: Context,
+            fromWidget: Boolean = false,
+            launchRequest: (Intent) -> Unit = { context.startActivity(it) },
+        ) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastToggle < 500L) return
             lastToggle = now
             if (fromWidget) runCatching { widgetFeedback(context) }
             val state = DataStore.liveServiceState
+            fun requestStart() = launchRequest(
+                Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             when {
                 state == BaseService.State.Stopping -> SagerNet.stopService()
                 state.started -> SagerNet.stopService()
                 DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(context) != null -> {
                     if (state == BaseService.State.Suspended) SagerNet.stopService()
-                    context.startActivity(
-                        Intent(context, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
+                    requestStart()
                 }
                 state == BaseService.State.Suspended -> SagerNet.smartResume()
-                else -> SagerNet.startService()
+                else -> try {
+                    SagerNet.startService()
+                } catch (e: IllegalStateException) {
+                    // Some systems do not grant a tile a foreground-service start exemption.
+                    // The activity retries only the requested start, never a second toggle.
+                    if (context !is TileService) throw e
+                    requestStart()
+                }
             }
         }
     }

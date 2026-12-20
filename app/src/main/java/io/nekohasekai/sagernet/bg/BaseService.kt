@@ -74,15 +74,15 @@ class BaseService {
         private var lastWake = 0L
         private var resetPending = false
 
-        private fun handleWake(longSleep: Boolean) {
+        private fun handleWake(longSleep: Boolean, screenOn: Boolean = false) {
             if (!state.connected || manualStopRequested || isSmartStopped) return
             val now = android.os.SystemClock.elapsedRealtime()
             if (lastWake == 0L || now - lastWake >= 5_000L) {
                 lastWake = now
                 if (longSleep) proxy?.box?.wake()
                 DefaultNetworkListener.refreshAfterWake()
-                proxy?.looper?.triggerWakeup()
-                runOnDefaultDispatcher { proxy?.looper?.postLastSnapshotSpeed() }
+                // SCREEN_ON is signalled by ServiceNotification after it resumes delivery.
+                if (!screenOn) proxy?.looper?.triggerWakeup()
             }
             if (resetPending) {
                 resetPending = false
@@ -184,7 +184,10 @@ class BaseService {
                         0L
                     }
                     lastScreenOffTime = 0L
-                    handleWake(longSleep = elapsedSinceOff >= 30_000L)
+                    handleWake(
+                        longSleep = elapsedSinceOff >= 30_000L,
+                        screenOn = intent.action == Intent.ACTION_SCREEN_ON,
+                    )
                 }
 
                 Action.CLOSE -> service.stopRunner()

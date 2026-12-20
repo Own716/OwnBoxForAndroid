@@ -76,6 +76,7 @@ class SagerNet : Application(),
                 noBackupFilesDir.listFiles { file -> file.name.startsWith("urltest_") }
                     ?.forEach { it.delete() }
             }
+            DataStore.initTilePanelPreference()
             Seq.setContext(this)
             // Write performance mode flag and adaptive Go memory limit so Go's InitCore
             // can apply device-appropriate GC/SoftMemoryLimit settings across Android 9..17+.

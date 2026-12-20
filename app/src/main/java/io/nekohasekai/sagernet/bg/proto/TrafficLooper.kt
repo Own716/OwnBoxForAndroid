@@ -34,19 +34,12 @@ class TrafficLooper
     private val baseDelayMs = DataStore.speedInterval.toLong()
     val recordHistory = baseDelayMs > 0 && DataStore.trafficHistoryEnabled
     private var job: Job? = null
-    private var lastSpeedSnapshot: SpeedDisplayData? = null
     private val wakeupSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     fun triggerWakeup() {
         wakeupSignal.trySend(Unit)
     }
 
-    suspend fun postLastSnapshotSpeed() {
-        val speed = lastSpeedSnapshot ?: return
-        data.notification?.apply {
-            if (listenPostSpeed) postNotificationSpeedUpdate(speed)
-        }
-    }
     private val idMap = mutableMapOf<Long, TrafficUpdater.TrafficLooperData>() // id to 1 data
     private val stateMutex = Mutex()
     private var trafficUpdater: TrafficUpdater? = null
@@ -311,6 +304,9 @@ class TrafficLooper
         var lastAppDrainMs = 0L
         val memberParentName = HashMap<Long, String>()
         val balancerMemberIds = HashSet<Long>()
+        val cadence = TrafficCadence(baseDelayMs)
+        var woke = false
+        var lastSpeedSnapshot: SpeedDisplayData? = null
 
         while (currentCoroutineContext().isActive) {
             val isForegroundUI = data.binder.callbackIdMap.containsValue(
@@ -330,6 +326,13 @@ class TrafficLooper
                 continue
             }
 
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val tick = cadence.tick(
+                startedAt, isInteractive, isForegroundUI,
+                data.notification?.listenPostSpeed == true &&
+                    data.state.started && !data.isSmartStopped,
+                woke,
+            ) { DataStore.performancePriorityMode }
             val snapshot = withStateLock {
                 val currentConfig = proxy.safeConfig ?: return@withStateLock null
                 val balancerMemberMap = currentConfig.balancerMemberMap
@@ -449,12 +452,13 @@ class TrafficLooper
                 }
 
                 val now = android.os.SystemClock.elapsedRealtime()
-                // Throttle only idle chart points. Accounting still includes short-lived connections.
-                val countConnections = LiveStatsRecorder.sampling.shouldSample(
+                // Keep connection scans, chart samples and disk writes on the original cadence.
+                // Apply byte deltas in memory on every tick so a stop or switch loses nothing.
+                val countConnections = tick.full && LiveStatsRecorder.sampling.shouldSample(
                     now, mainRxRate > 0 || mainTxRate > 0 || itemBypass.rxRate > 0 || itemBypass.txRate > 0,
                     isForegroundUI,
                 )
-                val activeCount = if (recordHistory || countConnections) {
+                val activeCount = if (tick.full && (recordHistory || countConnections)) {
                     runCatching { proxy.box.sampleConnections(recordHistory, countConnections) }.getOrDefault(-1)
                 } else -1
                 if (countConnections) LiveStatsRecorder.record(
@@ -483,7 +487,7 @@ class TrafficLooper
 
                     val balancerParentIds = balancerMemberMap.keys
                     idMap.forEach { (id, item) ->
-                        if (id > 0L) {
+                        if (id > 0L && (tick.full || item.hasTrafficDelta)) {
                             val curRx = (item.rx - item.rxBase).coerceAtLeast(0L)
                             val curTx = (item.tx - item.txBase).coerceAtLeast(0L)
                             val targetRx: Long
@@ -528,7 +532,7 @@ class TrafficLooper
                         }
                     }
 
-                    if (now - lastAppDrainMs >= 5_000L) {
+                    if (tick.full && now - lastAppDrainMs >= 5_000L) {
                         lastAppDrainMs = now
                         runCatching {
                             proxy.box.drainAppTrafficDeltaJSON(false)
@@ -536,10 +540,10 @@ class TrafficLooper
                             TrafficStatsRecorder.recordAppDeltasJson(json)
                         }
                     }
-                    TrafficStatsRecorder.flushToDb(force = false)
+                    if (tick.full) TrafficStatsRecorder.flushToDb(force = false)
                 }
 
-                if (now - lastFlushTime >= 10_000L) {
+                if (tick.full && now - lastFlushTime >= 10_000L) {
                     persistChangedProfiles()
                     lastFlushTime = now
                 }
@@ -583,7 +587,7 @@ class TrafficLooper
                 }
                 val prevLeafId = ActiveOutboundTracker.activeLeafProfileId
                 val prevLeafName = ActiveOutboundTracker.activeLeafProfileName
-                if (ActiveOutboundTracker.checkAndUpdate(data)) {
+                if (tick.full && ActiveOutboundTracker.checkAndUpdate(data)) {
                     LandingIpManager.clearCache()
                     val leafName = ActiveOutboundTracker.getActiveLeafNodeDisplay(proxy.profile)
                         ?: proxy.profile.displayName()
@@ -607,29 +611,22 @@ class TrafficLooper
             }
             currentCoroutineContext().ensureActive()
 
+            val changed = snapshot.speed != lastSpeedSnapshot
             lastSpeedSnapshot = snapshot.speed
 
             // ServiceNotification: Only post if screen is interactive (saves CPU wakeups while screen is off)
             data.notification?.apply {
-                if (listenPostSpeed && isInteractive) {
+                if (listenPostSpeed && isInteractive && (tick.full || changed)) {
                     postNotificationSpeedUpdate(snapshot.speed)
                 }
             }
 
-            // Background low-power battery optimization:
-            // Avoid periodic forced GC which causes CPU page faults and prevents deep sleep.
-            // When screen is off, suspend polling up to 5 minutes to let SoC enter Doze/C-states;
-            // when screen turns on, triggerWakeup() wakes this coroutine immediately.
-            val highPerformance = (!isInteractive || !isForegroundUI) && DataStore.performancePriorityMode
-            val nextDelay = when {
-                !isInteractive -> if (highPerformance) 60000L else 300000L
-                isForegroundUI -> baseDelayMs
-                data.notification?.listenPostSpeed == true -> if (highPerformance) 3000L else 6000L
-                else -> if (highPerformance) 5000L else 15000L
-            }
-            withTimeoutOrNull(nextDelay) {
-                wakeupSignal.receive()
-            }
+            // Time spent sampling/rendering must not be added to every notification interval.
+            val workMs = android.os.SystemClock.elapsedRealtime() - startedAt
+            val waitMs = if (isInteractive && !isForegroundUI && tick.delayMs == baseDelayMs) {
+                (tick.delayMs - workMs).coerceAtLeast(100L)
+            } else tick.delayMs
+            woke = withTimeoutOrNull(waitMs) { wakeupSignal.receive() } != null
         }
     }
 }

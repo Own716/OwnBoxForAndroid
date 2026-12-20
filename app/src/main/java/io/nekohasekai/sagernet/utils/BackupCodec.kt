@@ -176,6 +176,7 @@ object BackupCodec {
         Key.SPEED_INTERVAL to DataStore.speedInterval.toString(),
         Key.TRAFFIC_HISTORY to DataStore.trafficHistoryEnabled,
         Key.SHOW_DIRECT_SPEED to DataStore.showDirectSpeed,
+        Key.COLLAPSE_TILE_PANEL to DataStore.collapseTilePanel,
         Key.SHOW_LANDING_IP to DataStore.showLandingIp,
     )
 }
