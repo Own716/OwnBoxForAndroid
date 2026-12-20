@@ -5,7 +5,6 @@ import (
 	"libcore/device"
 	"os"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -66,9 +65,16 @@ func NekoLogClear() {
 	platformLog.Truncate()
 }
 
+var trimInProgress atomic.Bool
+
 func ForceGc() {
+	// FreeOSMemory already runs a full GC. Coalesce overlapping trim requests
+	// from Android and test instances without changing the runtime limits.
+	if !trimInProgress.CompareAndSwap(false, true) {
+		return
+	}
 	go func() {
-		runtime.GC()
+		defer trimInProgress.Store(false)
 		debug.FreeOSMemory()
 	}()
 }

@@ -113,6 +113,9 @@ object ContributorRepository {
 
     private val memoryCache = object : LruCache<String, Bitmap>(64) {}
 
+    // Drop only cache references. Views may still be drawing these bitmaps.
+    internal fun trimAvatarCache() = memoryCache.evictAll()
+
     private fun cacheRoot(context: Context): File =
         File(context.cacheDir, "contributors").apply { mkdirs() }
 

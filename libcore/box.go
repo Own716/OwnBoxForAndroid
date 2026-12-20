@@ -507,7 +507,8 @@ type BoxInstance struct {
 	appPending   map[appTrafficKey]*appTrafficDeltaItem
 
 	toolboxTrafficMu     sync.Mutex
-	toolboxConnSeen      map[uuid.UUID]toolboxConnMark
+	toolboxConnSeen      map[uuid.UUID]appConnTrafficMark
+	toolboxSample        uint64
 	toolboxHostPending   map[string]*toolboxTrafficCounter
 	toolboxRulePending   map[string]*toolboxTrafficCounter
 	toolboxHourlyPending map[int]*toolboxTrafficCounter
@@ -860,12 +861,9 @@ func (b *BoxInstance) Close() (err error) {
 	}
 	if b.isURLTest {
 		now := time.Now().UnixMilli()
-		if now-lastUrlTestGc.Load() > 2000 {
-			lastUrlTestGc.Store(now)
-			go func() {
-				runtime.GC()
-				debug.FreeOSMemory()
-			}()
+		last := lastUrlTestGc.Load()
+		if now-last > 2000 && lastUrlTestGc.CompareAndSwap(last, now) {
+			ForceGc()
 		}
 	}
 	return err
@@ -1434,25 +1432,41 @@ func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
 	if b == nil || b.trafficManager == nil || (!history && !countActive) {
 		return -1
 	}
-	if history {
-		b.appTrafficMu.Lock()
-		defer b.appTrafficMu.Unlock()
-	}
-	conns := b.trafficManager.Connections()
-	var count int32 = -1
-	if countActive {
-		count = 0
-	}
 	if !history {
-		for _, m := range conns {
+		var count int32
+		for _, m := range b.trafficManager.Connections() {
 			if m != nil && m.OutboundType != constant.TypeDNS {
 				count++
 			}
 		}
 		return count
 	}
-	closedConns := b.trafficManager.ClosedConnections()
+	b.appTrafficMu.Lock()
+	defer b.appTrafficMu.Unlock()
+	return b.sampleAppTrafficLocked(b.trafficManager.Connections(), b.trafficManager.ClosedConnections(), countActive)
+}
 
+// SampleTrafficReport collects both reports from one snapshot. The periodic
+// sampler only needs app totals and does not do host or rule lookups.
+func (b *BoxInstance) SampleTrafficReport() {
+	if b == nil || b.trafficManager == nil {
+		return
+	}
+	b.toolboxTrafficMu.Lock()
+	defer b.toolboxTrafficMu.Unlock()
+	b.appTrafficMu.Lock()
+	defer b.appTrafficMu.Unlock()
+	conns := b.trafficManager.Connections()
+	closed := b.trafficManager.ClosedConnections()
+	b.sampleAppTrafficLocked(conns, closed, false)
+	b.collectToolboxTrafficDeltasLocked(time.Now(), conns, closed)
+}
+
+func (b *BoxInstance) sampleAppTrafficLocked(conns, closedConns []*trafficcontrol.TrackerMetadata, countActive bool) int32 {
+	var count int32 = -1
+	if countActive {
+		count = 0
+	}
 	if b.appConnSeen == nil {
 		b.appConnSeen = make(map[uuid.UUID]appConnTrafficMark)
 	}

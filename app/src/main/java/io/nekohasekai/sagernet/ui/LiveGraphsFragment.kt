@@ -152,7 +152,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         )
     }
 
-    private lateinit var binding: LayoutLiveGraphsBinding
+    private var viewBinding: LayoutLiveGraphsBinding? = null
+    private val binding get() = checkNotNull(viewBinding)
     private lateinit var rateAxis: LiveChartView.Axis
     private val percentAxis = LiveChartView.percentAxis()
     private lateinit var bytesAxis: LiveChartView.Axis
@@ -174,6 +175,10 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private var proxyColor = 0
     private var directColor = 0
     private var statsTickCounter = 0
+    private var lastPeriod: StatsPeriod? = null
+    private var lastDimension: StatsDimension? = null
+    private var lastStatsDay = ""
+    private var statsRequest = 0L
 
     private val appCache = LruCache<String, AppVisual>(128)
     private var lastLoadedStats = LoadedStats(TrafficStatsDb.TrafficSummary(), emptyList(), emptyList())
@@ -189,7 +194,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding = LayoutLiveGraphsBinding.bind(view)
+        viewBinding = LayoutLiveGraphsBinding.bind(view)
         toolbar.setTitle(R.string.menu_traffic_charts)
         toolbar.inflateMenu(R.menu.live_graphs_menu)
         toolbar.menu.findItem(R.id.action_resume_history)?.isVisible =
@@ -324,8 +329,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 statsTickCounter = STATS_REFRESH_TICKS
                 while (true) {
-                    pull()
-                    render()
+                    val pointsChanged = pull()
+                    render(pointsChanged)
                     statsTickCounter++
                     if (statsTickCounter >= STATS_REFRESH_TICKS) {
                         statsTickCounter = 0
@@ -335,6 +340,26 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Keep the visible rows and scroll position, discard spare views from
+        // an earlier expansion. Row click listeners also hold their icons.
+        while (rowPool.lastOrNull()?.root?.isVisible == false) {
+            binding.statsTableRows.removeView(rowPool.removeAt(rowPool.lastIndex).root)
+        }
+        appCache.trimToSize(32)
+    }
+
+    override fun onDestroyView() {
+        appCache.evictAll()
+        rowPool.clear()
+        legend.clear()
+        lastLoadedStats = LoadedStats(TrafficStatsDb.TrafficSummary(), emptyList(), emptyList())
+        lastDimension = null
+        viewBinding = null
+        super.onDestroyView()
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
@@ -427,6 +452,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 else -> StatsPeriod.TODAY
             }
             if (nextPeriod != statsPeriod) {
+                lastPeriod = null
                 statsPeriod = nextPeriod
                 showPeriod(checkedId)
                 DataStore.trafficStatsPeriod = nextPeriod.ordinal
@@ -451,6 +477,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 else -> StatsDimension.DAILY
             }
             if (nextDim != statsDimension) {
+                lastDimension = null
                 statsDimension = nextDim
                 DataStore.trafficStatsDimension = nextDim.ordinal
                 statsExpanded = false
@@ -560,6 +587,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     }
 
     private suspend fun refreshStatsTable(forceFlush: Boolean) {
+        val request = ++statsRequest
         val period = statsPeriod
         val dimension = statsDimension
         val service = (activity as? MainActivity)?.connection?.service
@@ -573,8 +601,13 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
             stats to pss
         }
-        if (!isAdded) return
+        if (!isAdded || request != statsRequest || period != statsPeriod || dimension != statsDimension) return
         bgProcessPssBytes = pssBytes
+        val today = TrafficStatsDb.formatDay()
+        if (period == lastPeriod && dimension == lastDimension && today == lastStatsDay && loaded == lastLoadedStats) return
+        lastPeriod = period
+        lastDimension = dimension
+        lastStatsDay = today
         lastLoadedStats = loaded
         renderStatsSummary(loaded.summary)
         renderTrendChart(loaded.trendBars)
@@ -1062,6 +1095,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 rowBinding.statIcon.isVisible = true
                 rowBinding.statIcon.setImageDrawable(item.icon)
             } else {
+                rowBinding.statIcon.setImageDrawable(null)
                 rowBinding.statIcon.isVisible = false
             }
             rowBinding.statTitle.text = item.title
@@ -1384,8 +1418,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
     }
 
-    private suspend fun pull() {
-        val service = (activity as? MainActivity)?.connection?.service ?: return
+    private suspend fun pull(): Boolean {
+        val service = (activity as? MainActivity)?.connection?.service ?: return false
         val session = LiveHistory.session
         val serial = LiveHistory.serial
         val batch = withContext(Dispatchers.IO) {
@@ -1397,25 +1431,23 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 Logs.w(e)
                 null
             }
-        } ?: return
-        LiveHistory.merge(batch)
+        } ?: return false
+        return LiveHistory.merge(batch)
     }
 
-    private fun render() {
+    private fun render(pointsChanged: Boolean = true) {
         val running = DataStore.serviceState == BaseService.State.Connected
         val markers = LiveHistory.markers
-        for (chart in charts) {
-            chart.running = running
-            chart.markers = markers
-            chart.invalidate()
-        }
+        val now = SystemClock.elapsedRealtime()
+        val views = charts
+        for (chart in views) chart.updateSnapshot(running, markers, now, pointsChanged)
         val series = LiveHistory.series
-        val last = if (series.size > 0 && SystemClock.elapsedRealtime() - series.latestTime <= STALE_MS) {
+        val last = if (series.size > 0 && now - series.latestTime <= STALE_MS) {
             series.size - 1
         } else {
             -1
         }
-        val scrubbing = charts.any { it.isScrubActive }
+        val scrubbing = views.any { it.isScrubActive }
         fun valueOf(chart: LiveChartView, field: Int): Float {
             return if (scrubbing) {
                 chart.scrubbedValueForField(field)
@@ -1427,7 +1459,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         fun show(view: TextView, chart: LiveChartView, field: Int, axis: LiveChartView.Axis) {
             val v = valueOf(chart, field)
-            view.text = if (v.isNaN()) "—" else axis.format(v.toDouble())
+            val text = if (v.isNaN()) "—" else axis.format(v.toDouble())
+            if (view.text != text) view.text = text
         }
         for (item in legend) {
             show(item.binding.liveLegendDown, binding.liveTrafficChart, item.row.fields[0], rateAxis)
@@ -1435,7 +1468,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         show(binding.liveCpuValue, binding.liveCpuChart, LiveStatsBatch.CPU, percentAxis)
         val ramVal = valueOf(binding.liveRamChart, LiveStatsBatch.MEMORY)
-        binding.liveRamValue.text = if (ramVal.isNaN()) {
+        val ramText = if (ramVal.isNaN()) {
             "—"
         } else {
             val coreStr = bytesAxis.format(ramVal.toDouble())
@@ -1449,6 +1482,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 coreStr
             }
         }
+        if (binding.liveRamValue.text != ramText) binding.liveRamValue.text = ramText
         show(binding.liveConnectionsValue, binding.liveConnectionsChart, LiveStatsBatch.CONNECTIONS, countAxis)
     }
 }
@@ -1467,8 +1501,9 @@ private object LiveHistory {
 
     private var clearedAt = 0L
 
-    fun merge(batch: LiveStatsBatch) {
-        if (batch.session != session) {
+    fun merge(batch: LiveStatsBatch): Boolean {
+        val newSession = batch.session != session
+        if (newSession) {
             series.clear()
             session = batch.session
             clearedAt = 0L
@@ -1477,15 +1512,31 @@ private object LiveHistory {
         for (i in batch.times.indices) {
             series.push(batch.times[i], batch.values, i * LiveStatsBatch.FIELDS)
         }
-        markers = batch.markerTimes.indices
-            .filter { batch.markerTimes[it] > clearedAt }
-            .map {
-                LiveChartView.Marker(
-                    batch.markerTimes[it],
-                    batch.markerKinds[it],
-                    batch.markerTexts.getOrElse(it) { "" },
-                )
+        // Markers can change between two samples, including in-place renames.
+        var matched = 0
+        for (i in batch.markerTimes.indices) {
+            val time = batch.markerTimes[i]
+            if (time <= clearedAt) continue
+            val old = markers.getOrNull(matched)
+            if (old == null || old.t != time || old.kind != batch.markerKinds[i] ||
+                old.text != batch.markerTexts.getOrElse(i) { "" }
+            ) {
+                matched = -1
+                break
             }
+            matched++
+        }
+        if (matched != markers.size) {
+            markers = buildList {
+                for (i in batch.markerTimes.indices) {
+                    val time = batch.markerTimes[i]
+                    if (time > clearedAt) {
+                        add(LiveChartView.Marker(time, batch.markerKinds[i], batch.markerTexts.getOrElse(i) { "" }))
+                    }
+                }
+            }
+        }
+        return newSession || batch.times.isNotEmpty()
     }
 
     fun clear() {

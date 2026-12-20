@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.Formatter
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -58,7 +59,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Proxy
 import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
@@ -166,7 +166,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     private lateinit var tvEmpty: TextView
 
     private val adapter = ConnectionsAdapter()
-    private val appInfoCache = ConcurrentHashMap<String, Pair<String, Drawable?>>()
+    private val appInfoCache = LruCache<String, Pair<String, Drawable?>>(128)
 
     @Volatile
     private var prevTrafficSnapshot: Map<String, Triple<Long, Long, Long>> = emptyMap()
@@ -326,7 +326,15 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         stopPolling()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Keep displayed rows (including a paused snapshot), release unused icons.
+        appInfoCache.trimToSize(32)
+    }
+
     override fun onDestroyView() {
+        appInfoCache.evictAll()
+        recyclerConnections.adapter = null
         runCatching { openDetailDialog?.dismiss() }
         openDetailDialog = null
         openDetailId = null
@@ -551,7 +559,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         val icon = runCatching {
             pm.getApplicationIcon(pkg)
         }.getOrNull()
-        appInfoCache[pkg] = label to icon
+        appInfoCache.put(pkg, label to icon)
         return Triple(label, pkg, icon)
     }
 

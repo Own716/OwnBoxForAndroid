@@ -20,6 +20,7 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomappbar.BottomAppBar
 import io.nekohasekai.sagernet.R
@@ -540,6 +541,12 @@ class StatsBar @JvmOverloads constructor(
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        displayedTx = Long.MIN_VALUE
+        displayedRx = Long.MIN_VALUE
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         initViews()
@@ -807,6 +814,7 @@ class StatsBar @JvmOverloads constructor(
     private var lastMeasureTime: Long = 0L
     private var lastSilentTestStartTime: Long = 0L
     private var lastSilentTestFailTime: Long = 0L
+    private var deferredLatencyCheck = false
     private var isTestingRealLatency = false
     private var activeLatencyJob: Job? = null
     private var latencyTestSeq: Int = 0
@@ -817,6 +825,7 @@ class StatsBar @JvmOverloads constructor(
     }
 
     private fun resetLatencyState() {
+        deferredLatencyCheck = false
         lastMeasuredLatency = -1
         lastMeasureTime = 0L
         lastSilentTestStartTime = 0L
@@ -941,7 +950,7 @@ class StatsBar @JvmOverloads constructor(
                 if (DataStore.showLandingIp && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
                     refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
-                if (lastMeasuredLatency <= 0) {
+                if (deferredLatencyCheck || lastMeasuredLatency <= 0) {
                     testConnection(silent = true)
                 }
             }
@@ -1094,9 +1103,15 @@ class StatsBar @JvmOverloads constructor(
         }
     }
 
+    private var displayedTx = Long.MIN_VALUE
+    private var displayedRx = Long.MIN_VALUE
+
     @SuppressLint("SetTextI18n")
     fun updateSpeed(txRate: Long, rxRate: Long) {
         runOnUi {
+            if (displayedTx == txRate && displayedRx == rxRate) return@runOnUi
+            displayedTx = txRate
+            displayedRx = rxRate
             val txFormatted = context.getString(
                 R.string.speed, Formatter.formatFileSize(context, txRate)
             )
@@ -1122,6 +1137,13 @@ class StatsBar @JvmOverloads constructor(
 
             // 自动静默检测时避免并发重复请求与失败风暴；用户主动点击（silent = false）时总是立即重测并显示“正在测试…”
             if (silent) {
+                // Only the status bar consumes this check. MainActivity refreshes
+                // it on resume. User requests and service probes are independent.
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    deferredLatencyCheck = true
+                    return@runOnUi
+                }
+                deferredLatencyCheck = false
                 if (isTestingRealLatency) {
                     return@runOnUi
                 }
@@ -1133,6 +1155,7 @@ class StatsBar @JvmOverloads constructor(
                 }
                 lastSilentTestStartTime = now
             } else {
+                deferredLatencyCheck = false
                 lastSilentTestFailTime = 0L
                 activeLatencyJob?.cancel()
             }

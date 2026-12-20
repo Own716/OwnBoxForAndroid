@@ -98,8 +98,6 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     )
 
     companion object {
-        /** A newer point than this is the current one: the window ends at it rather than now. */
-        private const val FRESH_MS = 3500L
         private const val MAX_GRID_LINES = 24
         private const val CARD_ROW = 0
         private const val CARD_TOTAL = 1
@@ -409,6 +407,16 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     var data: LiveSeries? = null
     var markers: List<Marker> = emptyList()
 
+    internal fun updateSnapshot(connected: Boolean, events: List<Marker>, now: Long, pointsChanged: Boolean) {
+        val changed = pointsChanged || running != connected || markers !== events
+        running = connected
+        markers = events
+        val latest = data?.latestTime ?: 0L
+        // Once a point goes stale the time axis keeps moving until the last
+        // point leaves this window. Scale animation schedules its own frames.
+        if (changed || isScrubActive || needsLiveChartTick(latest, now, viewEnd, windowMs)) invalidate()
+    }
+
     /** The core runs now: an open stopped stretch ends at the window's end only while it does not. */
     var running = false
     var windowMs = 120_000L
@@ -672,7 +680,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
         wallOffset = System.currentTimeMillis() - now
         val series = data
         val latest = if (series != null && series.size > 0) series.latestTime else 0L
-        viewEnd = if (latest > 0L && now - latest <= FRESH_MS) latest else now
+        viewEnd = liveWindowEnd(latest, now)
         viewSpan = max(1L, windowMs)
         viewStart = viewEnd - viewSpan
         for (j in 0 until ns) {

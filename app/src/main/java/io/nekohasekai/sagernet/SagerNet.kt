@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.isPreview
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.about.ContributorRepository
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
@@ -179,12 +180,15 @@ class SagerNet : Application(),
 
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && isMainProcess) {
             cleanWebview()
-            System.gc()
+            ContributorRepository.trimAvatarCache()
+            // The UI being hidden is not a memory pressure signal. Avoid
+            // forcing two heaps to collect every time the user changes apps.
+            if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             PackageCache.clearLabelCache()
         }
-        // In balanced mode, aggressively return unused Go heap on any trim notification.
+        // Keep the existing native trim policy for memory pressure.
         // In high-performance mode, still compact Go heap when backgrounded/pressured
         // (e.g. Android 17 MemoryLimiter:AnonSwap) so the OS does not kill the tunnel.
         if (!DataStore.performancePriorityMode || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {

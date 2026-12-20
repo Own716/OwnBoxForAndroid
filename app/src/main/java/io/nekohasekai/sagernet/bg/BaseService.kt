@@ -626,10 +626,11 @@ class BaseService {
             val proxy = currentData.proxy ?: return
             if (proxy.looper?.recordHistory != true) return
             proxy.box.let { box ->
-                runCatching { box.drainAppTrafficDeltaJSON(true) }.getOrNull()?.let { json ->
+                runCatching { box.sampleTrafficReport() }.onFailure { Logs.w(it) }
+                runCatching { box.drainAppTrafficDeltaJSON(false) }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
-                runCatching { box.consumeToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
+                runCatching { box.drainToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordToolboxDeltasJson(json)
                 }
             }
