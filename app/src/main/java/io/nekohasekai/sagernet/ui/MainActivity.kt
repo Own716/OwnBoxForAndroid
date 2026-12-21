@@ -38,6 +38,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
 import kotlinx.coroutines.CompletableDeferred
@@ -109,12 +110,39 @@ class MainActivity : ThemedActivity(),
     private lateinit var drawerAboutButton: View
     private lateinit var drawerMenuItems: LinearLayout
     private lateinit var drawerMenuScroll: ScrollView
+    private lateinit var drawerColors: DrawerColors
     private var currentMainFragment: ToolbarFragment? = null
     private var lastFabClickElapsedMs = 0L
     private var stateSyncJob: Job? = null
     private var mainControlsVisible: Boolean = true
     private var isMainResumed: Boolean = false
     private var pendingReloadSnackbar: Boolean = false
+
+    private val configurationReturn = ConfigurationReturn(
+        drawerVisible = { binding.drawerLayout.isDrawerVisible(GravityCompat.START) },
+        canNavigate = {
+            isMainResumed && !isFinishing && !isDestroyed && !supportFragmentManager.isStateSaved
+        },
+        navigate = {
+            if (!isCurrentFragment(R.id.nav_configuration)) displayFragmentWithId(R.id.nav_configuration)
+        },
+    )
+
+    private fun requestConfiguration() {
+        configurationReturn.request { binding.drawerLayout.closeDrawers() }
+    }
+
+    private fun scheduleConfigurationReturn() {
+        if (!configurationReturn.pending) return
+        binding.drawerLayout.removeCallbacks(configurationReturn)
+        binding.drawerLayout.post(configurationReturn)
+    }
+
+    private fun cancelConfigurationReturn() {
+        if (!configurationReturn.pending) return
+        configurationReturn.cancel()
+        binding.drawerLayout.removeCallbacks(configurationReturn)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -224,7 +252,7 @@ class MainActivity : ThemedActivity(),
         navigation.setNavigationItemSelectedListener(this)
         rebuildDrawerItems()
         var drawerCascadeArmed = true
-        binding.drawerLayout.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
+        binding.drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
                 if (slideOffset <= 0.01f) {
                     drawerCascadeArmed = true
@@ -269,10 +297,26 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onDrawerOpened(drawerView: View) {
+                cancelConfigurationReturn()
                 updateProxyModeCard()
+            }
+
+            override fun onDrawerClosed(drawerView: View) {
+                scheduleConfigurationReturn()
+            }
+
+            override fun onDrawerStateChanged(newState: Int) {
+                // Closing a partially opened drawer may only deliver STATE_IDLE.
+                if (newState != DrawerLayout.STATE_IDLE || !configurationReturn.pending) return
+                if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
+                    cancelConfigurationReturn()
+                } else {
+                    scheduleConfigurationReturn()
+                }
             }
         })
         drawerSettingsButton.setOnClickListener {
+            cancelConfigurationReturn()
             if (isCurrentFragment(R.id.nav_settings)) {
                 binding.drawerLayout.closeDrawers()
             } else {
@@ -280,6 +324,7 @@ class MainActivity : ThemedActivity(),
             }
         }
         drawerAboutButton.setOnClickListener {
+            cancelConfigurationReturn()
             if (isCurrentFragment(R.id.nav_about)) {
                 binding.drawerLayout.closeDrawers()
             } else {
@@ -327,7 +372,8 @@ class MainActivity : ThemedActivity(),
             currentNavigationItem?.let { setCheckedItem(it) }
         }
         onBackPressedDispatcher.addCallback {
-            if (binding.drawerLayout.isDrawerOpen(GravityCompat.START) || binding.drawerLayout.isOpen) {
+            if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
+                cancelConfigurationReturn()
                 binding.drawerLayout.closeDrawers()
                 return@addCallback
             }
@@ -346,7 +392,7 @@ class MainActivity : ThemedActivity(),
             if (fragment is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
-                displayFragmentWithId(R.id.nav_configuration)
+                requestConfiguration()
             }
         }
 
@@ -454,7 +500,6 @@ class MainActivity : ThemedActivity(),
         binding.stats.refreshDisplay()
         applyBottomBarLayoutStyle()
         refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
-        updateProxyModeCard()
         resyncServiceStateAsync()
         syncSnackbarAnchorPosition()
         flushPendingReloadSnackbarIfNeeded()
@@ -557,6 +602,7 @@ class MainActivity : ThemedActivity(),
 
     override fun onPostResume() {
         super.onPostResume()
+        scheduleConfigurationReturn()
         val restoredFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         if (restoredFragment != null && restoredFragment !== currentMainFragment) {
@@ -593,6 +639,7 @@ class MainActivity : ThemedActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        cancelConfigurationReturn()
 
         val uri = intent.data ?: return
 
@@ -794,11 +841,11 @@ class MainActivity : ThemedActivity(),
                 if (item.hasSubMenu()) {
                     item.subMenu?.let { uncheckAll(it) }
                 }
-                item.isChecked = false
+                if (item.isChecked && item.itemId != id) item.isChecked = false
             }
         }
         uncheckAll(menu)
-        menu.findItem(id)?.isChecked = true
+        menu.findItem(id)?.let { if (!it.isChecked) it.isChecked = true }
         updateDrawerItemSelection(id)
         drawerSettingsButton.isSelected = id == R.id.nav_settings
         drawerAboutButton.isSelected = id == R.id.nav_about
@@ -830,6 +877,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun rebuildDrawerItems() {
+        drawerColors = readDrawerColors()
         drawerMenuItems.removeAllViews()
         val drawerFactor = UiScaleManager.drawerFactor()
         val rowHeight = (dp(45) * drawerFactor).toInt().coerceIn(dp(36), dp(64))
@@ -858,6 +906,7 @@ class MainActivity : ThemedActivity(),
                 isClickable = true
                 isFocusable = true
                 tag = item.itemId
+                isSelected = item.isChecked
                 contentDescription = item.title
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
@@ -870,7 +919,7 @@ class MainActivity : ThemedActivity(),
                 bottomMargin = dp(5)
             }
             row.background = drawerRowBackground(selected = item.isChecked)
-            val contentColor = resolveDrawerItemContentColor(selected = item.isChecked)
+            val contentColor = drawerColors.content(item.isChecked)
 
             val icon = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -900,14 +949,41 @@ class MainActivity : ThemedActivity(),
         drawerMenuItems.post { drawerMenuScroll.requestLayout() }
     }
 
-    private fun resolveDrawerItemContentColor(selected: Boolean): Int {
-        val isBlack = Theme.isBlackTheme(this)
-        val isNight = Theme.usingNightMode(this)
-        return when {
-            isBlack -> if (selected) Color.WHITE else Color.parseColor("#A1A1AA")
-            isNight -> if (selected) Color.parseColor("#E2E8F0") else Color.parseColor("#94A3B8")
+    private data class DrawerColors(
+        val normal: Int,
+        val selected: Int,
+        val selectedFill: Int,
+        val ripple: Int,
+    ) {
+        fun content(checked: Boolean) = if (checked) selected else normal
+    }
+
+    // Rebuild on resume/theme changes. Switching pages must not read Room per row.
+    private fun readDrawerColors(): DrawerColors {
+        val night = Theme.usingNightMode(this)
+        val themeId = Theme.resolveEffectiveThemeId(DataStore.appTheme, night)
+        val black = themeId == Theme.BLACK
+        val normal = when {
+            black -> Color.parseColor("#A1A1AA")
+            night -> Color.parseColor("#94A3B8")
             else -> Color.parseColor("#475569")
         }
+        val selected = when {
+            black -> Color.WHITE
+            night -> Color.parseColor("#E2E8F0")
+            else -> normal
+        }
+        val fill = when (themeId) {
+            Theme.BLACK -> Color.parseColor("#27272A")
+            Theme.WHITE, Theme.LIGHT_GRAY -> getColorAttr(R.attr.colorSurfaceVariant)
+            else -> {
+                val primary = Theme.getPrimaryColor(this)
+                if (night) ColorUtils.setAlphaComponent(primary, 48)
+                else ColorUtils.blendARGB(Color.WHITE, primary, 0.13f)
+            }
+        }
+        val ripple = ColorUtils.setAlphaComponent(getColorAttr(R.attr.colorOnSurface), 20)
+        return DrawerColors(normal, selected, fill, ripple)
     }
 
     private fun updateDrawerItemSelection(selectedId: Int) {
@@ -915,15 +991,15 @@ class MainActivity : ThemedActivity(),
             val row = drawerMenuItems.getChildAt(index) as? LinearLayout ?: continue
             val itemId = row.tag as? Int ?: continue
             val selected = itemId == selectedId
+            if (row.isSelected == selected) continue
             row.isSelected = selected
             row.background = drawerRowBackground(selected)
-            val contentColor = resolveDrawerItemContentColor(selected)
+            val contentColor = drawerColors.content(selected)
             (row.getChildAt(0) as? ImageView)?.drawable?.setTint(contentColor)
             val titleView = row.getChildAt(1) as? TextView
             titleView?.setTextColor(contentColor)
             titleView?.typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
-        updateProxyModeCard()
     }
 
     private var proxyModeCardView: View? = null
@@ -943,6 +1019,7 @@ class MainActivity : ThemedActivity(),
         btnCustomRoute.attachSmoothPress(isCompactButton = true)
 
         btnSmart.setOnClickListener {
+            cancelConfigurationReturn()
             it.playTapPop(0.88f)
             if (DataStore.smartMode && !DataStore.globalMode) {
                 DataStore.smartMode = false
@@ -958,6 +1035,7 @@ class MainActivity : ThemedActivity(),
         }
 
         btnGlobal.setOnClickListener {
+            cancelConfigurationReturn()
             it.playTapPop(0.88f)
             if (DataStore.globalMode) {
                 DataStore.globalMode = false
@@ -973,6 +1051,7 @@ class MainActivity : ThemedActivity(),
         }
 
         btnAppProxy.setOnClickListener {
+            cancelConfigurationReturn()
             startActivity(Intent(this, AppManagerActivity::class.java))
             binding.drawerLayout.closeDrawers()
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1146,31 +1225,22 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun drawerRowBackground(selected: Boolean): RippleDrawable {
-        val fillColor = if (!selected) {
-            Color.TRANSPARENT
-        } else {
-            val isBlack = Theme.isBlackTheme(this)
-            val isNight = Theme.usingNightMode(this)
-            val isMonoLight = Theme.isWhiteTheme(this) || Theme.isLightGrayTheme(this)
-            val themeColor = Theme.getPrimaryColor(this)
-            when {
-                isBlack -> Color.parseColor("#27272A")
-                isMonoLight -> getColorAttr(R.attr.colorSurfaceVariant)
-                isNight -> ColorUtils.setAlphaComponent(themeColor, 48)
-                else -> ColorUtils.blendARGB(Color.WHITE, themeColor, 0.13f)
-            }
-        }
+        val fillColor = if (selected) drawerColors.selectedFill else Color.TRANSPARENT
         val fill = GradientDrawable().apply {
             cornerRadius = dp(16).toFloat()
             setColor(fillColor)
         }
-        val ripple = ColorUtils.setAlphaComponent(getColorAttr(R.attr.colorOnSurface), 20)
-        return RippleDrawable(ColorStateList.valueOf(ripple), fill, null)
+        return RippleDrawable(ColorStateList.valueOf(drawerColors.ripple), fill, null)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.nav_configuration && !isCurrentFragment(item.itemId)) {
+            requestConfiguration()
+            return true
+        }
+        cancelConfigurationReturn()
         if (isCurrentFragment(item.itemId)) {
             binding.drawerLayout.closeDrawers()
             return true
@@ -1181,6 +1251,7 @@ class MainActivity : ThemedActivity(),
 
     @SuppressLint("CommitTransaction")
     fun displayFragment(fragment: ToolbarFragment) {
+        cancelConfigurationReturn()
         val hadPrevious = currentMainFragment != null
         currentMainFragment = fragment
         val tx = supportFragmentManager.beginTransaction()
@@ -1189,7 +1260,7 @@ class MainActivity : ThemedActivity(),
         }
         tx.replace(R.id.fragment_holder, fragment)
             .commitAllowingStateLoss()
-        binding.drawerLayout.closeDrawers()
+        if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) binding.drawerLayout.closeDrawers()
         syncMainControls(
             fragment,
             showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
@@ -1736,6 +1807,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        cancelConfigurationReturn()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)
