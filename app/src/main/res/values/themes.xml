@@ -21,6 +21,9 @@
         <item name="colorOnSurface">@color/md3_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/md3_text_secondary</item>
         <item name="colorSurfaceVariant">@color/md3_background</item>
+        <!-- Material 3 text and outlined buttons read checked colors even when hidden. -->
+        <item name="colorSecondaryContainer">?attr/colorSurfaceVariant</item>
+        <item name="colorOnSecondaryContainer">?attr/colorOnSurface</item>
         <item name="colorOutline">@color/card_stroke</item>
 
         <!-- Switch, RadioButton, CheckBox 激活色严格收敛至自定义主题主色 -->
@@ -128,6 +131,10 @@
         <item name="colorOnSurface">@color/md3_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/md3_text_secondary</item>
         <item name="colorSurfaceVariant">@color/md3_background</item>
+        <!-- Material 3 text and outlined buttons read checked colors even when hidden. -->
+        <item name="colorSecondaryContainer">?attr/colorSurfaceVariant</item>
+        <item name="colorOnSecondaryContainer">?attr/colorOnSurface</item>
+        <item name="colorOutline">@color/card_stroke</item>
         <item name="colorControlActivated">?colorPrimary</item>
         <item name="textAppearanceHeadlineLarge">?attr/textAppearanceHeadline4</item>
         <item name="textAppearanceHeadlineMedium">?attr/textAppearanceHeadline5</item>
