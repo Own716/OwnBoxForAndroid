@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_global_appearance">بازگشت به ظاهر سراسری</string>
+    <string name="group_order_save_failed">ذخیره ترتیب گره‌ها انجام نشد</string>
+</resources>

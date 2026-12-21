@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <string-array name="group_layout_entries">
+        <item>@string/layout_single_column</item>
+        <item>@string/layout_double_column</item>
+    </string-array>
+
     <string-array name="language_entries">
         <item>@string/follow_system</item>
         <item>English</item>

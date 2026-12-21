@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_global_appearance">전체 모양 설정으로 복원</string>
+    <string name="group_order_save_failed">노드 순서를 저장할 수 없습니다</string>
+</resources>

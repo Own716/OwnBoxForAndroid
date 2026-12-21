@@ -94,6 +94,7 @@ import io.nekohasekai.sagernet.bg.proto.UrlTest
 import io.nekohasekai.sagernet.bg.proto.completedSpeedTestCount
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
+import io.nekohasekai.sagernet.database.HomeGroupState
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
@@ -746,6 +747,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         return ::adapter.isInitialized && adapter === candidate
     }
 
+    private fun registerGroupPage(groupId: Long, page: GroupFragment) {
+        if (::adapter.isInitialized) adapter.groupFragments[groupId] = page
+    }
+
     fun getCurrentGroupFragment(): GroupFragment? {
         return try {
             if (!::adapter.isInitialized) return null
@@ -756,14 +761,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         } catch (e: Exception) {
             Logs.e(e)
             null
-        }
-    }
-
-    fun switchAllGroupFragmentsLayout() {
-        adapter.groupFragments.values.forEach { fragment ->
-            if (fragment.isAdded && fragment.view != null) {
-                fragment.switchLayoutMode()
-            }
         }
     }
 
@@ -819,9 +816,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             if (adapter.groupList.size > position) {
                 val group = adapter.groupList[position]
+                if (isReorderMode && reorderTarget?.proxyGroup?.id != group.id) cancelReorder()
                 adapter.selectedGroupIndex = position
                 activeLatencyTest?.scheduleSort()
                 updateToolbarMenuTitles()
+                getCurrentGroupFragment()?.checkOrderMenu()
                 if (currentSearchQuery.isNotEmpty() || (select && hideUnavailableInSelect)) {
                     getCurrentGroupFragment()?.adapter?.filter(currentSearchQuery)
                 } else if (select) {
@@ -2566,6 +2565,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         menu.findItem(R.id.action_hide_unavailable)?.isChecked = DataStore.hideUnavailableProfiles
         menu.findItem(R.id.action_show_hidden_profiles)?.isChecked = showHiddenProfiles
         updateToolbarMenuTitles()
+        getCurrentGroupFragment()?.checkOrderMenu()
         super.onPrepareOptionsMenu(menu)
     }
 
@@ -2865,6 +2865,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     var isReorderMode: Boolean = false
         private set
+    private var reorderTarget: GroupFragment? = null
 
     fun enterReorderMode() {
         if (isBatchMode) {
@@ -2889,22 +2890,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             groupPager.isUserInputEnabled = false
         }
 
-        if (currentFrag.proxyGroup.order != GroupOrder.ORIGIN) {
-            currentFrag.proxyGroup.order = GroupOrder.ORIGIN
-            runOnDefaultDispatcher {
-                val latest = SagerDatabase.groupDao.getById(currentFrag.proxyGroup.id) ?: currentFrag.proxyGroup
-                latest.order = GroupOrder.ORIGIN
-                GroupManager.updateGroup(latest)
-                onMainDispatcher {
-                    currentFrag.proxyGroup = latest
-                }
-            }
-        }
-
+        // A drag is a preview. Until Save, neither the sort mode nor any entity changes.
+        reorderTarget = currentFrag
         ad.snapshotIds = ad.configurationIdList.toList()
-        ad.snapshotOrders = ad.configurationIdList.mapNotNull { id ->
-            ad.configurationList[id]?.let { id to it.userOrder }
-        }.toMap()
         ad.isReorderMode = true
 
         currentFrag.view?.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
@@ -2928,67 +2916,48 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     fun saveReorder() {
-        if (!isReorderMode) return
-        val currentFrag = getCurrentGroupFragment()
-        val ad = currentFrag?.adapter
-        val snapshotOrders = ad?.snapshotOrders ?: emptyMap()
-
-        ad?.saveMove()
-        exitReorderMode(save = true)
-
-        if (snapshotOrders.isNotEmpty() && currentFrag != null) {
-            val mainAct = (activity as? MainActivity) ?: (MessageStore.getCurrentActivity() as? MainActivity)
-            mainAct?.let { act ->
-                try {
-                    act.snackbar(getString(R.string.reorder_saved_toast))
-                        .setAction(R.string.undo) {
-                            runOnDefaultDispatcher {
-                                for ((id, order) in snapshotOrders) {
-                                    val p = SagerDatabase.proxyDao.getById(id) ?: continue
-                                    p.userOrder = order
-                                    SagerDatabase.proxyDao.updateProxy(p)
-                                }
-                                onMainDispatcher {
-                                    currentFrag.adapter?.reloadProfiles()
-                                }
-                            }
-                        }
-                        .show()
-                } catch (e: Exception) {
-                    safeSnackbar(R.string.reorder_saved_toast)
+        val page = reorderTarget ?: return
+        val groupId = page.proxyGroup.id
+        val previousSort = page.proxyGroup.order
+        val displayed = page.adapter?.configurationIdList?.toList() ?: return cancelReorder()
+        exitReorderMode()
+        persistOrder(groupId, GroupOrder.ORIGIN, { manualProfileOrder(it, displayed) }) { previous ->
+            val act = activity as? MainActivity ?: return@persistOrder
+            act.snackbar(getString(R.string.reorder_saved_toast))
+                .setAction(R.string.undo) {
+                    if (isAdded && view != null && !isReorderMode) {
+                        persistOrder(groupId, previousSort, { manualProfileOrder(it, previous) })
+                    }
                 }
-            } ?: safeSnackbar(R.string.reorder_saved_toast)
-        } else {
-            safeSnackbar(R.string.reorder_saved_toast)
+                .show()
         }
     }
 
     fun cancelReorder() {
         if (!isReorderMode) return
-        val currentFrag = getCurrentGroupFragment()
-        currentFrag?.adapter?.cancelMove()
-        exitReorderMode(save = false)
+        reorderTarget?.adapter?.cancelMove()
+        exitReorderMode()
         safeSnackbar(R.string.reorder_cancelled_toast)
     }
 
-    fun exitReorderMode(save: Boolean) {
+    private fun exitReorderMode() {
         isReorderMode = false
-        if (::groupPager.isInitialized) {
-            groupPager.isUserInputEnabled = true
-        }
-
-        val currentFrag = getCurrentGroupFragment()
-        currentFrag?.view?.findViewById<View>(R.id.btn_save_reorder)?.isGone = true
+        if (::groupPager.isInitialized) groupPager.isUserInputEnabled = true
+        val page = reorderTarget
+        reorderTarget = null
+        page?.view?.findViewById<View>(R.id.btn_save_reorder)?.isGone = true
         (activity as? MainActivity)?.binding?.fab?.show()
-
-        currentFrag?.adapter?.let { ad ->
+        page?.adapter?.let { ad ->
             ad.isReorderMode = false
             ad.snapshotIds = emptyList()
-            ad.snapshotOrders = emptyMap()
             ad.notifyDataSetChanged()
+            if (ad.reloadAfterReorder) {
+                ad.reloadAfterReorder = false
+                ad.reloadProfiles()
+            }
         }
-
         restoreToolbarFromReorderMode()
+        getCurrentGroupFragment()?.checkOrderMenu()
     }
 
     fun resetToDefaultOrder() {
@@ -2997,34 +2966,64 @@ class ConfigurationFragment @JvmOverloads constructor(
             safeSnackbar(R.string.reorder_all_groups_not_supported)
             return
         }
-        val ad = currentFrag.adapter ?: return
-        val ctx = context ?: return
-
-        MaterialAlertDialogBuilder(ctx)
+        val groupId = currentFrag.proxyGroup.id
+        MaterialAlertDialogBuilder(context ?: return)
             .setTitle(R.string.reset_order_confirm_title)
             .setMessage(R.string.reset_order_confirm_message)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(currentFrag.proxyGroup.id).sortedBy { it.id }
-                    profiles.forEachIndexed { index, proxyEntity ->
-                        proxyEntity.userOrder = (index + 1).toLong()
-                        SagerDatabase.proxyDao.updateProxy(proxyEntity)
-                    }
-                    val latest = SagerDatabase.groupDao.getById(currentFrag.proxyGroup.id) ?: currentFrag.proxyGroup
-                    latest.order = GroupOrder.ORIGIN
-                    GroupManager.updateGroup(latest)
-                    onMainDispatcher {
-                        currentFrag.proxyGroup = latest
-                        ad.reloadProfiles()
-                        if (isReorderMode) {
-                            exitReorderMode(save = true)
-                        }
-                        safeSnackbar(R.string.reset_order_done_toast)
-                    }
+                persistOrder(groupId, GroupOrder.ORIGIN, { it.sorted() }) {
+                    safeSnackbar(R.string.reset_order_done_toast)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    // Room's serial executor preserves tap order. Restrict writes to the touched columns
+    // and the original group, including when Undo is tapped from a different tab.
+    private fun persistOrder(
+        groupId: Long,
+        sort: Int,
+        arrange: ((List<Long>) -> List<Long>)? = null,
+        saved: (List<Long>) -> Unit = {},
+    ) {
+        if (groupId <= 0L) return
+        val db = SagerDatabase.instance
+        db.transactionExecutor.execute {
+            var previous = emptyList<Long>()
+            try {
+                db.runInTransaction {
+                    if (arrange != null) {
+                        previous = SagerDatabase.proxyDao.getIdsByGroup(groupId)
+                        arrange(previous).forEachIndexed { index, id ->
+                            SagerDatabase.proxyDao.updateUserOrder(groupId, id, index + 1L)
+                        }
+                    }
+                    SagerDatabase.groupDao.updateSortOrder(groupId, sort)
+                }
+            } catch (e: Exception) {
+                Logs.e(e)
+                runOnMainDispatcher {
+                    if (!isAdded || view == null) return@runOnMainDispatcher
+                    adapter.groupFragments[groupId]?.adapter?.reloadProfiles()
+                    safeSnackbar(R.string.group_order_save_failed)
+                }
+                return@execute
+            }
+            runOnMainDispatcher {
+                if (!isAdded || view == null || !::adapter.isInitialized) return@runOnMainDispatcher
+                val group = adapter.groupList.firstOrNull { it.id == groupId } ?: return@runOnMainDispatcher
+                group.order = sort
+                val page = adapter.groupFragments[groupId]
+                    ?: (childFragmentManager.findFragmentByTag("f$groupId") as? GroupFragment)
+                if (page != null && page.view != null) {
+                    page.proxyGroup.order = sort
+                    page.checkOrderMenu()
+                    page.adapter?.reloadProfiles(resetPosition = arrange == null)
+                }
+                saved(previous)
+            }
+        }
     }
 
     private fun updateToolbarForReorderMode() {
@@ -5187,16 +5186,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
-        override fun onViewStateRestored(savedInstanceState: Bundle?) {
-            super.onViewStateRestored(savedInstanceState)
-
-            savedInstanceState?.getParcelable<ProxyGroup>("proxyGroup")?.also {
-                proxyGroup = it
-                isAllGroupsTab = (it.id == ALL_GROUPS_SENTINEL_ID)
-                onViewCreated(requireView(), null)
-            }
-        }
-
         private val isEnabled: Boolean
             get() {
                 return DataStore.serviceState.let { it.canStop || it == BaseService.State.Stopped }
@@ -5219,7 +5208,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     recyclerView: RecyclerView,
                     viewHolder: RecyclerView.ViewHolder
                 ): Int {
-                    val dragFlags = if (DataStore.groupLayoutMode == 1) {
+                    val dragFlags = if (layoutManager is FixedGridLayoutManager) {
                         ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
                     } else {
                         ItemTouchHelper.UP or ItemTouchHelper.DOWN
@@ -5241,7 +5230,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     viewHolder: RecyclerView.ViewHolder,
                 ): Int {
                     return if (isEnabled) {
-                        if (DataStore.groupLayoutMode == 1) {
+                        if (layoutManager is FixedGridLayoutManager) {
                             ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
                         } else {
                             ItemTouchHelper.UP or ItemTouchHelper.DOWN
@@ -5280,9 +5269,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 ) {
                     super.clearView(recyclerView, viewHolder)
                     viewHolder.itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start()
-                    if (adapter?.isReorderMode != true) {
-                        adapter?.commitMove()
-                    }
                 }
 
             })
@@ -5322,20 +5308,32 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private var renderSnapshot: ProfileRenderSnapshot? = null
         private val protocolColorCache = SparseIntArray()
+        private val homeState by lazy { HomeGroupState(proxyGroup.id) }
 
         private fun refreshRenderSnapshot(ctx: Context? = context): ProfileRenderSnapshot? {
             val safeCtx = ctx ?: return renderSnapshot
             val home = (parentFragment as? ConfigurationFragment)?.takeUnless { it.select }
-            home?.homeRenderSnapshot?.let { cached ->
-                if (renderSnapshot !== cached) {
-                    renderSnapshot = cached
-                    protocolColorCache.clear()
-                }
-                return cached
+            // Cache only the global base. A page's overrides must never reach its neighbours.
+            val base = home?.homeRenderSnapshot ?: globalRenderSnapshot(safeCtx).also {
+                home?.homeRenderSnapshot = it
             }
+            val local = if (home != null) homeState.appearance else null
+            val snapshot = if (local == null || local == HomeGroupState.Appearance()) base else base.copy(
+                groupLayoutMode = local.layout ?: base.groupLayoutMode,
+                profileCardStyle = local.card ?: base.profileCardStyle,
+                profileViewMode = local.display ?: base.profileViewMode,
+            )
+            if (renderSnapshot != snapshot) {
+                renderSnapshot = snapshot
+                protocolColorCache.clear()
+            }
+            return renderSnapshot
+        }
+
+        private fun globalRenderSnapshot(safeCtx: Context): ProfileRenderSnapshot {
             val density = safeCtx.resources.displayMetrics.density
             fun d(dp: Int) = (dp * density).toInt()
-            val snapshot = ProfileRenderSnapshot(
+            return ProfileRenderSnapshot(
                 compactProfileRows = DataStore.compactProfileRows,
                 profileViewMode = DataStore.profileViewMode,
                 groupLayoutMode = DataStore.groupLayoutMode,
@@ -5368,10 +5366,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 checkPadPx = (3f * density + 0.5f).toInt(),
                 checkStrokePx = (1.5f * density + 0.5f).toInt().coerceAtLeast(1),
             )
-            home?.homeRenderSnapshot = snapshot
-            renderSnapshot = snapshot
-            protocolColorCache.clear()
-            return snapshot
         }
 
         private fun getCachedProtocolColor(ctx: Context, type: Int): Int {
@@ -5383,8 +5377,19 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         fun refreshCardStyle() {
-            refreshRenderSnapshot()
-            adapter?.notifyDataSetChanged()
+            val previous = renderSnapshot
+            val current = refreshRenderSnapshot() ?: return
+            if (previous == current) return
+            val layoutChanged = previous?.groupLayoutMode != current.groupLayoutMode
+            val rowsChanged = previous?.compactProfileRows != current.compactProfileRows
+            val anchor = if (layoutChanged || rowsChanged) visibleAnchor() else null
+            if (layoutChanged) {
+                setupLayoutManager()
+                configurationListView.layoutManager = layoutManager
+            }
+            if (rowsChanged) configurationListView.adapter = adapter
+            else adapter?.notifyDataSetChanged()
+            restoreAnchor(anchor)
         }
 
         val select by lazy {
@@ -5404,25 +5409,12 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
-        private var lastCompactProfileRows: Boolean? = null
-
         override fun onResume() {
             super.onResume()
-
-            if (::configurationListView.isInitialized) {
-                val previous = renderSnapshot
-                val snap = refreshRenderSnapshot()
-                if (lastCompactProfileRows != null && lastCompactProfileRows != (snap?.compactProfileRows ?: DataStore.compactProfileRows)) {
-                    configurationListView.adapter = adapter
-                } else if (previous != null && previous !== snap) {
-                    adapter?.notifyDataSetChanged()
-                }
-                lastCompactProfileRows = snap?.compactProfileRows ?: DataStore.compactProfileRows
-                if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
-                    adapter?.reloadProfiles()
-                }
-            } else {
-                onViewCreated(requireView(), null)
+            if (!::configurationListView.isInitialized || adapter == null) return
+            refreshCardStyle()
+            if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
+                adapter?.reloadProfiles()
             }
             checkOrderMenu()
             updateSubscriptionInfoCard()
@@ -5433,162 +5425,56 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         fun checkOrderMenu() {
-            if (select) return
-
-            val pf = requireParentFragment() as? ToolbarFragment ?: return
+            val pf = parentFragment as? ConfigurationFragment ?: return
+            if (pf.select || !pf.isToolbarInitialized || pf.getCurrentGroupFragment() !== this ||
+                view == null || !::proxyGroup.isInitialized) return
+            val snap = renderSnapshot ?: return
             val menu = pf.toolbar.menu
-            (pf as? ConfigurationFragment)?.styleSortAndLayoutHeaders(menu)
+            pf.styleSortAndLayoutHeaders(menu)
             menu.findItem(R.id.action_hide_unavailable)?.isChecked = DataStore.hideUnavailableProfiles
-            val origin = menu.findItem(R.id.action_order_origin)
-            val byName = menu.findItem(R.id.action_order_by_name)
-            val byDelay = menu.findItem(R.id.action_order_by_delay)
-            val currentOrder = if (isAllGroupsTab) DataStore.allGroupsOrder else proxyGroup.order
-            when (currentOrder) {
-                GroupOrder.ORIGIN -> {
-                    origin.isChecked = true
-                }
+            menu.findItem(R.id.action_reorder_profiles)?.isVisible = !isAllGroupsTab
+            menu.findItem(R.id.action_reset_profiles_order)?.isVisible = !isAllGroupsTab
+            menu.findItem(R.id.action_batch_multiselect)?.isVisible = true
+            val sort = if (isAllGroupsTab) DataStore.allGroupsOrder else proxyGroup.order
+            val local = homeState.appearance
 
-                GroupOrder.BY_NAME -> {
-                    byName.isChecked = true
+            fun bind(id: Int, checked: Boolean = false, action: () -> Unit) {
+                val item = menu.findItem(id) ?: return
+                if (checked) item.isChecked = true
+                item.setOnMenuItemClickListener {
+                    // The popup may dispatch one frame after a tab switch.
+                    if (view != null && pf.getCurrentGroupFragment() === this) action()
+                    true
                 }
+            }
+            fun appearance(value: HomeGroupState.Appearance) {
+                homeState.appearance = value
+                refreshCardStyle()
+                checkOrderMenu()
+            }
+            bind(R.id.action_order_origin, sort == GroupOrder.ORIGIN) { setSortOrder(GroupOrder.ORIGIN) }
+            bind(R.id.action_order_by_name, sort == GroupOrder.BY_NAME) { setSortOrder(GroupOrder.BY_NAME) }
+            bind(R.id.action_order_by_delay, sort == GroupOrder.BY_DELAY) { setSortOrder(GroupOrder.BY_DELAY) }
+            bind(R.id.action_layout_single, snap.groupLayoutMode == 0) { appearance(local.copy(layout = 0)) }
+            bind(R.id.action_layout_double, snap.groupLayoutMode == 1) { appearance(local.copy(layout = 1)) }
+            bind(R.id.action_card_style_classic, snap.profileCardStyle == 0) { appearance(local.copy(card = 0)) }
+            bind(R.id.action_card_style_stroke, snap.profileCardStyle == 1) { appearance(local.copy(card = 1)) }
+            bind(R.id.action_view_mode_detailed, snap.profileViewMode == 0) { appearance(local.copy(display = 0)) }
+            bind(R.id.action_view_mode_compact, snap.profileViewMode == 1) { appearance(local.copy(display = 1)) }
+            menu.findItem(R.id.action_follow_global_appearance)?.isVisible = local != HomeGroupState.Appearance()
+            bind(R.id.action_follow_global_appearance) { appearance(HomeGroupState.Appearance()) }
+            bind(R.id.action_reorder_profiles) { pf.enterReorderMode() }
+            bind(R.id.action_reset_profiles_order) { pf.resetToDefaultOrder() }
+            bind(R.id.action_batch_multiselect) { pf.enterBatchMode() }
+        }
 
-                GroupOrder.BY_DELAY -> {
-                    byDelay.isChecked = true
-                }
-            }
-
-            fun updateTo(order: Int) {
-                if (isAllGroupsTab) {
-                    DataStore.allGroupsOrder = order
-                    runOnDefaultDispatcher {
-                        onMainDispatcher {
-                            adapter?.reloadProfiles()
-                        }
-                    }
-                } else {
-                    val needUpdateDb = proxyGroup.order != order
-                    proxyGroup.order = order
-                    runOnDefaultDispatcher {
-                        val latest = if (needUpdateDb) {
-                            (SagerDatabase.groupDao.getById(proxyGroup.id) ?: proxyGroup).also {
-                                it.order = order
-                                GroupManager.updateGroup(it)
-                            }
-                        } else {
-                            null
-                        }
-                        onMainDispatcher {
-                            if (latest != null) {
-                                proxyGroup = latest
-                            }
-                            adapter?.reloadProfiles()
-                        }
-                    }
-                }
-            }
-
-            origin.setOnMenuItemClickListener {
-                it.isChecked = true
-                updateTo(GroupOrder.ORIGIN)
-                true
-            }
-            byName.setOnMenuItemClickListener {
-                it.isChecked = true
-                updateTo(GroupOrder.BY_NAME)
-                true
-            }
-            byDelay.setOnMenuItemClickListener {
-                it.isChecked = true
-                updateTo(GroupOrder.BY_DELAY)
-                true
-            }
-
-            val reorderItem = menu.findItem(R.id.action_reorder_profiles)
-            val resetOrderItem = menu.findItem(R.id.action_reset_profiles_order)
-            val batchItem = menu.findItem(R.id.action_batch_multiselect)
-            batchItem?.isVisible = !select
-            batchItem?.setOnMenuItemClickListener {
-                (requireParentFragment() as? ConfigurationFragment)?.enterBatchMode()
-                true
-            }
-            reorderItem?.isVisible = !isAllGroupsTab && !select
-            resetOrderItem?.isVisible = !isAllGroupsTab && !select
-            reorderItem?.setOnMenuItemClickListener {
-                (requireParentFragment() as? ConfigurationFragment)?.enterReorderMode()
-                true
-            }
-            resetOrderItem?.setOnMenuItemClickListener {
-                (requireParentFragment() as? ConfigurationFragment)?.resetToDefaultOrder()
-                true
-            }
-            
-            val layoutSingle = menu.findItem(R.id.action_layout_single)
-            val layoutDouble = menu.findItem(R.id.action_layout_double)
-            when (renderSnapshot?.groupLayoutMode ?: DataStore.groupLayoutMode) {
-                0 -> layoutSingle.isChecked = true
-                1 -> layoutDouble.isChecked = true
-            }
-            layoutSingle.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.groupLayoutMode != 0) {
-                    DataStore.groupLayoutMode = 0
-                    (parentFragment as? ConfigurationFragment)?.switchAllGroupFragmentsLayout()
-                }
-                true
-            }
-            layoutDouble.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.groupLayoutMode != 1) {
-                    DataStore.groupLayoutMode = 1
-                    (parentFragment as? ConfigurationFragment)?.switchAllGroupFragmentsLayout()
-                }
-                true
-            }
-
-            val cardClassic = menu.findItem(R.id.action_card_style_classic)
-            val cardStroke = menu.findItem(R.id.action_card_style_stroke)
-            when (renderSnapshot?.profileCardStyle ?: DataStore.profileCardStyle) {
-                1 -> cardStroke.isChecked = true
-                else -> cardClassic.isChecked = true
-            }
-            cardClassic.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.profileCardStyle != 0) {
-                    DataStore.profileCardStyle = 0
-                    (parentFragment as? ConfigurationFragment)?.refreshAllGroupFragmentsCardStyle()
-                }
-                true
-            }
-            cardStroke.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.profileCardStyle != 1) {
-                    DataStore.profileCardStyle = 1
-                    (parentFragment as? ConfigurationFragment)?.refreshAllGroupFragmentsCardStyle()
-                }
-                true
-            }
-
-            val viewDetailed = menu.findItem(R.id.action_view_mode_detailed)
-            val viewCompact = menu.findItem(R.id.action_view_mode_compact)
-            when (renderSnapshot?.profileViewMode ?: DataStore.profileViewMode) {
-                1 -> viewCompact?.isChecked = true
-                else -> viewDetailed?.isChecked = true
-            }
-            viewDetailed?.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.profileViewMode != 0) {
-                    DataStore.profileViewMode = 0
-                    (parentFragment as? ConfigurationFragment)?.refreshAllGroupFragmentsCardStyle()
-                }
-                true
-            }
-            viewCompact?.setOnMenuItemClickListener {
-                it.isChecked = true
-                if (DataStore.profileViewMode != 1) {
-                    DataStore.profileViewMode = 1
-                    (parentFragment as? ConfigurationFragment)?.refreshAllGroupFragmentsCardStyle()
-                }
-                true
+        private fun setSortOrder(order: Int) {
+            if (isAllGroupsTab) {
+                DataStore.allGroupsOrder = order
+                checkOrderMenu()
+                adapter?.reloadProfiles(resetPosition = true)
+            } else {
+                (parentFragment as? ConfigurationFragment)?.persistOrder(proxyGroup.id, order)
             }
         }
 
@@ -5601,14 +5487,35 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
         
-        fun switchLayoutMode() {
-            refreshRenderSnapshot()
-            setupLayoutManager()
-            configurationListView.layoutManager = layoutManager
-            
-            setupItemTouchHelper()
-            
-            adapter?.notifyDataSetChanged()
+        private fun visibleAnchor(): HomeGroupState.Anchor? {
+            val manager = layoutManager as? LinearLayoutManager ?: return null
+            val index = manager.findFirstVisibleItemPosition()
+            val row = manager.findViewByPosition(index) ?: return null
+            val id = configurationListView.getChildViewHolder(row).itemId
+            if (id <= 0L) return null
+            return HomeGroupState.Anchor(id, manager.getDecoratedTop(row) - configurationListView.paddingTop)
+        }
+
+        private fun restoreAnchor(anchor: HomeGroupState.Anchor?): Boolean {
+            if (anchor == null) return false
+            val position = adapter?.configurationIdList?.indexOf(anchor.nodeId) ?: return false
+            if (position < 0) return false
+            val manager = layoutManager as? LinearLayoutManager ?: return false
+            manager.scrollToPositionWithOffset(position, anchor.offset)
+            return true
+        }
+
+        private fun rememberPosition() {
+            val pf = parentFragment as? ConfigurationFragment ?: return
+            if (pf.select || pf.isSearchActive || pf.currentSearchQuery.isNotBlank() || pendingLocateProfileId != null ||
+                adapter?.isReorderMode != false || adapter?.hasLoadedOnce != true ||
+                !::configurationListView.isInitialized || !configurationListView.isLaidOut) return
+            visibleAnchor()?.let { homeState.anchor = it }
+        }
+
+        override fun onPause() {
+            rememberPosition()
+            super.onPause()
         }
 
         private val subscriptionCardGeneration = AtomicLong(0L)
@@ -5627,7 +5534,12 @@ class ConfigurationFragment @JvmOverloads constructor(
         )
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-            if (!::proxyGroup.isInitialized) return
+            if (!::proxyGroup.isInitialized) {
+                proxyGroup = savedInstanceState?.getParcelable<ProxyGroup>("proxyGroup") ?: return
+                isAllGroupsTab = proxyGroup.id == ALL_GROUPS_SENTINEL_ID
+            }
+            val parent = parentFragment as? ConfigurationFragment
+            parent?.registerGroupPage(proxyGroup.id, this)
 
             configurationListView = view.findViewById(R.id.configuration_list)
             refreshRenderSnapshot(view.context)
@@ -5651,6 +5563,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         adapter?.flushPendingTrafficUpdates()
+                        if (isResumed) rememberPosition()
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING && select) {
                         (parentFragment as? ConfigurationFragment)?.hideSoftKeyboard()
                     }
@@ -6108,17 +6021,15 @@ class ConfigurationFragment @JvmOverloads constructor(
             successfulUpdateId = null
             activeNodePopupMenu?.dismiss()
             activeNodePopupMenu = null
-            super.onDestroyView()
-        }
-
-        override fun onDestroy() {
-            activeNodePopupMenu?.dismiss()
-            activeNodePopupMenu = null
             adapter?.let {
                 ProfileManager.removeListener(it)
                 GroupManager.removeListener(it)
             }
+            adapter = null
+            super.onDestroyView()
+        }
 
+        override fun onDestroy() {
             super.onDestroy()
 
             if (!::undoManager.isInitialized) return
@@ -6163,32 +6074,11 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             var isReorderMode: Boolean = false
             var snapshotIds: List<Long> = emptyList()
-            var snapshotOrders: Map<Long, Long> = emptyMap()
+            var reloadAfterReorder = false
 
             fun cancelMove() {
-                if (snapshotIds.isNotEmpty()) {
-                    for ((id, order) in snapshotOrders) {
-                        configurationList[id]?.userOrder = order
-                    }
-                    configurationIdList.clear()
-                    configurationIdList.addAll(snapshotIds)
-                    allConfigurationIdList.clear()
-                    allConfigurationIdList.addAll(snapshotIds)
-                    updated.clear()
-                    notifyDataSetChanged()
-                }
-            }
-
-            fun saveMove() {
-                for (i in configurationIdList.indices) {
-                    val item = getItem(configurationIdList[i])
-                    val newOrder = (i + 1).toLong()
-                    if (item.userOrder != newOrder) {
-                        item.userOrder = newOrder
-                        updated.add(item)
-                    }
-                }
-                commitMove()
+                if (snapshotIds.isEmpty()) return
+                configurationIdList = manualProfileOrder(configurationIdList, snapshotIds).toMutableList()
             }
 
             private fun getItem(profileId: Long): ProxyEntity {
@@ -6622,7 +6512,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             }
 
-            private val updated = HashSet<ProxyEntity>()
 
             fun applyFilterResult(matched: List<Long>) {
                 configurationIdList.clear()
@@ -6658,59 +6547,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun move(from: Int, to: Int) {
-                if (from == to) return
-
-                if (layoutManager is FixedGridLayoutManager) {
-                    moveDualColumn(from, to)
-                } else {
-                    moveLinear(from, to)
-                }
-            }
-            
-            private fun moveLinear(from: Int, to: Int) {
-                val draggedItemId = configurationIdList[from]
-
-                configurationIdList.removeAt(from)
-                configurationIdList.add(to, draggedItemId)
-                
-                for (i in configurationIdList.indices) {
-                    val item = getItem(configurationIdList[i])
-                    val newOrder = (i + 1).toLong()
-                    if (item.userOrder != newOrder) {
-                        item.userOrder = newOrder
-                        updated.add(item)
-                    }
-                }
-                
+                if (!isReorderMode || from == to ||
+                    from !in configurationIdList.indices || to !in configurationIdList.indices) return
+                configurationIdList.add(to, configurationIdList.removeAt(from))
                 notifyItemMoved(from, to)
-            }
-            
-            private fun moveDualColumn(from: Int, to: Int) {
-                val draggedItemId = configurationIdList[from]
-
-                configurationIdList.removeAt(from)
-                configurationIdList.add(to, draggedItemId)
-                
-                for (i in configurationIdList.indices) {
-                    val item = getItem(configurationIdList[i])
-                    val newOrder = (i + 1).toLong()
-                    if (item.userOrder != newOrder) {
-                        item.userOrder = newOrder
-                        updated.add(item)
-                    }
-                }
-                
-                notifyItemMoved(from, to)
-            }
-
-            fun commitMove() = runOnDefaultDispatcher {
-                updated.forEach { SagerDatabase.proxyDao.updateProxy(it) }
-                updated.clear()
-                onMainDispatcher {
-                    if (layoutManager is FixedGridLayoutManager) {
-                        notifyDataSetChanged()
-                    }
-                }
             }
 
             fun clearTrafficStatistics() {
@@ -6933,6 +6773,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 if (group.id != proxyGroup.id) return
                 proxyGroup = group
+                onMainDispatcher { checkOrderMenu() }
                 reloadProfiles()
             }
 
@@ -6958,6 +6799,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     return
                 }
                 proxyGroup = SagerDatabase.groupDao.getById(groupId) ?: return
+                onMainDispatcher { checkOrderMenu() }
                 reloadProfiles()
             }
 
@@ -6990,7 +6832,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return true
             }
 
-            fun reloadProfiles(afterLatencyTest: Boolean = false, sortOnceByDelay: Boolean = false) {
+            fun reloadProfiles(
+                afterLatencyTest: Boolean = false,
+                sortOnceByDelay: Boolean = false,
+                resetPosition: Boolean = false,
+            ) {
                 if (!::proxyGroup.isInitialized) return
                 hasTriggeredLoad = true
                 val generation = reloadGeneration.incrementAndGet()
@@ -7099,6 +6945,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                             return@onMainDispatcher
                         }
                         fun applyProfiles() {
+                            if (isReorderMode) {
+                                reloadAfterReorder = true
+                                return
+                            }
+                            val anchor = when {
+                                select || afterLatencyTest || sortOnceByDelay || resetPosition ||
+                                    pf?.isSearchActive == true || !pf?.currentSearchQuery.isNullOrBlank() -> null
+                                hasLoadedOnce -> visibleAnchor()
+                                else -> homeState.anchor
+                            }
                             hiddenProfileCount = hiddenCount
                             hasLoadedOnce = true
                             configurationList.clear()
@@ -7143,10 +6999,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 } else if (configurationIdList.isNotEmpty()) {
                                     configurationListView.scrollTo(0, true)
                                 }
-                            } else if (!afterLatencyTest && selectedProfileIndex != -1 && selectedProfileIndex < configurationIdList.size) {
-                                configurationListView.scrollTo(selectedProfileIndex, true)
-                            } else if (!afterLatencyTest && configurationIdList.isNotEmpty()) {
-                                configurationListView.scrollTo(0, true)
+                            } else if (!afterLatencyTest && !restoreAnchor(anchor) && configurationIdList.isNotEmpty()) {
+                                // If the remembered node disappeared, fall back to the selection or the top.
+                                val fallback = selectedProfileIndex.takeIf { it in configurationIdList.indices } ?: 0
+                                configurationListView.scrollTo(fallback, true)
                             }
                             updateSubscriptionInfoCard()
                         }

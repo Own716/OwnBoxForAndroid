@@ -370,6 +370,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 for (ug in ungroupedInDb) {
                     if (SagerDatabase.proxyDao.countByGroup(ug.id) == 0L && SagerDatabase.groupDao.allGroups().filter { it.ungrouped }.size > 1) {
                         SagerDatabase.groupDao.deleteById(ug.id)
+                        HomeGroupState(ug.id).clear()
                     }
                 }
             }

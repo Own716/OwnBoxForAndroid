@@ -39,6 +39,14 @@
     <PreferenceCategory app:title="@string/cag_profile_list">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="0"
+            app:entries="@array/group_layout_entries"
+            app:entryValues="@array/int_array_2"
+            app:icon="@drawable/ic_baseline_view_list_24"
+            app:key="groupLayoutMode"
+            app:title="@string/layout"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="0"
             app:entries="@array/card_style_entries"
             app:entryValues="@array/card_style_values"
             app:icon="@drawable/ic_baseline_view_list_24"

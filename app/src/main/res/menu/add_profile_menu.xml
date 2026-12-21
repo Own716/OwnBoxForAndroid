@@ -255,6 +255,10 @@
                                 android:id="@+id/action_view_mode_compact"
                                 android:title="@string/card_view_mode_compact" />
                         </group>
+                        <item
+                            android:id="@+id/action_follow_global_appearance"
+                            android:title="@string/follow_global_appearance"
+                            android:visible="false" />
                     </menu>
                 </item>
             </group>

@@ -516,7 +516,12 @@ object RawUpdater : GroupUpdater() {
         }
 
         subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-        SagerDatabase.groupDao.updateGroup(proxyGroup)
+        // The user can change the list sort while the subscription is downloading.
+        SagerDatabase.instance.runInTransaction {
+            val latest = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@runInTransaction
+            proxyGroup.order = latest.order
+            SagerDatabase.groupDao.updateGroup(proxyGroup)
+        }
         finishUpdate(proxyGroup)
 
         userInterface?.onUpdateSuccess(
