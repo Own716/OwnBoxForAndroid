@@ -4,7 +4,11 @@ import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
@@ -198,20 +202,19 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
     }
 
     private fun clearAppCache() {
-        try {
-            val cacheDir = SagerNet.application.cacheDir
-            clearDirFiles(cacheDir, skipFiles = setOf("neko.log"))
-
-            val parentDir = cacheDir.parentFile
-            val relativeCache = File(parentDir, "cache")
-            if (relativeCache.exists() && relativeCache.isDirectory) {
-                clearDirFiles(relativeCache)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = SagerNet.application.cacheDir
+                    clearDirFiles(dir, skipFiles = setOf("neko.log"))
+                    val relative = File(dir.parentFile, "cache")
+                    if (relative != dir && relative.isDirectory) clearDirFiles(relative)
+                }
             }
-
-            Toast.makeText(requireContext(), R.string.clear_cache_success, Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(requireContext(), getString(R.string.clear_cache_failed, e.message), Toast.LENGTH_SHORT).show()
-            e.printStackTrace()
+            val error = result.exceptionOrNull()
+            val message = if (error == null) getString(R.string.clear_cache_success)
+                else getString(R.string.clear_cache_failed, error.message)
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
         }
     }
 

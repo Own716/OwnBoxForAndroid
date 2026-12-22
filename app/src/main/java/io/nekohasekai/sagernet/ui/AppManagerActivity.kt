@@ -2,9 +2,6 @@ package io.nekohasekai.sagernet.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.util.SparseBooleanArray
 import android.view.KeyEvent
@@ -63,43 +60,8 @@ class AppManagerActivity : ThemedActivity() {
             }
     }
 
-    private class ProxiedApp(
-        private val pm: PackageManager,
-        private val appInfo: ApplicationInfo,
-        val packageName: String,
-    ) {
-        val name: CharSequence = PackageCache.loadLabel(appInfo, pm)    // cached for sorting & safe against OOM
-        val icon: Drawable get() = PackageCache.loadIcon(appInfo, pm)
-        val uid get() = appInfo.uid
-        val sys get() = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-    }
-
-    private inner class AppViewHolder(val binding: LayoutAppsItemBinding) : RecyclerView.ViewHolder(
-        binding.root
-    ),
-        View.OnClickListener {
-        private lateinit var item: ProxiedApp
-
-        init {
-            binding.root.setOnClickListener(this)
-        }
-
-        fun bind(app: ProxiedApp) {
-            item = app
-            try {
-                binding.itemicon.setImageDrawable(app.icon)
-            } catch (t: Throwable) {
-                Logs.e(t)
-            }
-            binding.title.text = app.name
-            binding.desc.text = "${app.packageName} (${app.uid})"
-            binding.itemcheck.isChecked = isProxiedApp(app)
-        }
-
-        fun handlePayload(payloads: List<Any>) {
-            if (payloads.any { it == SWITCH }) binding.itemcheck.isChecked = isProxiedApp(item)
-        }
-
+    private inner class AppViewHolder(binding: LayoutAppsItemBinding) :
+        AppRowHolder(binding, lifecycleScope, ::isProxiedApp) {
         override fun onClick(v: View?) {
             hasConfigChanged = true
             DataStore.dirty = true
@@ -168,13 +130,10 @@ class AppManagerActivity : ThemedActivity() {
             holder.bind(filteredApps[position])
 
         override fun onBindViewHolder(holder: AppViewHolder, position: Int, payloads: List<Any>) {
-            if (payloads.isNotEmpty()) {
-                holder.handlePayload(payloads)
-                return
-            }
-
-            onBindViewHolder(holder, position)
+            if (SWITCH in payloads) holder.refreshCheck() else onBindViewHolder(holder, position)
         }
+
+        override fun onViewRecycled(holder: AppViewHolder) = holder.recycleIcon()
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppViewHolder =
             AppViewHolder(LayoutAppsItemBinding.inflate(layoutInflater, parent, false))

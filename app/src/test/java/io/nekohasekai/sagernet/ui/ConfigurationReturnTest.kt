@@ -15,7 +15,7 @@ class ConfigurationReturnTest {
     private var navigations = 0
     private val target = ConfigurationReturn({ visible }, { ready }, { navigations++ })
 
-    @Test fun drawerWaitsForCloseAndDeduplicatesCallbacks() {
+    @Test fun missingSlideCallbacksStillNavigateOnceOnClose() {
         repeat(2) { target.request { closed++ } }
         assertEquals(1, closed)
         target.run()
@@ -24,6 +24,53 @@ class ConfigurationReturnTest {
         repeat(2) { target.run() }
         assertEquals(1, navigations)
         assertFalse(target.pending)
+    }
+
+    @Test fun returnStartsNearTheEndWithoutRestartingTheDrawer() {
+        assertFalse(target.onSlide(0.05f))
+        repeat(3) { target.request { closed++ } }
+        assertFalse(target.onSlide(0.8f))
+        assertFalse(target.onSlide(0.11f))
+        target.run()
+        assertEquals(0, navigations)
+        assertTrue(target.onSlide(0.1f))
+        assertFalse(target.onSlide(0.03f))
+        assertEquals(0, navigations) // Never navigate inside a layout callback.
+        target.run()
+        assertEquals(1, navigations)
+        assertEquals(1, closed)
+        visible = false
+        repeat(2) { target.run() }
+        assertEquals(1, navigations)
+    }
+
+    @Test fun reversingOrCancellingTheSlideInvalidatesThePostedReturn() {
+        target.request { closed++ }
+        assertTrue(target.onSlide(0.09f))
+        assertFalse(target.onSlide(0.55f))
+        target.run()
+        assertEquals(0, navigations)
+        assertTrue(target.onSlide(0.04f))
+        target.cancel()
+        target.run()
+        assertFalse(target.pending)
+        target.request { closed++ }
+        target.run()
+        assertEquals(0, navigations)
+        assertEquals(2, closed)
+    }
+
+    @Test fun stateSavedBeforeTailCallbackDefersTheReturn() {
+        target.request { closed++ }
+        assertTrue(target.onSlide(0.07f))
+        ready = false
+        target.run()
+        assertTrue(target.pending)
+        assertEquals(0, navigations)
+        visible = false
+        ready = true
+        repeat(2) { target.run() }
+        assertEquals(1, navigations)
     }
 
     @Test fun backWithoutDrawerDoesNotWaitForClose() {

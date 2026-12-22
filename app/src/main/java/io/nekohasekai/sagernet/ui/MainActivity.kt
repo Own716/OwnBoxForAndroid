@@ -124,7 +124,11 @@ class MainActivity : ThemedActivity(),
             isMainResumed && !isFinishing && !isDestroyed && !supportFragmentManager.isStateSaved
         },
         navigate = {
-            if (!isCurrentFragment(R.id.nav_configuration)) displayFragmentWithId(R.id.nav_configuration)
+            if (!isCurrentFragment(R.id.nav_configuration)) {
+                // Calling closeDrawers again would restart the native settling animation.
+                displayFragment(ConfigurationFragment(), closeDrawer = false)
+                setCheckedItem(R.id.nav_configuration)
+            }
         },
     )
 
@@ -250,10 +254,11 @@ class MainActivity : ThemedActivity(),
             drawerAboutButton.setPadding(inset, inset, inset, inset)
         }
         navigation.setNavigationItemSelectedListener(this)
-        rebuildDrawerItems()
+        refreshNavMenu()
         var drawerCascadeArmed = true
         binding.drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
+                if (configurationReturn.onSlide(slideOffset)) scheduleConfigurationReturn()
                 if (slideOffset <= 0.01f) {
                     drawerCascadeArmed = true
                 } else if (drawerCascadeArmed && slideOffset > 0.04f) {
@@ -306,6 +311,7 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onDrawerStateChanged(newState: Int) {
+                if (newState == DrawerLayout.STATE_DRAGGING) cancelConfigurationReturn()
                 // Closing a partially opened drawer may only deliver STATE_IDLE.
                 if (newState != DrawerLayout.STATE_IDLE || !configurationReturn.pending) return
                 if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
@@ -459,8 +465,6 @@ class MainActivity : ThemedActivity(),
         if (intent?.action == Intent.ACTION_VIEW) {
             onNewIntent(intent)
         }
-
-        refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
 
         // sdk 33 notification
         if (Build.VERSION.SDK_INT >= 33) {
@@ -632,8 +636,16 @@ class MainActivity : ThemedActivity(),
         clashApi: Boolean = DataStore.enableClashAPI,
         connectionsMonitor: Boolean = DataStore.enableConnectionsMonitor,
     ) {
-        navigation.menu.findItem(R.id.nav_dashboard)?.isVisible = clashApi
-        navigation.menu.findItem(R.id.nav_connections)?.isVisible = connectionsMonitor
+        val dashboard = navigation.menu.findItem(R.id.nav_dashboard)
+        val connections = navigation.menu.findItem(R.id.nav_connections)
+        // A new theme or UI scale recreates this activity. Reuse the rows on normal resume.
+        if (drawerMenuItems.childCount != 0 && dashboard?.isVisible == clashApi &&
+            connections?.isVisible == connectionsMonitor) {
+            updateProxyModeCard()
+            return
+        }
+        dashboard?.isVisible = clashApi
+        connections?.isVisible = connectionsMonitor
         rebuildDrawerItems()
     }
 
@@ -958,7 +970,7 @@ class MainActivity : ThemedActivity(),
         fun content(checked: Boolean) = if (checked) selected else normal
     }
 
-    // Rebuild on resume/theme changes. Switching pages must not read Room per row.
+    // Resolve once when rebuilding the drawer, never per row.
     private fun readDrawerColors(): DrawerColors {
         val night = Theme.usingNightMode(this)
         val themeId = Theme.resolveEffectiveThemeId(DataStore.appTheme, night)
@@ -1003,10 +1015,12 @@ class MainActivity : ThemedActivity(),
     }
 
     private var proxyModeCardView: View? = null
+    private var renderedModes: Triple<Boolean, Boolean, Boolean>? = null
 
     private fun addProxyModeCard() {
         val proxyModeView = layoutInflater.inflate(R.layout.layout_drawer_proxy_mode, drawerMenuItems, false)
         proxyModeCardView = proxyModeView
+        renderedModes = null
 
         val btnSmart = proxyModeView.findViewById<View>(R.id.btn_mode_smart)
         val btnGlobal = proxyModeView.findViewById<View>(R.id.btn_mode_global)
@@ -1096,7 +1110,11 @@ class MainActivity : ThemedActivity(),
     private fun updateProxyModeCard(root: View? = proxyModeCardView) {
         val view = root ?: return
         val isGlobal = DataStore.globalMode
-        val isSmart = DataStore.smartMode && !isGlobal
+        val isSmart = !isGlobal && DataStore.smartMode
+        val isAppProxyEnabled = DataStore.proxyApps
+        val modes = Triple(isGlobal, isSmart, isAppProxyEnabled)
+        if (modes == renderedModes) return
+        renderedModes = modes
         val btnSmart = view.findViewById<LinearLayout>(R.id.btn_mode_smart) ?: return
         val btnGlobal = view.findViewById<LinearLayout>(R.id.btn_mode_global) ?: return
         val iconSmart = view.findViewById<ImageView>(R.id.icon_mode_smart)
@@ -1139,7 +1157,6 @@ class MainActivity : ThemedActivity(),
         }
 
         // 4A: App proxy keeps borderless row, only inner "已开启 ●" status pill uses user theme color
-        val isAppProxyEnabled = DataStore.proxyApps
         val btnAppProxy = view.findViewById<LinearLayout>(R.id.btn_app_proxy)
         val chipAppProxy = view.findViewById<LinearLayout>(R.id.chip_app_proxy)
         val textStatusAppProxy = view.findViewById<TextView>(R.id.status_text_app_proxy)
@@ -1250,7 +1267,7 @@ class MainActivity : ThemedActivity(),
 
 
     @SuppressLint("CommitTransaction")
-    fun displayFragment(fragment: ToolbarFragment) {
+    fun displayFragment(fragment: ToolbarFragment, closeDrawer: Boolean = true) {
         cancelConfigurationReturn()
         val hadPrevious = currentMainFragment != null
         currentMainFragment = fragment
@@ -1260,7 +1277,7 @@ class MainActivity : ThemedActivity(),
         }
         tx.replace(R.id.fragment_holder, fragment)
             .commitAllowingStateLoss()
-        if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) binding.drawerLayout.closeDrawers()
+        if (closeDrawer && binding.drawerLayout.isDrawerVisible(GravityCompat.START)) binding.drawerLayout.closeDrawers()
         syncMainControls(
             fragment,
             showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
@@ -1276,7 +1293,7 @@ class MainActivity : ThemedActivity(),
         syncFabPositionForBottomBar(style)
     }
 
-    private fun syncFabPositionForBottomBar(style: Int = DataStore.bottomBarStyle.coerceIn(0, 2)) {
+    private fun syncFabPositionForBottomBar(style: Int = binding.stats.bottomBarStyle) {
         val fabLp = binding.fabContainer.layoutParams as? CoordinatorLayout.LayoutParams ?: return
         val prevTop = binding.fabContainer.top
         val prevLeft = binding.fabContainer.left
@@ -1416,11 +1433,12 @@ class MainActivity : ThemedActivity(),
                 }
             }
         }
-        syncSnackbarAnchorPosition(style)
+        syncSnackbarAnchorPosition()
     }
 
-    private fun syncSnackbarAnchorPosition(style: Int = DataStore.bottomBarStyle.coerceIn(0, 2)) {
+    private fun syncSnackbarAnchorPosition() {
         if (!this::binding.isInitialized) return
+        val style = binding.stats.bottomBarStyle
         val anchorLp = binding.snackbarAnchor.layoutParams as? CoordinatorLayout.LayoutParams ?: return
         val coordinatorHeight = binding.coordinator.height
         val navInset = binding.stats.currentNavBottomInsetPx()

@@ -285,7 +285,10 @@ class SpeedTestAndroidContractTest {
         assertTrue(action.contains("showUnavailableCleanup(groupId)"))
         val chooser = fragment.substringAfter("fun showUnavailableCleanup(").substringBefore("fun hideFailedProfiles(")
         assertTrue(chooser.contains("it.status == 2 || it.status == 3"))
-        assertTrue(chooser.contains("DataStore.isGroupDisabled(it.groupId)"))
+        assertTrue(chooser.contains("ProfileManager.getEnabledProfiles()"))
+        val profiles = source("main/java/io/nekohasekai/sagernet/database/ProfileManager.kt")
+            .substringAfter("fun getEnabledProfiles(").substringBefore("fun getProfile(")
+        assertTrue(profiles.contains("!disabled.getOrPut(profile.groupId) { DataStore.isGroupDisabled(profile.groupId) }"))
         val choices = chooser.substringAfter("val actions = if (DataStore.hideUnavailableProfiles) {")
         assertTrue(choices != chooser)
         val automatic = choices.substringBefore("} else {")
@@ -315,7 +318,10 @@ class SpeedTestAndroidContractTest {
         // Tests must read the full group even when the list currently hides every row.
         val queue = batch.substringAfter("val candidates =").substringBefore("stats.total =")
         assertTrue(queue.contains("SagerDatabase.proxyDao.getByGroup(groupId)"))
-        assertTrue(queue.contains("SagerDatabase.proxyDao.getAll()"))
+        assertTrue(queue.contains("ProfileManager.getEnabledProfiles()"))
+        assertTrue(profiles.contains("SagerDatabase.proxyDao.getAll()"))
+        assertFalse(profiles.contains("manuallyHiddenIds"))
+        assertFalse(profiles.contains("hideUnavailableProfiles"))
         assertFalse(queue.contains("manuallyHiddenIds"))
         assertFalse(queue.contains("hideUnavailableProfiles"))
         // Structured children finish before the finally block reconciles hidden nodes.

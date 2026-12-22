@@ -416,10 +416,10 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var btnSelectAllVisible: MaterialCardView? = null
     private var btnSelectAllVisibleText: TextView? = null
 
-    internal fun matchesActiveFilter(entity: ProxyEntity, query: String = currentSearchQuery): Boolean {
+    private fun matchesActiveFilter(entity: ProxyEntity, tokens: List<String>): Boolean {
         return NodeSearchMatcher.matchesProfileSearch(
             entity = entity,
-            query = query,
+            tokens = tokens,
             nameOnly = select,
             hideUnavailable = select && hideUnavailableInSelect,
         )
@@ -464,29 +464,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (query.isNotBlank()) {
                 delay(120)
             }
-            val groupFragment = getCurrentGroupFragment()
-            val ad = groupFragment?.adapter
-            if (ad != null) {
-                val hideUnavail = hideUnavailableInSelect
-                val matched = withContext(Dispatchers.Default) {
-                    val all = ad.allConfigurationIdList.toList()
-                    val map = ad.configurationList
-                    if (query.isBlank() && !hideUnavail) {
-                        all
-                    } else {
-                        all.filter { id ->
-                            val entity = map[id] ?: return@filter false
-                            NodeSearchMatcher.matchesProfileSearch(
-                                entity = entity,
-                                query = query,
-                                nameOnly = true,
-                                hideUnavailable = hideUnavail,
-                            )
-                        }
-                    }
-                }
-                ad.applyFilterResult(matched)
-            }
+            getCurrentGroupFragment()?.adapter?.search(query)
             refreshSelectUiState()
         }
     }
@@ -775,7 +753,6 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var isUserInteractingWithPager = false
     private var isPageChangeCallbackRegistered = false
     private var pendingSelectedGroupSaveId: Long? = null
-    private var homeMotionLevel: Int? = null
     private var homeRenderSnapshot: GroupFragment.ProfileRenderSnapshot? = null
     private var measuredTabWidth = -1
     private var measuredTabCount = 0
@@ -866,21 +843,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (delayMs > 0L && query.isNotBlank()) {
                 delay(delayMs)
             }
-            val groupFragment = getCurrentGroupFragment() ?: return@launch
-            val adapter = groupFragment.adapter ?: return@launch
-            if (query.trim().isEmpty()) {
-                adapter.filter("")
-            } else {
-                val matched = withContext(Dispatchers.Default) {
-                    val all = adapter.allConfigurationIdList.toList()
-                    val map = adapter.configurationList
-                    all.filter { id ->
-                        val entity = map[id] ?: return@filter false
-                        matchesActiveFilter(entity, query)
-                    }
-                }
-                adapter.applyFilterResult(matched)
-            }
+            getCurrentGroupFragment()?.adapter?.search(query)
             updateToolbarMenuTitles()
         }
     }
@@ -1059,6 +1022,16 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
+    private val menuFields = mutableMapOf<Pair<Class<*>, String>, java.lang.reflect.Field?>()
+
+    private fun setMenuField(view: View, name: String, value: Int) {
+        val key = view.javaClass to name
+        if (key !in menuFields) {
+            menuFields[key] = runCatching { view.javaClass.getDeclaredField(name).apply { isAccessible = true } }.getOrNull()
+        }
+        runCatching { menuFields[key]?.setInt(view, value) }
+    }
+
     private fun applyActionMenuSpacing(menuView: ActionMenuView) {
         if (isAdjustingMenuSpacing) return
         val iconFactor = UiScaleManager.toolbarIconFactor()
@@ -1072,18 +1045,11 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         menuView.clipChildren = false
         menuView.clipToPadding = false
-        menuView.minimumWidth = minW * 5 + gap * 4 + endMargin
+        val minMenuWidth = minW * 5 + gap * 4 + endMargin
+        if (menuView.minimumWidth != minMenuWidth) menuView.minimumWidth = minMenuWidth
 
-        try {
-            val cellField = ActionMenuView::class.java.getDeclaredField("mMinCellSize")
-            cellField.isAccessible = true
-            cellField.setInt(menuView, minW)
-        } catch (_: Throwable) {}
-        try {
-            val padField = ActionMenuView::class.java.getDeclaredField("mGeneratedItemPadding")
-            padField.isAccessible = true
-            padField.setInt(menuView, 0)
-        } catch (_: Throwable) {}
+        setMenuField(menuView, "mMinCellSize", minW)
+        setMenuField(menuView, "mGeneratedItemPadding", 0)
 
         val searchItem = if (isToolbarInitialized) toolbar.menu.findItem(R.id.action_search) else null
         val sv = searchItem?.actionView as? SearchView
@@ -1112,8 +1078,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 val sBtn = item.findViewById<ImageView>(androidx.appcompat.R.id.search_button)
                 sBtn?.apply {
-                    minimumWidth = minW
-                    maxWidth = minW
+                    if (minimumWidth != minW) minimumWidth = minW
+                    if (maxWidth != minW) maxWidth = minW
                     setPadding(0, 0, 0, 0)
                     scaleType = ImageView.ScaleType.CENTER_INSIDE
                     scaleX = iconScale
@@ -1128,16 +1094,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
                 if (!isSearching) {
-                    item.minimumWidth = minW
-                    item.maxWidth = minW
+                    if (item.minimumWidth != minW) item.minimumWidth = minW
+                    if (item.maxWidth != minW) item.maxWidth = minW
                 }
             } else {
-                try {
-                    val field = item.javaClass.getDeclaredField("mMinWidth")
-                    field.isAccessible = true
-                    field.setInt(item, minW)
-                } catch (_: Throwable) {}
-                item.minimumWidth = minW
+                setMenuField(item, "mMinWidth", minW)
+                if (item.minimumWidth != minW) item.minimumWidth = minW
                 item.setPadding(0, 0, 0, 0)
                 item.scaleX = iconScale
                 item.scaleY = iconScale
@@ -2193,9 +2155,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupPager.adapter = adapter
         groupPager.offscreenPageLimit = 2
         SmoothMotion.run {
-            if (!select) homeMotionLevel = configuredLevel()
-            groupPager.attachSmoothPageTransformer { homeMotionLevel }
-            tabLayout.attachSmoothTabPop { homeMotionLevel }
+            groupPager.attachSmoothPageTransformer()
+            tabLayout.attachSmoothTabPop()
         }
 
         val primaryTextColor = requireContext().getColorAttr(android.R.attr.textColorPrimary)
@@ -2573,7 +2534,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         runOnMainDispatcher {
             if (!select && store === DataStore.configurationStore) {
                 when (key) {
-                    Key.MOTION_EFFECT_LEVEL -> homeMotionLevel = SmoothMotion.configuredLevel()
                     Key.UI_TAB_BAR_SCALE -> measuredTabWidth = -1
                     Key.COMPACT_PROFILE_ROWS, Key.PROFILE_VIEW_MODE, Key.GROUP_LAYOUT_MODE,
                     Key.PROFILE_CARD_STYLE, Key.UI_PROFILE_CARD_SCALE,
@@ -2697,7 +2657,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onResume() {
         super.onResume()
-        if (!select) homeMotionLevel = SmoothMotion.configuredLevel()
         if (speedTestHidden && speedTestJob != null) {
             speedTestHidden = false
             speedTestNotification?.updateNotification(0, 0, true)
@@ -3428,7 +3387,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         viewLifecycleOwner.lifecycleScope.launch {
             val failed = withContext(Dispatchers.IO) {
                 val profiles = if (allGroups) {
-                    SagerDatabase.proxyDao.getAll().filterNot { DataStore.isGroupDisabled(it.groupId) }
+                    ProfileManager.getEnabledProfiles()
                 } else SagerDatabase.proxyDao.getByGroup(groupId)
                 profiles.filter { it.status == 2 || it.status == 3 }.associate { it.id to it.groupId }
             }
@@ -3719,7 +3678,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val isAll = isCurrentAllGroups()
                 runOnDefaultDispatcher {
                     val profiles = if (isAll) {
-                        SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
+                        ProfileManager.getEnabledProfiles()
                     } else {
                         SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     }
@@ -3771,7 +3730,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 runOnDefaultDispatcher {
                     val targetGroupId = if (isAll) ALL_GROUPS_SENTINEL_ID else (DataStore.selectedGroup.takeIf { it > 0 } ?: DataStore.currentGroupId())
                     val profiles = if (isAll) {
-                        SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
+                        ProfileManager.getEnabledProfiles()
                     } else {
                         SagerDatabase.proxyDao.getByGroup(targetGroupId)
                     }
@@ -4103,7 +4062,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         speedTestJob = runOnDefaultDispatcher {
             try {
                 val allList = if (isAll) {
-                    SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
+                    ProfileManager.getEnabledProfiles()
                 } else {
                     if (DataStore.isGroupDisabled(group.id)) emptyList() else SagerDatabase.proxyDao.getByGroup(group.id)
                 }
@@ -4545,7 +4504,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 try {
                     val candidates = withContext(Dispatchers.IO) {
                         val allProfiles = when {
-                            all -> SagerDatabase.proxyDao.getAll().filterNot { DataStore.isGroupDisabled(it.groupId) }
+                            all -> ProfileManager.getEnabledProfiles()
                             DataStore.isGroupDisabled(groupId) -> emptyList()
                             else -> SagerDatabase.proxyDao.getByGroup(groupId)
                         }
@@ -6513,7 +6472,26 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
 
-            fun applyFilterResult(matched: List<Long>) {
+            suspend fun search(query: String) {
+                val pf = parentFragment as? ConfigurationFragment ?: return
+                val hideUnavailable = select && pf.hideUnavailableInSelect
+                val tokens = NodeSearchMatcher.tokenizeQuery(query)
+                if (tokens.isEmpty() && !hideUnavailable) {
+                    applyFilterResult(allConfigurationIdList)
+                    return
+                }
+                // Snapshot on the main thread before matching. The adapter's map mutates on reload.
+                val profiles = allConfigurationIdList.mapNotNull(configurationList::get)
+                val generation = reloadGeneration.get()
+                val matched = withContext(Dispatchers.Default) {
+                    profiles.mapNotNull {
+                        if (NodeSearchMatcher.matchesProfileSearch(it, tokens, select, hideUnavailable)) it.id else null
+                    }
+                }
+                if (generation == reloadGeneration.get() && pf.currentSearchQuery == query) applyFilterResult(matched)
+            }
+
+            private fun applyFilterResult(matched: List<Long>) {
                 configurationIdList.clear()
                 configurationIdList.addAll(matched)
                 (parentFragment as? ConfigurationFragment)?.activeLatencyTest?.scheduleSort()
@@ -6526,24 +6504,15 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun filter(name: String) {
                 val pf = parentFragment as? ConfigurationFragment
-                val query = name.trim()
+                val tokens = NodeSearchMatcher.tokenizeQuery(name)
                 val hideUnavailable = select && pf?.hideUnavailableInSelect == true
-                configurationIdList.clear()
-                if (query.isEmpty() && !hideUnavailable) {
-                    configurationIdList.addAll(allConfigurationIdList)
-                } else {
-                    val matched = allConfigurationIdList.filter { id ->
+                val matched = if (tokens.isEmpty() && !hideUnavailable) allConfigurationIdList else {
+                    allConfigurationIdList.filter { id ->
                         val entity = configurationList[id] ?: return@filter false
-                        pf?.matchesActiveFilter(entity, query) ?: true
+                        pf?.matchesActiveFilter(entity, tokens) ?: true
                     }
-                    configurationIdList.addAll(matched)
                 }
-                pf?.activeLatencyTest?.scheduleSort()
-                notifyDataSetChanged()
-                updateEmptySearchState()
-                if (select) {
-                    pf?.refreshSelectUiState()
-                }
+                applyFilterResult(matched)
             }
 
             fun move(from: Int, to: Int) {
@@ -6853,7 +6822,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 runOnDefaultDispatcher {
                     var newProfiles = if (isAll) {
                         // All-groups tab: fetch every profile from non-disabled groups
-                        SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
+                        ProfileManager.getEnabledProfiles()
                     } else {
                         if (!groupSnapshot.ungrouped && DataStore.isGroupDisabled(groupSnapshot.id)) {
                             emptyList()
@@ -6968,7 +6937,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             allConfigurationIdList.addAll(newProfileIds)
 
                             val pfRef = parentFragment as? ConfigurationFragment
-                            val activeQuery = pfRef?.currentSearchQuery?.trim().orEmpty()
+                            val activeQuery = NodeSearchMatcher.tokenizeQuery(pfRef?.currentSearchQuery.orEmpty())
                             val hideUnavailable = select && pfRef?.hideUnavailableInSelect == true
                             configurationIdList.clear()
                             if (activeQuery.isNotEmpty() || hideUnavailable) {
@@ -7475,9 +7444,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     proxyEntity.vmessBean?.encryptionHint(proxyEntity.error) == EncryptionHint.VMESS_AUTO_EOF
 
                 if (isCompact) {
-                    val pingTs = DataStore.getProfileTestTimestampMs(proxyEntity.id)
-                    val speedTs = DataStore.getProfileSpeedTestTimestampMs(proxyEntity.id)
-                    val showSpeedInCompact = speedTestText != null && (speedTs >= pingTs || proxyEntity.status <= 0)
+                    val showSpeedInCompact = speedTestText != null && (proxyEntity.status <= 0 ||
+                        DataStore.getProfileSpeedTestTimestampMs(proxyEntity.id) >=
+                            DataStore.getProfileTestTimestampMs(proxyEntity.id))
 
                     val text = SpannableStringBuilder()
                     fun appendPart(value: CharSequence?, color: Int) {
@@ -7827,11 +7796,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 lastBoundRx = proxyEntity.rx
             }
 
-            var currentName = ""
-            fun showCode(link: String) {
-                QRCodeDialog(link, currentName).showAllowingStateLoss(parentFragmentManager)
-            }
-
             fun export(link: String) {
                 val success = SagerNet.trySetPrimaryClip(link)
                 safeSnackbar(if (success) R.string.action_export_msg else R.string.action_export_err)
@@ -7861,7 +7825,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override fun onMenuItemClick(item: MenuItem): Boolean {
                 try {
-                    currentName = entity.displayName() ?: ""
                     when (item.itemId) {
                         R.id.action_test_profile_speed -> {
                             (parentFragment as? ConfigurationFragment)?.speedTestSingle(entity)
@@ -7906,30 +7869,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                         R.id.action_delete -> {
                             removeProfile(entity)
                         }
-                        R.id.action_standard_qr -> {
-                            val hasStd = entity.haveStandardLink()
-                            val stdLink = if (hasStd) entity.toStdLink() else null
-                            val universalLink = if (entity.haveLink()) entity.requireBean().toUniversalLink() else null
+                        R.id.action_standard_qr, R.id.action_universal_qr -> {
                             QRCodeDialog(
-                                stdLink = stdLink,
-                                universalLink = universalLink,
-                                displayName = currentName,
+                                stdLink = if (entity.haveStandardLink()) entity.toStdLink() else null,
+                                universalLink = if (entity.haveLink()) entity.requireBean().toUniversalLink() else null,
+                                displayName = entity.displayName().orEmpty(),
                                 displayType = entity.displayType(),
                                 typeInt = entity.type,
-                                initialIsSn = false
-                            ).showAllowingStateLoss(parentFragmentManager)
-                        }
-                        R.id.action_universal_qr -> {
-                            val hasStd = entity.haveStandardLink()
-                            val stdLink = if (hasStd) entity.toStdLink() else null
-                            val universalLink = if (entity.haveLink()) entity.requireBean().toUniversalLink() else null
-                            QRCodeDialog(
-                                stdLink = stdLink,
-                                universalLink = universalLink,
-                                displayName = currentName,
-                                displayType = entity.displayType(),
-                                typeInt = entity.type,
-                                initialIsSn = true
+                                initialIsSn = item.itemId == R.id.action_universal_qr
                             ).showAllowingStateLoss(parentFragmentManager)
                         }
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
@@ -7937,13 +7884,24 @@ class ConfigurationFragment @JvmOverloads constructor(
                             entity.requireBean().toUniversalLink()
                         )
 
-                        R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
-                        R.id.action_config_export_file -> {
-                            val cfg = entity.exportConfig()
-                            DataStore.serverConfig = cfg.first
-                            startFilesForResult(
-                                (parentFragment as ConfigurationFragment).exportConfig, cfg.second
-                            )
+                        R.id.action_config_export_clipboard, R.id.action_config_export_file -> {
+                            val profile = entity
+                            val toFile = item.itemId == R.id.action_config_export_file
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                try {
+                                    val (text, name) = withContext(Dispatchers.IO) { profile.exportConfig() }
+                                    if (toFile) {
+                                        val parent = parentFragment as? ConfigurationFragment ?: return@launch
+                                        DataStore.serverConfig = text
+                                        startFilesForResult(parent.exportConfig, name)
+                                    } else export(text)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    safeSnackbar(e.readableMessage)
+                                }
+                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -8022,7 +7980,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         if (isAll) {
-            val list = SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
+            val list = ProfileManager.getEnabledProfiles()
             return Pair(list, "all")
         }
 

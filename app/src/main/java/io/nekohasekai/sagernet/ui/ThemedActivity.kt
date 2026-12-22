@@ -55,7 +55,7 @@ abstract class ThemedActivity : AppCompatActivity {
         Theme.applyNightTheme()
 
         lastUseSystemTheme = DataStore.useSystemTheme
-        lastWallpaperColor = if (DataStore.useSystemTheme) Theme.getSystemWallpaperColor(this) else null
+        lastWallpaperColor = if (lastUseSystemTheme) Theme.getSystemWallpaperColor(this) else null
         lastAppTheme = DataStore.appTheme
         lastNightTheme = DataStore.nightTheme
         lastUsingNight = Theme.usingNightMode(this)
@@ -154,12 +154,13 @@ abstract class ThemedActivity : AppCompatActivity {
 
     override fun onResume() {
         super.onResume()
-        val currentWallpaperColor = if (DataStore.useSystemTheme) Theme.getSystemWallpaperColor(this) else null
+        val useSystemTheme = DataStore.useSystemTheme
+        val currentWallpaperColor = if (useSystemTheme) Theme.getSystemWallpaperColor(this) else null
         val currentUsingNight = Theme.usingNightMode(this)
         val currentScaleSignature = UiScaleManager.getSignature()
-        if (lastUseSystemTheme != DataStore.useSystemTheme ||
-            (DataStore.useSystemTheme && lastWallpaperColor != currentWallpaperColor) ||
-            (!DataStore.useSystemTheme && lastAppTheme != DataStore.appTheme) ||
+        if (lastUseSystemTheme != useSystemTheme ||
+            (useSystemTheme && lastWallpaperColor != currentWallpaperColor) ||
+            (!useSystemTheme && lastAppTheme != DataStore.appTheme) ||
             lastNightTheme != DataStore.nightTheme ||
             lastUsingNight != currentUsingNight ||
             (this !is UiScaleSettingsActivity && lastUiScaleSignature != currentScaleSignature)) {

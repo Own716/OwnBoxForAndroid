@@ -8,6 +8,7 @@ internal class ConfigurationReturn(
 ) : Runnable {
     var pending = false
         private set
+    private var nearClosed = false
 
     fun request(closeDrawer: () -> Unit) {
         if (pending) return
@@ -16,13 +17,23 @@ internal class ConfigurationReturn(
         if (drawerVisible()) closeDrawer() else run()
     }
 
+    // Let the last 10% of the native settling animation overlap the page transition.
+    // Only signal once per crossing. The posted callback rechecks after layout.
+    fun onSlide(offset: Float): Boolean {
+        if (!pending) return false
+        val wasNearClosed = nearClosed
+        nearClosed = offset <= 0.1f
+        return nearClosed && !wasNearClosed
+    }
+
     fun cancel() {
         pending = false
+        nearClosed = false
     }
 
     override fun run() {
-        if (!pending || drawerVisible() || !canNavigate()) return
-        pending = false
+        if (!pending || (!nearClosed && drawerVisible()) || !canNavigate()) return
+        cancel()
         navigate()
     }
 }

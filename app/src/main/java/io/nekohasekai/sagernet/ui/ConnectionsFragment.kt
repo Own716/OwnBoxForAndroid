@@ -107,6 +107,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     companion object {
         const val ARG_INITIAL_SEARCH = "initial_search"
+        private val DIRECT_TAGS = setOf("direct", "bypass", "block", "reject")
         private const val FILTER_ALL = "ALL"
         private const val FILTER_PROXY = "PROXY"
         private const val FILTER_DIRECT = "DIRECT"
@@ -179,6 +180,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     private var totalUploadSpeed = 0L
     private var totalDownloadSpeed = 0L
 
+    private var filterJob: Job? = null
     private var pollJob: Job? = null
     private var showClosed = false
     private var isPaused = false
@@ -261,7 +263,13 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
 
         btnCloseAll.setOnClickListener {
-            handleBulkAction()
+            val pending = filterJob
+            if (pending?.isActive == true) {
+                viewScope()?.launch {
+                    pending.join()
+                    if (filterJob === pending && !pending.isCancelled) handleBulkAction()
+                }
+            } else handleBulkAction()
         }
 
         tvSortSelector.setOnClickListener { anchor ->
@@ -705,7 +713,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                     outboundType = outboundType,
                     startMs = startMs,
                     closedMs = closedMs,
-                    rawJson = runCatching { obj.toString(2) }.getOrDefault(obj.toString()),
+                    rawJson = runCatching { obj.toString(2) }.getOrElse { obj.toString() },
                 )
             )
         }
@@ -870,7 +878,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                                     outboundType = "",
                                     startMs = startMs,
                                     closedMs = 0L,
-                                    rawJson = runCatching { obj.toString(2) }.getOrDefault(obj.toString()),
+                                    rawJson = runCatching { obj.toString(2) }.getOrElse { obj.toString() },
                                 )
                             )
                         }
@@ -935,21 +943,21 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     private fun isDirectItem(item: ConnectionItem): Boolean {
         val head = item.chainsList.firstOrNull()?.lowercase().orEmpty()
         val tail = item.outbound.lowercase()
-        return head in setOf("direct", "bypass", "block", "reject") ||
-            tail in setOf("direct", "bypass", "block", "reject") ||
+        return head in DIRECT_TAGS ||
+            tail in DIRECT_TAGS ||
             item.outboundType.equals("direct", ignoreCase = true)
     }
 
     private fun rebuildFilterChipsIfNeeded() {
         val ctx = context ?: return
-        val source = if (showClosed) activeConnections + closedConnections else activeConnections
+        val source = if (showClosed) activeConnections.asSequence() + closedConnections.asSequence()
+            else activeConnections.asSequence()
         val dynamicOutbounds = source
             .mapNotNull { item ->
                 val head = item.chainsList.firstOrNull()?.trim().orEmpty()
-                if (head.isEmpty() || head.lowercase() in setOf("direct", "bypass", "block", "reject")) null else head
+                if (head.isEmpty() || head.lowercase() in DIRECT_TAGS) null else head
             }
-            .distinct()
-            .sorted()
+            .toSortedSet()
 
         val desired = ArrayList<Pair<String, String>>(5 + dynamicOutbounds.size).apply {
             add(FILTER_ALL to getString(R.string.connections_filter_all))
@@ -1002,7 +1010,31 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     private fun applyFilter() {
         val base = if (showClosed) closedConnections else activeConnections
+        val key = selectedFilterKey
+        val query = filterKeyword
+        val regexEnabled = isRegexEnabled
+        val sort = sortField
+        val descending = sortDescending
+        filterJob?.cancel()
+        filterJob = viewLifecycleOwner.lifecycleScope.launch {
+            val sorted = withContext(Dispatchers.Default) {
+                filterConnections(base, key, query, regexEnabled, sort, descending)
+            }
+            currentFiltered = sorted
+            tvEmpty.setText(when {
+                !DataStore.serviceState.started -> R.string.msg_vpn_off
+                showClosed -> R.string.connections_history_empty
+                else -> R.string.connections_empty
+            })
+            tvEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+            adapter.submitList(sorted)
+        }
+    }
 
+    private fun filterConnections(
+        base: List<ConnectionItem>, selectedFilterKey: String, filterKeyword: String,
+        isRegexEnabled: Boolean, sortField: SortField, sortDescending: Boolean,
+    ): List<ConnectionItem> {
         val byCategory = when {
             selectedFilterKey == FILTER_ALL -> base
             selectedFilterKey == FILTER_PROXY -> base.filter { !isDirectItem(it) }
@@ -1057,18 +1089,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             SortField.UPLOAD -> compareBy<ConnectionItem>({ it.upload }, { it.startMs })
             SortField.HOST -> compareBy<ConnectionItem>({ it.host.lowercase() }, { it.startMs })
         }
-        val sorted = if (sortDescending) bySearch.sortedWith(comparator.reversed()) else bySearch.sortedWith(comparator)
-        currentFiltered = sorted
-
-        if (!DataStore.serviceState.started) {
-            tvEmpty.text = getString(R.string.msg_vpn_off)
-        } else if (showClosed) {
-            tvEmpty.setText(R.string.connections_history_empty)
-        } else {
-            tvEmpty.setText(R.string.connections_empty)
-        }
-        tvEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
-        adapter.submitList(sorted)
+        return bySearch.sortedWith(if (sortDescending) comparator.reversed() else comparator)
     }
 
     private fun formatRelativeTime(item: ConnectionItem): String {
@@ -1172,56 +1193,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             override fun onTabReselected(tab: TabLayout.Tab?) {}
         })
 
-        fun renderDetail(item: ConnectionItem) {
-            currentItem = item
-            val safeCtx = context ?: return
-
-            detailId.text = item.id
-            detailStatus.text = if (item.active) getString(R.string.msg_active) else getString(R.string.dashboard_tab_closed)
-            detailStatus.setTextColor(if (item.active) COLOR_GREEN else resolveSecondaryTextColor())
-
-            val typeLabel = buildString {
-                append(item.inboundType.ifBlank { "tun" })
-                append(" | ")
-                append(item.network.lowercase())
-                if (item.protocol.isNotBlank()) {
-                    append(" (").append(item.protocol).append(")")
-                }
-            }
-            detailType.text = typeLabel
-            detailTime.text = formatRelativeTime(item)
-            detailRule.text = item.rule
-
-            if (item.icon != null) {
-                detailAppIcon.setImageDrawable(item.icon)
-            } else {
-                detailAppIcon.setImageResource(R.drawable.ic_navigation_apps)
-            }
-            detailProcess.text = buildString {
-                append(item.appName)
-                if (item.processPath.isNotBlank() && item.processPath != item.appName) {
-                    append(" · ").append(item.processPath)
-                }
-            }
-
-            detailSourceIp.text = item.sourceIp.ifBlank { "-" }
-            detailSourcePort.text = if (item.sourcePort > 0) item.sourcePort.toString() else "-"
-            detailHost.text = item.host
-            detailDestIp.text = item.destinationIp.ifBlank { "-" }
-            detailIpVersion.text = item.ipVersion.ifBlank { "-" }
-
-            detailDownload.text = Formatter.formatFileSize(safeCtx, item.download)
-            detailUpload.text = Formatter.formatFileSize(safeCtx, item.upload)
-            detailDownloadSpeed.text = "${Formatter.formatFileSize(safeCtx, item.downloadSpeed)}/s"
-            detailUploadSpeed.text = "${Formatter.formatFileSize(safeCtx, item.uploadSpeed)}/s"
-
-            detailChains.text = item.chainsDisplay
-            detailOutbound.text = if (item.outboundType.isNotBlank()) {
-                "${item.outbound} (${item.outboundType.uppercase()})"
-            } else {
-                item.outbound.ifBlank { "-" }
-            }
-
+        fun renderChain(item: ConnectionItem, safeCtx: android.content.Context) {
             // Tab 2: Proxy Chain view
             val chipInflater = LayoutInflater.from(safeCtx)
             detailProxyChips.removeAllViews()
@@ -1285,15 +1257,74 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                 }
                 addHopCard("↳ $hop", sub, isLast)
             }
+        }
+
+        fun renderDetail(item: ConnectionItem) {
+            val previous = currentItem
+            currentItem = item
+            val safeCtx = context ?: return
+
+            detailId.text = item.id
+            detailStatus.text = if (item.active) getString(R.string.msg_active) else getString(R.string.dashboard_tab_closed)
+            detailStatus.setTextColor(if (item.active) COLOR_GREEN else resolveSecondaryTextColor())
+
+            val typeLabel = buildString {
+                append(item.inboundType.ifBlank { "tun" })
+                append(" | ")
+                append(item.network.lowercase())
+                if (item.protocol.isNotBlank()) {
+                    append(" (").append(item.protocol).append(")")
+                }
+            }
+            detailType.text = typeLabel
+            detailTime.text = formatRelativeTime(item)
+            detailRule.text = item.rule
+
+            if (item.icon != null) {
+                detailAppIcon.setImageDrawable(item.icon)
+            } else {
+                detailAppIcon.setImageResource(R.drawable.ic_navigation_apps)
+            }
+            detailProcess.text = buildString {
+                append(item.appName)
+                if (item.processPath.isNotBlank() && item.processPath != item.appName) {
+                    append(" · ").append(item.processPath)
+                }
+            }
+
+            detailSourceIp.text = item.sourceIp.ifBlank { "-" }
+            detailSourcePort.text = if (item.sourcePort > 0) item.sourcePort.toString() else "-"
+            detailHost.text = item.host
+            detailDestIp.text = item.destinationIp.ifBlank { "-" }
+            detailIpVersion.text = item.ipVersion.ifBlank { "-" }
+
+            val downSpeed = Formatter.formatFileSize(safeCtx, item.downloadSpeed)
+            val upSpeed = Formatter.formatFileSize(safeCtx, item.uploadSpeed)
+            detailDownload.text = Formatter.formatFileSize(safeCtx, item.download)
+            detailUpload.text = Formatter.formatFileSize(safeCtx, item.upload)
+            detailDownloadSpeed.text = "$downSpeed/s"
+            detailUploadSpeed.text = "$upSpeed/s"
+
+            detailChains.text = item.chainsDisplay
+            detailOutbound.text = if (item.outboundType.isNotBlank()) {
+                "${item.outbound} (${item.outboundType.uppercase()})"
+            } else {
+                item.outbound.ifBlank { "-" }
+            }
+
+            if (detailProxyHopsContainer.childCount == 0 || previous.chainsList != item.chainsList ||
+                previous.inboundType != item.inboundType || previous.network != item.network ||
+                previous.protocol != item.protocol || previous.outboundType != item.outboundType
+            ) renderChain(item, safeCtx)
 
             detailProxyTrafficSummary.text =
-                getString(R.string.msg_live_rate, Formatter.formatFileSize(safeCtx, item.downloadSpeed)) + "  " +
-                    "▲ ${Formatter.formatFileSize(safeCtx, item.uploadSpeed)}/s  ·  " +
-                    getString(R.string.msg_total_data, Formatter.formatFileSize(safeCtx, item.download)) + "  " +
-                    "▲ ${Formatter.formatFileSize(safeCtx, item.upload)}"
+                getString(R.string.msg_live_rate, downSpeed) + "  " +
+                    "▲ $upSpeed/s  ·  " +
+                    getString(R.string.msg_total_data, detailDownload.text) + "  " +
+                    "▲ ${detailUpload.text}"
 
             // Tab 3: Raw JSON
-            detailRawJson.text = item.rawJson
+            if (detailRawJson.text != item.rawJson) detailRawJson.text = item.rawJson
 
             btnCloseConn.isVisible = item.active
 

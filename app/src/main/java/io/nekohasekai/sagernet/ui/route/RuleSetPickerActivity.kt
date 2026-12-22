@@ -38,6 +38,8 @@ import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -72,46 +74,50 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     private lateinit var binding: LayoutRuleSetPickerBinding
     private val selected = LinkedHashSet<String>()
-    private var catalog = RuleSetCatalog(emptyList())
+    private lateinit var catalog: RuleSetCatalog
+    private var searchJob: Job? = null
+    private val cacheDirSrs by lazy { File(getExternalFilesDir(null) ?: filesDir, "srs") }
     private var rows = emptyList<Row>()
     private val adapter = RowAdapter()
     private var currentTab = TAB_ALL
 
     private val importRuleSetLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            val fileName = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
-            } ?: "ruleset_${System.currentTimeMillis()}.srs"
-
-            val rulesDir = File(getExternalFilesDir("rulesets") ?: filesDir, "rulesets").apply { mkdirs() }
-            val destFile = File(rulesDir, fileName)
-            contentResolver.openInputStream(uri)?.use { input ->
-                destFile.outputStream().use { output ->
-                    input.copyTo(output)
+        lifecycleScope.launch {
+            val fileName = try {
+                withContext(Dispatchers.IO) {
+                    val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+                    } ?: "ruleset_${System.currentTimeMillis()}.srs"
+                    val dir = File(getExternalFilesDir("rulesets") ?: filesDir, "rulesets").apply { mkdirs() }
+                    val dest = File(dir, File(name).name)
+                    checkNotNull(contentResolver.openInputStream(uri)).use { input ->
+                        dest.outputStream().use { input.copyTo(it) }
+                    }
+                    dest.name
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MaterialAlertDialogBuilder(this@RuleSetPickerActivity)
+                    .setTitle(R.string.error_title)
+                    .setMessage(e.message)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                return@launch
             }
-
-            val customSet = DataStore.customRuleSets.toMutableSet()
-            customSet.add(fileName)
-            DataStore.customRuleSets = customSet
-
-            val entryName = "local:$fileName"
-            selected.add(entryName)
+            DataStore.customRuleSets = DataStore.customRuleSets + fileName
+            selected.add("local:$fileName")
             updateSubtitle()
-
-            currentTab = TAB_CUSTOM
-            binding.ruleSetTabs.getTabAt(TAB_CUSTOM)?.select()
-            rebuild()
-            Toast.makeText(this, getString(R.string.rule_set_import_success, fileName), Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.error_title)
-                .setMessage(it.message)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            showCustomRows()
+            Toast.makeText(this@RuleSetPickerActivity, getString(R.string.rule_set_import_success, fileName), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun showCustomRows() {
+        if (currentTab == TAB_CUSTOM) rebuild()
+        else binding.ruleSetTabs.getTabAt(TAB_CUSTOM)?.select()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -166,9 +172,7 @@ class RuleSetPickerActivity : ThemedActivity() {
 
         lifecycleScope.launch {
             catalog = withContext(Dispatchers.IO) { RuleSetCatalog.current() }
-            binding.catalogEmpty.isVisible = catalog.size == 0 && currentTab == TAB_ALL
             rebuild()
-            binding.list.crossFadeFrom(binding.loading)
         }
     }
 
@@ -188,7 +192,7 @@ class RuleSetPickerActivity : ThemedActivity() {
         }
     }
 
-    private fun getCustomRows(): List<Row> {
+    private fun getCustomRows(selected: Set<String>): List<Row> {
         val result = mutableListOf<Row>()
         val seenEntries = mutableSetOf<String>()
 
@@ -224,12 +228,7 @@ class RuleSetPickerActivity : ThemedActivity() {
                 if (RuleSets.isUrl(item)) {
                     result.add(Row(item, RuleSets.source(item), Kind.URL))
                 } else if (item.startsWith("local:")) {
-                    val fn = item.removePrefix("local:")
-                    val f = RuleSetCatalog.findLocalRuleSetFile(item, this)
-                    val isDb = fn.endsWith(".db", ignoreCase = true)
-                    val kind = if (isDb) Kind.CUSTOM_DB else Kind.LOCAL
-                    val source = if (isDb) getString(R.string.rule_set_custom_db_source) else getString(R.string.rule_set_local_source)
-                    result.add(Row(item, source, kind, f))
+                    result.add(localRow(item))
                 }
             }
         }
@@ -239,61 +238,62 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     @Suppress("NotifyDataSetChanged")
     private fun rebuild() {
+        if (!::catalog.isInitialized) return
+        searchJob?.cancel()
         val query = binding.search.text?.toString()?.trim().orEmpty()
-        val normalizedSelected = selected.map { if (catalog.urlOf(it) != null) it.replace(':', '-') else it }.toSet()
-
-        binding.catalogEmpty.setText(when {
-            query.isNotEmpty() -> R.string.ui_no_set_match
-            currentTab == TAB_CUSTOM -> R.string.ui_no_set_import
-            currentTab == TAB_SELECTED -> R.string.ui_no_set_select
-            else -> R.string.rule_set_catalog_empty
-        })
-        when (currentTab) {
-            TAB_CUSTOM -> {
-                val customRows = getCustomRows()
-                    .filter { query.isEmpty() || it.entry.contains(query, true) }
-                val (picked, rest) = customRows.partition { isEntrySelected(it.entry) }
-                rows = picked + rest
-                binding.catalogEmpty.isVisible = rows.isEmpty()
+        val tab = currentTab
+        val selection = selected.toSet()
+        val source = catalog
+        searchJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { searchRows(source, tab, query, selection) }
+            if (selection != selected) {
+                rebuild()
+                return@launch
             }
-            TAB_SELECTED -> {
-                val selectedRows = selected.map { entry ->
-                    when {
-                        entry.startsWith("local:") -> {
-                            val fn = entry.removePrefix("local:")
-                            val finalFile = RuleSetCatalog.findLocalRuleSetFile(entry, this)
-                            val isDb = fn.endsWith(".db", ignoreCase = true)
-                            val kind = if (isDb) Kind.CUSTOM_DB else Kind.LOCAL
-                            val source = if (isDb) getString(R.string.rule_set_custom_db_source) else getString(R.string.rule_set_local_source)
-                            Row(entry, source, kind, finalFile)
-                        }
-                        catalog.urlOf(entry) != null -> {
-                            val normalized = entry.replace(':', '-')
-                            val url = catalog.urlOf(entry) ?: ""
-                            Row(normalized, RuleSets.source(url), Kind.KNOWN)
-                        }
-                        RuleSets.isUrl(entry) -> Row(entry, RuleSets.source(entry), Kind.URL)
-                        else -> Row(entry, "", Kind.UNKNOWN)
-                    }
-                }.filter { query.isEmpty() || it.entry.contains(query, true) }
-                rows = selectedRows
-                binding.catalogEmpty.isVisible = rows.isEmpty()
-            }
-            else -> { // TAB_ALL
-                val matches = catalog.search(query, Int.MAX_VALUE).map { (name, url) -> Row(name, RuleSets.source(url), Kind.KNOWN) }
-                val (picked, rest) = matches.partition { it.entry in normalizedSelected }
-                rows = picked + rest
-                binding.catalogEmpty.isVisible = rows.isEmpty()
-            }
+            rows = result
+            binding.catalogEmpty.setText(when {
+                query.isNotEmpty() -> R.string.ui_no_set_match
+                tab == TAB_CUSTOM -> R.string.ui_no_set_import
+                tab == TAB_SELECTED -> R.string.ui_no_set_select
+                else -> R.string.rule_set_catalog_empty
+            })
+            binding.catalogEmpty.isVisible = rows.isEmpty()
+            adapter.notifyDataSetChanged()
+            if (!binding.list.isVisible) binding.list.crossFadeFrom(binding.loading)
         }
-        adapter.notifyDataSetChanged()
     }
 
-    private fun isEntrySelected(entry: String): Boolean {
-        if (entry in selected) return true
-        val colonVariant = entry.replaceFirst('-', ':')
-        return colonVariant in selected
+    private fun searchRows(catalog: RuleSetCatalog, tab: Int, query: String, selected: Set<String>): List<Row> {
+        val matches = when (tab) {
+            TAB_CUSTOM -> getCustomRows(selected).filter { it.entry.contains(query, true) }
+            TAB_SELECTED -> return selected.map { entry ->
+                val url = catalog.urlOf(entry)
+                when {
+                    entry.startsWith("local:") -> localRow(entry)
+                    url != null -> Row(entry.replace(':', '-'), RuleSets.source(url), Kind.KNOWN)
+                    RuleSets.isUrl(entry) -> Row(entry, RuleSets.source(entry), Kind.URL)
+                    else -> Row(entry, "", Kind.UNKNOWN)
+                }
+            }.filter { it.entry.contains(query, true) }
+            else -> catalog.search(query, Int.MAX_VALUE).map { (name, url) -> Row(name, RuleSets.source(url), Kind.KNOWN) }
+        }
+        val (picked, rest) = if (tab == TAB_CUSTOM) {
+            matches.partition { isEntrySelected(it.entry, selected) }
+        } else {
+            val normalized = selected.mapTo(HashSet()) { if (catalog.urlOf(it) != null) it.replace(':', '-') else it }
+            matches.partition { it.entry in normalized }
+        }
+        return picked + rest
     }
+
+    private fun localRow(entry: String): Row {
+        val db = entry.endsWith(".db", ignoreCase = true)
+        val source = getString(if (db) R.string.rule_set_custom_db_source else R.string.rule_set_local_source)
+        return Row(entry, source, if (db) Kind.CUSTOM_DB else Kind.LOCAL, RuleSetCatalog.findLocalRuleSetFile(entry, this))
+    }
+
+    private fun isEntrySelected(entry: String, selected: Set<String> = this.selected): Boolean =
+        entry in selected || entry.replaceFirst('-', ':') in selected
 
     private fun toggleSelection(entry: String) {
         val colonVariant = entry.replaceFirst('-', ':')
@@ -400,9 +400,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             DataStore.customRuleSets = customSet
 
             updateSubtitle()
-            currentTab = TAB_CUSTOM
-            binding.ruleSetTabs.getTabAt(TAB_CUSTOM)?.select()
-            rebuild()
+            showCustomRows()
             binding.list.scrollToPosition(0)
             Toast.makeText(this, getString(R.string.rule_set_added_count, validUrls.size), Toast.LENGTH_SHORT).show()
             dialog.dismiss()
@@ -416,7 +414,6 @@ class RuleSetPickerActivity : ThemedActivity() {
                 RuleSetCatalog.refreshCatalog()
             }
             catalog = withContext(Dispatchers.IO) { RuleSetCatalog.current() }
-            binding.catalogEmpty.isVisible = catalog.size == 0 && currentTab == TAB_ALL
             rebuild()
             if (error == null) {
                 Toast.makeText(
@@ -459,6 +456,8 @@ class RuleSetPickerActivity : ThemedActivity() {
 
         override fun onBindViewHolder(holder: RowHolder, position: Int) = holder.bind(rows[position])
 
+        override fun onViewRecycled(holder: RowHolder) = holder.cancelLookup()
+
         override fun getItemCount() = rows.size
 
         override fun getSectionName(position: Int): String {
@@ -474,6 +473,11 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     private inner class RowHolder(val binding: LayoutRuleSetItemBinding) : RecyclerView.ViewHolder(binding.root) {
         private lateinit var row: Row
+        private var lookup: Job? = null
+        fun cancelLookup() {
+            lookup?.cancel()
+            lookup = null
+        }
         private val sourceColors = binding.source.textColors
 
         init {
@@ -539,21 +543,27 @@ class RuleSetPickerActivity : ThemedActivity() {
                 else -> row.entry
             }
 
-            val externalDir = io.nekohasekai.sagernet.SagerNet.application.getExternalFilesDir(null) ?: io.nekohasekai.sagernet.SagerNet.application.filesDir
-            val srsDir = File(externalDir, "srs")
-            val effectiveCache = if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
-                RuleSets.findCachedSrsFile(srsDir, row.entry)
-            } else {
-                null
-            }
-            val cacheSizeStr = if (effectiveCache != null) " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, effectiveCache.length()) else ""
-
-            binding.source.text = when (row.kind) {
-                Kind.KNOWN -> row.source + (if (effectiveCache != null) " " + getString(R.string.msg_cached, cacheSizeStr) else "")
-                Kind.URL -> getString(R.string.rule_set_url_source, row.source) + (if (effectiveCache != null) " " + getString(R.string.msg_cached, cacheSizeStr) else " " + getString(R.string.msg_uncached))
+            cancelLookup()
+            val source = when (row.kind) {
+                Kind.KNOWN -> row.source
+                Kind.URL -> getString(R.string.rule_set_url_source, row.source)
                 Kind.LOCAL -> getString(R.string.rule_set_local_source)
                 Kind.CUSTOM_DB -> getString(R.string.rule_set_custom_db_source)
                 Kind.UNKNOWN -> getString(R.string.rule_set_unknown)
+            }
+            binding.source.text = source
+            if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
+                lookup = lifecycleScope.launch {
+                    val size = withContext(Dispatchers.IO) {
+                        RuleSets.findCachedSrsFile(cacheDirSrs, row.entry)?.length()
+                    }
+                    if (size != null) {
+                        val label = " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, size)
+                        binding.source.text = source + " " + getString(R.string.msg_cached, label)
+                    } else if (row.kind == Kind.URL) {
+                        binding.source.text = source + " " + getString(R.string.msg_uncached)
+                    }
+                }
             }
             if (row.kind == Kind.UNKNOWN) {
                 binding.source.setTextColor(ContextCompat.getColor(this@RuleSetPickerActivity, R.color.color_route_block))

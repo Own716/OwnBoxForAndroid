@@ -52,6 +52,18 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
     private lateinit var adapter: ServiceDiagnosticsAdapter
     private val serviceList = mutableListOf<ServiceStatusItem>()
+    private var refreshPending = false
+    private val refreshServices = Runnable {
+        refreshPending = false
+        adapter.updateAll()
+    }
+
+    private fun scheduleServiceRefresh() {
+        if (refreshPending) return
+        refreshPending = true
+        recyclerServices.postOnAnimation(refreshServices)
+    }
+
     private var testJob: Job? = null
     private var ipOverviewJob: Job? = null
 
@@ -284,7 +296,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
     private suspend fun test(item: ServiceStatusItem) {
         if (item.state == ServiceTestState.TESTING) return
         item.state = ServiceTestState.TESTING
-        adapter.updateItem(item)
+        scheduleServiceRefresh()
         try {
             ServiceDiagnosticsManager.testService(item)
         } catch (cancelled: CancellationException) {
@@ -293,10 +305,12 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
             item.state = ServiceTestState.UNAVAILABLE
             item.subtitle = "-"
         }
-        adapter.updateItem(item)
+        scheduleServiceRefresh()
     }
 
     override fun onDestroyView() {
+        recyclerServices.removeCallbacks(refreshServices)
+        refreshPending = false
         super.onDestroyView()
         testJob?.cancel()
         ipOverviewJob?.cancel()

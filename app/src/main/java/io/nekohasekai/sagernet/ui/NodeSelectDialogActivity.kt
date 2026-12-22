@@ -9,12 +9,18 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
@@ -26,10 +32,10 @@ import io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider
 class NodeSelectDialogActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityNodeSelectDialogBinding
-    private val groups = mutableListOf<ProxyGroup>()
-    private val displayedNodes = mutableListOf<ProxyEntity>()
+    private var displayedNodes = emptyList<ProxyEntity>()
     private lateinit var adapter: NodeAdapter
-    private var currentGroupId: Long = -1L
+    private var loadJob: Job? = null
+    private var selectedId = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,64 +52,42 @@ class NodeSelectDialogActivity : AppCompatActivity() {
         binding.nodeRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.nodeRecyclerView.adapter = adapter
 
-        loadGroupsAndNodes()
+        loadNodes(-1L, initial = true)
     }
 
-    private fun loadGroupsAndNodes() {
-        runOnDefaultDispatcher {
-            val allGroups = SagerDatabase.groupDao.allGroups().filter { !it.ungrouped && !DataStore.isGroupDisabled(it.id) || it.ungrouped }
-            val initialNodes = SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-
-            onMainDispatcher {
-                groups.clear()
-                groups.addAll(allGroups)
-
-                binding.groupTabLayout.removeAllTabs()
-                binding.groupTabLayout.addTab(binding.groupTabLayout.newTab().setText(R.string.group_all))
-                for (group in groups) {
-                    binding.groupTabLayout.addTab(binding.groupTabLayout.newTab().setText(group.displayName()))
+    private fun loadNodes(groupId: Long, initial: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
+            val groups = if (initial) withContext(Dispatchers.IO) {
+                SagerDatabase.groupDao.allGroups().filter { it.ungrouped || !DataStore.isGroupDisabled(it.id) }
+            } else null
+            val (nodes, selected) = withContext(Dispatchers.IO) {
+                val list = when {
+                    groupId == -1L -> ProfileManager.getEnabledProfiles()
+                    DataStore.isGroupDisabled(groupId) -> emptyList()
+                    else -> SagerDatabase.proxyDao.getByGroup(groupId)
                 }
-
-                binding.groupTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                    override fun onTabSelected(tab: TabLayout.Tab?) {
-                        val pos = tab?.position ?: 0
-                        currentGroupId = if (pos == 0) -1L else groups.getOrNull(pos - 1)?.id ?: -1L
-                        filterNodes()
-                    }
-                    override fun onTabUnselected(tab: TabLayout.Tab?) {}
-                    override fun onTabReselected(tab: TabLayout.Tab?) {}
-                })
-
-                updateNodeList(initialNodes)
+                list to DataStore.selectedProxy
             }
+            if (groups != null) setupTabs(groups)
+            selectedId = selected
+            displayedNodes = nodes
+            adapter.notifyDataSetChanged()
+            binding.emptyHint.visibility = if (nodes.isEmpty()) View.VISIBLE else View.GONE
+            binding.nodeRecyclerView.visibility = if (nodes.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
-    private fun filterNodes() {
-        runOnDefaultDispatcher {
-            val nodes = if (currentGroupId == -1L) {
-                SagerDatabase.proxyDao.getAll().filter { !DataStore.isGroupDisabled(it.groupId) }
-            } else {
-                if (DataStore.isGroupDisabled(currentGroupId)) emptyList() else SagerDatabase.proxyDao.getByGroup(currentGroupId)
+    private fun setupTabs(groups: List<ProxyGroup>) = with(binding.groupTabLayout) {
+        addTab(newTab().setText(R.string.group_all))
+        for (group in groups) addTab(newTab().setText(group.displayName()))
+        addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                loadNodes(groups.getOrNull(tab.position - 1)?.id ?: -1L)
             }
-            onMainDispatcher {
-                updateNodeList(nodes)
-            }
-        }
-    }
-
-    private fun updateNodeList(nodes: List<ProxyEntity>) {
-        displayedNodes.clear()
-        displayedNodes.addAll(nodes)
-        adapter.notifyDataSetChanged()
-
-        if (displayedNodes.isEmpty()) {
-            binding.emptyHint.visibility = View.VISIBLE
-            binding.nodeRecyclerView.visibility = View.GONE
-        } else {
-            binding.emptyHint.visibility = View.GONE
-            binding.nodeRecyclerView.visibility = View.VISIBLE
-        }
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
     }
 
     private fun selectNode(proxy: ProxyEntity) {
@@ -146,7 +130,7 @@ class NodeSelectDialogActivity : AppCompatActivity() {
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = displayedNodes[position]
-            val isSelected = item.id == DataStore.selectedProxy
+            val isSelected = item.id == selectedId
 
             holder.name.text = item.displayName()
             holder.type.text = item.typeLabel(holder.type.context)

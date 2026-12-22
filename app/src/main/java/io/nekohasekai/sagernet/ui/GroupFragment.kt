@@ -266,14 +266,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     }
 
     private var lastCompactGroupCards: Boolean? = null
+    private val disabledById = HashMap<Long, Boolean>()
 
     override fun onResume() {
         super.onResume()
         if (::groupAdapter.isInitialized) {
-            if (lastCompactGroupCards != null && lastCompactGroupCards != DataStore.compactGroupCards) {
-                groupAdapter.notifyDataSetChanged()
-            }
-            lastCompactGroupCards = DataStore.compactGroupCards
+            val compact = DataStore.compactGroupCards
+            val changed = lastCompactGroupCards != null && lastCompactGroupCards != compact
+            lastCompactGroupCards = compact
+            if (changed) groupAdapter.notifyDataSetChanged()
         }
         SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
     }
@@ -288,10 +289,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                     .setMessage(R.string.update_all_subscription)
                     .setPositiveButton(R.string.yes) { _, _ ->
-                        val subGroups = SagerDatabase.groupDao.allGroups().filter { it.type == GroupType.SUBSCRIPTION }
-                        if (subGroups.isEmpty()) return@setPositiveButton
                         runOnDefaultDispatcher {
-                            subGroups.forEach { group ->
+                            SagerDatabase.groupDao.allGroups().filter { it.type == GroupType.SUBSCRIPTION }.forEach { group ->
                                 GroupUpdater.startUpdate(group, true)
                             }
                         }
@@ -345,9 +344,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (trimmed.isEmpty()) {
                 groupList.addAll(allGroups)
             } else {
+                val tokens = NodeSearchMatcher.tokenizeQuery(trimmed)
                 for (group in allGroups) {
                     val members = groupMemberNames[group.id].orEmpty()
-                    if (NodeSearchMatcher.matchesGroupSearch(group.displayName(), members, trimmed)) {
+                    if (NodeSearchMatcher.matchesGroupSearch(group.displayName(), members, tokens)) {
                         groupList.add(group)
                     }
                 }
@@ -378,6 +378,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (groups.size > 1) {
                 groups.removeAll { it.ungrouped && SagerDatabase.proxyDao.countByGroup(it.id) == 0L }
             }
+            val disabled = groups.associate { it.id to DataStore.isGroupDisabled(it.id) }
             val memberNamesMap = HashMap<Long, List<String>>(groups.size)
             for (g in groups) {
                 val names = runCatching {
@@ -390,6 +391,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 allGroups.addAll(groups)
                 groupMemberNames.clear()
                 groupMemberNames.putAll(memberNamesMap)
+                // A switch pressed while the names were loading wins over the snapshot.
+                disabled.forEach { (id, value) -> disabledById.getOrPut(id) { value } }
                 hasLoaded = true
                 applyFilter(currentSearchQuery)
             }
@@ -493,6 +496,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 undoManager.flush()
                 allGroups.removeAll { it.id == groupId }
                 groupMemberNames.remove(groupId)
+                disabledById.remove(groupId)
                 val index = groupList.indexOfFirst { it.id == groupId }
                 if (index == -1) return@onMainDispatcher
                 if (remaining <= 2) {
@@ -615,6 +619,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     val currentDisabled = DataStore.isGroupDisabled(proxyGroup.id)
                     val newDisabled = !currentDisabled
                     DataStore.setGroupDisabled(proxyGroup.id, newDisabled)
+                    disabledById[proxyGroup.id] = newDisabled
                     groupAdapter.notifyItemChanged(bindingAdapterPosition)
                     val msg = if (newDisabled) R.string.subscription_disabled else R.string.subscription_enabled
                     safeSnackbar(msg)
@@ -741,7 +746,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
             itemView.setOnClickListener { }
 
-            val isDisabled = DataStore.isGroupDisabled(proxyGroup.id)
+            val isDisabled = disabledById[proxyGroup.id] == true
             editButton.isVisible = true
             updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
             val label = proxyGroup.groupLabel(groupName.context)
@@ -764,9 +769,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 val popup = PopupMenu(requireContext(), it)
                 popup.menuInflater.inflate(R.menu.group_action_menu, popup.menu)
 
-                val disabled = DataStore.isGroupDisabled(proxyGroup.id)
                 popup.menu.findItem(R.id.action_toggle_group_disabled)?.title =
-                    getString(if (disabled) R.string.group_enable else R.string.group_disable)
+                    getString(if (isDisabled) R.string.group_enable else R.string.group_disable)
 
                 if (proxyGroup.type != GroupType.SUBSCRIPTION) {
                     popup.menu.removeItem(R.id.action_share_subscription)
@@ -803,7 +807,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             if (proxyGroup.type == GroupType.SUBSCRIPTION) {
-                if (!DataStore.compactGroupCards) {
+                if (!(lastCompactGroupCards ?: DataStore.compactGroupCards)) {
                     groupTrafficProgress.isGone = true
                     val subscription = proxyGroup.subscription
                     groupUser.text = subscription?.link.orEmpty()

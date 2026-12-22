@@ -3,22 +3,35 @@ package io.nekohasekai.sagernet.utils
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.preference.PreferenceDataStore
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.database.DataStore
 import kotlin.math.roundToInt
 
-object UiScaleManager {
+object UiScaleManager : OnPreferenceDataStoreChangeListener {
+    private val scales = HashMap<String, Int>()
+    private val store by lazy { DataStore.configurationStore.also { it.registerChangeListener(this) } }
+
+    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+        synchronized(scales) { scales.remove(key) }
+    }
+
+    // Layout callbacks may ask for the same scale many times per frame.
+    private fun scale(key: String, min: Int = 70, max: Int = 130): Int = runCatching {
+        synchronized(scales) { scales.getOrPut(key) { store.getInt(key, 100).coerceIn(min, max) } }
+    }.getOrDefault(100)
 
     fun ignoreSystemFontScale(): Boolean = runCatching { DataStore.uiIgnoreSystemFontScale }.getOrDefault(false)
-    fun globalScalePct(): Int = runCatching { DataStore.uiGlobalScale.coerceIn(75, 125) }.getOrDefault(100)
-    fun fontScalePct(): Int = runCatching { DataStore.uiFontScale.coerceIn(75, 130) }.getOrDefault(100)
-
-    fun toolbarTitleScalePct(): Int = runCatching { DataStore.uiToolbarTitleScale.coerceIn(70, 130) }.getOrDefault(100)
-    fun toolbarIconScalePct(): Int = runCatching { DataStore.uiToolbarIconScale.coerceIn(70, 130) }.getOrDefault(100)
-    fun tabBarScalePct(): Int = runCatching { DataStore.uiTabBarScale.coerceIn(70, 130) }.getOrDefault(100)
-    fun drawerScalePct(): Int = runCatching { DataStore.uiDrawerScale.coerceIn(70, 130) }.getOrDefault(100)
-    fun profileCardScalePct(): Int = runCatching { DataStore.uiProfileCardScale.coerceIn(70, 130) }.getOrDefault(100)
-    fun bottomBarScalePct(): Int = runCatching { DataStore.uiBottomBarScale.coerceIn(70, 130) }.getOrDefault(100)
+    fun globalScalePct() = scale(Key.UI_GLOBAL_SCALE, 75, 125)
+    fun fontScalePct() = scale(Key.UI_FONT_SCALE, 75)
+    fun toolbarTitleScalePct() = scale(Key.UI_TOOLBAR_TITLE_SCALE)
+    fun toolbarIconScalePct() = scale(Key.UI_TOOLBAR_ICON_SCALE)
+    fun tabBarScalePct() = scale(Key.UI_TAB_BAR_SCALE)
+    fun drawerScalePct() = scale(Key.UI_DRAWER_SCALE)
+    fun profileCardScalePct() = scale(Key.UI_PROFILE_CARD_SCALE)
+    fun bottomBarScalePct() = scale(Key.UI_BOTTOM_BAR_SCALE)
 
     fun toolbarTitleFactor(): Float = toolbarTitleScalePct() / 100f
     fun toolbarIconFactor(): Float = toolbarIconScalePct() / 100f

@@ -60,13 +60,7 @@ class ServiceDiagnosticsAdapter(
 
     fun filterByCategory(category: ServiceCategory) {
         currentCategory = category
-        rebuildDisplayEntries()
-        notifyDataSetChanged()
-    }
-
-    fun updateItem(item: ServiceStatusItem) {
-        rebuildDisplayEntries()
-        notifyDataSetChanged()
+        updateAll()
     }
 
     fun updateAll() {

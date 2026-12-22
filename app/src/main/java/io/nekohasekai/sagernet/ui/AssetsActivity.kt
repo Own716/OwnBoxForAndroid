@@ -16,6 +16,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
@@ -33,15 +38,14 @@ import libcore.Libcore
 import moe.matsuri.nb4a.utils.Util
 import org.json.JSONObject
 import java.io.File
-import java.io.FileWriter
 import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
 
 class AssetsActivity : ThemedActivity() {
 
-    lateinit var adapter: AssetAdapter
+    private lateinit var adapter: AssetAdapter
     lateinit var layout: LayoutAssetsBinding
-    lateinit var undoManager: UndoSnackbarManager<File>
+    private lateinit var undoManager: UndoSnackbarManager<Asset>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +67,6 @@ class AssetsActivity : ThemedActivity() {
 
         binding.refreshLayout.setOnRefreshListener {
             adapter.reloadAssets()
-            binding.refreshLayout.isRefreshing = false
         }
         binding.refreshLayout.setColorSchemeColors(getColorAttr(R.attr.primaryOrTextPrimary))
 
@@ -83,8 +86,7 @@ class AssetsActivity : ThemedActivity() {
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val index = viewHolder.bindingAdapterPosition
-                adapter.remove(index)
-                undoManager.remove(index to (viewHolder as AssetHolder).file)
+                if (index != RecyclerView.NO_POSITION) undoManager.remove(index to adapter.remove(index))
             }
 
             override fun onMove(
@@ -108,39 +110,30 @@ class AssetsActivity : ThemedActivity() {
     }
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
-        if (file != null) {
-            val fileName = contentResolver.query(file, null, null, null, null)?.use { cursor ->
-                cursor.moveToFirst()
-                cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME).let(cursor::getString)
-            }?.takeIf { it.isNotBlank() } ?: file.pathSegments.last()
-                .substringAfterLast('/')
-                .substringAfter(':')
-
-            if (!fileName.endsWith(".db")) {
-                alert(getString(R.string.route_not_asset, fileName)).show()
-                return@registerForActivityResult
+        if (file == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val fileName = withContext(Dispatchers.IO) { runCatching { importAsset(file) } }.getOrElse {
+                alert(it.readableMessage).tryToShow()
+                return@launch
             }
-            val filesDir = getExternalFilesDir(null) ?: filesDir
-
-            runOnDefaultDispatcher {
-                val outFile = File(filesDir, fileName).apply {
-                    parentFile?.mkdirs()
-                }
-
-                contentResolver.openInputStream(file)?.use(outFile.outputStream())
-
-                File(outFile.parentFile, outFile.nameWithoutExtension + ".version.txt").apply {
-                    if (isFile) delete()
-                    createNewFile()
-                    val fw = FileWriter(this)
-                    fw.write("Custom")
-                    fw.close()
-                }
-
-                adapter.reloadAssets()
-            }
-
+            if (fileName.endsWith(".db")) adapter.reloadAssets()
+            else alert(getString(R.string.route_not_asset, fileName)).show()
         }
+    }
+
+    private fun importAsset(file: Uri): String {
+        val name = contentResolver.query(file, null, null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+        }?.takeIf { it.isNotBlank() } ?: file.lastPathSegment.orEmpty().substringAfterLast('/').substringAfter(':')
+        val safeName = File(name).name
+        if (!safeName.endsWith(".db")) return safeName
+        val outFile = File(getExternalFilesDir(null) ?: filesDir, safeName)
+        checkNotNull(contentResolver.openInputStream(file)).use { input ->
+            outFile.outputStream().use { input.copyTo(it) }
+        }
+        File(outFile.parentFile, outFile.nameWithoutExtension + ".version.txt").writeText("Custom")
+        return safeName
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -153,27 +146,42 @@ class AssetsActivity : ThemedActivity() {
         return false
     }
 
-    inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(),
-        UndoSnackbarManager.Interface<File> {
+    private class Asset(val file: File, val versionFile: File, val version: String)
 
-        val assets = ArrayList<File>()
+    private inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(),
+        UndoSnackbarManager.Interface<Asset> {
 
-        init {
-            reloadAssets()
-        }
+        private val assets = ArrayList<Asset>()
+        private val pending = mutableSetOf<File>()
+        private var reloadJob: Job? = null
+        private var activeGeoip = ""
+        private var activeGeosite = ""
 
-        fun reloadAssets() {
-            val filesDir = getExternalFilesDir(null) ?: filesDir
-            val files = filesDir.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".db") && it.name !in assetNames }
-            assets.clear()
-            assets.add(File(filesDir, "geoip.db"))
-            assets.add(File(filesDir, "geosite.db"))
-            if (files != null) assets.addAll(files)
-
-            layout.refreshLayout.post {
-                notifyDataSetChanged()
+        fun reloadAssets() = lifecycleScope.launch {
+            reloadJob?.cancel()
+            reloadJob = coroutineContext[Job]
+            val (items, geoip, geosite) = withContext(Dispatchers.IO) {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                val extra = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".db") && it.name !in assetNames }
+                val files = assetNames.map { File(dir, it) } + extra
+                val date = DateFormat.getDateFormat(app)
+                val rows = files.map { file ->
+                    val versionFile = File(dir, "${file.nameWithoutExtension}.version.txt")
+                    val version = when {
+                        !file.isFile -> "<unknown>"
+                        !versionFile.isFile -> "Unknown-" + date.format(Date(file.lastModified()))
+                        else -> runCatching { versionFile.readText().trim() }.getOrDefault("<unknown>")
+                    }
+                    Asset(file, versionFile, version)
+                }
+                Triple(rows, DataStore.activeGeoipDb, DataStore.activeGeositeDb)
             }
+            activeGeoip = geoip.ifBlank { "geoip.db" }
+            activeGeosite = geosite.ifBlank { "geosite.db" }
+            assets.clear()
+            items.filterNotTo(assets) { it.file in pending }
+            notifyDataSetChanged()
+            layout.refreshLayout.isRefreshing = false
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AssetHolder {
@@ -181,68 +189,57 @@ class AssetsActivity : ThemedActivity() {
         }
 
         override fun onBindViewHolder(holder: AssetHolder, position: Int) {
-            holder.bind(assets[position])
+            holder.bind(assets[position], activeGeoip, activeGeosite)
         }
 
         override fun getItemCount(): Int {
             return assets.size
         }
 
-        fun remove(index: Int) {
-            assets.removeAt(index)
+        fun remove(index: Int): Asset {
+            val asset = assets.removeAt(index)
+            pending.add(asset.file)
             notifyItemRemoved(index)
+            return asset
         }
 
-        override fun undo(actions: List<Pair<Int, File>>) {
+        override fun undo(actions: List<Pair<Int, Asset>>) {
             for ((index, item) in actions) {
-                assets.add(index, item)
-                notifyItemInserted(index)
+                pending.remove(item.file)
+                val position = index.coerceAtMost(assets.size)
+                assets.add(position, item)
+                notifyItemInserted(position)
             }
         }
 
-        override fun commit(actions: List<Pair<Int, File>>) {
-            val groups = actions.map { it.second }.toTypedArray()
+        override fun commit(actions: List<Pair<Int, Asset>>) {
+            val files = actions.map { it.second.file }
             runOnDefaultDispatcher {
-                groups.forEach { it.deleteRecursively() }
+                files.forEach { it.deleteRecursively() }
+                onMainDispatcher {
+                    pending.removeAll(files.toSet())
+                    reloadAssets()
+                }
             }
         }
-
     }
 
     val updating = AtomicInteger()
 
-    inner class AssetHolder(val binding: LayoutAssetItemBinding) :
+    private inner class AssetHolder(val binding: LayoutAssetItemBinding) :
         RecyclerView.ViewHolder(binding.root) {
-        lateinit var file: File
-
-        fun bind(file: File) {
-            this.file = file
-
+        fun bind(asset: Asset, geoip: String, geosite: String) {
+            val file = asset.file
+            val versionFile = asset.versionFile
+            val localVersion = asset.version
             binding.assetName.text = file.name
-            val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
-
-            val localVersion = if (file.isFile) {
-                if (versionFile.isFile) {
-                    try {
-                        versionFile.readText().trim()
-                    } catch (e: Throwable) {
-                        snackbar(e.readableMessage)
-                        "<unknown>"
-                    }
-                } else {
-                    "Unknown-" + DateFormat.getDateFormat(app).format(Date(file.lastModified()))
-                }
-            } else {
-                "<unknown>"
-            }
-
             binding.assetStatus.text = getString(R.string.route_asset_status, localVersion)
 
             val isGeoip = file.name.contains("geoip", ignoreCase = true)
             val isGeosite = file.name.contains("geosite", ignoreCase = true)
             val isActive = when {
-                isGeoip -> DataStore.activeGeoipDb == file.name || (DataStore.activeGeoipDb.isBlank() && file.name == "geoip.db")
-                isGeosite -> DataStore.activeGeositeDb == file.name || (DataStore.activeGeositeDb.isBlank() && file.name == "geosite.db")
+                isGeoip -> file.name == geoip
+                isGeosite -> file.name == geosite
                 else -> false
             }
 

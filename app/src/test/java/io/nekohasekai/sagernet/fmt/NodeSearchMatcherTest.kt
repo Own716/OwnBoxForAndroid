@@ -65,6 +65,16 @@ class NodeSearchMatcherTest {
     }
 
     @Test
+    fun reusedTokensKeepNameOnlyAndSingleMemberBoundaries() {
+        val tokens = NodeSearchMatcher.tokenizeQuery("  JP  \t  Fast  ")
+        val node = entity(1, "JP", "fast.example")
+        assertTrue(NodeSearchMatcher.matchesProfileSearch(node, tokens, false, false))
+        assertFalse(NodeSearchMatcher.matchesProfileSearch(node, tokens, true, false))
+        assertFalse(NodeSearchMatcher.matchesGroupSearch("JP", listOf("Fast", "JP"), tokens))
+        assertTrue(NodeSearchMatcher.matchesGroupSearch("", listOf("FAST jp"), tokens))
+    }
+
+    @Test
     fun groupSearchMatchesGroupNameOrMemberNodeName() {
         val members = listOf("GPON01", "🇯🇵 高级 专线 日本 12")
         assertTrue(NodeSearchMatcher.matchesGroupSearch("verge", members, "verge"))

@@ -15,6 +15,11 @@ import androidx.core.os.bundleOf
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.google.android.material.tabs.TabLayout
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -39,7 +44,6 @@ class QRCodeDialog() : DialogFragment() {
         private const val KEY_TYPE = "io.nekohasekai.sagernet.QRCodeDialog.KEY_TYPE"
         private const val KEY_TYPE_INT = "io.nekohasekai.sagernet.QRCodeDialog.KEY_TYPE_INT"
         private const val KEY_INITIAL_IS_SN = "io.nekohasekai.sagernet.QRCodeDialog.KEY_INITIAL_IS_SN"
-        private val iso88591 = StandardCharsets.ISO_8859_1.newEncoder()
     }
 
     constructor(url: String, displayName: String) : this() {
@@ -132,15 +136,29 @@ class QRCodeDialog() : DialogFragment() {
             tabs.isGone = true
         }
 
+        val size = resources.getDimensionPixelSize(R.dimen.qrcode_size)
+        var render: Job? = null
         fun updateCode(url: String, isSn: Boolean) {
+            render?.cancel()
             currentUrl = url
+            ivQrcode.setImageDrawable(null)
             if (url.isEmpty()) return
-            val bmp = generateQrBitmap(url)
-            if (bmp != null) {
-                ivQrcode.setImageBitmap(bmp)
-            }
             tvHint.setText(if (isSn) R.string.qrcode_sn_hint else R.string.qrcode_standard_hint)
+            render = viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val bmp = withContext(Dispatchers.Default) { generateQrBitmap(url, size) }
+                    ivQrcode.setImageBitmap(bmp)
+                } catch (e: WriterException) {
+                    Logs.w(e)
+                    (activity as? MainActivity)?.snackbar(e.readableMessage)?.show()
+                }
+            }
         }
+
+        val preferSn = args.getBoolean(KEY_INITIAL_IS_SN, false)
+        val isInitialSn = hasUniversal && (preferSn || !hasStd)
+        if (isInitialSn && hasStd) tabs.getTabAt(1)?.select()
+        updateCode(if (isInitialSn) universalUrl!! else currentUrl, isInitialSn)
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -155,14 +173,6 @@ class QRCodeDialog() : DialogFragment() {
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
 
-        // Initial draw
-        val preferSn = args.getBoolean(KEY_INITIAL_IS_SN, false)
-        val isInitialSn = (preferSn && hasUniversal) || (!hasStd && hasUniversal)
-        if (isInitialSn && hasStd && hasUniversal) {
-            tabs.getTabAt(1)?.select()
-        }
-        updateCode(if (isInitialSn) (universalUrl ?: currentUrl) else (if (hasStd) stdUrl!! else (universalUrl ?: currentUrl)), isSn = isInitialSn)
-
         btnCopy.setOnClickListener {
             if (currentUrl.isNotEmpty()) {
                 val success = SagerNet.trySetPrimaryClip(currentUrl)
@@ -175,26 +185,18 @@ class QRCodeDialog() : DialogFragment() {
         }
     }
 
-    private fun generateQrBitmap(url: String): Bitmap? {
-        return try {
-            val size = resources.getDimensionPixelSize(R.dimen.qrcode_size)
-            val hints = mutableMapOf<EncodeHintType, Any>()
-            if (!iso88591.canEncode(url)) {
-                hints[EncodeHintType.CHARACTER_SET] = StandardCharsets.UTF_8.name()
+    private fun generateQrBitmap(url: String, size: Int): Bitmap {
+        val hints = mutableMapOf<EncodeHintType, Any>()
+        if (!StandardCharsets.ISO_8859_1.newEncoder().canEncode(url)) {
+            hints[EncodeHintType.CHARACTER_SET] = StandardCharsets.UTF_8.name()
+        }
+        val bits = MultiFormatWriter().encode(url, BarcodeFormat.QR_CODE, size, size, hints)
+        val row = IntArray(size)
+        return Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565).apply {
+            for (y in 0 until size) {
+                for (x in 0 until size) row[x] = if (bits[x, y]) Color.BLACK else Color.WHITE
+                setPixels(row, 0, size, 0, y, size, 1)
             }
-            val qrBits = MultiFormatWriter().encode(url, BarcodeFormat.QR_CODE, size, size, hints)
-            Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565).apply {
-                for (x in 0 until size) {
-                    for (y in 0 until size) {
-                        setPixel(x, y, if (qrBits.get(x, y)) Color.BLACK else Color.WHITE)
-                    }
-                }
-            }
-        } catch (e: WriterException) {
-            Logs.w(e)
-            (activity as? MainActivity)?.snackbar(e.readableMessage)?.show()
-            null
         }
     }
-
 }

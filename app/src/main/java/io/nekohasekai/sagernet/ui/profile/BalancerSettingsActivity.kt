@@ -1079,6 +1079,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val ctx = this@BalancerSettingsActivity
         val selectedIds = HashSet<Long>(initialSelected)
         val countByGroup = HashMap<Long, Int>(allGroups.size)
+        val disabledByGroup = HashMap<Long, Boolean>()
         val memberNamesByGroup = HashMap<Long, List<String>>(allGroups.size)
         var currentQuery = ""
         val filteredGroups = ArrayList(allGroups)
@@ -1240,7 +1241,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 val countBadge = row.getChildAt(2) as? TextView ?: return
                 val group = filteredGroups[position]
 
-                val isDisabled = DataStore.isGroupDisabled(group.id)
+                val isDisabled = disabledByGroup.getOrPut(group.id) { DataStore.isGroupDisabled(group.id) }
                 val display = if (isDisabled) {
                     "${group.displayName()} ${getString(R.string.group_disabled_status)}"
                 } else {
@@ -1266,9 +1267,10 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         fun applyFilter(query: String) {
             currentQuery = query
             filteredGroups.clear()
+            val tokens = NodeSearchMatcher.tokenizeQuery(query)
             for (g in allGroups) {
                 val names = memberNamesByGroup[g.id].orEmpty()
-                if (NodeSearchMatcher.matchesGroupSearch(g.displayName(), names, query)) {
+                if (NodeSearchMatcher.matchesGroupSearch(g.displayName(), names, tokens)) {
                     filteredGroups.add(g)
                 }
             }

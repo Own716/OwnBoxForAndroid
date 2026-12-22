@@ -37,9 +37,9 @@ open class ToolbarFragment : Fragment {
                 (activity as? MainActivity)?.binding?.drawerLayout?.openDrawer(GravityCompat.START)
             }
             val customTitle = view.findViewById<TextView>(R.id.toolbar_title_view)
-            val titleFactor = UiScaleManager.toolbarTitleFactor()
-            val iconFactor = UiScaleManager.toolbarIconFactor()
             if (customTitle != null) {
+                val titleFactor = UiScaleManager.toolbarTitleFactor()
+                val iconFactor = UiScaleManager.toolbarIconFactor()
                 toolbar.contentInsetStartWithNavigation = 0
                 toolbar.setContentInsetsRelative(0, dp2px(4))
                 toolbar.title = null

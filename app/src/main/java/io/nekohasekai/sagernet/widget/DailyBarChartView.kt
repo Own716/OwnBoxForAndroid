@@ -101,6 +101,8 @@ class DailyBarChartView @JvmOverloads constructor(
 
     fun setData(items: List<BarItem>, proxyColor: Int, directColor: Int) {
         this.items = items
+        while (barTouchRects.size < items.size) barTouchRects.add(RectF())
+        while (barTouchRects.size > items.size) barTouchRects.removeAt(barTouchRects.lastIndex)
         this.proxyColor = proxyColor
         this.directColor = directColor
         if (selectedIndex >= items.size) selectedIndex = -1
@@ -161,7 +163,6 @@ class DailyBarChartView @JvmOverloads constructor(
         topRoundedRadii[6] = 0f
         topRoundedRadii[7] = 0f
 
-        barTouchRects.clear()
         val labelStep = when {
             count <= 7 -> 1
             count <= 15 -> 3
@@ -176,7 +177,7 @@ class DailyBarChartView @JvmOverloads constructor(
             val cx = plotLeft + slotW * (i + 0.5f)
             val left = cx - barW / 2f
             val right = cx + barW / 2f
-            barTouchRects.add(RectF(plotLeft + slotW * i, 0f, plotLeft + slotW * (i + 1), h))
+            barTouchRects[i].set(plotLeft + slotW * i, 0f, plotLeft + slotW * (i + 1), h)
 
             val isHighlighted = if (selectedIndex >= 0) {
                 i == selectedIndex

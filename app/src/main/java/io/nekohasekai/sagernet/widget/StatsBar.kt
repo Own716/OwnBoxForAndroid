@@ -92,7 +92,8 @@ class StatsBar @JvmOverloads constructor(
     private var modernStatusText: TextView? = null
     private var modernBtnRefresh: View? = null
 
-    private var bottomBarStyle: Int = DataStore.bottomBarStyle
+    internal var bottomBarStyle: Int = DataStore.bottomBarStyle.coerceIn(0, 2)
+        private set
     private var appliedStyleMode: Int = -1
     private var lastThemeSignature: String = ""
     private var modernCardDrawable: GradientDrawable? = null
@@ -434,10 +435,11 @@ class StatsBar @JvmOverloads constructor(
     fun updateThemeColors(force: Boolean = false) {
         if (!this::statusText.isInitialized) return
         val currentContext = context ?: return
-        val isBlack = Theme.isBlackTheme(currentContext)
         val isNight = Theme.usingNightMode(currentContext)
-        val isWhite = Theme.isWhiteTheme(currentContext)
-        val isLightGray = Theme.isLightGrayTheme(currentContext)
+        val effective = Theme.resolveEffectiveThemeId(DataStore.appTheme, isNight)
+        val isBlack = effective == Theme.BLACK
+        val isWhite = effective == Theme.WHITE
+        val isLightGray = effective == Theme.LIGHT_GRAY
         val primaryAttr = if (bottomBarStyle == 2) currentContext.getColorAttr(R.attr.colorPrimary) else 0
         val sig = "$bottomBarStyle|$isBlack|$isNight|$isWhite|$isLightGray|$primaryAttr"
         if (!force && sig == lastThemeSignature &&
@@ -849,43 +851,34 @@ class StatsBar @JvmOverloads constructor(
     private fun updateStatusViews(latency: Int = lastMeasuredLatency, customStatus: CharSequence? = null) {
         runOnUi {
             initViews()
-            if (currentState == BaseService.State.Connected || DataStore.serviceState.connected) {
-                val cached = cachedActiveLandingIp()
-                if (DataStore.showLandingIp && cached != null && cached.ip.isNotBlank()) {
-                    statusIpText.text = "${cached.countryFlag} ${cached.countryCode} ${cached.ip}"
-                    statusIpText.visibility = View.VISIBLE
-                } else if (DataStore.showLandingIp && LandingIpManager.isCurrentlyQuerying()) {
-                    statusIpText.text = context.getString(R.string.landing_ip_querying)
-                    statusIpText.visibility = View.VISIBLE
-                } else if (DataStore.showLandingIp) {
-                    statusIpText.text = context.getString(R.string.egress_ip_unavailable)
-                    statusIpText.visibility = View.VISIBLE
-                } else {
-                    statusIpText.visibility = View.GONE
-                }
+            val connected = currentState == BaseService.State.Connected || DataStore.serviceState.connected
+            val showIp = connected && DataStore.showLandingIp
+            val cached = if (showIp) cachedActiveLandingIp() else null
+            val ipText = when {
+                !connected -> context.getString(R.string.not_connected)
+                !showIp -> context.getString(R.string.vpn_connected)
+                cached != null && cached.ip.isNotBlank() -> "${cached.countryFlag} ${cached.countryCode} ${cached.ip}"
+                LandingIpManager.isCurrentlyQuerying() -> context.getString(R.string.landing_ip_querying)
+                else -> context.getString(R.string.egress_ip_unavailable)
+            }
+            statusIpText.visibility = if (showIp) View.VISIBLE else View.GONE
+            if (showIp) statusIpText.text = ipText
+            modernIpText?.text = ipText
 
-                val isHttps = DataStore.connectionTestURL.startsWith("https://", ignoreCase = true)
-                val handshakeType = if (isHttps) "HTTPS" else "HTTP"
-
-                if (customStatus != null) {
-                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
-                    statusTitleText.visibility = View.VISIBLE
-                    statusText.text = customStatus
-                } else if (isTestingRealLatency) {
-                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
-                    statusTitleText.visibility = View.VISIBLE
-                    statusText.text = context.getString(R.string.connection_test_testing)
-                } else if (latency > 0) {
-                    statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
-                    statusTitleText.visibility = View.VISIBLE
-                    statusText.text = "${latency}ms"
-                } else {
-                    statusTitleText.visibility = View.GONE
-                    statusText.text = context.getString(R.string.vpn_connected)
+            val isHttps = DataStore.connectionTestURL.startsWith("https://", ignoreCase = true)
+            val handshakeType = if (isHttps) "HTTPS" else "HTTP"
+            if (connected) {
+                val hasLatency = customStatus != null || isTestingRealLatency || latency > 0
+                statusTitleText.visibility = if (hasLatency) View.VISIBLE else View.GONE
+                if (hasLatency) statusTitleText.text = context.getString(R.string.status_handshake_latency, handshakeType)
+                statusText.text = when {
+                    customStatus != null -> customStatus
+                    isTestingRealLatency -> context.getString(R.string.connection_test_testing)
+                    latency > 0 -> "${latency}ms"
+                    else -> context.getString(R.string.vpn_connected)
                 }
             } else {
                 statusTitleText.visibility = View.GONE
-                statusIpText.visibility = View.GONE
                 statusText.text = customStatus ?: context.getText(
                     when (currentState) {
                         BaseService.State.Connecting -> R.string.connecting
@@ -895,25 +888,6 @@ class StatsBar @JvmOverloads constructor(
                     }
                 )
             }
-            // 同步更新悬浮一体底栏文本
-            val modernIp = if (currentState == BaseService.State.Connected || DataStore.serviceState.connected) {
-                val cached = cachedActiveLandingIp()
-                when {
-                    DataStore.showLandingIp && cached != null && cached.ip.isNotBlank() ->
-                        "${cached.countryFlag} ${cached.countryCode} ${cached.ip}"
-                    DataStore.showLandingIp && LandingIpManager.isCurrentlyQuerying() ->
-                        context.getString(R.string.landing_ip_querying)
-                    DataStore.showLandingIp ->
-                        context.getString(R.string.egress_ip_unavailable)
-                    else -> context.getString(R.string.vpn_connected)
-                }
-            } else {
-                context.getString(R.string.not_connected)
-            }
-            modernIpText?.text = modernIp
-
-            val isHttps = DataStore.connectionTestURL.startsWith("https://", ignoreCase = true)
-            val handshakeType = if (isHttps) "HTTPS" else "HTTP"
             modernStatusTitleText?.text = context.getString(R.string.status_protocol_latency, handshakeType)
 
             val latencyBadgeText = when {

@@ -23,6 +23,9 @@ class SpeedWaveChartView @JvmOverloads constructor(
     private var samples: List<Double> = emptyList()
     private var accentColor: Int = context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
 
+    private val linePath = Path()
+    private val fillPath = Path()
+    private val textSec = context.getColorAttr(android.R.attr.textColorSecondary)
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp2px(1).toFloat()
@@ -56,7 +59,6 @@ class SpeedWaveChartView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val textSec = context.getColorAttr(android.R.attr.textColorSecondary)
         gridPaint.color = ColorUtils.setAlphaComponent(textSec, 38)
         labelPaint.color = ColorUtils.setAlphaComponent(textSec, 175)
 
@@ -78,8 +80,8 @@ class SpeedWaveChartView @JvmOverloads constructor(
 
         linePaint.color = accentColor
         val stepX = chartW / (samples.size - 1).toFloat()
-        val linePath = Path()
-        val fillPath = Path()
+        linePath.rewind()
+        fillPath.rewind()
 
         samples.forEachIndexed { idx, value ->
             val x = leftPad + idx * stepX

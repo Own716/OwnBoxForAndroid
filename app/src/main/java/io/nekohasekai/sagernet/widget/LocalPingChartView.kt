@@ -25,6 +25,9 @@ class LocalPingChartView @JvmOverloads constructor(
     private var samples: List<LocalPingReplyModel> = emptyList()
     private var accentColor: Int = context.getColorAttr(com.google.android.material.R.attr.colorPrimary)
 
+    private val linePath = Path()
+    private val fillPath = Path()
+    private val textSec = context.getColorAttr(android.R.attr.textColorSecondary)
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp2px(1).toFloat()
@@ -67,7 +70,6 @@ class LocalPingChartView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val textSec = context.getColorAttr(android.R.attr.textColorSecondary)
         gridPaint.color = ColorUtils.setAlphaComponent(textSec, 38)
         labelPaint.color = ColorUtils.setAlphaComponent(textSec, 175)
 
@@ -85,8 +87,11 @@ class LocalPingChartView @JvmOverloads constructor(
 
         if (samples.isEmpty()) return
 
-        val okValues = samples.filter { it.status == "ok" || it.status == "closed" }.map { it.rtt }
-        val maxVal = max(1.0, (okValues.maxOrNull() ?: 10.0) * 1.15)
+        var peak: Double? = null
+        for (sample in samples) {
+            if (sample.status == "ok" || sample.status == "closed") peak = max(peak ?: sample.rtt, sample.rtt)
+        }
+        val maxVal = max(1.0, (peak ?: 10.0) * 1.15)
         val minVal = 0.0
         val range = max(1.0, maxVal - minVal)
 
@@ -98,8 +103,8 @@ class LocalPingChartView @JvmOverloads constructor(
         val count = samples.size
         val stepX = if (count <= 1) 0f else chartW / (count - 1).toFloat()
 
-        val linePath = Path()
-        val fillPath = Path()
+        linePath.rewind()
+        fillPath.rewind()
         var segmentOpen = false
         var segStartX = leftPad
         var lastX = leftPad

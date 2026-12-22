@@ -80,23 +80,15 @@ object Theme {
         return null
     }
 
-    fun apply(context: Context) {
-        context.setTheme(getTheme(context))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (DataStore.appTheme == MONET || DataStore.useSystemTheme) &&
-            !isWhiteTheme(context) && !isLightGrayTheme(context) && !isBlackTheme(context) &&
-            context is android.app.Activity
-        ) {
-            com.google.android.material.color.DynamicColors.applyIfAvailable(context)
-        }
-    }
+    fun apply(context: Context) = applyTheme(context, dialog = false)
 
-    fun applyDialog(context: Context) {
-        context.setTheme(getDialogTheme(context))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (DataStore.appTheme == MONET || DataStore.useSystemTheme) &&
-            !isWhiteTheme(context) && !isLightGrayTheme(context) && !isBlackTheme(context) &&
-            context is android.app.Activity
+    fun applyDialog(context: Context) = applyTheme(context, dialog = true)
+
+    private fun applyTheme(context: Context, dialog: Boolean) {
+        val effective = resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context))
+        context.setTheme(if (dialog) getDialogTheme(effective) else getTheme(effective))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context is android.app.Activity &&
+            !isNeutral(effective) && (effective == MONET || DataStore.useSystemTheme)
         ) {
             com.google.android.material.color.DynamicColors.applyIfAvailable(context)
         }
@@ -203,8 +195,10 @@ object Theme {
         else -> powerSaveMode
     }
 
+    private fun isNeutral(theme: Int) = theme == BLACK || theme == WHITE || theme == LIGHT_GRAY
+
     internal fun resolveEffectiveThemeId(appTheme: Int, nightActive: Boolean): Int = when {
-        nightActive && appTheme in setOf(BLACK, WHITE, LIGHT_GRAY) -> BLACK
+        nightActive && isNeutral(appTheme) -> BLACK
         !nightActive && appTheme == BLACK -> LIGHT_GRAY
         else -> appTheme
     }
@@ -219,16 +213,13 @@ object Theme {
         resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context)) == BLACK
 
     fun getPrimaryColor(context: Context): Int {
-        if (isBlackTheme(context)) {
-            return Color.WHITE
+        val effective = resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context))
+        when (effective) {
+            BLACK -> return Color.WHITE
+            WHITE -> return Color.parseColor("#212121")
+            LIGHT_GRAY -> return Color.parseColor("#1F2937")
         }
-        if (isWhiteTheme(context)) {
-            return Color.parseColor("#212121")
-        }
-        if (isLightGrayTheme(context)) {
-            return Color.parseColor("#1F2937")
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (DataStore.appTheme == MONET || DataStore.useSystemTheme)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (effective == MONET || DataStore.useSystemTheme)) {
             val wallpaperColor = getSystemWallpaperColor(context)
             if (wallpaperColor != null) {
                 return wallpaperColor
@@ -255,16 +246,17 @@ object Theme {
     }
 
     fun usingNightMode(context: Context = app): Boolean {
+        val mode = DataStore.nightTheme
         return resolveNightModeEnabled(
-            nightTheme = DataStore.nightTheme,
-            systemNight = isSystemNight(context),
-            powerSaveMode = isPowerSaveMode(context),
+            nightTheme = mode,
+            systemNight = mode == 0 && isSystemNight(context),
+            powerSaveMode = mode !in 0..2 && isPowerSaveMode(context),
         )
     }
 
     fun applyNightTheme() {
         currentNightMode = DataStore.nightTheme
-        AppCompatDelegate.setDefaultNightMode(getNightMode(DataStore.nightTheme))
+        AppCompatDelegate.setDefaultNightMode(getNightMode(currentNightMode))
     }
 
     private fun linearizeChannel(channelByte: Int): Double {

@@ -158,6 +158,14 @@ object ProfileManager {
         }
     }
 
+    // Each list load gets a fresh group snapshot. Preserve the DAO's profile order.
+    fun getEnabledProfiles(): List<ProxyEntity> {
+        val disabled = HashMap<Long, Boolean>()
+        return SagerDatabase.proxyDao.getAll().filter { profile ->
+            !disabled.getOrPut(profile.groupId) { DataStore.isGroupDisabled(profile.groupId) }
+        }
+    }
+
     fun getProfile(profileId: Long): ProxyEntity? {
         if (profileId == 0L) return null
         return try {

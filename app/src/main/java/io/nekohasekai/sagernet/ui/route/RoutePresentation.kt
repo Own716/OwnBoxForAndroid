@@ -18,7 +18,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.databinding.LayoutRoutePresetBinding
 import io.nekohasekai.sagernet.ktx.dp2px
@@ -43,7 +42,7 @@ internal fun View.tintedBackground(color: Int, radius: Int, opacity: Int = 28) {
     }
 }
 
-internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int) {
+internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int, outboundName: String?) {
     val (label, tint) = when {
         action == "reject" || (action == "route" && rule.outbound == -2L) ->
             context.getString(R.string.route_block) to R.color.color_route_block
@@ -53,11 +52,8 @@ internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int)
         }
         rule.outbound == -1L -> context.getString(R.string.direct) to R.color.color_route_direct
         rule.outbound == 0L -> context.getString(R.string.route_proxy) to R.color.color_route_proxy
-        else -> {
-            val profile = ProfileManager.getProfile(rule.outbound)
-            if (profile == null) context.getString(R.string.rl_missing) to android.R.color.holo_orange_dark
-            else profile.displayName() to R.color.color_route_config
-        }
+        outboundName == null -> context.getString(R.string.rl_missing) to android.R.color.holo_orange_dark
+        else -> outboundName to R.color.color_route_config
     }
     text = label
     val base = ContextCompat.getColor(context, tint)

@@ -17,6 +17,7 @@ import io.nekohasekai.sagernet.databinding.LayoutCustomIconBinding
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.nekohasekai.sagernet.ktx.snackbar
@@ -27,6 +28,7 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
 
     private lateinit var binding: LayoutCustomIconBinding
     private var isTileActive = false
+    private var previewJob: Job? = null
 
     override val nameRes = R.string.custom_icon
 
@@ -34,9 +36,7 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         if (uri != null) {
             val context = requireContext().applicationContext
             viewLifecycleOwner.lifecycleScope.launch {
-                binding.btnImportPack.isEnabled = false
-                binding.btnResetDefault.isEnabled = false
-                binding.btnApplyPack.isEnabled = false
+                setBusy(true)
                 try {
                     val result = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -76,8 +76,6 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
                     snackbar(e.message ?: getString(R.string.action_import_err)).show()
                 } finally {
                     if (view != null) {
-                        binding.btnImportPack.isEnabled = true
-                        binding.btnResetDefault.isEnabled = true
                         refreshPreview()
                     }
                 }
@@ -99,18 +97,18 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
                 .setTitle(R.string.custom_icon_reset)
                 .setMessage(R.string.panel_reset)
                 .setPositiveButton(R.string.custom_icon_reset) { _, _ ->
-                    val reset = CustomIconManager.reset(requireContext())
-                    isTileActive = false
-                    snackbar(getString(if (reset) R.string.custom_icon_reset_success else R.string.panel_reset_failed)).show()
-                    refreshPreview()
-                    notifyTileUpdate()
+                    val app = requireContext().applicationContext
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        setBusy(true)
+                        val reset = withContext(Dispatchers.IO) { CustomIconManager.reset(app) }
+                        isTileActive = false
+                        snackbar(getString(if (reset) R.string.custom_icon_reset_success else R.string.panel_reset_failed)).show()
+                        refreshPreview()
+                        notifyTileUpdate()
+                    }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
-        }
-
-        binding.btnApplyPack.setOnClickListener {
-            applyIconPack()
         }
 
         binding.cardSimulatedTile.setOnClickListener {
@@ -121,43 +119,40 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
         refreshPreview()
     }
 
-    private fun applyIconPack() {
+    private fun setBusy(busy: Boolean) {
+        binding.btnImportPack.isEnabled = !busy
+        binding.btnResetDefault.isEnabled = !busy
+        binding.btnApplyPack.isEnabled = !busy
+    }
+
+    private fun applyIconPack(icon: android.graphics.Bitmap) {
         val context = requireContext()
-        if (!CustomIconManager.hasCustomIcon(context) || !CustomIconManager.hasCustomTile(context)) {
-            snackbar(getString(R.string.custom_icon_no_pack_to_apply)).show()
-            return
-        }
-
-        // 1. 生效 tile.png，通知系统快捷设置磁贴更新
-        if (!CustomIconManager.applyTile(context)) {
-            snackbar(getString(R.string.panel_apply_failed)).show()
-            return
-        }
-        notifyTileUpdate()
-
-        // 2. 用自定义 icon.png 创建桌面入口快捷方式（无需重启）
-        val iconBitmap = CustomIconManager.loadIconBitmap(context)
-        if (iconBitmap != null) {
-            if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
-                val shortcutIntent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_MAIN
+        viewLifecycleOwner.lifecycleScope.launch {
+            setBusy(true)
+            val error = withContext(Dispatchers.IO) {
+                when {
+                    !CustomIconManager.isCustomActive(context) -> R.string.custom_icon_no_pack_to_apply
+                    !CustomIconManager.applyTile(context) -> R.string.panel_apply_failed
+                    else -> null
                 }
+            }
+            setBusy(false)
+            if (error != null) {
+                snackbar(getString(error)).show()
+                return@launch
+            }
+            notifyTileUpdate()
+            val requested = ShortcutManagerCompat.isRequestPinShortcutSupported(context) && runCatching {
+                val intent = Intent(context, MainActivity::class.java).apply { action = Intent.ACTION_MAIN }
                 val shortcut = ShortcutInfoCompat.Builder(context, "custom_icon_shortcut")
                     .setShortLabel(getString(R.string.app_name))
                     .setLongLabel(getString(R.string.app_name))
-                    .setIcon(IconCompat.createWithBitmap(iconBitmap))
-                    .setIntent(shortcutIntent)
+                    .setIcon(IconCompat.createWithBitmap(icon))
+                    .setIntent(intent)
                     .build()
-
-                val requested = runCatching {
-                    ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
-                }.getOrDefault(false)
-                snackbar(getString(if (requested) R.string.panel_pin else R.string.panel_no_pin)).show()
-            } else {
-                snackbar(getString(R.string.panel_no_pin)).show()
-            }
-        } else {
-            snackbar(getString(R.string.panel_no_pin)).show()
+                ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+            }.getOrDefault(false)
+            snackbar(getString(if (requested) R.string.panel_pin else R.string.panel_no_pin)).show()
         }
     }
 
@@ -175,26 +170,22 @@ class CustomIconFragment : NamedFragment(R.layout.layout_custom_icon) {
     }
 
     private fun refreshPreview() {
-        val context = requireContext()
-
-        // 1. 应用图标预览：直接显示原图
-        val customAppBitmap = CustomIconManager.loadIconBitmap(context)
-        if (customAppBitmap != null) {
-            binding.ivAppIconPreview.setImageBitmap(customAppBitmap)
-        } else {
-            binding.ivAppIconPreview.setImageResource(R.mipmap.ic_launcher)
+        val app = requireContext().applicationContext
+        setBusy(true)
+        previewJob?.cancel()
+        previewJob = viewLifecycleOwner.lifecycleScope.launch {
+            val (icon, tile) = withContext(Dispatchers.IO) {
+                CustomIconManager.loadIconBitmap(app) to CustomIconManager.loadTileAlphaBitmap(app, preview = true)
+            }
+            if (icon != null) binding.ivAppIconPreview.setImageBitmap(icon)
+            else binding.ivAppIconPreview.setImageResource(R.mipmap.ic_launcher)
+            if (tile != null) binding.ivSimulatedTileIcon.setImageBitmap(tile)
+            else binding.ivSimulatedTileIcon.setImageResource(R.drawable.ic_throne_tile)
+            setBusy(false)
+            binding.btnApplyPack.isEnabled = icon != null && tile != null
+            binding.btnApplyPack.setOnClickListener { if (icon != null) applyIconPack(icon) }
+            updateSimulatedTileUi(isTileActive)
         }
-
-        // 2. 磁贴图标加载（提取 Alpha 蒙版）
-        val customTileBitmap = CustomIconManager.loadTileAlphaBitmap(context, preview = true)
-        if (customTileBitmap != null) {
-            binding.ivSimulatedTileIcon.setImageBitmap(customTileBitmap)
-        } else {
-            binding.ivSimulatedTileIcon.setImageResource(R.drawable.ic_throne_tile)
-        }
-
-        binding.btnApplyPack.isEnabled = customAppBitmap != null && customTileBitmap != null
-        updateSimulatedTileUi(isTileActive)
     }
 
     private fun updateSimulatedTileUi(active: Boolean) {

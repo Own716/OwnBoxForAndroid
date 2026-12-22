@@ -354,8 +354,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             autoReloadServiceIfStarted()
                             onMainDispatcher {
                                 snackbar(R.string.preset_applied_toast).show()
-                                ruleAdapter.reload()
                             }
+                            ruleAdapter.reload()
                         }
                     }
                     .setNegativeButton(android.R.string.cancel, null)
@@ -439,6 +439,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
+        private val outboundNames = HashMap<Long, String?>()
 
         fun focusRule(id: Long) {
             val index = ruleList.indexOfFirst { it.id == id }
@@ -447,7 +448,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
         suspend fun reload() {
             val rules = ProfileManager.getRules()
+            val names = HashMap<Long, String?>()
+            rules.asSequence().map { it.outbound }.filter { it > 0 }.distinct().chunked(500).forEach { ids ->
+                ProfileManager.getProfiles(ids).forEach { names[it.id] = it.displayName() }
+            }
             ruleListView.post {
+                outboundNames.clear()
+                outboundNames.putAll(names)
                 ruleList.clear()
                 ruleList.addAll(rules)
                 ruleAdapter.notifyDataSetChanged()
@@ -528,8 +535,14 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
         }
 
+        private suspend fun outboundName(rule: RuleEntity) = if (rule.outbound > 0) {
+            onIoDispatcher { ProfileManager.getProfile(rule.outbound)?.displayName() }
+        } else null
+
         override suspend fun onAdd(rule: RuleEntity) {
+            val name = outboundName(rule)
             ruleListView.post {
+                if (rule.outbound > 0) outboundNames[rule.outbound] = name
                 ruleList.add(rule)
                 ruleAdapter.notifyItemInserted(ruleList.size)
                 autoReloadServiceIfStarted()
@@ -537,9 +550,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
 
         override suspend fun onUpdated(rule: RuleEntity) {
-            val index = ruleList.indexOfFirst { it.id == rule.id }
-            if (index == -1) return
+            val name = outboundName(rule)
             ruleListView.post {
+                val index = ruleList.indexOfFirst { it.id == rule.id }
+                if (index == -1) return@post
+                if (rule.outbound > 0) outboundNames[rule.outbound] = name
                 ruleList[index] = rule
                 ruleAdapter.notifyItemChanged(index + 1)
                 autoReloadServiceIfStarted()
@@ -563,6 +578,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         override suspend fun onCleared() {
             ruleListView.post {
                 expandedIds.clear()
+                outboundNames.clear()
                 ruleList.clear()
                 ruleAdapter.notifyDataSetChanged()
                 autoReloadServiceIfStarted()
@@ -627,7 +643,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 rule = ruleEntity
                 summary = RuleSummary(rule)
                 profileName.text = ruleTitle(rule)
-                routeOutbound.bindAction(rule, summary.action, surface)
+                routeOutbound.bindAction(rule, summary.action, surface, outboundNames[rule.outbound])
                 showSummary(!summary.useDialog && rule.id in expandedIds)
                 enable.contentDescription = profileName.text
                 enable.setOnCheckedChangeListener(null)
