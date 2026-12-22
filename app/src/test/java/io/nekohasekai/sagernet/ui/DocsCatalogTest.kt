@@ -79,7 +79,7 @@ class DocsCatalogTest {
         assertFalse(categoryIds.contains(DocsCatalog.CATEGORY_ALL))
 
         val entryIds = catalog.entries.map { it.id }
-        assertTrue(entryIds.size >= 40)
+        assertTrue(entryIds.size >= 70)
         assertEquals(entryIds.size, entryIds.distinct().size)
 
         catalog.entries.forEach { entry ->
@@ -202,5 +202,82 @@ class DocsCatalogTest {
 
         val empty = catalog.filter(DocsCatalog.CATEGORY_ALL, "nonexistent_token_xyz_12345")
         assertTrue(empty.isEmpty())
+    }
+
+    @Test
+    fun beginnerQuestionsAndPunctuationFindTheRightGuide() {
+        fun results(term: String, category: String = DocsCatalog.CATEGORY_ALL) =
+            catalog.filter(category, term).filterIsInstance<DocListItem.Entry>()
+        for ((term, id) in listOf(
+            "小白" to "quick_start_workflow",
+            "订阅怎么更新" to "home_subscription_card_and_update",
+            "怎么备份" to "tool_backup_chart_stun_leak",
+            "怎么改语言" to "ui_theme_icon_scale_widget",
+            "怎么把微信设置为直连" to "routing_presets",
+            "怎么测速" to "home_test_panel",
+            "切换节点" to "quick_switch",
+            "第一次怎么用" to "quick_start_workflow",
+            "国内外分流" to "quick_start_proxy_mode",
+            "国内直连国外代理" to "quick_start_proxy_mode",
+            "国内外分流怎么设置" to "quick_start_proxy_mode",
+            "手动排序" to "home_reorder",
+            "导出二维码" to "home_export",
+            "微信直连" to "routing_presets",
+            "桌面小组件" to "ui_widget",
+            "来源有分歧" to "tool_ip_risk",
+            "VPN 连不上" to "faq_vpn_start",
+            "扫描二维码" to "quick_import",
+            "预览版" to "tool_update",
+            "怎么导入订阅" to "quick_import",
+            "连上没网" to "faq_connected_no_internet",
+            "为什么连上了没网？" to "faq_connected_no_internet",
+            "请问，节点不见了怎么办？" to "home_cleanup",
+            "订阅怎么导入？" to "quick_import",
+            "节点不见了" to "home_cleanup",
+            "检查预览版更新" to "tool_update",
+            "启动时更新所有订阅" to "home_launch",
+            "恢复跟随全局外观" to "home_layout",
+            "Wi‑Fi　订阅" to "faq_wifi_failed_cellular_ok",
+            "Ｇｏｏｇｌｅ，ＦＣＭ" to "perapp_google_play_solution",
+        )) assertEquals(term, id, results(term).first().entry.id)
+        assertTrue(results("怎么把微信设置为直连", "faq").isEmpty())
+        assertTrue(results("启动时更新所有订阅", "faq").isEmpty())
+        assertTrue(results("节点不见了", "home_subscription").any { it.entry.id == "home_cleanup" })
+        assertTrue(results("手动关闭面板").single().excerpt?.contains("手动关闭面板") == true)
+        assertEquals(catalog.entries.size, results("　 ").size)
+        assertEquals(catalog.entries.size, results("， 、").size)
+    }
+
+    @Test
+    fun routingPresetsMatchMenuAndBeginnerQuestions() {
+        val guide = catalog.entries.first { it.id == "routing_presets" }
+        for (question in listOf("自定义路由怎么设置？", "分流规则一键预设",
+                "怎么设置自定义路由", "五个预设", "中国 IP 规则")) {
+            val first = catalog.filter(DocsCatalog.CATEGORY_ALL, question).first() as DocListItem.Entry
+            assertEquals(question, guide.id, first.entry.id)
+        }
+        for (name in listOf("国内应用直连", "海外应用代理", "屏蔽广告", "Google Play 下载修复", "Google FCM 消息推送")) {
+            assertTrue(name, name in guide.desc || name in guide.notes)
+        }
+    }
+
+    @Test
+    fun allLocalesCoverRecentFeaturesAndMatchAcrossFields() {
+        for (lang in listOf("", "-ru", "-ja", "-ko", "-fa", "-zh-rCN", "-zh-rTW")) {
+            val all = loadCatalog("values$lang")
+            assertEquals("quick_start_workflow", all.entries.first().id)
+            val ids = all.entries.map { it.id }
+            for (id in listOf("routing_presets", "quick_import", "home_launch", "home_layout", "home_search",
+                "home_reorder", "home_export", "ui_widget", "tool_ip_risk",
+                "home_test_panel", "home_cleanup", "protocol_wireguard", "tool_topology",
+                "tool_speedtest", "tool_trace", "tool_more", "tool_update", "faq_vpn_start")) {
+                assertTrue("Missing $lang $id", id in ids)
+            }
+            for (entry in all.entries) {
+                val question = entry.title + " " + entry.badge
+                assertTrue(all.filter(entry.categoryId, question)
+                    .filterIsInstance<DocListItem.Entry>().any { it.entry.id == entry.id })
+            }
+        }
     }
 }

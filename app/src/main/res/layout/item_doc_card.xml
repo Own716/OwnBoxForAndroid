@@ -39,6 +39,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:textAppearance="?attr/textAppearanceSubtitle1"
+                    android:textColor="?android:attr/textColorPrimary"
                     android:textStyle="bold" />
 
                 <TextView
@@ -52,12 +53,13 @@
                     android:paddingEnd="8dp"
                     android:paddingBottom="3dp"
                     android:textAppearance="?attr/textAppearanceCaption"
-                    android:textColor="?attr/primaryOrTextPrimary"
+                    android:textColor="?android:attr/textColorPrimary"
                     android:textStyle="bold" />
             </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
             <ImageView
                 android:id="@+id/doc_expand_icon"
+                android:importantForAccessibility="no"
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_marginStart="6dp"
@@ -70,8 +72,8 @@
             android:id="@+id/doc_summary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:lineSpacingMultiplier="1.15"
+            android:layout_marginTop="5dp"
+            android:lineSpacingMultiplier="1.18"
             android:textAppearance="?attr/textAppearanceBody2"
             android:textColor="?android:textColorSecondary" />
 
@@ -85,63 +87,76 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="0.5dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
                 android:background="?attr/colorControlHighlight" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/msg_details"
-                android:textAppearance="?attr/textAppearanceCaption"
-                android:textColor="?attr/primaryOrTextPrimary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/doc_desc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="8dp"
-                android:lineSpacingMultiplier="1.18"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:lineSpacingMultiplier="1.28"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textAppearance="?attr/textAppearanceBody2" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/msg_notes"
-                android:textAppearance="?attr/textAppearanceCaption"
-                android:textColor="?attr/primaryOrTextPrimary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/doc_notes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="8dp"
-                android:lineSpacingMultiplier="1.18"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:lineSpacingMultiplier="1.28"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textAppearance="?attr/textAppearanceBody2" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/msg_recommend"
-                android:textAppearance="?attr/textAppearanceCaption"
-                android:textColor="?attr/primaryOrTextPrimary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/doc_recommendation"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:lineSpacingMultiplier="1.18"
-                android:textAppearance="?attr/textAppearanceBody2"
-                android:textStyle="bold" />
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.28"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textAppearance="?attr/textAppearanceBody2" />
 
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/doc_open"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="6dp"
+                android:minHeight="48dp"
+                android:textAllCaps="false"
+                app:icon="@drawable/ic_baseline_arrow_forward_24"
+                app:iconGravity="textEnd"
+                app:iconSize="18dp" />
         </LinearLayout>
-
     </LinearLayout>
-
 </com.google.android.material.card.MaterialCardView>

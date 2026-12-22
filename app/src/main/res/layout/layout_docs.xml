@@ -14,9 +14,9 @@
         android:id="@+id/search_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:layout_marginTop="8dp"
-        android:layout_marginEnd="16dp"
+        android:layout_marginEnd="12dp"
         android:layout_marginBottom="4dp"
         app:cardCornerRadius="@dimen/card_corner_radius"
         app:cardElevation="@dimen/card_elevation"
@@ -29,9 +29,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="2dp">
+            android:paddingEnd="4dp">
 
             <ImageView
                 android:layout_width="20dp"
@@ -44,66 +42,94 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@null"
                 android:hint="@string/msg_docs_search"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
+                android:minHeight="48dp"
+                android:saveEnabled="false"
+                android:singleLine="true"
                 android:maxLines="1"
                 android:paddingTop="10dp"
                 android:paddingBottom="10dp"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
-            <ImageView
+            <ImageButton
                 android:id="@+id/btn_clear_search"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/clear"
                 android:background="?selectableItemBackgroundBorderless"
-                android:padding="4dp"
+                android:padding="13dp"
                 android:src="@drawable/ic_baseline_cancel_24"
                 android:visibility="gone"
                 app:tint="?android:textColorSecondary" />
-
         </LinearLayout>
 
     </com.google.android.material.card.MaterialCardView>
 
-    <HorizontalScrollView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:clipToPadding="false"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:scrollbars="none">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/category_chip_group"
-            android:layout_width="wrap_content"
+        <HorizontalScrollView
+            android:id="@+id/category_scroll"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
-            app:chipSpacingHorizontal="6dp"
-            app:selectionRequired="true"
-            app:singleLine="true"
-            app:singleSelection="true" />
+            android:clipToPadding="false"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp"
+            android:scrollbars="none">
 
-    </HorizontalScrollView>
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/category_chip_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="6dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+
+        </HorizontalScrollView>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="22dp"
+            android:background="?attr/colorControlHighlight" />
+
+        <ImageButton
+            android:id="@+id/btn_categories"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/docs_categories"
+            android:layout_marginEnd="4dp"
+            android:padding="13dp"
+            android:src="@drawable/ic_baseline_filter_list_24"
+            app:tint="?android:textColorPrimary" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="4dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
 
         <TextView
             android:id="@+id/docs_result_summary"
+            android:accessibilityLiveRegion="polite"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:textAppearance="?attr/textAppearanceCaption"
+            android:textSize="13sp"
             android:textColor="?android:textColorSecondary" />
 
         <TextView
@@ -113,8 +139,12 @@
             android:background="?selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:padding="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:gravity="center"
+            android:minHeight="48dp"
             android:textAppearance="?attr/textAppearanceCaption"
+            android:textSize="13sp"
             android:textColor="?attr/primaryOrTextPrimary"
             android:textStyle="bold" />
 
@@ -137,39 +167,46 @@
             android:scrollbarStyle="outsideOverlay"
             android:scrollbars="vertical" />
 
-        <LinearLayout
+        <ScrollView
             android:id="@+id/empty_state"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginBottom="12dp"
-                android:src="@drawable/ic_baseline_search_24"
-                app:tint="?android:textColorSecondary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:gravity="center"
-                android:text="@string/msg_docs_empty"
-                android:textAppearance="?attr/textAppearanceBody2"
-                android:textColor="?android:textColorSecondary" />
+                android:orientation="vertical"
+                android:padding="20dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_reset_filter"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/msg_reset_filter" />
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginBottom="12dp"
+                    android:src="@drawable/ic_baseline_search_24"
+                    app:tint="?android:textColorSecondary" />
 
-        </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:id="@+id/empty_hint"
+                    android:text="@string/docs_empty_hint"
+                    android:textAppearance="?attr/textAppearanceBody2"
+                    android:textColor="?android:textColorSecondary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_reset_filter"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/msg_reset_filter" />
+
+            </LinearLayout>
+        </ScrollView>
 
     </FrameLayout>
 
