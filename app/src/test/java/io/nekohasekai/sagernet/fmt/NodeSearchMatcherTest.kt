@@ -19,6 +19,7 @@ class NodeSearchMatcherTest {
             this.name = name
             this.serverAddress = address
             this.serverPort = 1080
+            initializeDefaultValues()
         }
         return ProxyEntity(
             id = id,
