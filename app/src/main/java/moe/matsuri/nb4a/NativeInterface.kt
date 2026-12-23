@@ -11,6 +11,7 @@ import android.os.Build.VERSION_CODES
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.ActiveOutboundTracker
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
 import io.nekohasekai.sagernet.bg.ServiceNotification
@@ -341,6 +342,14 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     }
 
     // nb4a interface
+
+    override fun ruleSetUnavailable(tag: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val text = if (tag.isEmpty()) app.getString(R.string.clear_remote_rules_failed)
+                else app.getString(R.string.rule_set_unavailable, tag)
+            android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun useOfficialAssets(): Boolean {
         return DataStore.rulesProvider == 0

@@ -647,8 +647,8 @@
     <string name="ruleset_update_interval_summary">遠端 RuleSet 自動更新的時間間隔。例如：1h、30m、3600s。設為 0 表示禁用自動更新</string>
     <string name="ruleset_prefix_error">Ruleset格式錯誤: 必須以rsip:或rssite:開頭</string>
     <string name="clear_cache">清理快取</string>
-    <string name="clear_cache_summary">清理應用快取檔案，解決一些異常問題</string>
-    <string name="clear_cache_confirm">確定要清理快取嗎？</string>
+    <string name="clear_cache_summary">清理暫存檔與記錄，可選擇清理遠端規則集</string>
+    <string name="clear_cache_confirm">清理暫存檔和記錄，保留節點、訂閱和路由設定。</string>
     <string name="clear_cache_success">快取已清理</string>
     <string name="clear_cache_failed">清理快取失敗: %s</string>
     <string name="dual_network_acceleration">雙網路加速</string>
@@ -906,7 +906,7 @@
     <string name="rule_set_catalog_empty">規則集清單為空，請點擊右上角選單重新整理。</string>
     <string name="rule_set_add_url">新增遠端規則集 URL</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">請輸入有效的 .srs 檔案的 http:// 或 https:// 位址</string>
+    <string name="rule_set_add_url_invalid">請檢查每行連結，使用不含帳號和密碼的 HTTPS 網址。</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">不在內建規則集清單中</string>
     <string name="rule_set_refresh_catalog">重新整理遠端規則集清單</string>
@@ -925,8 +925,8 @@
     <string name="rule_set_unit_hours">小時 (h)</string>
     <string name="route_update_rule_sets">立即更新遠端規則集</string>
     <string name="route_rule_sets_running">正在更新遠端規則集…</string>
-    <string name="route_rule_sets_update_done">已更新 %1$d 個遠端規則集 · 規則庫共 %2$d 項</string>
-    <string name="route_rule_sets_update_partial">已更新 %1$d 個規則集（規則庫共 %2$d 項）。\n\n部分出錯：\n%3$s</string>
+    <string name="route_rule_sets_update_done">已更新 %1$d 個遠端規則集</string>
+    <string name="route_rule_sets_update_partial">已更新 %1$d 個規則集。以下項目更新失敗，將保留可用的舊副本。\n\n%2$s</string>
     <string name="route_rule_network_type">網路類型</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">行動數據</string>
@@ -1121,4 +1121,13 @@
     <string name="all_profiles_hidden">已隱藏全部 %d 個設定，重新測試成功後自動恢復</string>
     <string name="vmess_auto_eof_hint">目前 VMess 使用 TLS 和自動加密。可嘗試將加密方式改為 aes-128-gcm 或 chacha20-poly1305。</string>
     <string name="vless_encryption_unsupported">目前核心不支援 VLESS Encryption。參數會保留，但連線時不生效。</string>
+    <string name="clear_cache_action">清理</string>
+    <string name="clear_remote_rules">同時清理遠端規則集</string>
+    <string name="clear_remote_rules_hint">下次連線時重新下載。保留手動匯入的規則和離線資料庫。</string>
+    <string name="clear_remote_rules_connected">本次連線不會中斷。下次連線前清理並重新下載，保留本機規則和離線資料庫。</string>
+    <string name="clear_remote_rules_done">已清理快取與遠端規則集，下次連線時重新下載</string>
+    <string name="clear_remote_rules_pending">已清理一般快取，遠端規則集將在下次連線前清理</string>
+    <string name="clear_remote_rules_failed">未能清理遠端規則集，請稍後重試</string>
+    <string name="rule_set_unavailable">規則集 %1$s 暫時無法使用，部分分流規則可能未生效，請在自訂路由重試更新。</string>
+    <string name="route_rule_sets_none">已啟用的規則中沒有需要更新的遠端規則集</string>
 </resources>

@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">مجموعه‌های قانون دودویی و به‌روزرسانی‌ها</string>
     <string name="guide_core_ruleset_srs_badge">مجموعه‌های قانون</string>
     <string name="guide_core_ruleset_srs_summary">مجموعه‌های محلی و دور می‌توانند در قوانین مسیریابی استفاده شوند.</string>
-    <string name="guide_core_ruleset_srs_desc">وارد کردن یک فایل سازگار.srs یا اضافه کردن یک URL از راه دور به روز رسانی منبع و انتخاب قانون تنظیم شده در هنگام ویرایش یک مسیر.</string>
-    <string name="guide_core_ruleset_srs_notes">یک فایل دانلود شده تا زمانی که یک قانون به آن اشاره نکند اثری ندارد.</string>
+    <string name="guide_core_ruleset_srs_desc">در مسیریابی سفارشی، یک دسته انتخاب کنید یا پیوند اصلی HTTPS فایل .srs یا .json را وارد و ذخیره کنید.</string>
+    <string name="guide_core_ruleset_srs_notes">با خاموش کردن به‌روزرسانی خودکار، دریافت اولیه همچنان انجام می‌شود. در صورت خطا نسخه قبلی حفظ می‌شود.</string>
     <string name="guide_core_ruleset_srs_recommendation">از منابع قابل اعتماد استفاده کنید و آخرین به‌روزرسانی موفق را بررسی کنید.</string>
     <string name="guide_routing_match_order_and_logic_title">ترتیب مسیر سفارشی</string>
     <string name="guide_routing_match_order_and_logic_badge">قواعد</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">TLS ، کارایی و ثبت</string>
     <string name="guide_adv_security_perf_debug_badge">تنظیمات پیشرفته</string>
     <string name="guide_adv_security_perf_debug_summary">از تشخیص برای بررسی خطاها قبل از بازگرداندن تنظیمات استفاده کنید.</string>
-    <string name="guide_adv_security_perf_debug_desc">بررسی نسخهٔ حداقلی TLS و سیاست گواهی‌نامه. هنگام جمع‌آوری یک خطای قابل تکرار ، ثبت را به طور موقت افزایش می‌دهد.</string>
+    <string name="guide_adv_security_perf_debug_desc">قبل از پاک کردن، گزارش‌های لازم را ذخیره کنید. با انتخاب قواعد راه دور در اتصال بعدی دوباره دریافت می‌شوند. اتصال فعلی و قواعد محلی حفظ می‌شوند.</string>
     <string name="guide_adv_security_perf_debug_notes">ثبت‌های مفصل ممکن است حاوی اطلاعات خصوصی باشند. بازنشانی می‌تواند تنظیمات سفارشی را از بین ببرد.</string>
     <string name="guide_adv_security_perf_debug_recommendation">پس از آزمایش ، پشتیبان تنظیمات خود را تهیه کنید و سطح ثبت عادی را بازگردانید.</string>
     <string name="guide_tool_connections_monitor_title">نظارت بر اتصالات و ایجاد قوانین</string>

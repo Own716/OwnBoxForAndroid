@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">바이너리 규칙 세트 및 업데이트</string>
     <string name="guide_core_ruleset_srs_badge">규칙 세트</string>
     <string name="guide_core_ruleset_srs_summary">로컬 및 원격 규칙 세트는 라우팅 규칙에 사용될 수 있다.</string>
-    <string name="guide_core_ruleset_srs_desc">호환 .srs 파일을 가져 오거나 원격 URL을 추가하십시오. 소스를 업데이트하고 경로 편집 할 때 규칙을 선택하십시오.</string>
-    <string name="guide_core_ruleset_srs_notes">다운로드된 파일은 규칙이 그것을 참조할 때까지는 아무런 영향을 미치지 않습니다.</string>
+    <string name="guide_core_ruleset_srs_desc">사용자 지정 라우팅에서 분류를 선택하거나 .srs 또는 .json HTTPS 링크를 붙여 넣고 저장하세요. 원래 주소에서 다운로드합니다.</string>
+    <string name="guide_core_ruleset_srs_notes">자동 업데이트를 꺼도 최초 다운로드는 진행합니다. 업데이트가 실패하면 기존 규칙을 유지합니다.</string>
     <string name="guide_core_ruleset_srs_recommendation">신뢰할 수 있는 소스를 사용 하 고 마지막 성공적인 업데이트를 확인 합니다.</string>
     <string name="guide_routing_match_order_and_logic_title">사용자 정의 경로 순서</string>
     <string name="guide_routing_match_order_and_logic_badge">규칙</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">TLS, 성능 및 로그</string>
     <string name="guide_adv_security_perf_debug_badge">고급 설정</string>
     <string name="guide_adv_security_perf_debug_summary">설정을 재설정하기 전에 진단을 사용하여 오류를 조사합니다.</string>
-    <string name="guide_adv_security_perf_debug_desc">최소 TLS 버전과 인증서 정책을 확인하십시오. 과실 오류를 수집 할 때 Temporarily 증가 로깅.</string>
+    <string name="guide_adv_security_perf_debug_desc">캐시 삭제 전에 필요한 로그를 저장하세요. 원격 규칙을 선택하면 다음 연결 시 다시 다운로드합니다. 연결이 끊기지 않으며 로컬 규칙은 유지됩니다.</string>
     <string name="guide_adv_security_perf_debug_notes">Verbose 로그는 개인 정보를 포함 할 수 있습니다. 재설정은 사용자 정의 설정을 discard 할 수 있습니다.</string>
     <string name="guide_adv_security_perf_debug_recommendation">설정을 백업하고 테스트 후 정상적인 로그 수준으로 복원합니다.</string>
     <string name="guide_tool_connections_monitor_title">연결 모니터링 및 규칙 생성</string>

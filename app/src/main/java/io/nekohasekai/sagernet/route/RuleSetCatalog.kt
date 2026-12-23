@@ -1,17 +1,16 @@
 package io.nekohasekai.sagernet.route
 
 import android.content.Context
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
-import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.tryProxyOutbound
 import libcore.Libcore
 import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import java.io.File
-import java.io.IOException
 import java.util.regex.Pattern
 
 /** The name -> .srs URL map of `routeprofiles/srslist.h` (~2300+ remote rule-sets). */
@@ -245,97 +244,40 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
             return lastError
         }
 
-        /**
-         * Downloads/refreshes all remote `.srs` rule-sets referenced by the user's routing rules
-         * into `externalFilesDir/srs/<safeTag>.srs`.
-         * Returns `(updatedCount, errorList)`.
-         */
-        fun refreshUsedRuleSets(onProgress: ((current: Int, total: Int, name: String) -> Unit)? = null): Pair<Int, List<String>> {
-            val rules = SagerDatabase.rulesDao.allRules()
-            val entries = LinkedHashSet<String>()
-            for (rule in rules) {
-                rule.ruleset.listByLineOrComma().forEach { raw ->
-                    val t = raw.trim()
-                    if (t.isNotEmpty() && !t.startsWith("local:") && findLocalRuleSetFile(t) == null) {
-                        entries.add(t)
-                    }
-                }
-                rule.domains.listByLineOrComma()
+        /** Manual and scheduled downloads share the same validation and atomic replacement. */
+        @Synchronized
+        fun refreshUsedRuleSets(service: io.nekohasekai.sagernet.aidl.ISagerNetService?): Pair<Int, List<String>> {
+            val entries = linkedSetOf<String>()
+            val app = SagerNet.application
+            fun needsRemote(db: String) = !File(app.externalAssets, db).isFile && !File(app.filesDir, db).isFile
+            val remoteSites = needsRemote("geosite.db")
+            val remoteIPs = needsRemote("geoip.db")
+            for (rule in SagerDatabase.rulesDao.enabledRules()) {
+                entries += RuleSets.entries(rule.ruleset).filterNot { it.startsWith("local:") }
+                if (remoteSites) entries += rule.domains.listByLineOrComma()
                     .filter { it.startsWith("geosite:") || it.startsWith("geosite-") }
-                    .forEach { entries.add(it.trim()) }
-                rule.ip.listByLineOrComma()
-                    .filter { (it.startsWith("geoip:") || it.startsWith("geoip-")) && it != "geoip:private" && it != "geoip-private" }
-                    .forEach { entries.add(it.trim()) }
+                if (remoteIPs) entries += rule.ip.listByLineOrComma()
+                    .filter { (it.startsWith("geoip:") || it.startsWith("geoip-")) && it !in listOf("geoip:private", "geoip-private") }
             }
-            if (entries.isEmpty()) return 0 to emptyList()
-
-            val externalDir = SagerNet.application.getExternalFilesDir(null) ?: SagerNet.application.filesDir
-            val srsDir = File(externalDir, "srs").apply { mkdirs() }
+            val errors = arrayListOf<String>()
+            val seen = hashSetOf<String>()
             var updated = 0
-            val errors = ArrayList<String>()
-            val list = entries.toList()
-
-            for ((index, entry) in list.withIndex()) {
-                val short = RuleSets.shortName(entry)
-                onProgress?.invoke(index + 1, list.size, short)
-                val resolved = try {
-                    resolveEntry(entry)
-                } catch (e: Exception) {
-                    errors.add("$short: ${e.readableMessage}")
-                    continue
-                }
-                val url = resolved.first
-                val tag = resolved.third
-                val safeTag = tag.replace(Regex("[:/\\\\?&=]"), "_")
-                val altTag = tag.replace(':', '-')
-                val dstFile = File(srsDir, "$safeTag.srs")
-                val altFile = File(srsDir, "$altTag.srs")
-                val tmpFile = File(srsDir, "$safeTag.srs.tmp")
-
-                val candidateUrls = listOf(
-                    url,
-                    RuleSets.mirrorLink(url, RuleSets.MIRROR_CLOUDFLARE),
-                    RuleSets.mirrorLink(url, RuleSets.MIRROR_FASTLY),
-                    RuleSets.mirrorLink(url, RuleSets.MIRROR_GCORE)
-                ).distinct()
-
-                var downloaded = false
-                var lastErr = "Download failed"
-                outer@ for (candidateUrl in candidateUrls) {
-                    for (useProxy in listOf(DataStore.serviceState.started, false).distinct()) {
-                        val client = Libcore.newHttpClient().apply {
-                            modernTLS()
-                            keepAlive()
-                            if (useProxy) tryProxyOutbound()
-                        }
-                        try {
-                            val response = client.newRequest().apply {
-                                setURL(candidateUrl)
-                            }.execute()
-                            response.writeTo(tmpFile.canonicalPath)
-                            if (tmpFile.isFile && tmpFile.length() > 0L) {
-                                if (!tmpFile.renameTo(dstFile)) {
-                                    tmpFile.copyTo(dstFile, overwrite = true)
-                                    tmpFile.delete()
-                                }
-                                if (altFile.canonicalPath != dstFile.canonicalPath) {
-                                    dstFile.copyTo(altFile, overwrite = true)
-                                }
-                                downloaded = true
-                                break@outer
-                            }
-                        } catch (e: Exception) {
-                            lastErr = e.readableMessage
-                        } finally {
-                            client.close()
-                        }
+            for (entry in entries) {
+                try {
+                    val (url, _, tag) = resolveEntry(entry)
+                    if (!RuleSets.isUrl(url) || !seen.add(tag)) continue
+                    if (service != null) {
+                        service.refreshRuleSet(tag, url).takeIf { it.isNotEmpty() }?.let { error(it) }
+                    } else {
+                        Libcore.refreshRuleSet(null, tag, url)
                     }
-                }
-                if (downloaded) {
                     updated++
-                } else {
-                    tmpFile.delete()
-                    errors.add("$short: $lastErr")
+                } catch (e: Exception) {
+                    val reason = when (val detail = e.readableMessage) {
+                        "rule-set download failed" -> app.getString(R.string.port_test_failed)
+                        else -> detail
+                    }
+                    errors += "${RuleSets.shortName(entry)} · $reason"
                 }
             }
             return updated to errors

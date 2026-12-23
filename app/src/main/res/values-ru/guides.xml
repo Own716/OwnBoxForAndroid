@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">Наборы и обновления бинарных правил</string>
     <string name="guide_core_ruleset_srs_badge">Установление правил</string>
     <string name="guide_core_ruleset_srs_summary">Локальные и удаленные наборы правил могут использоваться в правилах маршрутизации.</string>
-    <string name="guide_core_ruleset_srs_desc">Импортируйте совместимый файл .srs или добавьте удаленный URL. Обновите источник и выберите набор правил при редактировании маршрута.</string>
-    <string name="guide_core_ruleset_srs_notes">Загруженный файл не имеет никакого эффекта, пока на него не ссылается правило.</string>
+    <string name="guide_core_ruleset_srs_desc">В настройках маршрутизации выберите категорию или вставьте исходную HTTPS-ссылку на .srs или .json и сохраните правило.</string>
+    <string name="guide_core_ruleset_srs_notes">Если автообновление выключено, первая загрузка всё равно выполняется. При ошибке сохраняется рабочая версия.</string>
     <string name="guide_core_ruleset_srs_recommendation">Используйте проверенные источники и проверьте последнее успешное обновление.</string>
     <string name="guide_routing_match_order_and_logic_title">Пользовательский заказ маршрута</string>
     <string name="guide_routing_match_order_and_logic_badge">Правила</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">TLS, производительность и журналы</string>
     <string name="guide_adv_security_perf_debug_badge">Расширенные настройки</string>
     <string name="guide_adv_security_perf_debug_summary">Используйте диагностику для изучения ошибок перед сбросом настроек.</string>
-    <string name="guide_adv_security_perf_debug_desc">Проверьте минимальную версию TLS и политику сертификата. Временно увеличивайте логинг при сборе воспроизводимой ошибки.</string>
+    <string name="guide_adv_security_perf_debug_desc">Перед очисткой сохраните нужные журналы. Если выбраны удалённые правила, они загрузятся заново при следующем подключении. Текущее соединение и локальные правила сохранятся.</string>
     <string name="guide_adv_security_perf_debug_notes">Логи Verbose могут содержать личную информацию. Сброс может отбрасывать пользовательские настройки.</string>
     <string name="guide_adv_security_perf_debug_recommendation">Резервное копирование настроек и восстановление нормального уровня журнала после тестирования.</string>
     <string name="guide_tool_connections_monitor_title">Мониторинг соединений и создание правил</string>

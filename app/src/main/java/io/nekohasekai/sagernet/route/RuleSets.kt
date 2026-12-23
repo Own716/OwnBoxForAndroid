@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.route
 import android.content.Context
 import android.net.Uri
 import io.nekohasekai.sagernet.R
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -19,6 +20,31 @@ object RuleSets {
     const val MIRROR_QUANTIL = 3
     const val MIRROR_FASTLY = 4
     const val MIRROR_CDN = 5
+
+    // A comma is valid in a URL. Preserve it inside query values, while accepting
+    // legacy comma-separated lists (including pasted URLs).
+    private val nextEntry = Regex(""",\s*(?=(?:(?:rsip|rssite):)?https?://|local:|geo(?:site|ip)[:-])""", RegexOption.IGNORE_CASE)
+    fun entries(text: String): List<String> = buildList {
+        fun appendEntry(value: String) {
+            if (isUrl(value)) add(value.trim())
+            else value.split(',').map { it.trim() }.filterTo(this) { it.isNotEmpty() }
+        }
+        for (line in text.lineSequence()) {
+            var start = 0
+            for (separator in nextEntry.findAll(line)) {
+                val part = line.substring(start, separator.range.first)
+                if (separator.value == "," && '?' in part && isUrl(part)) continue
+                appendEntry(part)
+                start = separator.range.last + 1
+            }
+            appendEntry(line.substring(start))
+        }
+    }
+
+    fun isRemoteLink(entry: String): Boolean {
+        val parsed = cleanUrl(entry).toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty()
+    }
 
     /** Strips optional legacy `rsip:` / `rssite:` prefixes. */
     fun cleanUrl(entry: String): String {

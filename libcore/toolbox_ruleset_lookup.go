@@ -61,7 +61,7 @@ type discoveredSRSFile struct {
 func discoverLocalSRSFiles() []discoveredSRSFile {
 	seen := make(map[string]bool)
 	result := make([]discoveredSRSFile, 0, 32)
-	dirs := []string{}
+	dirs := []string{remoteDir()}
 	if externalAssetsPath != "" {
 		dirs = append(dirs, filepath.Join(externalAssetsPath, "srs"), externalAssetsPath)
 	}
@@ -79,6 +79,11 @@ func discoverLocalSRSFiles() []discoveredSRSFile {
 				continue
 			}
 			name := strings.TrimSuffix(fn, filepath.Ext(fn))
+			if dir == remoteDir() {
+				if i := strings.LastIndex(name, "--"); i > 0 {
+					name = name[:i]
+				}
+			}
 			if seen[name] {
 				continue
 			}

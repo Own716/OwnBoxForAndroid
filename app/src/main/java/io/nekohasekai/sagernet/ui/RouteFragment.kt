@@ -30,6 +30,7 @@ import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.route.GoogleRoutePreset
 import io.nekohasekai.sagernet.route.GoogleRoutePreset.Result as PresetResult
 import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.ui.route.*
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
@@ -102,6 +103,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     lateinit var ruleListView: RecyclerView
     lateinit var ruleAdapter: RuleAdapter
     lateinit var undoManager: UndoSnackbarManager<RuleEntity>
+    private var updatingRules = false
     private var modeBanner: View? = null
     private var modeBannerText: android.widget.TextView? = null
     private var modeBannerAction: View? = null
@@ -261,28 +263,39 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 startActivity(Intent(context, RouteSettingsActivity::class.java))
             }
             R.id.action_update_rule_sets -> {
+                if (updatingRules) return true
+                updatingRules = true
                 android.widget.Toast.makeText(
                     requireContext(),
                     R.string.route_rule_sets_running,
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
-                runOnDefaultDispatcher {
-                    val catalogErr = io.nekohasekai.sagernet.route.RuleSetCatalog.refreshCatalog()
-                    val (updated, errors) = io.nekohasekai.sagernet.route.RuleSetCatalog.refreshUsedRuleSets()
-                    val catalogSize = io.nekohasekai.sagernet.route.RuleSetCatalog.current().size
-                    autoReloadServiceIfStarted()
-                    onMainDispatcher {
-                        if (!isAdded) return@onMainDispatcher
-                        if (errors.isEmpty() && catalogErr == null) {
-                            snackbar(getString(R.string.route_rule_sets_update_done, updated, catalogSize)).show()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        // Updating the catalog is a separate action in the picker.
+                        val service = if (DataStore.serviceState.started) {
+                            requireNotNull(activity.connection.service) { "VPN unavailable" }
+                        } else null
+                        val (updated, errors) = withContext(Dispatchers.IO) {
+                            RuleSetCatalog.refreshUsedRuleSets(service)
+                        }
+                        if (errors.isEmpty()) {
+                            val message = if (updated == 0) getString(R.string.route_rule_sets_none)
+                                else getString(R.string.route_rule_sets_update_done, updated)
+                            snackbar(message).show()
                         } else {
-                            val errText = (listOfNotNull(catalogErr) + errors).joinToString("\n")
                             MaterialAlertDialogBuilder(requireContext())
                                 .setTitle(R.string.route_update_rule_sets)
-                                .setMessage(getString(R.string.route_rule_sets_update_partial, updated, catalogSize, errText))
+                                .setMessage(getString(R.string.route_rule_sets_update_partial, updated, errors.joinToString("\n")))
                                 .setPositiveButton(android.R.string.ok, null)
                                 .show()
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        snackbar(e.readableMessage).show()
+                    } finally {
+                        updatingRules = false
                     }
                 }
             }

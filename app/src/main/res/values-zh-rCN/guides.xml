@@ -264,9 +264,9 @@
     <string name="guide_core_ruleset_srs_title">规则集从哪里添加和更新？</string>
     <string name="guide_core_ruleset_srs_badge">规则资源</string>
     <string name="guide_core_ruleset_srs_summary">规则集把一批域名或 IP 放在一起，供路由条件引用。</string>
-    <string name="guide_core_ruleset_srs_desc">在「自定义路由」点铅笔编辑规则。打开规则集选择器，在「全部内置」搜索分类，勾选后到「已选择」核对。也可按提示添加远程 .srs 地址。\n更新当前用到的远程规则集，点右上角菜单里的「立即更新远程规则集」。要管理整套 GeoSite 或 GeoIP 数据，选「管理路由资源」。</string>
-    <string name="guide_core_ruleset_srs_notes">更新失败时先检查网络、来源和可用空间。路由菜单里的「重置」会清空现有规则，请勿把它当作更新按钮。</string>
-    <string name="guide_core_ruleset_srs_recommendation">例如想知道某个域名是否归入中国分类，去「工具 → 网络 → 更多工具 → 规则集速查」查这个域名，看结果中是否包含对应分类。</string>
+    <string name="guide_core_ruleset_srs_desc">在「自定义路由」点铅笔，打开「规则集」。可以搜索内置分类，也可以点链接图标粘贴 .srs 或 .json 的 HTTPS 地址。确认选中后，返回并保存规则。\n软件按原地址下载。想手动刷新，在「自定义路由」右上角选「立即更新远程规则集」。</string>
+    <string name="guide_core_ruleset_srs_notes">关闭自动更新后，只在没有可用副本时下载。更新失败会保留上次可用的规则。首次下载仍失败时，这部分分流暂时无法生效。</string>
+    <string name="guide_core_ruleset_srs_recommendation">规则没生效时，先确认它已启用，再检查地址并手动更新。不要点「重置」，它会清空现有路由。</string>
     <string name="guide_routing_match_order_and_logic_title">自定义路由为什么没生效？</string>
     <string name="guide_routing_match_order_and_logic_badge">规则顺序</string>
     <string name="guide_routing_match_order_and_logic_summary">先看侧栏是否显示「按规则运行」，再从上到下看规则。</string>
@@ -336,9 +336,9 @@
     <string name="guide_adv_security_perf_debug_title">查看日志、清缓存和恢复设置</string>
     <string name="guide_adv_security_perf_debug_badge">排查前备份</string>
     <string name="guide_adv_security_perf_debug_summary">出了问题可以先看错误发生的时间，避免一次重置所有选项。</string>
-    <string name="guide_adv_security_perf_debug_desc">在「设置 → 进阶设置 → 日志级别」临时调高详细程度，重现一次问题，再到侧栏「日志」看相同时间的错误，排查后调回原级别。\n只想腾出缓存空间时，选「清理缓存」。「恢复默认设置」会重置偏好，但保留节点和分组。操作前先在「工具 → 备份」保存副本。</string>
+    <string name="guide_adv_security_perf_debug_desc">在「设置 → 进阶设置」打开「清理缓存」，默认清理临时文件和日志，保留节点、订阅和规则。要排查错误，先保存需要的日志。\n只有想重新下载规则时，才勾选「同时清理远程规则集」。连接中会等到下次启动前清理，不会断开 VPN。导入的本地规则和离线库会保留。</string>
     <string name="guide_adv_security_perf_debug_notes">日志可能包含域名、地址和账号信息。不要公开原始日志、订阅链接或密钥，也不要为排错关闭全局证书校验。</string>
-    <string name="guide_adv_security_perf_debug_recommendation">例如日志里出现 address already in use，搜“端口占用”检查冲突。若只是一条线路报错，先用同组其他节点对照，保留现有设置。</string>
+    <string name="guide_adv_security_perf_debug_recommendation">只想更新规则时，优先用「自定义路由 → 立即更新远程规则集」。「恢复默认设置」会重置偏好，操作前建议备份。</string>
     <string name="guide_tool_connections_monitor_title">应用实际走了哪条规则？</string>
     <string name="guide_tool_connections_monitor_badge">分流连接</string>
     <string name="guide_tool_connections_monitor_summary">查看连接的目标、出口、命中规则和流量。</string>

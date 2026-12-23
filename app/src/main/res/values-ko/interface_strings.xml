@@ -526,7 +526,7 @@
     <string name="rule_set_catalog_empty">규칙 세트 목록은 비어 있습니다. 상급에서 메뉴를 탭하여 새로 고침합니다.</string>
     <string name="rule_set_add_url">규칙 세트 URL 추가</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">.srs 파일의 http:// 또는 https:// URL을 입력하십시오</string>
+    <string name="rule_set_add_url_invalid">계정이나 비밀번호가 없는 HTTPS 링크를 한 줄에 하나씩 입력하세요.</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">규칙 세트 목록에 없음</string>
     <string name="rule_set_refresh_catalog">규칙 세트 카탈로그 새로 고침</string>
@@ -536,8 +536,8 @@
     <string name="rule_set_auto_update_saved">원격 규칙 세트 자동 업데이트 설정: %1$s</string>
     <string name="route_update_rule_sets">원격 규칙 세트 업데이트</string>
     <string name="route_rule_sets_running">원격 규칙 세트를 업데이트하는 중...</string>
-    <string name="route_rule_sets_update_done">업데이트된 %1$d 규칙 세트 · 카탈로그: %2$d 세트</string>
-    <string name="route_rule_sets_update_partial">%1$d 규칙 세트 (카탈로그: %2$d 세트)를 업데이트하십시오.\n\n오류:\n%3$s</string>
+    <string name="route_rule_sets_update_done">원격 규칙 세트 %1$d개를 업데이트했습니다.</string>
+    <string name="route_rule_sets_update_partial">규칙 세트 %1$d개를 업데이트했습니다.\n\n업데이트 실패\n%2$s</string>
     <string name="route_rule_network_type">네트워크 유형</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">모바일 네트워크</string>
@@ -638,7 +638,7 @@
     <string name="compact_group_cards_sum">구독 링크와 세부 정보 대신 할당량 바 및 남은 시간 사용</string>
     <string name="rule_set_delete_url_confirm">사용자 정의 규칙 세트 \"%s\" 를 제거하시겠습니까?</string>
     <string name="rule_set_deleted">제거됨 %s</string>
-    <string name="rule_set_add_url_batch_hint">단일 또는 여러 URL을 지원 (라인당 하나 또는 comma 분리). .srs 및 .json 형식과 호환됩니다.</string>
+    <string name="rule_set_add_url_batch_hint">.srs 또는 .json HTTPS 링크를 한 줄에 하나씩 붙여 넣으세요. 원래 주소에서 다운로드합니다.</string>
     <string name="rule_set_added_count">성공적으로 추가된 %d개의 규칙 세트</string>
     <string name="action_paste">붙여넣기</string>
     <string name="action_reorder_profiles">노드 순서 조정</string>

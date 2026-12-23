@@ -1156,6 +1156,8 @@ public class SingBoxOptions {
 
         public String url;
 
+        public String initial_path;
+
         public String update_interval;
 
         public String download_detour;

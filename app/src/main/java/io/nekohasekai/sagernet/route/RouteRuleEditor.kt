@@ -7,7 +7,6 @@ import moe.matsuri.nb4a.utils.listByLineOrComma
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Advanced fields stay in the existing config column and Parcel, without changing legacy rows. */
 object RouteRuleEditor {
@@ -98,17 +97,12 @@ object RouteRuleEditor {
         check("sniffer", values(obj, "sniffer")) { it in protocols }
         check("package_name", rule.packages.toList()) { it.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*")) }
         val catalog = RuleSetCatalog.current()
-        check("rule_set", rule.ruleset.listByLineOrComma()) { entry ->
+        check("rule_set", RuleSets.entries(rule.ruleset)) { entry ->
             val trimmed = entry.trim()
             when {
                 isValidLocalRuleSet(trimmed) -> true
                 catalog.urlOf(trimmed) != null -> true
-                RuleSets.isUrl(trimmed) -> {
-                    val cleaned = RuleSets.cleanUrl(trimmed)
-                    val parsed = cleaned.toHttpUrlOrNull()
-                    parsed != null && parsed.scheme == "https" &&
-                        parsed.username.isEmpty() && parsed.password.isEmpty()
-                }
+                RuleSets.isUrl(trimmed) -> RuleSets.isRemoteLink(trimmed)
                 trimmed.startsWith("geoip:") || trimmed.startsWith("geoip-") ||
                     trimmed.startsWith("geosite:") || trimmed.startsWith("geosite-") -> true
                 else -> false
@@ -120,7 +114,7 @@ object RouteRuleEditor {
         check("network_type", values(obj, "network_type")) { it in setOf("wifi", "cellular", "ethernet", "other") }
         val knownSets = (rule.domains.listByLineOrComma() + rule.ip.listByLineOrComma())
             .filter { it.startsWith("geosite:") || it.startsWith("geosite-") || it.startsWith("geoip:") || it.startsWith("geoip-") }.toMutableSet()
-        rule.ruleset.listByLineOrComma().forEach {
+        RuleSets.entries(rule.ruleset).forEach {
             val trimmed = it.trim()
             val url = RuleSets.cleanUrl(trimmed)
             knownSets += trimmed

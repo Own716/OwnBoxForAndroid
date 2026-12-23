@@ -625,8 +625,8 @@
     <string name="ruleset_update_interval_summary">Время между обновлениями удалённых наборов правил. Примеры: 1h, 30m, 3600s. Установите 0, чтобы отключить автоматическое обновление</string>
     <string name="ruleset_prefix_error">Ошибка формата набора правил: должен начинаться с rsip: или rssite:</string>
     <string name="clear_cache">Очистить кэш</string>
-    <string name="clear_cache_summary">Очистить файлы кэша приложения для устранения некоторых неполадок</string>
-    <string name="clear_cache_confirm">Вы уверены, что хотите очистить кэш?</string>
+    <string name="clear_cache_summary">Временные файлы и журналы, при желании и удалённые наборы правил</string>
+    <string name="clear_cache_confirm">Узлы, подписки и настройки маршрутизации сохранятся. Временные файлы и журналы будут удалены.</string>
     <string name="clear_cache_success">Кэш очищен</string>
     <string name="clear_cache_failed">Не удалось очистить кэш: %s</string>
     <string name="dual_network_acceleration">Двойное сетевое ускорение</string>
@@ -699,5 +699,14 @@
     <string name="custom_icon_error_not_png">%s не является корректным изображением PNG</string>
     <string name="custom_icon_error_security">Ошибка проверки безопасности: %s</string>
     <string name="custom_icon_requirement_tip">Набор иконок должен быть ZIP-архивом, содержащим icon.png и tile.png размером 512x512.</string>
+    <string name="clear_cache_action">Очистить</string>
+    <string name="clear_remote_rules">Удалить и загруженные наборы правил</string>
+    <string name="clear_remote_rules_hint">При следующем подключении они загрузятся снова. Локальные правила и базы сохранятся.</string>
+    <string name="clear_remote_rules_connected">Соединение сохранится. Наборы будут очищены перед следующим подключением и загружены заново. Локальные правила сохранятся.</string>
+    <string name="clear_remote_rules_done">Кэш очищен. Правила загрузятся при следующем подключении.</string>
+    <string name="clear_remote_rules_pending">Кэш очищен. Правила будут удалены перед следующим подключением.</string>
+    <string name="clear_remote_rules_failed">Не удалось очистить правила. Повторите попытку.</string>
+    <string name="rule_set_unavailable">Набор %1$s недоступен. Некоторые правила могут не работать. Повторите обновление.</string>
+    <string name="route_rule_sets_none">Включённые правила не используют удалённые наборы правил.</string>
 </resources>
 

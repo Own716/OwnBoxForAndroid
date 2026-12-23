@@ -8,6 +8,7 @@ var isBgProcess bool
 
 type NB4AInterface interface {
 	UseOfficialAssets() bool
+	RuleSetUnavailable(tag string)
 	Selector_OnProxySelected(selectorTag string, tag string)
 }
 

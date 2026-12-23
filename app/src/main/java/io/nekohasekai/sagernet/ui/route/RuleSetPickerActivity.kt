@@ -372,23 +372,21 @@ class RuleSetPickerActivity : ThemedActivity() {
             .setMessage(R.string.rule_set_add_url_batch_hint)
             .setView(container)
             .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton(R.string.action_paste) { _, _ ->
-                val clipText = io.nekohasekai.sagernet.SagerNet.clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty().trim()
-                if (clipText.isNotEmpty()) {
-                    input.setText(clipText)
-                }
-            }
+            .setNeutralButton(R.string.action_paste, null)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            val text = io.nekohasekai.sagernet.SagerNet.clipboard.primaryClip
+                ?.getItemAt(0)?.text?.toString().orEmpty().trim()
+            if (text.isNotEmpty()) {
+                input.setText(text)
+                input.setSelection(text.length)
+                layout.error = null
+            }
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val rawText = input.text?.toString().orEmpty().trim()
-            val urls = rawText.lineSequence()
-                .flatMap { it.split(',') }
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toList()
-            val validUrls = urls.filter { RuleSets.isUrl(it) }
-            if (validUrls.isEmpty()) {
+            val validUrls = RuleSets.entries(input.text.toString()).distinct()
+            if (validUrls.isEmpty() || validUrls.any { !RuleSets.isRemoteLink(it) }) {
                 layout.error = getString(R.string.rule_set_add_url_invalid)
                 return@setOnClickListener
             }
@@ -555,7 +553,11 @@ class RuleSetPickerActivity : ThemedActivity() {
             if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
                 lookup = lifecycleScope.launch {
                     val size = withContext(Dispatchers.IO) {
-                        RuleSets.findCachedSrsFile(cacheDirSrs, row.entry)?.length()
+                        val url = catalog.urlOf(row.entry) ?: RuleSets.cleanUrl(row.entry)
+                        val tag = RuleSets.tagFor(row.entry)
+                        val file = File(libcore.Libcore.remoteRulePath(tag, url))
+                        if (file.isFile) file.takeIf { it.lastModified() > 0 }?.length()
+                        else RuleSets.findCachedSrsFile(cacheDirSrs, row.entry)?.length()
                     }
                     if (size != null) {
                         val label = " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, size)

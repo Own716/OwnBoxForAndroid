@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.route
 
+import moe.matsuri.nb4a.SingBoxOptions
+import moe.matsuri.nb4a.generateRemoteRuleSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,6 +15,27 @@ import java.io.File
 import java.util.zip.DeflaterOutputStream
 
 class RuleSetLocalAndCacheTest {
+
+    @Test
+    fun rawAndExplicitMirrorLinksKeepTheirSourceAndQuery() {
+        val raw = "https://raw.githubusercontent.com/a/b/refs/heads/main/demo.srs?list=x,y&file=.json"
+        val mirror = "https://cdn.jsdelivr.net/gh/a/b@main/demo.json?version=2"
+        val sets = mutableListOf<SingBoxOptions.RuleSet>()
+        assertEquals(listOf(raw, mirror), RuleSets.entries("$raw, $mirror"))
+        assertEquals(listOf("geosite-cn", "geoip:us", "rssite:$raw"),
+            RuleSets.entries("geosite-cn,geoip:us\nrssite:$raw"))
+        val commaInQuery = raw + ",geoip-cn,https://example.org/redirect"
+        assertEquals(listOf(commaInQuery), RuleSets.entries(commaInQuery))
+        for (link in listOf(raw, mirror, raw)) {
+            generateRemoteRuleSet(link, sets, "0", RuleSets.tagFor(link))
+        }
+        assertEquals(listOf(raw, mirror), sets.map { it.url })
+        assertEquals(listOf("binary", "source"), sets.map { it.format })
+        assertTrue(sets.all { it.download_detour == "proxy" && it.update_interval == null })
+        assertTrue(RuleSets.isRemoteLink(raw))
+        assertFalse(RuleSets.isRemoteLink("https://user:pass@example.com/test.srs"))
+        assertFalse(RuleSets.isRemoteLink("http://example.com/test.srs"))
+    }
 
     @get:Rule
     val tempFolder = TemporaryFolder()

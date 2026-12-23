@@ -98,12 +98,11 @@ fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) 
             entry.startsWith("geoip:") || entry.startsWith("geoip-") -> {
                 val catalogUrl = io.nekohasekai.sagernet.route.RuleSetCatalog.current().urlOf(entry)
                 if (!hasGeoipDb && catalogUrl != null) {
-                    val effectiveUrl = io.nekohasekai.sagernet.route.RuleSets.mirrorLink(catalogUrl, io.nekohasekai.sagernet.route.RuleSets.MIRROR_CLOUDFLARE)
                     ruleSet.add(RuleSet().apply {
                         type = "remote"
                         tag = entry
                         format = "binary"
-                        url = effectiveUrl
+                        url = catalogUrl
                         update_interval = interval
                         download_detour = "proxy"
                     })
@@ -120,12 +119,11 @@ fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) 
             entry.startsWith("geosite:") || entry.startsWith("geosite-") -> {
                 val catalogUrl = io.nekohasekai.sagernet.route.RuleSetCatalog.current().urlOf(entry)
                 if (!hasGeositeDb && catalogUrl != null) {
-                    val effectiveUrl = io.nekohasekai.sagernet.route.RuleSets.mirrorLink(catalogUrl, io.nekohasekai.sagernet.route.RuleSets.MIRROR_CLOUDFLARE)
                     ruleSet.add(RuleSet().apply {
                         type = "remote"
                         tag = entry
                         format = "binary"
-                        url = effectiveUrl
+                        url = catalogUrl
                         update_interval = interval
                         download_detour = "proxy"
                     })
@@ -246,13 +244,12 @@ fun generateRemoteRuleSet(
             })
         } else {
             val normalizedInterval = io.nekohasekai.sagernet.route.RuleSets.normalizeUpdateInterval(updateInterval)
-            val effectiveUrl = io.nekohasekai.sagernet.route.RuleSets.mirrorLink(url, io.nekohasekai.sagernet.route.RuleSets.MIRROR_CLOUDFLARE)
-            val isJson = effectiveUrl.contains(".json", ignoreCase = true)
+            val isJson = io.nekohasekai.sagernet.route.UrlText.fileName(url).endsWith(".json", true)
             ruleSets.add(RuleSet().apply {
                 type = "remote"
                 this.tag = tag
                 format = if (isJson) "source" else "binary"
-                this.url = effectiveUrl
+                this.url = url
                 update_interval = normalizedInterval
                 download_detour = "proxy"
             })

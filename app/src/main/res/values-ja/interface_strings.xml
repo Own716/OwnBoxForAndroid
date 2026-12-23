@@ -526,7 +526,7 @@
     <string name="rule_set_catalog_empty">ルールセットリストは空です。右上のメニューをタップしてリフレッシュします。</string>
     <string name="rule_set_add_url">ルール設定 URL を追加</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">.srs ファイルの http:// または https:// URL を入力します。</string>
+    <string name="rule_set_add_url_invalid">ユーザー名とパスワードを含まない HTTPS リンクを 1 行に 1 つずつ入力してください。</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">ルールセットリストにない</string>
     <string name="rule_set_refresh_catalog">規則セットのカタログを新たにして下さい</string>
@@ -536,8 +536,8 @@
     <string name="rule_set_auto_update_saved">リモートルールセット自動更新セット:%1$s</string>
     <string name="route_update_rule_sets">リモートルールセットを更新する</string>
     <string name="route_rule_sets_running">リモートルールセットの更新...</string>
-    <string name="route_rule_sets_update_done">更新された%1$dルールセット · カタログ: %2$d セット</string>
-    <string name="route_rule_sets_update_partial">%1$d ルールセット (Catalog: %2$d セット) を更新しました。\n\nエラー:\n%3$s</string>
+    <string name="route_rule_sets_update_done">リモートルールセットを %1$d 件更新しました。</string>
+    <string name="route_rule_sets_update_partial">ルールセットを %1$d 件更新しました。\n\n更新できなかった項目\n%2$s</string>
     <string name="route_rule_network_type">ネットワークタイプ</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">モバイル通信</string>
@@ -638,7 +638,7 @@
     <string name="compact_group_cards_sum">サブスクリプションリンクと詳細の代わりに、クォータバーと残りの時間を使用する</string>
     <string name="rule_set_delete_url_confirm">カスタムルールセット「%s」を削除しますか?</string>
     <string name="rule_set_deleted">削除 %s</string>
-    <string name="rule_set_add_url_batch_hint">単一の URL または複数の URL (行またはコンマ区切り) をサポートします。.srs と .json の形式と互換性があります。</string>
+    <string name="rule_set_add_url_batch_hint">.srs または .json の HTTPS リンクを 1 行に 1 つずつ貼り付けます。元の URL からダウンロードします。</string>
     <string name="rule_set_added_count">徹底的に%dルールセットを追加</string>
     <string name="action_paste">貼り付け</string>
     <string name="action_reorder_profiles">ノードの注文を調節して下さい</string>

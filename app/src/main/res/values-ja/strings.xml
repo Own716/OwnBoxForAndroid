@@ -554,8 +554,8 @@
     <string name="ruleset_update_interval_summary">リモートルールセットの更新間隔。例: 1h、30m、3600s。自動更新を無効にするには 0 に設定します</string>
     <string name="ruleset_prefix_error">ルールセット形式エラー: rsip: または rssite: で始まる必要があります</string>
     <string name="clear_cache">キャッシュをクリア</string>
-    <string name="clear_cache_summary">一部の異常な問題を解決するためにアプリのキャッシュファイルをクリアします</string>
-    <string name="clear_cache_confirm">キャッシュをクリアしてもよろしいですか？</string>
+    <string name="clear_cache_summary">一時ファイルとログを削除。リモートルールセットも選択可能</string>
+    <string name="clear_cache_confirm">一時ファイルとログを削除します。ノード、購読、ルーティング設定は保持されます。</string>
     <string name="clear_cache_success">キャッシュをクリアしました</string>
     <string name="clear_cache_failed">キャッシュのクリアに失敗しました: %s</string>
     <string name="dual_network_acceleration">デュアルネットワーク加速</string>
@@ -640,5 +640,14 @@
     <string name="custom_icon_error_not_png">%s は有効な PNG 画像ファイルではありません</string>
     <string name="custom_icon_error_security">セキュリティ検証に失敗しました：%s</string>
     <string name="custom_icon_requirement_tip">アイコンパックは 512x512 の icon.png と tile.png を含む ZIP アーカイブである必要があります。</string>
+    <string name="clear_cache_action">削除</string>
+    <string name="clear_remote_rules">リモートルールセットも削除</string>
+    <string name="clear_remote_rules_hint">次回の接続時に再取得します。手動で読み込んだルールとオフラインデータは残ります。</string>
+    <string name="clear_remote_rules_connected">接続は維持されます。次回の接続前に削除し、再取得します。ローカルルールは保持されます。</string>
+    <string name="clear_remote_rules_done">削除しました。ルールは次回接続時に再取得します。</string>
+    <string name="clear_remote_rules_pending">リモートルールは次回接続前に削除します。</string>
+    <string name="clear_remote_rules_failed">リモートルールを削除できませんでした。再試行してください。</string>
+    <string name="rule_set_unavailable">ルールセット %1$s を取得できません。一部のルールは無効です。更新を再試行してください。</string>
+    <string name="route_rule_sets_none">有効なルールはリモートルールセットを使用していません。</string>
 </resources>
 

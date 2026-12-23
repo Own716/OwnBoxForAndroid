@@ -67,7 +67,7 @@ internal enum class GoogleRoutePreset(
         if (!rule.enabled) return false
         if (rule.packages.any { it in relatedPackages }) return true
         if (rule.domains.listByLineOrComma().any(::overlapsEntry)) return true
-        if (rule.ruleset.listByLineOrComma().any(::overlapsEntry)) return true
+        if (RuleSets.entries(rule.ruleset).any(::overlapsEntry)) return true
         if (rule.config.isBlank()) return false
         return runCatching {
             val config = RouteRuleEditor.json(rule.config)

@@ -513,6 +513,9 @@ type BoxInstance struct {
 	toolboxRulePending   map[string]*toolboxTrafficCounter
 	toolboxHourlyPending map[int]*toolboxTrafficCounter
 
+	ruleCacheLock  *os.File
+	rulesContext   context.Context
+	remoteRules    []remoteRule
 	routeOptions   *option.RouteOptions
 	dnsOptions     *option.DNSOptions
 	ruleSetPaths   map[string]string
@@ -566,7 +569,26 @@ func (b *BoxInstance) lifecycleTrace(stage string, format string, args ...any) {
 }
 
 func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *BoxInstance, err error) {
-	return newSingBoxInstance(config, localTransport, true)
+	if !isBgProcess {
+		return newSingBoxInstance(config, localTransport, true)
+	}
+	lock, err := lockRuleCache(true)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(pendingRuleClear()); err == nil {
+		if err := purgeRemoteRules(); err != nil {
+			log.Printf("Deferred rule cache cleanup failed: %v", err)
+			intfNB4A.RuleSetUnavailable("")
+		}
+	}
+	b, err = newSingBoxInstance(config, localTransport, true)
+	if err != nil {
+		lock.Close()
+	} else {
+		b.ruleCacheLock = lock
+	}
+	return b, err
 }
 
 // NewTestSingBoxInstance 供 URL 测速等一次性实例使用：不注册 PlatformLogWriter。
@@ -636,6 +658,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 
 	// 官方内核不支持 fork 私有的 "geoip:xxx"/"geosite:xxx" 伪路径 local rule-set，
 	// 这里预处理：从 geoip.db/geosite.db 生成 .srs 缓存并改写为真实路径。
+	var managed []remoteRule
 	if options.Route != nil {
 		err = prepareLocalGeoRuleSets(options.Route.RuleSet)
 		if err != nil {
@@ -644,6 +667,13 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 				log.Printf("URLTestTrace goId=%d stage=prepare-rulesets failed elapsed=%s error=%v", diagnosticID, time.Since(createStarted), err)
 			}
 			return nil, fmt.Errorf("prepare geo rule-sets: %v", err)
+		}
+		if platformLog {
+			managed, err = prepareManagedRules(options.Route.RuleSet)
+			if err != nil {
+				cancel()
+				return nil, fmt.Errorf("remote rule files: %w", err)
+			}
 		}
 		err = prepareRemoteRuleSets(options.Route.RuleSet)
 		if err != nil {
@@ -736,6 +766,8 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		diagnosticID:    diagnosticID,
 		diagnosticTag:   diagnosticTag,
 		isURLTest:       !platformLog,
+		rulesContext:    ctx,
+		remoteRules:     managed,
 		routeOptions:    savedRouteOptions,
 		dnsOptions:      savedDNSOptions,
 		ruleSetPaths:    savedRuleSetPaths,
@@ -797,6 +829,9 @@ func (b *BoxInstance) Start() (err error) {
 			b.lifecycleTrace("start", "success state=%s elapsed=%s", b.state, time.Since(started))
 			if !b.isURLTest {
 				go b.warmUpMainTunnel()
+				if len(b.remoteRules) > 0 {
+					go b.updateRemoteRules()
+				}
 			}
 		}
 	}()
@@ -823,6 +858,9 @@ func (b *BoxInstance) Close() (err error) {
 		b.urlTestTrace("box-close", "skip already-closed elapsed=%s", time.Since(started))
 		b.lifecycleTrace("close", "skip already-closed elapsed=%s", time.Since(started))
 		return nil
+	}
+	if b.ruleCacheLock != nil {
+		defer b.ruleCacheLock.Close()
 	}
 	previousState := b.state
 	b.state = boxStateClosing

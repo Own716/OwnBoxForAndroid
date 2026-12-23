@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">バイナリルールセットとアップデート</string>
     <string name="guide_core_ruleset_srs_badge">ルールセット</string>
     <string name="guide_core_ruleset_srs_summary">ローカルとリモートルールセットは、ルーティングルールで使用できます。</string>
-    <string name="guide_core_ruleset_srs_desc">互換性のある .srs ファイルをインポートするか、リモート URL を追加します。ソースを更新し、ルートを編集するときにセットされたルールを選択します。</string>
-    <string name="guide_core_ruleset_srs_notes">ダウンロードしたファイルはルールが参照されるまで影響しません。</string>
+    <string name="guide_core_ruleset_srs_desc">カスタムルーティングで分類を選ぶか、.srs または .json の HTTPS リンクを貼り付けて保存します。元の URL からダウンロードします。</string>
+    <string name="guide_core_ruleset_srs_notes">自動更新をオフにしても初回はダウンロードします。更新に失敗した場合は前回のルールを保持します。</string>
     <string name="guide_core_ruleset_srs_recommendation">信頼できるソースを使用して、最後の成功アップデートを確認します。</string>
     <string name="guide_routing_match_order_and_logic_title">カスタムルート注文</string>
     <string name="guide_routing_match_order_and_logic_badge">ルール</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">TLS、パフォーマンス、ログ</string>
     <string name="guide_adv_security_perf_debug_badge">詳細設定</string>
     <string name="guide_adv_security_perf_debug_summary">設定をリセットする前に、診断を使用してエラーを調べます。</string>
-    <string name="guide_adv_security_perf_debug_desc">TLSバージョンと証明書ポリシーを最小限にチェックします。 再現可能なエラーを収集するとき、ロギングを一時的に増加させます。</string>
+    <string name="guide_adv_security_perf_debug_desc">キャッシュを消去する前に必要なログを保存してください。リモートルールを選ぶと次回接続時に再取得します。接続は切れず、ローカルルールも残ります。</string>
     <string name="guide_adv_security_perf_debug_notes">Verbose ログには個人情報が含まれる場合があります。リセットはカスタム設定を破棄できます。</string>
     <string name="guide_adv_security_perf_debug_recommendation">設定をバックアップし、テスト後に通常のログレベルを復元します。</string>
     <string name="guide_tool_connections_monitor_title">接続を監視し、ルールを作成する</string>

@@ -525,7 +525,7 @@
     <string name="rule_set_catalog_empty">Список набора правил пуст. Нажмите на меню в правом верхнем углу, чтобы обновить.</string>
     <string name="rule_set_add_url">Добавьте URL-адрес с установленными правилами</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">Введите http:// или https:// URL файла .srs</string>
+    <string name="rule_set_add_url_invalid">В каждой строке должна быть HTTPS-ссылка без имени пользователя и пароля.</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">Не в списке правил</string>
     <string name="rule_set_refresh_catalog">Обновить каталог правил</string>
@@ -535,8 +535,8 @@
     <string name="rule_set_auto_update_saved">Дистанционное автоматическое обновление с набором правил: %1$s</string>
     <string name="route_update_rule_sets">Обновление удаленных наборов правил</string>
     <string name="route_rule_sets_running">Обновление удаленных наборов правил...</string>
-    <string name="route_rule_sets_update_done">Обновленный набор правил %1$d · Каталог: %2$d комплекты</string>
-    <string name="route_rule_sets_update_partial">Обновлено %1$d набора правил (Каталог: %2$d наборов).\n\nОшибки:\n%3$s</string>
+    <string name="route_rule_sets_update_done">Обновлено удалённых наборов правил — %1$d</string>
+    <string name="route_rule_sets_update_partial">Обновлено наборов правил — %1$d.\n\nНе удалось обновить\n%2$s</string>
     <string name="route_rule_network_type">Тип сети</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">Мобильная сеть</string>
@@ -637,7 +637,7 @@
     <string name="compact_group_cards_sum">Используйте строку квоты и оставшееся время вместо ссылки на подписку и деталей</string>
     <string name="rule_set_delete_url_confirm">Удалить пользовательский набор правил \"%s\"?</string>
     <string name="rule_set_deleted">Удалено %s</string>
-    <string name="rule_set_add_url_batch_hint">Поддерживает один или несколько URL-адресов (один на строку или запятую отдельно). Совместим с форматами .srs и .json.</string>
+    <string name="rule_set_add_url_batch_hint">Вставьте по одной HTTPS-ссылке на .srs или .json в каждой строке. Загрузка идёт с указанного адреса.</string>
     <string name="rule_set_added_count">Успешно добавлен набор правил %d(s)</string>
     <string name="action_paste">Вставить</string>
     <string name="action_reorder_profiles">Изменить порядок узлов</string>

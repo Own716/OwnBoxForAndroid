@@ -617,8 +617,8 @@
     <string name="ruleset_update_interval_summary">فاصلهٔ زمانی بین به‌روزرسانی مجموعه‌قواعد راه دور. مثال‌ها: 1h، 30m، 3600s. برای غیرفعال‌کردن به‌روزرسانی خودکار روی 0 بگذارید</string>
     <string name="ruleset_prefix_error">خطای قالب مجموعه‌قواعد: باید با rsip: یا rssite: شروع شود</string>
     <string name="clear_cache">پاک‌سازی حافظهٔ پنهان</string>
-    <string name="clear_cache_summary">پاک‌سازی فایل‌های حافظهٔ پنهان برنامه برای رفع برخی مشکلات غیرعادی</string>
-    <string name="clear_cache_confirm">آیا مطمئنید می‌خواهید حافظهٔ پنهان را پاک کنید؟</string>
+    <string name="clear_cache_summary">پاک کردن فایل‌های موقت و گزارش‌ها با امکان پاک کردن قواعد راه دور</string>
+    <string name="clear_cache_confirm">فایل‌های موقت و گزارش‌ها پاک می‌شوند. گره‌ها، اشتراک‌ها و تنظیمات مسیریابی باقی می‌مانند.</string>
     <string name="clear_cache_success">حافظهٔ پنهان پاک شد</string>
     <string name="clear_cache_failed">پاک‌سازی حافظهٔ پنهان ناموفق بود: %s</string>
     <string name="dual_network_acceleration">شتاب‌دهی دو شبکه‌ای</string>
@@ -702,5 +702,14 @@
     <string name="custom_icon_error_not_png">%s یک تصویر معتبر PNG نیست</string>
     <string name="custom_icon_error_security">تأیید امنیت شکست خورد: %s</string>
     <string name="custom_icon_requirement_tip">بسته آیکون باید یک آرشیو ZIP شامل 512×512 icon.png و tile.png باشد.</string>
+    <string name="clear_cache_action">پاک کردن</string>
+    <string name="clear_remote_rules">قواعد راه دور نیز پاک شوند</string>
+    <string name="clear_remote_rules_hint">در اتصال بعدی دوباره دریافت می‌شوند. قواعد محلی و پایگاه‌های آفلاین باقی می‌مانند.</string>
+    <string name="clear_remote_rules_connected">اتصال قطع نمی‌شود. قواعد پیش از اتصال بعدی پاک و دوباره دریافت می‌شوند. قواعد محلی باقی می‌مانند.</string>
+    <string name="clear_remote_rules_done">حافظه پاک شد. قواعد در اتصال بعدی دریافت می‌شوند.</string>
+    <string name="clear_remote_rules_pending">فایل‌های موقت پاک شدند. قواعد پیش از اتصال بعدی پاک می‌شوند.</string>
+    <string name="clear_remote_rules_failed">پاک کردن قواعد انجام نشد. دوباره تلاش کنید.</string>
+    <string name="rule_set_unavailable">مجموعهٔ %1$s در دسترس نیست و ممکن است برخی قواعد کار نکنند. به‌روزرسانی را تکرار کنید.</string>
+    <string name="route_rule_sets_none">هیچ قانون فعالی از مجموعه قوانین راه دور استفاده نمی‌کند.</string>
 </resources>
 

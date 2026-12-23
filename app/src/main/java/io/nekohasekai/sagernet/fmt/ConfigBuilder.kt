@@ -60,6 +60,7 @@ import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import io.nekohasekai.sagernet.route.RuleSets
 import java.util.UUID
 
 private class EmptyUnselectedBalancerException(val balancerName: String) : RuntimeException()
@@ -1937,7 +1938,7 @@ fun buildConfig(
                 // 存储ruleset标签和类型信息: Pair(tag, isIPRuleset)
                 val rulesetTags = mutableListOf<Pair<String, Boolean>>()
                 if (rule.ruleset.isNotBlank()) {
-                    val rulesetUrls = rule.ruleset.listByLineOrComma()
+                    val rulesetUrls = RuleSets.entries(rule.ruleset)
                     rulesetUrls.forEach { origUrl ->
                         val (url, isIPRuleset, preferredTag) = io.nekohasekai.sagernet.route.RuleSetCatalog.resolveEntry(origUrl)
                         val tag = generateRemoteRuleSet(url, ruleSets, DataStore.rulesUpdateInterval, preferredTag)
@@ -2257,6 +2258,11 @@ fun buildConfig(
         // 对 rule_set tag 去重
         if (route.rule_set != null) {
             route.rule_set = route.rule_set.distinctBy { it.tag }
+            // Only OwnBox-generated runtime entries use the shared, validated file.
+            // Exported JSON and user-supplied JSON keep standard sing-box semantics.
+            if (!forExport && !forTest) route.rule_set.forEach { set ->
+                if (set.type == "remote") set.initial_path = Libcore.remoteRulePath(set.tag, set.url)
+            }
         }
 
         val directOutboundStrategy = when {

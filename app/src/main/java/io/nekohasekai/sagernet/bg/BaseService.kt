@@ -592,6 +592,12 @@ class BaseService {
                 .getOrElse { """{"error":"failed"}""" }
         }
 
+        override fun refreshRuleSet(tag: String, url: String): String {
+            val box = data?.takeIf { it.state == State.Connected }?.proxy?.box ?: return "VPN unavailable"
+            return runCatching { Libcore.refreshRuleSet(box, tag, url) }
+                .fold({ "" }, { it.readableMessage })
+        }
+
         override fun listLocalRuleSetsJson(): String {
             val box = if (data?.state == State.Connected) data?.proxy?.box else null
             return runCatching { Libcore.listLocalRuleSetsJSON(box) }

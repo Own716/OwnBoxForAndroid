@@ -526,7 +526,7 @@
     <string name="rule_set_catalog_empty">فهرست مجموعه قوانین خالی است. برای بازآرایی ، گزینگان در سمت راست بالا را فشار دهید.</string>
     <string name="rule_set_add_url">افزودن نشانی وب مجموعه قوانین</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">نشانی یک فایل ‎.srs را با http:// یا https:// وارد کنید</string>
+    <string name="rule_set_add_url_invalid">هر خط باید یک پیوند HTTPS بدون نام کاربری و گذرواژه باشد.</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">در فهرست مجموعه قوانین نیست</string>
     <string name="rule_set_refresh_catalog">فهرست مجموعه قوانین را بازیابی کنید</string>
@@ -536,8 +536,8 @@
     <string name="rule_set_auto_update_saved">به روزرسانی خودکار مجموعه قوانین دور به: %1$s تنظیم شد</string>
     <string name="route_update_rule_sets">به روزرسانی مجموعه‌های قواعد دور</string>
     <string name="route_rule_sets_running">به‌روزرسانی مجموعه‌های قواعد دور…</string>
-    <string name="route_rule_sets_update_done">مجموعه‌های قانون %1$d به‌روزرسانی‌شده · کاتالوگ: %2$d مجموعه</string>
-    <string name="route_rule_sets_update_partial">به روز رسانی %1$d قانون تنظیم (Catalog: %2$d مجموعه).\n\nخطاها:\n%3$s</string>
+    <string name="route_rule_sets_update_done">%1$d مجموعه قانون راه دور به‌روز شد.</string>
+    <string name="route_rule_sets_update_partial">%1$d مجموعه قانون به‌روز شد.\n\nموارد ناموفق\n%2$s</string>
     <string name="route_rule_network_type">نوع شبکه</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">شبکه همراه</string>
@@ -638,7 +638,7 @@
     <string name="compact_group_cards_sum">استفاده از میله سهمیه‌بندی و زمان باقی‌مانده به جای پیوند اشتراک و جزئیات</string>
     <string name="rule_set_delete_url_confirm">حذف مجموعه قوانین سفارشی » %s «؟</string>
     <string name="rule_set_deleted">حذف شد %s</string>
-    <string name="rule_set_add_url_batch_hint">پشتیبانی از نشانی‌های وب تک یا چندگانه (یک در هر خط یا با فاصلهٔ کم). سازگار با قالب‌های. srs و. json.</string>
+    <string name="rule_set_add_url_batch_hint">در هر خط یک پیوند HTTPS برای ‎.srs یا ‎.json وارد کنید. دریافت از همان نشانی انجام می‌شود.</string>
     <string name="rule_set_added_count">مجموعه‌های قانون %d با موفقیت اضافه شدند</string>
     <string name="action_paste">جای‌گذاری</string>
     <string name="action_reorder_profiles">تنظیم ترتیب گره‌ها</string>

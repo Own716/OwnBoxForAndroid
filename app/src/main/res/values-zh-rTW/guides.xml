@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">規則集從哪裡添加和更新？</string>
     <string name="guide_core_ruleset_srs_badge">規則資源</string>
     <string name="guide_core_ruleset_srs_summary">規則集把一批網域名稱或 IP 放在一起，供路由條件引用。</string>
-    <string name="guide_core_ruleset_srs_desc">在「自訂路由」點鉛筆編輯規則。開啟規則集選擇器，在「全部內置」搜尋分類，勾選後到「已選擇」核對。也可按提示添加遠程 .srs 位址。\n更新當前用到的遠程規則集，點右上角選單里的「立即更新遠端規則集」。要管理整套 GeoSite 或 GeoIP 資料，選「管理路由資源」。</string>
-    <string name="guide_core_ruleset_srs_notes">更新失敗時先檢查網路、來源和可用空間。路由選單里的「重置」會清空現有規則，請勿把它當作更新按鈕。</string>
+    <string name="guide_core_ruleset_srs_desc">在「自訂路由」點鉛筆，開啟「規則集」。搜尋內建分類，或點連結圖示貼上 .srs 或 .json 的 HTTPS 網址。確認選取後，返回並儲存規則。\n軟體會從原網址下載。手動更新時，在「自訂路由」右上角選「立即更新遠端規則集」。</string>
+    <string name="guide_core_ruleset_srs_notes">關閉自動更新後，只有在沒有可用副本時才會下載。更新失敗會保留上次可用的規則。首次下載失敗時，這部分分流暫時無法生效。</string>
     <string name="guide_core_ruleset_srs_recommendation">例如想知道某個網域名稱是否歸入中國分類，去「工具 → 網路 → 更多工具 → 規則集速查」查這個網域名稱，看結果中是否包含對應分類。</string>
     <string name="guide_routing_match_order_and_logic_title">自定義路由為甚麼沒生效？</string>
     <string name="guide_routing_match_order_and_logic_badge">規則順序</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">檢視日誌、清快取和恢復設定</string>
     <string name="guide_adv_security_perf_debug_badge">排查前備份</string>
     <string name="guide_adv_security_perf_debug_summary">出了問題可以先看錯誤發生的時間，避免一次重置所有選項。</string>
-    <string name="guide_adv_security_perf_debug_desc">在「設定 → 進階設定 → 日誌級別」臨時調高詳細程度，重現一次問題，再到側欄「日誌」看相同時間的錯誤，排查後調回原級別。\n只想騰出快取空間時，選「清理快取」。「恢復預設設定」會重設偏好，但保留節點和群組。操作前先在「工具 → 備份」儲存副本。</string>
+    <string name="guide_adv_security_perf_debug_desc">在「設定 → 進階設定」開啟「清理快取」，預設清理暫存檔與記錄，保留節點、訂閱和規則。有需要時請先儲存記錄。\n只有想重新下載規則時，才勾選「同時清理遠端規則集」。連線中會等到下次啟動前清理，保留本機規則與離線資料庫。</string>
     <string name="guide_adv_security_perf_debug_notes">日誌可能包含網域名稱、位址和帳號資訊。不要公開原始日誌、訂閱連結或金鑰，也不要為排錯關閉全局證書校驗。</string>
     <string name="guide_adv_security_perf_debug_recommendation">若日誌出現 address already in use，搜尋「連接埠占用」。只有一條線路出錯時，先與同組的其他節點比較。</string>
     <string name="guide_tool_connections_monitor_title">應用實際走了哪條規則？</string>

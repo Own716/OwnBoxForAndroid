@@ -264,8 +264,8 @@
     <string name="guide_core_ruleset_srs_title">Binary rule sets and updates</string>
     <string name="guide_core_ruleset_srs_badge">Rule sets</string>
     <string name="guide_core_ruleset_srs_summary">Local and remote rule sets can be used in routing rules.</string>
-    <string name="guide_core_ruleset_srs_desc">Import a compatible .srs file or add a remote URL. Update the source and select the rule set when editing a route.</string>
-    <string name="guide_core_ruleset_srs_notes">A downloaded file has no effect until a rule refers to it.</string>
+    <string name="guide_core_ruleset_srs_desc">Choose a category in Custom routing or paste the original HTTPS link to a .srs or .json file. Save the rule. Use Update remote rule sets to refresh enabled rules.</string>
+    <string name="guide_core_ruleset_srs_notes">Turning off automatic updates still allows an initial download. Failed updates keep the last working rules. Without a first download the affected rules cannot match.</string>
     <string name="guide_core_ruleset_srs_recommendation">Use trusted sources and check the last successful update.</string>
     <string name="guide_routing_match_order_and_logic_title">Custom route order</string>
     <string name="guide_routing_match_order_and_logic_badge">Rules</string>
@@ -336,7 +336,7 @@
     <string name="guide_adv_security_perf_debug_title">TLS, performance and logs</string>
     <string name="guide_adv_security_perf_debug_badge">Advanced settings</string>
     <string name="guide_adv_security_perf_debug_summary">Use diagnostics to investigate errors before resetting settings.</string>
-    <string name="guide_adv_security_perf_debug_desc">Check the minimum TLS version and certificate policy. Temporarily increase logging when collecting a reproducible error.</string>
+    <string name="guide_adv_security_perf_debug_desc">Save any logs you need before clearing temporary files. Select remote rule sets only to force a fresh download. While connected, cleanup waits until the next start. Local imports and offline databases are kept.</string>
     <string name="guide_adv_security_perf_debug_notes">Verbose logs may contain private information. A reset can discard custom settings.</string>
     <string name="guide_adv_security_perf_debug_recommendation">Back up your settings and restore the normal log level after testing.</string>
     <string name="guide_tool_connections_monitor_title">Monitor connections and create rules</string>

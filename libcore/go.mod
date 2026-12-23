@@ -29,7 +29,10 @@ require (
 	golang.org/x/sys v0.50.0
 )
 
-require google.golang.org/protobuf v1.36.12
+require (
+	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
+	google.golang.org/protobuf v1.36.12
+)
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
@@ -69,7 +72,6 @@ require (
 	github.com/mdlayher/socket v0.7.0 // indirect
 	github.com/mholt/acmez/v3 v3.1.6 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff // indirect
 	github.com/sagernet/cors v1.2.1 // indirect
 	github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36 // indirect
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 // indirect

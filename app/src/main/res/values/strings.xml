@@ -914,8 +914,8 @@
     <string name="ruleset_update_interval_summary">Time between updates of remote RuleSets. Examples: 1h, 30m, 3600s. Set to 0 to disable automatic updates</string>
     <string name="ruleset_prefix_error">Ruleset format error: must start with rsip: or rssite:</string>
     <string name="clear_cache">Clear Cache</string>
-    <string name="clear_cache_summary">Clear application cache files to fix some abnormal issues</string>
-    <string name="clear_cache_confirm">Are you sure you want to clear the cache?</string>
+    <string name="clear_cache_summary">Clear temporary files and logs, optionally including remote rule sets</string>
+    <string name="clear_cache_confirm">Clear temporary files and logs. Keep nodes, subscriptions and routing settings.</string>
     <string name="clear_cache_success">Cache cleared</string>
     <string name="clear_cache_failed">Failed to clear cache: %s</string>
     <string name="dual_network_acceleration">Dual Network Acceleration</string>
@@ -1347,9 +1347,9 @@
     <string name="picker_selected">%1$d selected</string>
     <string name="search_rule_sets">Search rule-sets…</string>
     <string name="rule_set_catalog_empty">The rule-set list is empty. Tap the menu in the top-right to refresh.</string>
-    <string name="rule_set_add_url">Add rule-set URL</string>
+    <string name="rule_set_add_url">Add remote rule sets</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">Enter an http:// or https:// URL of a .srs file</string>
+    <string name="rule_set_add_url_invalid">Use a valid HTTPS link without embedded credentials on each line.</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">Not in the rule-set list</string>
     <string name="rule_set_refresh_catalog">Refresh rule-set catalog</string>
@@ -1368,8 +1368,8 @@
     <string name="rule_set_unit_hours">Hours (h)</string>
     <string name="route_update_rule_sets">Update remote rule-sets</string>
     <string name="route_rule_sets_running">Updating remote rule-sets…</string>
-    <string name="route_rule_sets_update_done">Updated %1$d rule-sets · Catalog: %2$d sets</string>
-    <string name="route_rule_sets_update_partial">Updated %1$d rule-sets (Catalog: %2$d sets).\n\nErrors:\n%3$s</string>
+    <string name="route_rule_sets_update_done">Updated %1$d remote rule-sets</string>
+    <string name="route_rule_sets_update_partial">Updated %1$d rule-sets.\n\nFailed downloads\n%2$s</string>
     <string name="route_rule_network_type">Network Type</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">Cellular</string>
@@ -1527,7 +1527,7 @@
     <string name="cag_advanced_diagnostics">Diagnostics &amp; System</string>
     <string name="rule_set_delete_url_confirm">Remove custom rule-set \"%s\"?</string>
     <string name="rule_set_deleted">Removed %s</string>
-    <string name="rule_set_add_url_batch_hint">Supports single or multiple URLs (one per line or comma separated). Compatible with .srs and .json formats.</string>
+    <string name="rule_set_add_url_batch_hint">Paste one HTTPS link per line (.srs or .json). Downloads use the original link.</string>
     <string name="rule_set_added_count">Successfully added %d rule-set(s)</string>
     <string name="app_proxy_updated_restart">Per-app proxy updated, restarting connection…</string>
     <string name="action_paste">Paste</string>
@@ -2418,4 +2418,13 @@
     <string name="vmess_auto_eof_hint">For VMess with TLS and auto, try aes-128-gcm or chacha20-poly1305.</string>
     <string name="vless_encryption_unsupported">This core does not support VLESS Encryption. The setting is saved but has no effect.</string>
     <string name="vmess_auto_eof" translatable="false">Auto · EOF</string>
+    <string name="clear_cache_action">Clear</string>
+    <string name="clear_remote_rules">Also clear remote rule sets</string>
+    <string name="clear_remote_rules_hint">Download them again on the next connection. Imported rules and offline databases are kept.</string>
+    <string name="clear_remote_rules_connected">Your connection stays active. Remote rules will be cleared before reconnecting and downloaded again. Local rules are kept.</string>
+    <string name="clear_remote_rules_done">Cache and remote rules cleared. Rules will download on the next connection.</string>
+    <string name="clear_remote_rules_pending">Temporary files cleared. Remote rules will be cleared before the next connection.</string>
+    <string name="clear_remote_rules_failed">Remote rule cleanup was incomplete. Try again later.</string>
+    <string name="rule_set_unavailable">Rule set %1$s is unavailable. Some routes may not match. Retry the update in Custom routing.</string>
+    <string name="route_rule_sets_none">No enabled rules use remote rule-sets.</string>
 </resources>

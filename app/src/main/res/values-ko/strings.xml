@@ -548,8 +548,8 @@
     <string name="ruleset_update_interval_summary">원격 규칙 세트 업데이트 간격. 예: 1h, 30m, 3600s. 자동 업데이트를 비활성화하려면 0으로 설정하세요</string>
     <string name="ruleset_prefix_error">규칙 세트 형식 오류: rsip: 또는 rssite:로 시작해야 합니다</string>
     <string name="clear_cache">캐시 지우기</string>
-    <string name="clear_cache_summary">일부 비정상적인 문제를 해결하기 위해 앱 캐시 파일을 지웁니다</string>
-    <string name="clear_cache_confirm">캐시를 지우시겠습니까?</string>
+    <string name="clear_cache_summary">임시 파일 및 로그 삭제, 원격 규칙 세트 선택 가능</string>
+    <string name="clear_cache_confirm">임시 파일과 로그를 삭제합니다. 노드, 구독 및 라우팅 설정은 유지됩니다.</string>
     <string name="clear_cache_success">캐시가 지워졌습니다</string>
     <string name="clear_cache_failed">캐시 지우기 실패: %s</string>
     <string name="dual_network_acceleration">듀얼 네트워크 가속</string>
@@ -634,5 +634,14 @@
     <string name="custom_icon_error_not_png">%s 은(는) 유효한 PNG 이미지 파일이 아닙니다</string>
     <string name="custom_icon_error_security">보안 검증 실패: %s</string>
     <string name="custom_icon_requirement_tip">아이콘 팩은 512x512의 icon.png 및 tile.png를 포함하는 ZIP 파일이어야 합니다.</string>
+    <string name="clear_cache_action">삭제</string>
+    <string name="clear_remote_rules">원격 규칙 세트도 삭제</string>
+    <string name="clear_remote_rules_hint">다음 연결 시 다시 다운로드합니다. 로컬 규칙과 오프라인 데이터는 유지됩니다.</string>
+    <string name="clear_remote_rules_connected">연결을 유지합니다. 다음 연결 전에 삭제하고 다시 다운로드합니다. 로컬 규칙은 유지됩니다.</string>
+    <string name="clear_remote_rules_done">삭제했습니다. 다음 연결 시 다시 다운로드합니다.</string>
+    <string name="clear_remote_rules_pending">원격 규칙은 다음 연결 전에 삭제됩니다.</string>
+    <string name="clear_remote_rules_failed">원격 규칙 삭제 실패. 다시 시도하세요.</string>
+    <string name="rule_set_unavailable">규칙 세트 %1$s을 사용할 수 없어 일부 경로가 적용되지 않을 수 있습니다. 업데이트를 다시 시도하세요.</string>
+    <string name="route_rule_sets_none">활성화된 규칙 중 원격 규칙 세트를 사용하는 규칙이 없습니다.</string>
 </resources>
 

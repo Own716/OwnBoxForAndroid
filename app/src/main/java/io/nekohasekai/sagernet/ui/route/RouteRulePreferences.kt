@@ -9,7 +9,6 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.route.RouteRuleEditor
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.RouteSettingsActivity
-import moe.matsuri.nb4a.utils.listByLineOrComma
 
 /** JSON-backed preferences leave Room and the legacy binary backup contract untouched. */
 class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
@@ -59,7 +58,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             }
         }
         pref(Key.ROUTE_RULESET).setOnPreferenceClickListener {
-            val currentList = DataStore.routeRuleset.listByLineOrComma()
+            val currentList = RuleSets.entries(DataStore.routeRuleset)
             (fragment.activity as? RouteSettingsActivity)?.selectRuleSets?.launch(currentList)
             true
         }
@@ -101,7 +100,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
     }
 
     private fun updateRuleSetSummary() {
-        val items = DataStore.routeRuleset.listByLineOrComma().map { RuleSets.shortName(it) }
+        val items = RuleSets.entries(DataStore.routeRuleset).map { RuleSets.shortName(it) }
         pref(Key.ROUTE_RULESET).summary = if (items.isEmpty()) {
             context.getString(androidx.preference.R.string.not_set)
         } else {

@@ -332,7 +332,7 @@
     <string name="asset_update_empty_error">下載檔案為空或異常，已保護本地檔案。</string>
     <string name="rule_set_delete_url_confirm">確定移除自訂規則集“%s”？</string>
     <string name="rule_set_deleted">已移除 %s</string>
-    <string name="rule_set_add_url_batch_hint">支持單條或多條連結（每行一條或逗號分隔），全面兼容 .srs 與 .json 格式。</string>
+    <string name="rule_set_add_url_batch_hint">貼上 .srs 或 .json 的 HTTPS 網址，每行一條。下載時使用原網址。</string>
     <string name="rule_set_added_count">已成功添加 %d 條規則集</string>
     <string name="action_paste">粘貼</string>
     <string name="route_outbound_missing">節點不存在（已失效）</string>
