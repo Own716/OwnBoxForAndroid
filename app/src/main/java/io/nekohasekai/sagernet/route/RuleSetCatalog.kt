@@ -160,24 +160,26 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
             if (trimmed.startsWith("local:")) {
                 val pathOrName = trimmed.removePrefix("local:").trim()
                 val file = resolveLocalRuleSetFile(pathOrName)
-                val isIp = pathOrName.contains("geoip", ignoreCase = true) || pathOrName.contains("ip", ignoreCase = true)
-                return Triple(file.absolutePath, isIp, localRuleSetTag(pathOrName))
+                val tag = localRuleSetTag(pathOrName)
+                val isIp = RuleSets.isIpRuleSet(trimmed, file.absolutePath, tag)
+                return Triple(file.absolutePath, isIp, tag)
             }
             val candidateFile = findLocalRuleSetFile(trimmed)
             if (candidateFile != null) {
-                val isIp = candidateFile.name.contains("geoip", ignoreCase = true) || candidateFile.name.contains("ip", ignoreCase = true)
-                return Triple(candidateFile.absolutePath, isIp, localRuleSetTag(candidateFile.name))
+                val tag = localRuleSetTag(candidateFile.name)
+                val isIp = RuleSets.isIpRuleSet(trimmed, candidateFile.absolutePath, tag)
+                return Triple(candidateFile.absolutePath, isIp, tag)
             }
             val catalog = current()
             catalog.urlOf(trimmed)?.let { url ->
-                val isIp = RuleSets.isIpEntry(trimmed, url)
                 val tag = RuleSets.tagFor(trimmed)
+                val isIp = RuleSets.isIpRuleSet(trimmed, url, tag)
                 return Triple(url, isIp, tag)
             }
             if (RuleSets.isUrl(trimmed)) {
                 val url = RuleSets.cleanUrl(trimmed)
-                val isIp = RuleSets.isIpEntry(trimmed, url)
                 val tag = RuleSets.tagFor(trimmed)
+                val isIp = RuleSets.isIpRuleSet(trimmed, url, tag)
                 return Triple(url, isIp, tag)
             }
             val normalized = trimmed.replace(':', '-')
@@ -192,7 +194,7 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
                 return Triple(url, false, normalized)
             }
             val safeTag = "rs-" + kotlin.math.abs(trimmed.hashCode())
-            return Triple(trimmed, trimmed.contains("ip", ignoreCase = true), safeTag)
+            return Triple(trimmed, RuleSets.isIpRuleSet(trimmed, trimmed, safeTag), safeTag)
         }
 
         /**

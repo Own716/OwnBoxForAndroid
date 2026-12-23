@@ -65,14 +65,81 @@ object RuleSets {
         return fn.contains(".srs") || fn.contains(".json") || fn.contains(".dat") || (parts.host.contains(".") && cleaned.contains("/"))
     }
 
-    /** Determines whether a rule-set entry represents an IP rule-set (`geoip`) vs a domain/general rule-set. */
-    fun isIpEntry(entry: String, resolvedUrl: String = ""): Boolean {
+    private val NON_IP_DIRS = setOf("geosite", "domain", "domains", "domainset", "non_ip", "non-ip")
+    private val IP_DIRS = setOf("geoip", "ip", "ips", "ipcidr", "ip-cidr", "ip_cidr", "cidr", "asn")
+    private val IP_TOKENS = setOf("geoip", "ip", "ipcidr", "cidr", "ipv4", "ipv6", "asn")
+
+    private fun explicitIpKind(entry: String): Boolean? {
         val e = entry.trim().lowercase()
         if (e.startsWith("rsip:") || e.startsWith("geoip-") || e.startsWith("geoip:")) return true
         if (e.startsWith("rssite:") || e.startsWith("geosite-") || e.startsWith("geosite:")) return false
-        val u = resolvedUrl.ifEmpty { cleanUrl(e) }.lowercase()
-        val fileName = UrlText.fileName(u)
-        return u.contains("/geoip/") || fileName.startsWith("geoip-") || fileName.startsWith("geoip_")
+        return null
+    }
+
+    /**
+     * Determines whether a rule-set entry represents an IP rule-set (`geoip` / `/ip/` / `*-ip.srs`)
+     * vs a domain/general rule-set using explicit prefixes, directory segments, and filename tokens.
+     */
+    fun isIpEntry(entry: String, resolvedUrl: String = ""): Boolean {
+        explicitIpKind(entry)?.let { return it }
+        val target = resolvedUrl.ifEmpty { cleanUrl(entry) }.trim()
+        val noQuery = target.substringBefore('#').substringBefore('?')
+        val parsed = UrlText.parse(noQuery)
+        val rawSegments = if (parsed != null && (parsed.scheme == "http" || parsed.scheme == "https")) {
+            val pathSegs = parsed.path.split('/').filter { it.isNotEmpty() }.map { UrlText.percentDecode(it).lowercase() }
+            when {
+                (parsed.host == "raw.githubusercontent.com" || parsed.host == "github.com") &&
+                    pathSegs.size > 5 && pathSegs[2] == "refs" -> pathSegs.drop(5)
+                (parsed.host == "raw.githubusercontent.com" || parsed.host == "github.com") &&
+                    pathSegs.size > 3 -> pathSegs.drop(3)
+                parsed.host.endsWith(".jsdelivr.net") &&
+                    pathSegs.firstOrNull() == "gh" && pathSegs.size > 3 -> pathSegs.drop(3)
+                else -> pathSegs
+            }
+        } else {
+            val localPath = noQuery
+                .replace(Regex("^(?:local:|file://)", RegexOption.IGNORE_CASE), "")
+                .replace('\\', '/')
+            localPath.split('/').filter { it.isNotEmpty() }.map { it.lowercase() }
+        }
+        if (rawSegments.isEmpty()) return false
+
+        for (dir in rawSegments.dropLast(1).asReversed()) {
+            if (dir in NON_IP_DIRS) return false
+            if (dir in IP_DIRS) return true
+        }
+
+        val fileName = rawSegments.last()
+        val stem = when {
+            fileName.endsWith(".srs") -> fileName.removeSuffix(".srs")
+            fileName.endsWith(".json") -> fileName.removeSuffix(".json")
+            fileName.endsWith(".dat") -> fileName.removeSuffix(".dat")
+            else -> fileName
+        }
+        if (stem.startsWith("geosite-") || stem.startsWith("geosite_")) return false
+        if (stem == "noip" || stem == "no-ip" || stem == "no_ip" || stem.startsWith("non_ip") || stem.startsWith("non-ip")) {
+            return false
+        }
+        if (stem.startsWith("geoip")) return true
+        val tokens = stem.split('-', '_', '.').filter { it.isNotEmpty() }
+        return tokens.any { it in IP_TOKENS }
+    }
+
+    /**
+     * Content-first IP rule-set detection: honors explicit prefixes, then checks downloaded/local
+     * rule-set contents via `Libcore.inspectRuleSetKind`, falling back to [isIpEntry] when empty/missing.
+     */
+    fun isIpRuleSet(entry: String, resolvedUrlOrPath: String = "", tag: String = ""): Boolean {
+        explicitIpKind(entry)?.let { return it }
+        val target = resolvedUrlOrPath.ifEmpty { cleanUrl(entry) }.trim()
+        val effectiveTag = tag.ifBlank { tagFor(entry) }
+        val kind = runCatching { libcore.Libcore.inspectRuleSetKind(effectiveTag, target) }
+            .getOrDefault(libcore.Libcore.RuleSetKindUnknown)
+        return when (kind) {
+            libcore.Libcore.RuleSetKindPureIP -> true
+            libcore.Libcore.RuleSetKindNonIPOrMixed -> false
+            else -> isIpEntry(entry, target)
+        }
     }
 
     /**

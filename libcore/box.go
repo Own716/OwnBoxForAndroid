@@ -683,6 +683,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			}
 			return nil, fmt.Errorf("prepare remote rule-sets: %v", err)
 		}
+		prunePureIPRuleSetsFromDNSRules(&options)
 	}
 
 	// create box

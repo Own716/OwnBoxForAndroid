@@ -98,4 +98,65 @@ class RuleSetLocalAndCacheTest {
         assertEquals(bothFileInRules, RuleSetCatalog.findLocalRuleSetFile("local:shared.srs", dirs))
         assertEquals("local-geoip-lite", RuleSetCatalog.localRuleSetTag("local:geoip-lite.db"))
     }
+
+    @Test
+    fun isIpEntryHandlesCommonPathsAndAvoidsSubstringFalsePositives() {
+        val ipCases = listOf(
+            "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/ip/telegram.srs",
+            "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/refs/heads/srs/sing-box/ip/telegram.srs",
+            "https://cdn.jsdelivr.net/gh/Jamfly/skk-singbox-ruleset@srs/sing-box/ip/telegram.srs",
+            "https://example.com/rules/ipcidr/telegram.srs",
+            "https://example.com/rules/telegram-ip.srs",
+            "https://example.com/rules/china_ip_ipv6.srs",
+            "https://example.com/rules/asn/telegram.srs",
+            "rsip:https://example.com/custom.srs",
+            "geoip-cn",
+            "geoip:us",
+            "local:ip/telegram.srs",
+            "local:telegram_ip.srs",
+        )
+        for (entry in ipCases) {
+            assertTrue("Expected IP rule-set: $entry", RuleSets.isIpEntry(entry))
+        }
+
+        val nonIpCases = listOf(
+            "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/non_ip/telegram.srs",
+            "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/refs/heads/srs/sing-box/non_ip/ai.srs",
+            "https://cdn.jsdelivr.net/gh/Jamfly/skk-singbox-ruleset@srs/sing-box/non_ip/telegram.srs",
+            "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/domainset/reject.srs",
+            "https://ip.example.com/rules/telegram.srs",
+            "local:wikipedia.srs",
+            "local:bilibili_vip.srs",
+            "local:stripe.srs",
+            "local:non_ip.srs",
+            "https://example.com/noip.srs",
+            "https://example.com/no-ip.srs",
+            "rssite:https://example.com/ip/telegram.srs",
+            "geosite-cn",
+            "geosite:telegram",
+        )
+        for (entry in nonIpCases) {
+            assertFalse("Expected non-IP rule-set: $entry", RuleSets.isIpEntry(entry))
+        }
+    }
+
+    @Test
+    fun isIpEntryMatchesEveryBundledSrsListUrl() {
+        val candidates = listOf(
+            File("src/main/assets/routeprofiles/srslist.h"),
+            File("app/src/main/assets/routeprofiles/srslist.h"),
+        )
+        val srsListFile = candidates.firstOrNull { it.isFile }
+            ?: error("Unable to locate srslist.h (cwd=${File(".").absolutePath})")
+        val pattern = Regex("""\{"([^"]+)",\s*"([^"]+)"\}""")
+        val matches = pattern.findAll(srsListFile.readText()).toList()
+        assertTrue("Expected bundled srslist.h entries", matches.size > 2000)
+        for (m in matches) {
+            val name = m.groupValues[1]
+            val url = m.groupValues[2]
+            val expectedIp = name.startsWith("geoip-")
+            assertEquals("Mismatch for $name ($url)", expectedIp, RuleSets.isIpEntry(url))
+            assertEquals("Mismatch for catalog entry $name", expectedIp, RuleSets.isIpEntry(name, url))
+        }
+    }
 }
