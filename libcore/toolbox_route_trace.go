@@ -609,6 +609,16 @@ func (b *BoxInstance) resolveOutboundChain(tag string, network string) []routeTr
 	return chain
 }
 
+func (b *BoxInstance) resolveOutboundReferenceTag(ref option.OutboundReference) string {
+	if len(ref.Parameters) > 0 && b != nil && b.Box != nil && b.Outbound() != nil {
+		var resolved string
+		if err := b.Outbound().BindReference(ref, &resolved); err == nil && resolved != "" {
+			return resolved
+		}
+	}
+	return ref.Tag
+}
+
 func ruleActionSummary(action option.RuleAction) (string, string, bool) {
 	act := action.Action
 	if act == "" {
@@ -703,6 +713,12 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 		}
 
 		actName, outTag, isTerminal := ruleActionSummary(action)
+		switch actName {
+		case C.RuleActionTypeRoute:
+			outTag = b.resolveOutboundReferenceTag(action.RouteOptions.Outbound)
+		case C.RuleActionTypeBypass:
+			outTag = b.resolveOutboundReferenceTag(action.BypassOptions.Outbound)
+		}
 		hit, skipped := b.evalRouteRule(rule, res.Host, ips, netName, port)
 		if hit && !isTerminal {
 			skipped = "non-terminal:" + actName
@@ -740,7 +756,7 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 	res.MatchTimeMs = float64(time.Since(matchStart).Microseconds()) / 1000.0
 	if res.Matched == nil {
 		res.FinalFallback = true
-		matchedOutbound = b.routeOptions.Final
+		matchedOutbound = b.resolveOutboundReferenceTag(b.routeOptions.Final)
 		if matchedOutbound == "" && b.Box != nil && b.Outbound() != nil && b.Outbound().Default() != nil {
 			matchedOutbound = b.Outbound().Default().Tag()
 		}

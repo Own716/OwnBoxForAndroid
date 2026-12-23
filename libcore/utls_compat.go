@@ -65,29 +65,31 @@ func sanitizeUTLSFingerprints(outbounds []option.Outbound) {
 	// Only isolate automatic group members. Keep a rejecting outbound under
 	// the same tag so explicit routes cannot silently fall back to direct.
 	for _, ob := range outbounds {
-		var members *[]string
 		switch group := ob.Options.(type) {
 		case *autoselect.AutoSelectOptions:
-			members = &group.Outbounds
+			filterInvalidUTLSReferences(ob.Tag, &group.Outbounds, invalid)
 		case *urltest.URLTestOptions:
-			members = &group.Outbounds
+			filterInvalidUTLSReferences(ob.Tag, &group.Outbounds, invalid)
+		case *option.URLTestOutboundOptions:
+			filterInvalidUTLSReferences(ob.Tag, &group.Outbounds, invalid)
 		case *loadbalance.LoadBalanceOptions:
-			members = &group.Outbounds
-		default:
-			continue
+			filterInvalidUTLSReferences(ob.Tag, &group.Outbounds, invalid)
 		}
-		if !slices.ContainsFunc(*members, func(tag string) bool { return invalid[tag] == nil }) {
-			// Never allow an empty group to turn into a direct connection.
-			continue
-		}
-		*members = slices.DeleteFunc(*members, func(tag string) bool {
-			bad := invalid[tag]
-			if bad == nil {
-				return false
-			}
-			log.Printf("Skipping outbound %q in %q: unsupported uTLS fingerprint", tag, ob.Tag)
-			bad.Type, bad.Options = constant.TypeBlock, &option.StubOptions{}
-			return true
-		})
 	}
+}
+
+func filterInvalidUTLSReferences(groupTag string, members *[]option.OutboundReference, invalid map[string]*option.Outbound) {
+	if !slices.ContainsFunc(*members, func(ref option.OutboundReference) bool { return invalid[ref.Tag] == nil }) {
+		// Never allow an empty group to turn into a direct connection.
+		return
+	}
+	*members = slices.DeleteFunc(*members, func(ref option.OutboundReference) bool {
+		bad := invalid[ref.Tag]
+		if bad == nil {
+			return false
+		}
+		log.Printf("Skipping outbound %q in %q: unsupported uTLS fingerprint", ref.Tag, groupTag)
+		bad.Type, bad.Options = constant.TypeBlock, &option.StubOptions{}
+		return true
+	})
 }

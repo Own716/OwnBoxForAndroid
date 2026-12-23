@@ -1,10 +1,8 @@
-# OwnBox for Android v26.12.12.40-preview
+# OwnBox for Android v26.12.12.41-preview
 
-## 修复纯 IP 远程规则集误写入 DNS 规则的问题
+## 升级官方 sing-box 内核至 v1.15.0-beta.5
 
-感谢 @Jamfly 在 [#139](https://github.com/Own716/OwnBoxForAndroid/issues/139) 中提供详细的配置对照与日志定位。
-
-- 识别已下载或本地导入的 `.srs` / `.json` 规则集内容：纯 IP 规则集仅用于路由分流，不再写入 `dns.rules`，修复缓存后二次连接报错以及首次热重载不生效的问题；同时包含域名与 IP 的混合规则集仍保留 DNS 匹配。
-- 完善未下载前的远程规则集路径与文件名识别，支持 `/ip/`、`/ipcidr/`、`*-ip.srs` 等常见命名规范，并避免误判 `non_ip`、`domainset`、`noip` 以及文件名含 `ip` 子串（如 `wikipedia`、`vip`、`stripe`）的域名规则集。
-- 内核启动前自动检查并清理 `dns.rules` 中误引用的纯 IP 规则集（若某条 DNS 规则仅引用纯 IP 规则集则整条移除），兼容旧配置与自定义配置。
+- 升级官方 `sing-box` 内核至 `v1.15.0-beta.5`（同步带入 `sing-wireguard` 迁移、WireGuard Android TUN 防回环与 UDP 性能改进，以及 TUN、VLESS Vision、QUIC/HTTP3、FakeIP 和 DNS 缓存等多项修复）。
+- 适配 `v1.15.0-beta.5` 参数化出站引用（Tag Options / `OutboundReference`）：`selector`、`urltest`、`loadbalance`、`autoselect`（含 `tiers`）、VLESS XHTTP、配置清洗（含 WireGuard peer-0 别名规范化）、`uTLS` 指纹隔离、路由追踪、远程规则集与拓扑日志均已兼容对象形式引用（支持多 Peer WireGuard 出口按标签选择）；并补齐 `sniff_override` 对 `References()`、`IPOnly()` 与 `ParameterizedOutbound`/`FlowOutbound` 的透传处理。
+- 适配 WireGuard `peers[].allowed_ips` 废弃：默认生成的单 Peer WireGuard 端点不再输出已废弃的 `allowed_ips` 字段，避免触发 sing-box 1.15 废弃警告（仍兼容解析旧配置）。
 

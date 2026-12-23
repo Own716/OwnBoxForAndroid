@@ -2896,6 +2896,8 @@ public class SingBoxOptions {
 
     public static class Endpoint_WireGuardPeer extends SingBoxOption {
 
+        public String tag;
+
         public String address;
 
         public Integer port;
@@ -2904,6 +2906,7 @@ public class SingBoxOptions {
 
         public String pre_shared_key;
 
+        // Deprecated in sing-box 1.15.0 (scheduled for removal in 1.17.0); omit for new configs.
         // Generate note: Listable
         public List<String> allowed_ips;
 

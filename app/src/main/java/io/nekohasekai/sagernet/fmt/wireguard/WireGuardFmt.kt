@@ -352,7 +352,6 @@ fun buildSingBoxEndpointWireGuardBean(bean: WireGuardBean): SingBoxOptions.Endpo
                 port = bean.serverPort?.takeIf { it > 0 }
                 public_key = bean.peerPublicKey
                 pre_shared_key = bean.peerPreSharedKey.takeIf { it.isNotBlank() }
-                allowed_ips = listOf("0.0.0.0/0", "::/0")
                 persistent_keepalive_interval = bean.persistentKeepaliveInterval?.takeIf { it > 0 }
                 reserved = bean.reserved.takeIf { it.isNotBlank() }?.let(::genReserved)
             }

@@ -29,7 +29,7 @@ func TestAutoSelectPersistRoundTripAcrossRestart(t *testing.T) {
 	defer func() { _ = mgr1.Close() }()
 
 	g1, err := NewAutoSelect(ctx1, nil, nil, "group-main", AutoSelectOptions{
-		Outbounds:     []string{"hk-1", "hk-2"},
+		Outbounds:     outboundRefs("hk-1", "hk-2"),
 		CacheKey:      "profile_546_test",
 		SelectionMode: SelectionModeLatency,
 	})
@@ -55,7 +55,7 @@ func TestAutoSelectPersistRoundTripAcrossRestart(t *testing.T) {
 	}
 	ctx2 := newAutoSelectTestContext(mgr2)
 	g2, err := NewAutoSelect(ctx2, nil, nil, "group-main", AutoSelectOptions{
-		Outbounds:     []string{"hk-1", "hk-2"},
+		Outbounds:     outboundRefs("hk-1", "hk-2"),
 		CacheKey:      "profile_546_test",
 		SelectionMode: SelectionModeLatency,
 	})
@@ -109,7 +109,7 @@ func TestAutoSelectColdStartRaceBeatsSlowFirstNode(t *testing.T) {
 	}
 	ctx := newAutoSelectTestContext(mgr)
 	g, err := NewAutoSelect(ctx, nil, nil, "group-race", AutoSelectOptions{
-		Outbounds:     []string{"slow-1", "fast-2"},
+		Outbounds:     outboundRefs("slow-1", "fast-2"),
 		SelectionMode: SelectionModeLatency,
 	})
 	if err != nil {
@@ -186,7 +186,7 @@ func TestAutoSelectPersistModeChangeIgnoresStaleActiveTag(t *testing.T) {
 	defer func() { _ = mgr1.Close() }()
 
 	g1, err := NewAutoSelect(ctx1, nil, nil, "group-main", AutoSelectOptions{
-		Outbounds:     []string{"hk-1", "hk-2"},
+		Outbounds:     outboundRefs("hk-1", "hk-2"),
 		CacheKey:      "profile_mode_switch_test",
 		SelectionMode: SelectionModeLatency,
 	})
@@ -215,7 +215,7 @@ func TestAutoSelectPersistModeChangeIgnoresStaleActiveTag(t *testing.T) {
 
 	fallbackAutoRevert := false
 	g2, err := NewAutoSelect(ctx2, nil, nil, "group-main", AutoSelectOptions{
-		Outbounds:          []string{"hk-1", "hk-2"},
+		Outbounds:          outboundRefs("hk-1", "hk-2"),
 		CacheKey:           "profile_mode_switch_test",
 		SelectionMode:      SelectionModeFallback,
 		FallbackAutoRevert: &fallbackAutoRevert,

@@ -34,7 +34,7 @@ var (
 	ruleSetKindCache   = make(map[string]ruleSetKindCacheEntry)
 )
 
-// classifyHeadlessRules matches sing-box v1.15.0-beta.4 route/rule/rule_set.go:75-100.
+// classifyHeadlessRules matches sing-box v1.15.0-beta.5 route/rule/rule_set.go:75-100.
 // Binary .srs v2+ loaded via srs.Read populates IPSet/DomainMatcher while leaving
 // IPCIDR/Domain slices empty, so both IPCIDR and IPSet (and reflect.DeepEqual against
 // an IP-only rule) must be checked.

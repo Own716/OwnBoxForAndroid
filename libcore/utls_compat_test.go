@@ -1,7 +1,6 @@
 package libcore
 
 import (
-	"slices"
 	"testing"
 
 	"libcore/protocol/autoselect"
@@ -46,19 +45,19 @@ func TestUnsafeFingerprintCompatibility(t *testing.T) {
 func TestUnsupportedFingerprintIsolatedOnlyWithAlternatives(t *testing.T) {
 	bad := &vless.VLESSOutboundOptions{TLS: testFingerprintTLS("unknown-test")}
 	good := &vless.VLESSOutboundOptions{TLS: testFingerprintTLS("firefox")}
-	group := &autoselect.AutoSelectOptions{Outbounds: []string{"bad"}}
+	group := &autoselect.AutoSelectOptions{Outbounds: []option.OutboundReference{{Tag: "bad"}}}
 	out := []option.Outbound{
 		{Type: "vless", Tag: "bad", Options: bad},
 		{Type: "vless", Tag: "good", Options: good},
 		{Type: "autoselect", Tag: "group", Options: group},
 	}
 	sanitizeOutbounds(out)
-	if out[0].Type != "vless" || !slices.Equal(group.Outbounds, []string{"bad"}) {
+	if out[0].Type != "vless" || len(group.Outbounds) != 1 || group.Outbounds[0].Tag != "bad" {
 		t.Fatal("must not route an invalid group to direct")
 	}
-	group.Outbounds = []string{"bad", "good"}
+	group.Outbounds = []option.OutboundReference{{Tag: "bad"}, {Tag: "good"}}
 	sanitizeOutbounds(out)
-	if out[0].Type != constant.TypeBlock || out[0].Tag != "bad" || !slices.Equal(group.Outbounds, []string{"good"}) {
+	if out[0].Type != constant.TypeBlock || out[0].Tag != "bad" || len(group.Outbounds) != 1 || group.Outbounds[0].Tag != "good" {
 		t.Fatal("only the unsupported member should be isolated")
 	}
 	if good.TLS.UTLS.Fingerprint != "firefox" || bad.TLS.UTLS.Fingerprint != "unknown-test" {

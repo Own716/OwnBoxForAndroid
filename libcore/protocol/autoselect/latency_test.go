@@ -19,7 +19,7 @@ func TestLatencyStartupUsesOneFreshRound(t *testing.T) {
 	for i := range tags {
 		tags[i] = fmt.Sprintf("node-%d", i)
 	}
-	cfg := AutoSelectOptions{Outbounds: tags, Tolerance: uint16Ptr(30)}.normalized()
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), Tolerance: uint16Ptr(30)}.normalized()
 	s := newScorer(tags, cfg)
 	for i, tag := range tags {
 		s.recordSample(tag, uint16(95+i), nil, time.Now())
@@ -59,7 +59,7 @@ func TestLatencyColdReadyAndStrictTolerance(t *testing.T) {
 	}{{0, 149, "b"}, {30, 120, "a"}, {30, 119, "b"}, {50, 101, "a"}} {
 		t.Run(fmt.Sprintf("%d-%d", tc.tol, tc.other), func(t *testing.T) {
 			tags := []string{"a", "b", "c"}
-			cfg := AutoSelectOptions{Outbounds: tags, Tolerance: &tc.tol}.normalized()
+			cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), Tolerance: &tc.tol}.normalized()
 			s := newScorer(tags, cfg)
 			p := newProber(cfg, s, nil, nil, nil, nil, nil)
 			ready := make(chan struct{})
@@ -89,7 +89,7 @@ func TestLatencyColdReadyAndStrictTolerance(t *testing.T) {
 
 func TestLatencyRetryOnlyFailuresAndKeepRealTraffic(t *testing.T) {
 	tags := []string{"a", "b", "c"}
-	cfg := AutoSelectOptions{Outbounds: tags}.normalized()
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...)}.normalized()
 	s := newScorer(tags, cfg)
 	p := newProber(cfg, s, nil, nil, nil, nil, nil)
 	now := time.Now()
@@ -143,7 +143,7 @@ func TestLatencyRestoresMeasuredWinnerAndSurvivesRemoval(t *testing.T) {
 		for _, tag := range tags {
 			mgr.items[tag] = newMockMember(tag)
 		}
-		g, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, nil, "test", AutoSelectOptions{Outbounds: tags, CacheKey: "profile", Tolerance: uint16Ptr(30)})
+		g, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, nil, "test", AutoSelectOptions{Outbounds: outboundRefs(tags...), CacheKey: "profile", Tolerance: uint16Ptr(30)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestLatencyRestoresMeasuredWinnerAndSurvivesRemoval(t *testing.T) {
 
 func TestLatencyNoTimerDriftOrEarlyOptimization(t *testing.T) {
 	tags := []string{"a", "b"}
-	cfg := AutoSelectOptions{Outbounds: tags, CheckInterval: badoption.Duration(180 * time.Second)}.normalized()
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), CheckInterval: badoption.Duration(180 * time.Second)}.normalized()
 	s := newScorer(tags, cfg)
 	p := newProber(cfg, s, nil, nil, nil, nil, nil)
 	now := time.Now()
@@ -207,7 +207,7 @@ func TestLatencyNoTimerDriftOrEarlyOptimization(t *testing.T) {
 
 func TestLatencyFailoverUsesVerifiedBackupOnlyOnce(t *testing.T) {
 	tags := []string{"a", "b", "c"}
-	cfg := AutoSelectOptions{Outbounds: tags, Tolerance: uint16Ptr(0)}.normalized()
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), Tolerance: uint16Ptr(0)}.normalized()
 	s := newScorer(tags, cfg)
 	s.restorePersisted("a", map[string]uint16{"a": 100, "b": 90, "c": 1}, time.Now())
 	p := newProber(cfg, s, nil, nil, nil, nil, nil)
@@ -241,7 +241,7 @@ func TestLatencyFailoverUsesVerifiedBackupOnlyOnce(t *testing.T) {
 
 func TestLatencyPinSurvivesBalanceAndProbe(t *testing.T) {
 	tags := []string{"a", "b"}
-	cfg := AutoSelectOptions{Outbounds: tags, BalanceEnabled: true, Tolerance: uint16Ptr(100)}.normalized()
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), BalanceEnabled: true, Tolerance: uint16Ptr(100)}.normalized()
 	s := newScorer(tags, cfg)
 	now := time.Now()
 	s.restorePersisted("a", map[string]uint16{"a": 100, "b": 110}, now)

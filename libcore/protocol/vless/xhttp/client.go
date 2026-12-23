@@ -15,6 +15,7 @@ import (
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/http3"
 	"github.com/sagernet/sing-box/adapter"
+	sbDialer "github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/common/tls"
 	"github.com/sagernet/sing-box/log"
 	qtls "github.com/sagernet/sing-quic"
@@ -94,12 +95,16 @@ func NewClient(ctx context.Context, dialer N.Dialer, serverAddr M.Socksaddr, opt
 	if options.Download != nil {
 		options2 := options.Download
 		dialer2 := dialer
-		if options2.Detour != "" {
-			var ok bool
-			dialer2, ok = service.FromContext[adapter.OutboundManager](ctx).Outbound(options2.Detour)
-			if !ok {
+		if options2.Detour.Tag != "" {
+			outboundManager := service.FromContext[adapter.OutboundManager](ctx)
+			if outboundManager == nil {
 				cancel()
-				return nil, E.New("outbound detour not found: ", options2.Detour)
+				return nil, E.New("missing outbound manager")
+			}
+			dialer2, err = sbDialer.NewDetour(outboundManager, options2.Detour, false)
+			if err != nil {
+				cancel()
+				return nil, err
 			}
 		}
 		dest2 := options2.ServerOptions.Build()

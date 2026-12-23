@@ -1144,6 +1144,14 @@ private fun mergeRootConfig(dst: MutableMap<String, Any?>, json: String) {
     merge(appended)
 }
 
+internal fun extractOutboundReferenceTag(value: Any?): String? {
+    return when (value) {
+        is String -> value.trim().takeIf { it.isNotEmpty() }
+        is Map<*, *> -> (value["tag"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        else -> null
+    }
+}
+
 internal fun finalizeRootConfig(
     options: MyOptions,
     globalCustomConfig: String = "",
@@ -1152,7 +1160,7 @@ internal fun finalizeRootConfig(
     val generatedEndpoints = options.outbounds.orEmpty().filter { it.isGeneratedEndpoint() }
     generatedEndpoints
         .filterIsInstance<Endpoint_WireGuardOptions>()
-        .filter { endpoint -> endpoint.asMap()["detour"]?.toString().isNullOrBlank() }
+        .filter { endpoint -> extractOutboundReferenceTag(endpoint.asMap()["detour"]) == null }
         .forEach { endpoint -> endpoint.detourTo(TAG_DIRECT) }
     options.endpoints = options.endpoints.orEmpty() + generatedEndpoints.map { it as Endpoint }
     options.outbounds = options.outbounds.orEmpty().filterNot { it.isGeneratedEndpoint() }
@@ -2840,19 +2848,19 @@ fun buildConfig(
                 .mapNotNull { it as? Map<*, *> }
             (endpointNodes + outboundNodes).forEach { node ->
                 val source = node["tag"]?.toString() ?: "<untagged>"
-                node["detour"]?.toString()?.takeIf { it.isNotBlank() }?.let {
+                extractOutboundReferenceTag(node["detour"])?.let {
                     add("$source->$it")
                 }
-                if (node["type"] == "selector") {
+                if (node["type"] in setOf("selector", "urltest", "loadbalance", "autoselect")) {
                     (node["outbounds"] as? List<*>)?.forEach { target ->
-                        target?.toString()?.takeIf { it.isNotBlank() }?.let {
+                        extractOutboundReferenceTag(target)?.let {
                             add("$source=>$it")
                         }
                     }
                 }
             }
             val route = configMap["route"] as? Map<*, *>
-            route?.get("final")?.toString()?.takeIf { it.isNotBlank() }?.let {
+            extractOutboundReferenceTag(route?.get("final"))?.let {
                 add("route.final->$it")
             }
         }

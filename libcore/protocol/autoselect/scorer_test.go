@@ -13,7 +13,7 @@ func TestScorerStrictToleranceZeroAndExactBoundaries(t *testing.T) {
 	// 1. Tolerance = 0ms -> ANY lower delay switches immediately; identical delay stays.
 	zeroTol := uint16(0)
 	optsZero := AutoSelectOptions{
-		Outbounds: []string{"node-a", "node-b"},
+		Outbounds: outboundRefs("node-a", "node-b"),
 		Tolerance: &zeroTol,
 	}.normalized()
 	sZero := newScorer([]string{"node-a", "node-b"}, optsZero)
@@ -34,7 +34,7 @@ func TestScorerStrictToleranceZeroAndExactBoundaries(t *testing.T) {
 	// 2. Tolerance = 10ms -> <=10ms stays, 11ms switches (even when balanceEnabled=true, NO 50ms floor!)
 	tenTol := uint16(10)
 	optsTen := AutoSelectOptions{
-		Outbounds:      []string{"node-a", "node-b", "node-c"},
+		Outbounds:      outboundRefs("node-a", "node-b", "node-c"),
 		Tolerance:      &tenTol,
 		BalanceEnabled: true,
 	}.normalized()
@@ -71,7 +71,7 @@ func TestScorerPassiveTTFBNeverDistortsProbeDelayOrTolerance(t *testing.T) {
 	tol := uint16(30)
 	learnTrue := true
 	opts := AutoSelectOptions{
-		Outbounds:            []string{"node-a", "node-b"},
+		Outbounds:            outboundRefs("node-a", "node-b"),
 		Tolerance:            &tol,
 		LearnFromConnections: &learnTrue,
 	}.normalized()
@@ -101,7 +101,7 @@ func TestScorerPassiveTTFBNeverDistortsProbeDelayOrTolerance(t *testing.T) {
 func TestScorerSingleProbeFailureFailsOverAndImmediatePriorityFailback(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	opts := AutoSelectOptions{
-		Outbounds:     []string{"pri-1", "pri-2", "pri-3"},
+		Outbounds:     outboundRefs("pri-1", "pri-2", "pri-3"),
 		SelectionMode: SelectionModePriority,
 	}.normalized()
 
@@ -136,7 +136,7 @@ func TestScorerSingleProbeFailureFailsOverAndImmediatePriorityFailback(t *testin
 func TestScorerBalanceTimedRotationVsPerConnection(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	optsTimed := AutoSelectOptions{
-		Outbounds:       []string{"n1", "n2", "n3"},
+		Outbounds:       outboundRefs("n1", "n2", "n3"),
 		BalanceEnabled:  true,
 		BalanceMode:     BalanceModeTimedRotation,
 		BalanceInterval: badoption.Duration(30 * time.Second),
@@ -183,15 +183,15 @@ func TestScorerPriorityTiersSelectionFailoverFailbackAndBalance(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	order := []string{"t1-slow", "t1-fast", "t2-ultra", "fallback"}
 	opts := AutoSelectOptions{
-		Outbounds:      order,
+		Outbounds:      outboundRefs(order...),
 		SelectionMode:  SelectionModePriority,
 		Tolerance:      uint16Ptr(30),
 		BalanceEnabled: true,
 		BalanceMode:    BalanceModePerConnection,
-		Tiers: [][]string{
-			{"t1-slow", "t1-fast"},
-			{"t2-ultra"},
-		},
+		Tiers: outboundRefTiers(
+			[]string{"t1-slow", "t1-fast"},
+			[]string{"t2-ultra"},
+		),
 	}.normalized()
 
 	s := newScorer(order, opts)
@@ -278,7 +278,7 @@ func TestScorerFlapProtectionRequiresTwoCleanProbesAndCooldownWhileBackupHealthy
 
 	// 1. Priority mode: repeated failures gate failback while n2 is healthy until 2 clean probes + 60s cooldown.
 	optsPri := AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2"},
+		Outbounds:     outboundRefs("n1", "n2"),
 		SelectionMode: SelectionModePriority,
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, optsPri)
@@ -323,7 +323,7 @@ func TestScorerFlapProtectionRequiresTwoCleanProbesAndCooldownWhileBackupHealthy
 
 	// 2. Emergency bypass: even when n1 IS flap-gated, if backup n2 fails, must immediately fail over to n1.
 	optsLat := AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2"},
+		Outbounds:     outboundRefs("n1", "n2"),
 		SelectionMode: SelectionModeLatency,
 	}.normalized()
 	sLat := newScorer([]string{"n1", "n2"}, optsLat)
@@ -350,7 +350,7 @@ func TestScorerUnmeasuredZeroDelayNeverBeatsMeasuredOrBreaksTolerance(t *testing
 	// 1. Latency mode: unmeasured available node (delay == 0, e.g. from promoteRecoveredNode)
 	// must NOT rank ahead of measured 40ms node or trigger tolerance switchover.
 	optsLat := AutoSelectOptions{
-		Outbounds:     []string{"node-a", "node-b"},
+		Outbounds:     outboundRefs("node-a", "node-b"),
 		SelectionMode: SelectionModeLatency,
 		Tolerance:     &tol,
 	}.normalized()
@@ -392,10 +392,10 @@ func TestScorerUnmeasuredZeroDelayNeverBeatsMeasuredOrBreaksTolerance(t *testing
 
 	// 2. Tiered Priority mode: same-tier unmeasured 0ms node must NOT displace measured 40ms node.
 	optsTier := AutoSelectOptions{
-		Outbounds:     []string{"t1-a", "t1-b"},
+		Outbounds:     outboundRefs("t1-a", "t1-b"),
 		SelectionMode: SelectionModePriority,
 		Tolerance:     &tol,
-		Tiers:         [][]string{{"t1-a", "t1-b"}},
+		Tiers:         outboundRefTiers([]string{"t1-a", "t1-b"}),
 	}.normalized()
 	sTier := newScorer([]string{"t1-a", "t1-b"}, optsTier)
 	sTier.recordSample("t1-a", 40, nil, now)

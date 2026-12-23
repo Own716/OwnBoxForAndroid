@@ -40,8 +40,8 @@ const TypeLoadBalance = "loadbalance"
 
 type LoadBalanceOptions struct {
 	option.URLTestOutboundOptions
-	Strategy string `json:"strategy,omitempty"`
-	Default  string `json:"default,omitempty"`
+	Strategy string                   `json:"strategy,omitempty"`
+	Default  option.OutboundReference `json:"default,omitzero"`
 }
 
 func RegisterLoadBalance(registry *outbound.Registry) {
@@ -287,6 +287,15 @@ type LoadBalance struct {
 }
 
 func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options LoadBalanceOptions) (adapter.Outbound, error) {
+	tags, err := urltestPkg.BindOutboundReferences(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
+	}
+	if options.Default.Tag != "" {
+		if err = adapter.BindOutboundReference(ctx, options.Default, nil); err != nil {
+			return nil, E.Cause(err, "default")
+		}
+	}
 	interval := time.Duration(options.Interval)
 	if interval == 0 {
 		interval = C.DefaultURLTestInterval
@@ -300,7 +309,7 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 		link = urltestPkg.DefaultCFURL
 	}
 	lb := &LoadBalance{
-		Adapter:                      outbound.NewAdapter(TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
+		Adapter:                      outbound.NewAdapter(TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, tags),
 		ctx:                          ctx,
 		router:                       router,
 		outbound:                     service.FromContext[adapter.OutboundManager](ctx),
@@ -308,7 +317,7 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 		history:                      service.PtrFromContext[urltest.HistoryStorage](ctx),
 		pause:                        service.FromContext[pause.Manager](ctx),
 		logger:                       logger,
-		tags:                         options.Outbounds,
+		tags:                         tags,
 		strategy:                     options.Strategy,
 		link:                         link,
 		interval:                     interval,
@@ -322,9 +331,6 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 		nowFn:                        time.Now,
 	}
 	lb.lastSelectedIdx.Store(-1)
-	if len(lb.tags) == 0 {
-		return nil, E.New("missing tags")
-	}
 	return lb, nil
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/route"
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
@@ -58,6 +59,12 @@ func (m *routeTestOutboundMgr) Outbound(tag string) (adapter.Outbound, bool) {
 	defer m.mu.RUnlock()
 	ob, ok := m.outbounds[tag]
 	return ob, ok
+}
+func (m *routeTestOutboundMgr) BindReference(reference option.OutboundReference, tag *string) error {
+	if tag != nil {
+		*tag = reference.Tag
+	}
+	return nil
 }
 func (m *routeTestOutboundMgr) Default() adapter.Outbound { return nil }
 func (m *routeTestOutboundMgr) Remove(tag string) error   { return nil }
@@ -179,7 +186,7 @@ func TestRouteOnlyPreservesIPForStrategyFallback(t *testing.T) {
 	domain := newRoutePipeOutbound("domain", nil)
 	ip := &udpIPOnlyPipe{newRoutePipeOutbound("ip", nil)}
 	g, _ := newTestAutoSelectWithRoute(t, AutoSelectOptions{
-		Outbounds: []string{"domain", "ip"},
+		Outbounds: outboundRefs("domain", "ip"),
 	}, domain, ip)
 	defer g.Close()
 	udp := &adapter.InboundContext{Network: N.NetworkUDP}
@@ -198,7 +205,7 @@ func TestAutoSelectNotOutboundGroupSoRouterInvokesHandlers(t *testing.T) {
 	nodeA := newRoutePipeOutbound("node-a", []byte("OK-A"))
 	nodeB := newRoutePipeOutbound("node-b", []byte("OK-B"))
 	g, mgr := newTestAutoSelectWithRoute(t, AutoSelectOptions{
-		Outbounds: []string{"node-a", "node-b"},
+		Outbounds: outboundRefs("node-a", "node-b"),
 	}, nodeA, nodeB)
 	defer g.Close()
 	now := time.Now()
@@ -227,7 +234,7 @@ func TestRouteNewConnectionPassiveLearningSiteStickyAndDialRetries(t *testing.T)
 	tol := uint16(30)
 
 	g, _ := newTestAutoSelectWithRoute(t, AutoSelectOptions{
-		Outbounds:            []string{"node-a", "node-b"},
+		Outbounds:            outboundRefs("node-a", "node-b"),
 		Tolerance:            &tol,
 		LearnFromConnections: &learnTrue,
 	}, nodeA, nodeB)
@@ -380,7 +387,7 @@ func TestRouteNewConnectionPerConnectionLoadBalance(t *testing.T) {
 	tol := uint16(50)
 
 	g, _ := newTestAutoSelectWithRoute(t, AutoSelectOptions{
-		Outbounds:      []string{"node-a", "node-b"},
+		Outbounds:      outboundRefs("node-a", "node-b"),
 		BalanceEnabled: true,
 		BalanceMode:    BalanceModePerConnection,
 		Tolerance:      &tol,
@@ -475,7 +482,7 @@ func TestRouteNewPacketConnectionPassiveLearning(t *testing.T) {
 	learnTrue := true
 
 	g, _ := newTestAutoSelectWithRoute(t, AutoSelectOptions{
-		Outbounds:            []string{"node-a", "node-b"},
+		Outbounds:            outboundRefs("node-a", "node-b"),
 		LearnFromConnections: &learnTrue,
 	}, nodeA, nodeB)
 	defer g.Close()

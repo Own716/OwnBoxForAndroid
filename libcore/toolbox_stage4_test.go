@@ -44,7 +44,7 @@ func TestStage4RouteTraceMatchesRuleOrderAndSRS(t *testing.T) {
 
 	b := &BoxInstance{
 		routeOptions: &option.RouteOptions{
-			Final: "proxy",
+			Final: option.OutboundReference{Tag: "proxy"},
 			Rules: []option.Rule{
 				{
 					Type: C.RuleTypeDefault,
@@ -55,7 +55,7 @@ func TestStage4RouteTraceMatchesRuleOrderAndSRS(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "direct",
+								Outbound: option.OutboundReference{Tag: "direct"},
 							},
 						},
 					},
@@ -69,7 +69,7 @@ func TestStage4RouteTraceMatchesRuleOrderAndSRS(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "ai-node",
+								Outbound: option.OutboundReference{Tag: "ai-node"},
 							},
 						},
 					},
@@ -172,5 +172,84 @@ func TestStage4DNSTraceAndRuleSetLookup(t *testing.T) {
 	}
 	if lookupRes.Matches[0].Name != "geosite-github" || !lookupRes.Matches[0].Referenced {
 		t.Fatalf("unexpected match item: %+v", lookupRes.Matches[0])
+	}
+}
+
+func TestStage4RouteTraceResolvesParameterizedOutboundReferences(t *testing.T) {
+	const config = `{
+  "log": { "disabled": true },
+  "endpoints": [
+    {
+      "type": "wireguard",
+      "tag": "wireguard-main",
+      "address": ["10.0.0.2/32", "fd00::2/128"],
+      "private_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+      "peers": [
+        {
+          "tag": "peer-a",
+          "address": "198.51.100.10",
+          "port": 51820,
+          "public_key": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+        },
+        {
+          "tag": "peer-b",
+          "address": "198.51.100.20",
+          "port": 51820,
+          "public_key": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC="
+        }
+      ]
+    }
+  ],
+  "outbounds": [
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "rules": [
+      {
+        "domain_suffix": ["rule.example"],
+        "action": "route",
+        "outbound": { "tag": "wireguard-main", "peer": "peer-b" }
+      }
+    ],
+    "final": { "tag": "wireguard-main", "peer": "peer-b" }
+  }
+}`
+	instance, err := checkConfig(config)
+	if err != nil {
+		t.Fatalf("checkConfig failed: %v", err)
+	}
+	defer instance.Close()
+
+	b := &BoxInstance{
+		Box: instance,
+		routeOptions: &option.RouteOptions{
+			Final: option.OutboundReference{Tag: "wireguard-main", Parameters: []byte(`{"peer":"peer-b"}`)},
+			Rules: []option.Rule{
+				{
+					Type: C.RuleTypeDefault,
+					DefaultOptions: option.DefaultRule{
+						RawDefaultRule: option.RawDefaultRule{
+							DomainSuffix: []string{"rule.example"},
+						},
+						RuleAction: option.RuleAction{
+							Action: C.RuleActionTypeRoute,
+							RouteOptions: option.RouteActionOptions{
+								Outbound: option.OutboundReference{Tag: "wireguard-main", Parameters: []byte(`{"peer":"peer-b"}`)},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	const wantTag = "wireguard-main[peer=peer-b]"
+	rRule := b.runRouteTrace(context.Background(), routeTraceParams{Target: "api.rule.example", Network: "tcp", Port: 443})
+	if rRule.Matched == nil || rRule.Matched.Outbound != wantTag || rRule.FinalOutbound != wantTag {
+		t.Fatalf("expected rule trace outbound %q, got matched=%+v final=%q", wantTag, rRule.Matched, rRule.FinalOutbound)
+	}
+	rFinal := b.runRouteTrace(context.Background(), routeTraceParams{Target: "unmatched.example", Network: "tcp", Port: 443})
+	if !rFinal.FinalFallback || rFinal.FinalOutbound != wantTag {
+		t.Fatalf("expected final trace outbound %q, got %+v", wantTag, rFinal)
 	}
 }

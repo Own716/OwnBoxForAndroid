@@ -89,29 +89,108 @@ func migrateLegacyTLS(config string) string {
 	return config
 }
 
-func deduplicateTags(tags []string) []string {
-	if len(tags) == 0 {
-		return []string{"direct"}
+type outboundRefKey struct {
+	tag        string
+	parameters string
+}
+
+func makeOutboundRefKey(ref option.OutboundReference) outboundRefKey {
+	return outboundRefKey{
+		tag:        strings.TrimSpace(ref.Tag),
+		parameters: strings.TrimSpace(string(ref.Parameters)),
 	}
-	seen := make(map[string]struct{}, len(tags))
-	result := make([]string, 0, len(tags))
-	for _, t := range tags {
-		trimmed := strings.TrimSpace(t)
-		if trimmed == "" {
+}
+
+func wireGuardPeer0Map(endpoints []option.Endpoint) map[string]string {
+	var peer0 map[string]string
+	for i, ep := range endpoints {
+		if ep.Type != constant.TypeWireGuard {
 			continue
 		}
-		if _, ok := seen[trimmed]; !ok {
-			seen[trimmed] = struct{}{}
-			result = append(result, trimmed)
+		wgOpt, ok := ep.Options.(*option.WireGuardEndpointOptions)
+		if !ok || wgOpt == nil || len(wgOpt.Peers) == 0 || wgOpt.Peers[0].Tag == "" {
+			continue
+		}
+		legacy := false
+		for _, peer := range wgOpt.Peers {
+			if peer.AllowedIPs != nil {
+				legacy = true
+				break
+			}
+		}
+		if legacy {
+			continue
+		}
+		epTag := ep.Tag
+		if epTag == "" {
+			epTag = F.ToString(i)
+		}
+		if peer0 == nil {
+			peer0 = make(map[string]string)
+		}
+		peer0[epTag] = wgOpt.Peers[0].Tag
+	}
+	return peer0
+}
+
+func canonicalOutboundRefKey(ref option.OutboundReference, wgPeer0 map[string]string) outboundRefKey {
+	key := makeOutboundRefKey(ref)
+	if key.parameters != "" && wgPeer0 != nil {
+		if peer0Tag := wgPeer0[key.tag]; peer0Tag != "" {
+			var params map[string]any
+			if err := json.Unmarshal(ref.Parameters, &params); err == nil && len(params) == 1 {
+				if p, ok := params["peer"].(string); ok && p == peer0Tag {
+					return outboundRefKey{tag: key.tag}
+				}
+			}
+		}
+	}
+	return key
+}
+
+func deduplicateOutboundReferences(refs []option.OutboundReference, wgPeer0 map[string]string) []option.OutboundReference {
+	if len(refs) == 0 {
+		return []option.OutboundReference{{Tag: "direct"}}
+	}
+	seen := make(map[outboundRefKey]struct{}, len(refs))
+	result := make([]option.OutboundReference, 0, len(refs))
+	for _, ref := range refs {
+		key := canonicalOutboundRefKey(ref, wgPeer0)
+		if key.tag == "" {
+			continue
+		}
+		ref.Tag = key.tag
+		if _, ok := seen[key]; !ok {
+			seen[key] = struct{}{}
+			result = append(result, ref)
 		}
 	}
 	if len(result) == 0 {
-		return []string{"direct"}
+		return []option.OutboundReference{{Tag: "direct"}}
 	}
 	return result
 }
 
+func sanitizeDefaultReference(def option.OutboundReference, members []option.OutboundReference, wgPeer0 map[string]string) option.OutboundReference {
+	def.Tag = strings.TrimSpace(def.Tag)
+	if def.Tag == "" {
+		return option.OutboundReference{}
+	}
+	defKey := canonicalOutboundRefKey(def, wgPeer0)
+	for _, ref := range members {
+		if canonicalOutboundRefKey(ref, wgPeer0) == defKey {
+			return def
+		}
+	}
+	return option.OutboundReference{}
+}
+
 func sanitizeOutbounds(outbounds []option.Outbound) {
+	sanitizeOutboundsWithEndpoints(outbounds, nil)
+}
+
+func sanitizeOutboundsWithEndpoints(outbounds []option.Outbound, endpoints []option.Endpoint) {
+	wgPeer0 := wireGuardPeer0Map(endpoints)
 	sanitizeUTLSFingerprints(outbounds)
 	for i := range outbounds {
 		ob := &outbounds[i]
@@ -159,7 +238,7 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 		switch ob.Type {
 		case "direct":
 			if dirOpt, ok := ob.Options.(*option.DirectOutboundOptions); ok {
-				dirOpt.Detour = ""
+				dirOpt.Detour = option.OutboundReference{}
 			}
 		case "anytls":
 			if anyOpt, ok := ob.Options.(*option.AnyTLSOutboundOptions); ok {
@@ -218,7 +297,7 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 			}
 		case "wireguard":
 			if wgOpt, ok := ob.Options.(*option.WireGuardEndpointOptions); ok {
-				if wgOpt.Detour != "" && wgOpt.ListenPort != 0 {
+				if wgOpt.Detour.Tag != "" && wgOpt.ListenPort != 0 {
 					wgOpt.ListenPort = 0
 				}
 			}
@@ -230,27 +309,24 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 			}
 		case "selector":
 			if selOpt, ok := ob.Options.(*option.SelectorOutboundOptions); ok {
-				selOpt.Outbounds = deduplicateTags(selOpt.Outbounds)
-				if selOpt.Default != "" {
-					found := false
-					for _, tag := range selOpt.Outbounds {
-						if tag == selOpt.Default {
-							found = true
-							break
-						}
-					}
-					if !found {
-						selOpt.Default = ""
-					}
-				}
+				selOpt.Outbounds = deduplicateOutboundReferences(selOpt.Outbounds, wgPeer0)
+				selOpt.Default = sanitizeDefaultReference(selOpt.Default, selOpt.Outbounds, wgPeer0)
 			}
 		case "urltest":
-			if urlOpt, ok := ob.Options.(*option.URLTestOutboundOptions); ok {
-				urlOpt.Outbounds = deduplicateTags(urlOpt.Outbounds)
+			switch urlOpt := ob.Options.(type) {
+			case *option.URLTestOutboundOptions:
+				urlOpt.Outbounds = deduplicateOutboundReferences(urlOpt.Outbounds, wgPeer0)
+			case *urltest.URLTestOptions:
+				urlOpt.Outbounds = deduplicateOutboundReferences(urlOpt.Outbounds, wgPeer0)
 			}
 		case "loadbalance":
 			if lbOpt, ok := ob.Options.(*loadbalance.LoadBalanceOptions); ok {
-				lbOpt.Outbounds = deduplicateTags(lbOpt.Outbounds)
+				lbOpt.Outbounds = deduplicateOutboundReferences(lbOpt.Outbounds, wgPeer0)
+				lbOpt.Default = sanitizeDefaultReference(lbOpt.Default, lbOpt.Outbounds, wgPeer0)
+			}
+		case autoselect.TypeAutoSelect:
+			if asOpt, ok := ob.Options.(*autoselect.AutoSelectOptions); ok {
+				asOpt.Outbounds = deduplicateOutboundReferences(asOpt.Outbounds, wgPeer0)
 			}
 		case "naive":
 			if naiveOpt, ok := ob.Options.(*option.NaiveOutboundOptions); ok {
@@ -281,9 +357,9 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 func ruleActionRefs(action option.RuleAction) (outboundTag, serverTag string) {
 	switch action.Action {
 	case "", constant.RuleActionTypeRoute:
-		outboundTag = action.RouteOptions.Outbound
+		outboundTag = action.RouteOptions.Outbound.Tag
 	case constant.RuleActionTypeBypass:
-		outboundTag = action.BypassOptions.Outbound
+		outboundTag = action.BypassOptions.Outbound.Tag
 	case constant.RuleActionTypeResolve:
 		serverTag = action.ResolveOptions.Server
 	}
@@ -371,9 +447,9 @@ func sanitizeConfigOptions(options *option.Options) {
 	}
 
 	if options.Route != nil {
-		if options.Route.Final != "" && !validOutbounds[options.Route.Final] {
-			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final)
-			options.Route.Final = ""
+		if options.Route.Final.Tag != "" && !validOutbounds[options.Route.Final.Tag] {
+			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final.Tag)
+			options.Route.Final = option.OutboundReference{}
 		}
 		if len(options.Route.Rules) > 0 {
 			keptRouteRules := options.Route.Rules[:0]
@@ -650,7 +726,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	// 全协议出站安全清洗：全面防范各协议特定字段冲突与非法参数（如 AnyTLS/Naive 不支持 TFO、
 	// Hysteria2 空密码 obfs、TUIC stream/relay 冲突、WireGuard detour/listen_port 冲突、Snell 缺失版本等），
 	// 无论上层配置或自定义 JSON 如何输入，彻底杜绝内核出站初始化阶段产生致命异常中断服务。
-	sanitizeOutbounds(options.Outbounds)
+	sanitizeOutboundsWithEndpoints(options.Outbounds, options.Endpoints)
 	sanitizeConfigOptions(&options)
 	if platformLog {
 		urltest.SetSniffOverrideEnabled(configHasSniffRule(&options))
