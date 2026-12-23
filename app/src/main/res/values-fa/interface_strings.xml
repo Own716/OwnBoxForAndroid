@@ -1704,4 +1704,15 @@
     <string name="cleanup_delete_message">گره‌های پنهانی که هنوز در دسترس نیستند نیز حذف می‌شوند. این کار قابل بازگشت نیست. ممکن است با به‌روزرسانی اشتراک دوباره اضافه شوند.</string>
     <string name="cleanup_none">هیچ گره‌ای خارج از دسترس نیست</string>
     <string name="cleanup_error">پاک‌سازی کامل نشد. فهرست گره‌ها را بررسی و دوباره تلاش کنید.</string>
+    <string name="rule_set_item_actions">اقدامات بیشتر</string>
+    <string name="rule_set_copy_url">کپی پیوند</string>
+    <string name="rule_set_copy_name">کپی نام</string>
+    <string name="rule_set_copy_source_url">کپی پیوند منبع</string>
+    <string name="rule_set_copied">کپی شد</string>
+    <string name="rule_set_edit_url">ویرایش مجموعه قواعد راه دور</string>
+    <string name="rule_set_edit_url_invalid">لطفاً فقط یک پیوند HTTPS معتبر بدون نام کاربری و گذرواژه وارد کنید.</string>
+    <string name="rule_set_url_exists">این نشانی مجموعه قواعد از قبل وجود دارد</string>
+    <string name="rule_set_edit_sync_other_rules">%1$d قانون مسیریابی دیگر که از این مجموعه قواعد استفاده می‌کنند نیز به‌روز شوند</string>
+    <string name="rule_set_updated">مجموعه قواعد به‌روز شد</string>
+    <string name="rule_set_delete_url_confirm_detail">حذف مجموعه قواعد سفارشی «%1$s»؟\n\n%2$s</string>
 </resources>

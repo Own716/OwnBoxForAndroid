@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.route
 
 import android.content.Context
-import android.net.Uri
 import io.nekohasekai.sagernet.R
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayInputStream
@@ -221,21 +220,73 @@ object RuleSets {
         val e = entry.trim()
         if (isUrl(e)) {
             val cleaned = cleanUrl(e)
-            return UrlText.fileName(cleaned).ifEmpty { Uri.parse(cleaned).lastPathSegment ?: cleaned }
+            return UrlText.fileName(cleaned).ifEmpty {
+                UrlText.parse(cleaned)?.path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+                    ?: cleaned
+            }
         }
         return e
     }
 
-    /** Where a rule-set comes from: "owner/repo" for GitHub files, else the host. */
+    /** Where a rule-set comes from: "owner/repo" for GitHub/jsDelivr gh files, else the host. */
     fun source(url: String): String {
         val cleaned = cleanUrl(url)
-        val uri = Uri.parse(cleaned)
-        val host = uri.host ?: return cleaned
-        if (host.equals("raw.githubusercontent.com", true) || host.equals("github.com", true)) {
-            val segments = uri.pathSegments
-            if (segments.size >= 2) return segments[0] + "/" + segments[1]
+        val parts = UrlText.parse(cleaned) ?: return cleaned
+        val host = parts.host
+        if (host.isEmpty()) return cleaned
+        val segments = parts.path.split('/').filter { it.isNotEmpty() }.map { UrlText.percentDecode(it) }
+        if ((host == "raw.githubusercontent.com" || host == "github.com") && segments.size >= 2) {
+            return "${segments[0]}/${segments[1]}"
+        }
+        if (host.endsWith(".jsdelivr.net") && segments.firstOrNull()?.equals("gh", ignoreCase = true) == true && segments.size >= 3) {
+            return "${segments[1]}/${segments[2].substringBefore('@')}"
         }
         return host
+    }
+
+    /** Parses and validates a single HTTPS remote rule-set link without embedded credentials. */
+    fun parseSingleRemoteLink(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || '\n' in trimmed || '\r' in trimmed) return null
+        if (entries(trimmed).size != 1) return null
+        return trimmed.takeIf { isRemoteLink(it) }
+    }
+
+    /** Returns whether [target] is present as an exact rule-set entry in [rulesetText]. */
+    fun containsEntry(rulesetText: String, target: String): Boolean {
+        val needle = target.trim()
+        return needle.isNotEmpty() && needle in entries(rulesetText)
+    }
+
+    /** Replaces exact trimmed [oldEntry] with trimmed [newEntry] in place, preserving order and deduplicating. */
+    fun replaceEntry(items: List<String>, oldEntry: String, newEntry: String): List<String> {
+        val oldTrimmed = oldEntry.trim()
+        val newTrimmed = newEntry.trim()
+        val result = LinkedHashSet<String>(items.size)
+        for (item in items) {
+            val trimmed = item.trim()
+            if (trimmed.isEmpty()) continue
+            result.add(if (trimmed == oldTrimmed) newTrimmed else trimmed)
+        }
+        return result.toList()
+    }
+
+    /** Replaces [oldEntry] with [newEntry] inside a serialized rule-set text, or returns null if absent. */
+    fun replaceInRulesetText(rulesetText: String, oldEntry: String, newEntry: String): String? {
+        val oldTrimmed = oldEntry.trim()
+        if (oldTrimmed.isEmpty()) return null
+        val current = entries(rulesetText)
+        if (oldTrimmed !in current) return null
+        return replaceEntry(current, oldTrimmed, newEntry).joinToString("\n")
+    }
+
+    /** Compact display label for collapsed previews: short name plus source for remote URLs. */
+    fun previewLabel(entry: String): String {
+        val e = entry.trim()
+        if (!isUrl(e)) return e
+        val name = shortName(e)
+        val src = source(e)
+        return if (src.isEmpty() || src.equals(name, ignoreCase = true)) name else "$name · $src"
     }
 
     /** Rewrites raw.githubusercontent.com URLs through the chosen jsDelivr mirror. */

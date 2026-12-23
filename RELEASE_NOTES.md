@@ -1,8 +1,8 @@
-# OwnBox for Android v26.12.12.41-preview
+# OwnBox for Android v26.12.12.42-preview
 
-## 升级官方 sing-box 内核至 v1.15.0-beta.5
+## 自定义远程规则集显示完整地址并支持编辑与复制
 
-- 升级官方 `sing-box` 内核至 `v1.15.0-beta.5`（同步带入 `sing-wireguard` 迁移、WireGuard Android TUN 防回环与 UDP 性能改进，以及 TUN、VLESS Vision、QUIC/HTTP3、FakeIP 和 DNS 缓存等多项修复）。
-- 适配 `v1.15.0-beta.5` 参数化出站引用（Tag Options / `OutboundReference`）：`selector`、`urltest`、`loadbalance`、`autoselect`（含 `tiers`）、VLESS XHTTP、配置清洗（含 WireGuard peer-0 别名规范化）、`uTLS` 指纹隔离、路由追踪、远程规则集与拓扑日志均已兼容对象形式引用（支持多 Peer WireGuard 出口按标签选择）；并补齐 `sniff_override` 对 `References()`、`IPOnly()` 与 `ParameterizedOutbound`/`FlowOutbound` 的透传处理。
-- 适配 WireGuard `peers[].allowed_ips` 废弃：默认生成的单 Peer WireGuard 端点不再输出已废弃的 `allowed_ips` 字段，避免触发 sing-box 1.15 废弃警告（仍兼容解析旧配置）。
-
+- 规则集选择器中的「我的 / 已导入」与「已选择」标签页直接显示自定义远程规则集的完整 URL 地址，便于区分同名但不同来源或路径的规则集；规则编辑页中的规则集摘要同步展示名称与完整链接。
+- 自定义路由列表折叠状态下以 `文件名 · 来源仓库/域名` 区分同名自定义规则集，并在单条远程规则集卡片上正常显示「展开全部」，展开后及详情弹窗中可查看并选中复制完整地址；修复含逗号查询参数的远程规则集地址被错误拆分的问题。
+- 规则集条目新增右侧「更多操作」按钮，并统一长按与点击入口至底部操作面板：可查看完整地址/路径与缓存状态（支持选中复制），自定义远程规则集支持一键「复制链接」「编辑远程规则集」与「移除」（移除确认弹窗同步展示完整地址）；本地与内置规则集也支持便捷复制名称或源链接。
+- 编辑远程规则集支持预填原链接、剪贴板粘贴、单条 HTTPS 校验与重复检查，保存时保留原有排序，并可勾选同步更新其他引用同一规则集的路由规则。

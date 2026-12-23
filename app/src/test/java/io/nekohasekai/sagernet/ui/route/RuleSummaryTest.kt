@@ -43,4 +43,18 @@ class RuleSummaryTest {
         assertTrue(summary.entries.contains(RuleSummary.Entry(R.string.rl_raw, "extra = 42")))
         assertEquals("{bad", RuleSummary(RuleEntity(config = "{bad")).entries.single().value)
     }
+
+    @Test fun singleCustomUrlMarksAbbreviatedPreviewAndPreservesQueryCommas() {
+        val url = "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/ip/telegram.srs?list=a,b"
+        val summary = RuleSummary(RuleEntity(ruleset = url))
+        assertEquals(1, summary.entries.size)
+        assertEquals(url, summary.entries.single().value)
+        assertEquals(0, summary.remaining)
+        assertFalse(summary.useDialog)
+        assertTrue(summary.hasAbbreviatedPreview)
+
+        val builtin = RuleSummary(RuleEntity(ruleset = "geoip-cn"))
+        assertEquals(listOf("geoip-cn"), builtin.entries.map { it.value })
+        assertFalse(builtin.hasAbbreviatedPreview)
+    }
 }

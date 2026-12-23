@@ -689,7 +689,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 profileType.text = if (expanded) summary.expandedText(root.context, titleColor)
                     else summary.previewText(root.context)
                 val remaining = summary.remaining
-                val visible = expanded || summary.useDialog || remaining > 0
+                val visible = expanded || summary.useDialog || remaining > 0 || summary.hasAbbreviatedPreview
                 disclosure.isVisible = visible
                 val action = when {
                     summary.useDialog -> R.string.rl_details
@@ -715,8 +715,14 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     profileType.doOnLayout {
                         if (summary === bound && rule.id !in expandedIds) {
                             val layout = profileType.layout ?: return@doOnLayout
-                            disclosure.isVisible = (0 until layout.lineCount).any { i -> layout.getEllipsisCount(i) > 0 } ||
-                                summary.preview.any { row -> row.label == R.string.rr_rule_set && RuleSets.isUrl(row.value) }
+                            val truncated = (0 until layout.lineCount).any { i -> layout.getEllipsisCount(i) > 0 }
+                            if (truncated) {
+                                disclosure.post {
+                                    if (summary === bound && rule.id !in expandedIds) {
+                                        disclosure.isVisible = true
+                                    }
+                                }
+                            }
                         }
                     }
                 }

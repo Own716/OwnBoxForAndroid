@@ -1712,4 +1712,15 @@
     <string name="cleanup_delete_message">숨겨진 노드 중 사용할 수 없는 노드도 삭제합니다. 이 작업은 취소할 수 없습니다. 구독을 업데이트하면 다시 추가될 수 있습니다.</string>
     <string name="cleanup_none">사용할 수 없는 노드가 없습니다</string>
     <string name="cleanup_error">정리를 완료하지 못했습니다. 노드 목록을 확인한 후 다시 시도하세요.</string>
+    <string name="rule_set_item_actions">추가 작업</string>
+    <string name="rule_set_copy_url">URL 복사</string>
+    <string name="rule_set_copy_name">이름 복사</string>
+    <string name="rule_set_copy_source_url">원본 URL 복사</string>
+    <string name="rule_set_copied">복사됨</string>
+    <string name="rule_set_edit_url">원격 규칙 세트 편집</string>
+    <string name="rule_set_edit_url_invalid">사용자 이름과 비밀번호가 없는 유효한 HTTPS 링크 하나를 입력하세요.</string>
+    <string name="rule_set_url_exists">이 규칙 세트 URL은 이미 존재합니다</string>
+    <string name="rule_set_edit_sync_other_rules">이 규칙 세트를 사용하는 다른 라우팅 규칙 %1$d개도 함께 업데이트</string>
+    <string name="rule_set_updated">규칙 세트가 업데이트되었습니다</string>
+    <string name="rule_set_delete_url_confirm_detail">사용자 정의 규칙 세트 \"%1$s\"을(를) 제거하시겠습니까?\n\n%2$s</string>
 </resources>

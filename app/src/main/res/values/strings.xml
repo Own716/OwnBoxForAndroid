@@ -2427,4 +2427,15 @@
     <string name="clear_remote_rules_failed">Remote rule cleanup was incomplete. Try again later.</string>
     <string name="rule_set_unavailable">Rule set %1$s is unavailable. Some routes may not match. Retry the update in Custom routing.</string>
     <string name="route_rule_sets_none">No enabled rules use remote rule-sets.</string>
+    <string name="rule_set_item_actions">More actions</string>
+    <string name="rule_set_copy_url">Copy URL</string>
+    <string name="rule_set_copy_name">Copy name</string>
+    <string name="rule_set_copy_source_url">Copy source URL</string>
+    <string name="rule_set_copied">Copied</string>
+    <string name="rule_set_edit_url">Edit remote rule-set</string>
+    <string name="rule_set_edit_url_invalid">Please enter a single valid HTTPS URL without username or password.</string>
+    <string name="rule_set_url_exists">This rule-set URL already exists</string>
+    <string name="rule_set_edit_sync_other_rules">Also update %1$d other routing rule(s) using this rule-set</string>
+    <string name="rule_set_updated">Rule-set updated</string>
+    <string name="rule_set_delete_url_confirm_detail">Remove custom rule-set \"%1$s\"?\n\n%2$s</string>
 </resources>

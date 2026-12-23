@@ -159,4 +159,54 @@ class RuleSetLocalAndCacheTest {
             assertEquals("Mismatch for catalog entry $name", expectedIp, RuleSets.isIpEntry(name, url))
         }
     }
+
+    @Test
+    fun sourceAndPreviewLabelDifferentiateCustomRuleSets() {
+        val raw = "https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/ip/telegram.srs"
+        val blob = "https://github.com/SagerNet/sing-geosite/blob/rule-set/geosite-reddit.srs"
+        val mirror = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geoip/telegram.srs"
+        val custom = "https://rules.example.com/custom/telegram.srs"
+
+        assertEquals("Jamfly/skk-singbox-ruleset", RuleSets.source(raw))
+        assertEquals("SagerNet/sing-geosite", RuleSets.source(blob))
+        assertEquals("MetaCubeX/meta-rules-dat", RuleSets.source(mirror))
+        assertEquals("rules.example.com", RuleSets.source(custom))
+
+        assertEquals("telegram.srs · Jamfly/skk-singbox-ruleset", RuleSets.previewLabel(raw))
+        assertEquals("telegram.srs · MetaCubeX/meta-rules-dat", RuleSets.previewLabel(mirror))
+        assertEquals("telegram.srs · rules.example.com", RuleSets.previewLabel(custom))
+        assertEquals("geoip-cn", RuleSets.previewLabel("geoip-cn"))
+        assertEquals("local:my.srs", RuleSets.previewLabel("local:my.srs"))
+    }
+
+    @Test
+    fun parseSingleRemoteLinkAndReplacementHelpersHandleEdgeCases() {
+        val oldUrl = "https://raw.githubusercontent.com/a/b/main/old.srs?list=x,y"
+        val newUrl = "https://cdn.jsdelivr.net/gh/a/b@main/new.srs"
+
+        assertEquals(oldUrl, RuleSets.parseSingleRemoteLink("  $oldUrl  "))
+        assertEquals("rsip:$newUrl", RuleSets.parseSingleRemoteLink("rsip:$newUrl"))
+        assertEquals("rssite:$newUrl", RuleSets.parseSingleRemoteLink("rssite:$newUrl"))
+        assertNull(RuleSets.parseSingleRemoteLink(""))
+        assertNull(RuleSets.parseSingleRemoteLink("   "))
+        assertNull(RuleSets.parseSingleRemoteLink("$oldUrl\n$newUrl"))
+        assertNull(RuleSets.parseSingleRemoteLink("$oldUrl, $newUrl"))
+        assertNull(RuleSets.parseSingleRemoteLink("http://example.com/a.srs"))
+        assertNull(RuleSets.parseSingleRemoteLink("https://user:pass@example.com/a.srs"))
+
+        assertEquals(
+            listOf("geoip-cn", newUrl, "local:mine.srs"),
+            RuleSets.replaceEntry(listOf("geoip-cn", oldUrl, "local:mine.srs"), oldUrl, newUrl),
+        )
+        assertEquals(
+            listOf("geoip-cn", newUrl),
+            RuleSets.replaceEntry(listOf("geoip-cn", oldUrl, newUrl), oldUrl, newUrl),
+        )
+
+        val serialized = "geoip-cn\n$oldUrl\nlocal:mine.srs"
+        assertTrue(RuleSets.containsEntry(serialized, oldUrl))
+        assertFalse(RuleSets.containsEntry(serialized, newUrl))
+        assertEquals("geoip-cn\n$newUrl\nlocal:mine.srs", RuleSets.replaceInRulesetText(serialized, oldUrl, newUrl))
+        assertNull(RuleSets.replaceInRulesetText("geoip-cn\nlocal:mine.srs", oldUrl, newUrl))
+    }
 }

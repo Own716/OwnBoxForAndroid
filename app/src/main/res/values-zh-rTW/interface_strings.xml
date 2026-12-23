@@ -1272,4 +1272,15 @@
     <string name="cleanup_delete_message">已隱藏且仍無法使用的節點也會從本機刪除。此操作無法復原。更新訂閱後，訂閱來源仍提供的節點可能會再次出現。</string>
     <string name="cleanup_none">沒有無法使用的節點</string>
     <string name="cleanup_error">清理未完成，請檢查節點清單後再試一次。</string>
+    <string name="rule_set_item_actions">更多操作</string>
+    <string name="rule_set_copy_url">複製連結</string>
+    <string name="rule_set_copy_name">複製名稱</string>
+    <string name="rule_set_copy_source_url">複製來源連結</string>
+    <string name="rule_set_copied">已複製</string>
+    <string name="rule_set_edit_url">編輯遠端規則集</string>
+    <string name="rule_set_edit_url_invalid">請輸入單條有效的 HTTPS 網址（不含帳號和密碼）。</string>
+    <string name="rule_set_url_exists">該規則集網址已存在</string>
+    <string name="rule_set_edit_sync_other_rules">同時更新其他 %1$d 條引用此規則集的路由規則</string>
+    <string name="rule_set_updated">已更新規則集</string>
+    <string name="rule_set_delete_url_confirm_detail">確定移除自訂規則集“%1$s”？\n\n%2$s</string>
 </resources>

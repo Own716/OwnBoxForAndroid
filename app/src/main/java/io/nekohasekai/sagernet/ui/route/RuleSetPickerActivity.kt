@@ -2,18 +2,25 @@ package io.nekohasekai.sagernet.ui.route
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.InputType
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,17 +30,24 @@ import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.widget.SmoothFastScrollRecyclerView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutRuleSetItemBinding
 import io.nekohasekai.sagernet.databinding.LayoutRuleSetPickerBinding
 import io.nekohasekai.sagernet.ktx.crossFadeFrom
 import io.nekohasekai.sagernet.ktx.dp2px
+import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -52,6 +66,7 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     companion object {
         const val EXTRA_RULE_SETS = "ruleSets"
+        const val EXTRA_EDITING_RULE_ID = "editingRuleId"
         private const val STATE_SELECTED = "selected"
         private const val STATE_TAB = "currentTab"
 
@@ -60,9 +75,13 @@ class RuleSetPickerActivity : ThemedActivity() {
         const val TAB_SELECTED = 2
     }
 
-    class Contract : ActivityResultContract<List<String>, List<String>?>() {
-        override fun createIntent(context: Context, input: List<String>) =
-            Intent(context, RuleSetPickerActivity::class.java).putStringArrayListExtra(EXTRA_RULE_SETS, ArrayList(input))
+    data class Request(val selected: List<String>, val editingRuleId: Long = 0L)
+
+    class Contract : ActivityResultContract<Request, List<String>?>() {
+        override fun createIntent(context: Context, input: Request) =
+            Intent(context, RuleSetPickerActivity::class.java)
+                .putStringArrayListExtra(EXTRA_RULE_SETS, ArrayList(input.selected))
+                .putExtra(EXTRA_EDITING_RULE_ID, input.editingRuleId)
 
         override fun parseResult(resultCode: Int, intent: Intent?): List<String>? =
             if (resultCode == RESULT_OK) intent?.getStringArrayListExtra(EXTRA_RULE_SETS) else null
@@ -74,6 +93,7 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     private lateinit var binding: LayoutRuleSetPickerBinding
     private val selected = LinkedHashSet<String>()
+    private var editingRuleId = 0L
     private lateinit var catalog: RuleSetCatalog
     private var searchJob: Job? = null
     private val cacheDirSrs by lazy { File(getExternalFilesDir(null) ?: filesDir, "srs") }
@@ -131,6 +151,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             setHomeAsUpIndicator(R.drawable.baseline_arrow_back_24)
         }
 
+        editingRuleId = intent.getLongExtra(EXTRA_EDITING_RULE_ID, 0L)
         val initial = savedInstanceState?.getStringArrayList(STATE_SELECTED)
             ?: intent.getStringArrayListExtra(EXTRA_RULE_SETS).orEmpty()
         initial.map { it.trim() }.filterTo(selected) { it.isNotEmpty() }
@@ -292,12 +313,18 @@ class RuleSetPickerActivity : ThemedActivity() {
         return Row(entry, source, if (db) Kind.CUSTOM_DB else Kind.LOCAL, RuleSetCatalog.findLocalRuleSetFile(entry, this))
     }
 
-    private fun isEntrySelected(entry: String, selected: Set<String> = this.selected): Boolean =
-        entry in selected || entry.replaceFirst('-', ':') in selected
+    private fun isEntrySelected(entry: String, selected: Set<String> = this.selected): Boolean {
+        if (entry in selected) return true
+        if (RuleSets.isUrl(entry) || entry.startsWith("local:")) return false
+        return entry.replaceFirst('-', ':') in selected
+    }
 
     private fun toggleSelection(entry: String) {
-        val colonVariant = entry.replaceFirst('-', ':')
-        val removed = selected.remove(entry) or selected.remove(colonVariant)
+        val removed = if (RuleSets.isUrl(entry) || entry.startsWith("local:")) {
+            selected.remove(entry)
+        } else {
+            selected.remove(entry) or selected.remove(entry.replaceFirst('-', ':'))
+        }
         if (!removed) {
             selected.add(entry)
         }
@@ -361,6 +388,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             isSingleLine = false
             minLines = 2
             maxLines = 8
+            addTextChangedListener { layout.error = null }
         }
         layout.addView(input)
         val container = FrameLayout(this).apply {
@@ -376,8 +404,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            val text = io.nekohasekai.sagernet.SagerNet.clipboard.primaryClip
-                ?.getItemAt(0)?.text?.toString().orEmpty().trim()
+            val text = SagerNet.getClipboardText().trim()
             if (text.isNotEmpty()) {
                 input.setText(text)
                 input.setSelection(text.length)
@@ -448,6 +475,415 @@ class RuleSetPickerActivity : ThemedActivity() {
             .show()
     }
 
+    private fun copyToClipboard(text: String) {
+        if (SagerNet.trySetPrimaryClip(text)) {
+            Toast.makeText(this, R.string.rule_set_copied, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, R.string.error_title, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun resolveCacheSize(entry: String): Long? {
+        val url = catalog.urlOf(entry) ?: RuleSets.cleanUrl(entry)
+        val tag = RuleSets.tagFor(entry)
+        val file = File(libcore.Libcore.remoteRulePath(tag, url))
+        return if (file.isFile) file.takeIf { it.lastModified() > 0 }?.length()
+        else RuleSets.findCachedSrsFile(cacheDirSrs, entry)?.length()
+    }
+
+    private fun showRowActions(row: Row) {
+        val sheet = BottomSheetDialog(this)
+        val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
+        val textSecondary = getColorAttr(android.R.attr.textColorSecondary)
+        val dangerColor = ContextCompat.getColor(this, R.color.color_route_block)
+        val surface = ContextCompat.getColor(this, R.color.md3_surface)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val topRadius = dp2px(24).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ContextCompat.getColor(this@RuleSetPickerActivity, R.color.md3_background))
+                cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp2px(16), dp2px(10), dp2px(16), dp2px(22))
+        }
+        sheet.setOnShowListener {
+            sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            view.updatePadding(bottom = navBars.bottom + dp2px(22))
+            insets
+        }
+
+        // Subtle drag handle
+        root.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp2px(2).toFloat()
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(textSecondary, 90))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp2px(32), dp2px(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp2px(12)
+            }
+        })
+
+        val displayTitle = when {
+            row.kind == Kind.URL -> RuleSets.shortName(row.entry)
+            row.entry.startsWith("local:") -> row.entry.removePrefix("local:")
+            else -> row.entry
+        }
+        root.addView(TextView(this).apply {
+            text = displayTitle
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textPrimary)
+            setPadding(dp2px(4), 0, dp2px(4), dp2px(10))
+        })
+
+        // Detail card with selectable full URL / path and cache status
+        val detailCard = MaterialCardView(this).apply {
+            radius = dp2px(16).toFloat()
+            cardElevation = 0f
+            strokeWidth = 0
+            setCardBackgroundColor(surface)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp2px(12) }
+        }
+        val detailCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
+        }
+        val primaryDetail = when (row.kind) {
+            Kind.URL -> row.entry
+            Kind.LOCAL, Kind.CUSTOM_DB -> row.file?.absolutePath ?: row.entry
+            Kind.KNOWN -> catalog.urlOf(row.entry) ?: row.entry
+            Kind.UNKNOWN -> row.entry
+        }
+        detailCol.addView(TextView(this).apply {
+            text = primaryDetail
+            textSize = 13f
+            setTextColor(textPrimary)
+            setTextIsSelectable(true)
+            setLineSpacing(dp2px(2).toFloat(), 1f)
+        })
+        val statusTextView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(textSecondary)
+            setPadding(0, dp2px(6), 0, 0)
+            text = when (row.kind) {
+                Kind.KNOWN -> row.source
+                Kind.URL -> getString(R.string.rule_set_url_source, row.source)
+                Kind.LOCAL -> {
+                    val f = row.file
+                    if (f != null && f.isFile) {
+                        getString(R.string.rule_set_local_source) + " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, f.length())
+                    } else getString(R.string.rule_set_local_source)
+                }
+                Kind.CUSTOM_DB -> {
+                    val f = row.file
+                    if (f != null && f.isFile) {
+                        getString(R.string.rule_set_custom_db_source) + " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, f.length())
+                    } else getString(R.string.rule_set_custom_db_source)
+                }
+                Kind.UNKNOWN -> getString(R.string.rule_set_unknown)
+            }
+        }
+        detailCol.addView(statusTextView)
+        detailCard.addView(detailCol)
+        root.addView(detailCard)
+
+        var cacheJob: Job? = null
+        if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
+            val baseStatus = statusTextView.text.toString()
+            cacheJob = lifecycleScope.launch {
+                val size = withContext(Dispatchers.IO) { resolveCacheSize(row.entry) }
+                if (!sheet.isShowing) return@launch
+                if (size != null) {
+                    val label = " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, size)
+                    statusTextView.text = "$baseStatus ${getString(R.string.msg_cached, label)}"
+                } else if (row.kind == Kind.URL) {
+                    statusTextView.text = "$baseStatus ${getString(R.string.msg_uncached)}"
+                }
+            }
+        }
+        sheet.setOnDismissListener { cacheJob?.cancel() }
+
+        // Action list card
+        val actionsCard = MaterialCardView(this).apply {
+            radius = dp2px(16).toFloat()
+            cardElevation = 0f
+            strokeWidth = 0
+            setCardBackgroundColor(surface)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val actionsCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun addAction(iconRes: Int, labelRes: Int, tint: Int = textPrimary, onClick: () -> Unit) {
+            if (actionsCol.childCount > 0) {
+                actionsCol.addView(View(this).apply {
+                    setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(textSecondary, 32))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
+                        marginStart = dp2px(52)
+                    }
+                })
+            }
+            val rowView = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp2px(52)
+                setPadding(dp2px(16), dp2px(12), dp2px(16), dp2px(12))
+                val outValue = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+                setBackgroundResource(outValue.resourceId)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    sheet.dismiss()
+                    onClick()
+                }
+            }
+            rowView.addView(AppCompatImageView(this).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(tint)
+                layoutParams = LinearLayout.LayoutParams(dp2px(22), dp2px(22)).apply {
+                    marginEnd = dp2px(14)
+                }
+            })
+            rowView.addView(TextView(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(tint)
+            })
+            actionsCol.addView(rowView)
+        }
+
+        when (row.kind) {
+            Kind.URL -> {
+                addAction(R.drawable.ic_content_copy, R.string.rule_set_copy_url) {
+                    copyToClipboard(row.entry)
+                }
+                addAction(R.drawable.solar_pen_new_square_linear, R.string.rule_set_edit_url) {
+                    editUrl(row)
+                }
+                addAction(R.drawable.ic_baseline_delete_24, R.string.delete, dangerColor) {
+                    confirmDeleteUrl(row)
+                }
+            }
+            Kind.LOCAL, Kind.CUSTOM_DB -> {
+                addAction(R.drawable.ic_content_copy, R.string.rule_set_copy_name) {
+                    copyToClipboard(row.entry.removePrefix("local:"))
+                }
+                val targetFile = row.file
+                if (targetFile != null && targetFile.isFile) {
+                    addAction(R.drawable.ic_baseline_delete_24, R.string.delete, dangerColor) {
+                        confirmDeleteLocal(row, targetFile)
+                    }
+                }
+            }
+            Kind.KNOWN -> {
+                addAction(R.drawable.ic_content_copy, R.string.rule_set_copy_name) {
+                    copyToClipboard(row.entry)
+                }
+                val sourceUrl = catalog.urlOf(row.entry)
+                if (!sourceUrl.isNullOrBlank()) {
+                    addAction(R.drawable.ic_baseline_link_24, R.string.rule_set_copy_source_url) {
+                        copyToClipboard(sourceUrl)
+                    }
+                }
+            }
+            Kind.UNKNOWN -> {
+                addAction(R.drawable.ic_content_copy, R.string.rule_set_copy_name) {
+                    copyToClipboard(row.entry)
+                }
+                if (row.entry in selected) {
+                    addAction(R.drawable.ic_baseline_delete_24, R.string.delete, dangerColor) {
+                        selected.remove(row.entry)
+                        updateSubtitle()
+                        rebuild()
+                        Toast.makeText(this, getString(R.string.rule_set_deleted, row.entry), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
+        actionsCard.addView(actionsCol)
+        root.addView(actionsCard)
+        sheet.setContentView(root)
+        sheet.show()
+    }
+
+    private fun editUrl(row: Row) {
+        val oldUrl = row.entry
+        lifecycleScope.launch {
+            val otherCount = withContext(Dispatchers.IO) {
+                SagerDatabase.rulesDao.allRules().count {
+                    it.id != editingRuleId && RuleSets.containsEntry(it.ruleset, oldUrl)
+                }
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            val layout = TextInputLayout(this@RuleSetPickerActivity).apply {
+                hint = getString(R.string.rule_set_add_url_hint)
+                endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
+            }
+            val input = TextInputEditText(layout.context).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                isSingleLine = false
+                minLines = 2
+                maxLines = 6
+                setText(oldUrl)
+                setSelection(oldUrl.length)
+                addTextChangedListener { layout.error = null }
+            }
+            layout.addView(input)
+
+            val container = LinearLayout(this@RuleSetPickerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp2px(20), dp2px(16), dp2px(20), 0)
+                addView(layout)
+            }
+            val syncCheckBox = if (otherCount > 0) {
+                MaterialCheckBox(this@RuleSetPickerActivity).apply {
+                    isChecked = true
+                    text = getString(R.string.rule_set_edit_sync_other_rules, otherCount)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp2px(12) }
+                }.also { container.addView(it) }
+            } else {
+                null
+            }
+
+            val dialog = MaterialAlertDialogBuilder(this@RuleSetPickerActivity)
+                .setTitle(R.string.rule_set_edit_url)
+                .setView(container)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(R.string.action_paste, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val text = SagerNet.getClipboardText().trim()
+                if (text.isNotEmpty()) {
+                    input.setText(text)
+                    input.setSelection(text.length)
+                    layout.error = null
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newUrl = RuleSets.parseSingleRemoteLink(input.text?.toString().orEmpty())
+                if (newUrl == null) {
+                    layout.error = getString(R.string.rule_set_edit_url_invalid)
+                    return@setOnClickListener
+                }
+                if (newUrl == oldUrl) {
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                if (newUrl in DataStore.customRuleSets || newUrl in selected) {
+                    layout.error = getString(R.string.rule_set_url_exists)
+                    return@setOnClickListener
+                }
+
+                val syncOther = syncCheckBox?.isChecked == true && otherCount > 0
+                val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                val negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                positive.isEnabled = false
+                negative.isEnabled = false
+
+                lifecycleScope.launch {
+                    try {
+                        val customSet = DataStore.customRuleSets.toMutableSet()
+                        customSet.remove(oldUrl)
+                        customSet.add(newUrl)
+                        DataStore.customRuleSets = customSet
+
+                        if (oldUrl in selected) {
+                            val replaced = RuleSets.replaceEntry(selected.toList(), oldUrl, newUrl)
+                            selected.clear()
+                            selected.addAll(replaced)
+                        }
+
+                        if (syncOther) {
+                            withContext(Dispatchers.IO) {
+                                var changed = false
+                                for (rule in SagerDatabase.rulesDao.allRules()) {
+                                    if (rule.id == editingRuleId) continue
+                                    val updatedRuleset = RuleSets.replaceInRulesetText(rule.ruleset, oldUrl, newUrl) ?: continue
+                                    rule.ruleset = updatedRuleset
+                                    ProfileManager.updateRule(rule)
+                                    changed = true
+                                }
+                                if (changed && DataStore.serviceState.started) {
+                                    runCatching { SagerNet.reloadService() }
+                                }
+                            }
+                        }
+
+                        updateSubtitle()
+                        rebuild()
+                        Toast.makeText(this@RuleSetPickerActivity, R.string.rule_set_updated, Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        positive.isEnabled = true
+                        negative.isEnabled = true
+                        layout.error = e.message ?: getString(R.string.error_title)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmDeleteLocal(row: Row, targetFile: File) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete)
+            .setMessage(getString(R.string.rule_set_delete_confirm))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                targetFile.delete()
+                selected.remove(row.entry)
+                selected.remove(targetFile.name)
+                val set = DataStore.customRuleSets.toMutableSet()
+                set.remove(targetFile.name)
+                set.remove(row.entry)
+                DataStore.customRuleSets = set
+                updateSubtitle()
+                rebuild()
+                Toast.makeText(this, getString(R.string.rule_set_deleted, targetFile.name), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmDeleteUrl(row: Row) {
+        val displayName = RuleSets.shortName(row.entry)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete)
+            .setMessage(getString(R.string.rule_set_delete_url_confirm_detail, displayName, row.entry))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                selected.remove(row.entry)
+                val set = DataStore.customRuleSets.toMutableSet()
+                set.remove(row.entry)
+                DataStore.customRuleSets = set
+                updateSubtitle()
+                rebuild()
+                Toast.makeText(this, getString(R.string.rule_set_deleted, displayName), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private inner class RowAdapter : RecyclerView.Adapter<RowHolder>(), SmoothFastScrollRecyclerView.SectionedAdapter {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RowHolder(LayoutRuleSetItemBinding.inflate(layoutInflater, parent, false))
@@ -489,47 +925,13 @@ class RuleSetPickerActivity : ThemedActivity() {
                 }
             }
 
+            binding.more.setOnClickListener {
+                showRowActions(row)
+            }
+
             binding.root.setOnLongClickListener {
-                val targetFile = row.file
-                if ((row.kind == Kind.LOCAL || row.kind == Kind.CUSTOM_DB) && targetFile != null && targetFile.isFile) {
-                    MaterialAlertDialogBuilder(this@RuleSetPickerActivity)
-                        .setTitle(R.string.delete)
-                        .setMessage(getString(R.string.rule_set_delete_confirm))
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            targetFile.delete()
-                            selected.remove(row.entry)
-                            selected.remove(targetFile.name)
-                            val set = DataStore.customRuleSets.toMutableSet()
-                            set.remove(targetFile.name)
-                            set.remove(row.entry)
-                            DataStore.customRuleSets = set
-                            updateSubtitle()
-                            rebuild()
-                            Toast.makeText(this@RuleSetPickerActivity, getString(R.string.rule_set_deleted, targetFile.name), Toast.LENGTH_SHORT).show()
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                    true
-                } else if (row.kind == Kind.URL) {
-                    val displayName = RuleSets.shortName(row.entry)
-                    MaterialAlertDialogBuilder(this@RuleSetPickerActivity)
-                        .setTitle(R.string.delete)
-                        .setMessage(getString(R.string.rule_set_delete_url_confirm, displayName))
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            selected.remove(row.entry)
-                            val set = DataStore.customRuleSets.toMutableSet()
-                            set.remove(row.entry)
-                            DataStore.customRuleSets = set
-                            updateSubtitle()
-                            rebuild()
-                            Toast.makeText(this@RuleSetPickerActivity, getString(R.string.rule_set_deleted, displayName), Toast.LENGTH_SHORT).show()
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                    true
-                } else {
-                    false
-                }
+                showRowActions(row)
+                true
             }
         }
 
@@ -540,6 +942,19 @@ class RuleSetPickerActivity : ThemedActivity() {
                 row.entry.startsWith("local:") -> row.entry.removePrefix("local:")
                 else -> row.entry
             }
+
+            val isUrl = row.kind == Kind.URL
+            binding.url.isVisible = isUrl
+            binding.url.text = if (isUrl) row.entry else ""
+
+            val showMore = row.kind != Kind.KNOWN
+            binding.more.isVisible = showMore
+            binding.root.setPaddingRelative(
+                binding.root.paddingStart,
+                binding.root.paddingTop,
+                dp2px(if (showMore) 8 else 16),
+                binding.root.paddingBottom,
+            )
 
             cancelLookup()
             val source = when (row.kind) {
@@ -552,13 +967,7 @@ class RuleSetPickerActivity : ThemedActivity() {
             binding.source.text = source
             if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
                 lookup = lifecycleScope.launch {
-                    val size = withContext(Dispatchers.IO) {
-                        val url = catalog.urlOf(row.entry) ?: RuleSets.cleanUrl(row.entry)
-                        val tag = RuleSets.tagFor(row.entry)
-                        val file = File(libcore.Libcore.remoteRulePath(tag, url))
-                        if (file.isFile) file.takeIf { it.lastModified() > 0 }?.length()
-                        else RuleSets.findCachedSrsFile(cacheDirSrs, row.entry)?.length()
-                    }
+                    val size = withContext(Dispatchers.IO) { resolveCacheSize(row.entry) }
                     if (size != null) {
                         val label = " · " + android.text.format.Formatter.formatFileSize(this@RuleSetPickerActivity, size)
                         binding.source.text = source + " " + getString(R.string.msg_cached, label)

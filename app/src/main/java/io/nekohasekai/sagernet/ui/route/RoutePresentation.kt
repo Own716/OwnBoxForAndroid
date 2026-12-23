@@ -97,7 +97,7 @@ private fun RuleSummary.Entry.displayValue(preview: Boolean): String = when (lab
         val name = PackageCache.loadLabel(value)
         if (name == value) name else "$name · $value"
     }
-    R.string.rr_rule_set -> if (preview) RuleSets.shortName(value) else value
+    R.string.rr_rule_set -> if (preview) RuleSets.previewLabel(value) else value
     else -> value
 }
 
@@ -144,6 +144,7 @@ internal fun RuleSummary.showDetails(context: Context, title: CharSequence) {
                 (holder.itemView as TextView).apply {
                     setPadding(0, dp2px(if (heading) 14 else 6), 0, dp2px(6))
                     setTypeface(null, if (heading) Typeface.BOLD else Typeface.NORMAL)
+                    setTextIsSelectable(!heading)
                     text = row.displayValue(false)
                 }
             }

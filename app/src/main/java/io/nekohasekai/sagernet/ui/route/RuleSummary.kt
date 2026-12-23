@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui.route
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import io.nekohasekai.sagernet.route.RuleSets
 import moe.matsuri.nb4a.utils.listByLineOrComma
 
 /** A read-only presentation of the original fields. Never serialized back to the rule. */
@@ -45,7 +46,9 @@ internal class RuleSummary(rule: RuleEntity) {
             val set = value.startsWith("geoip:") || value.startsWith("geoip-")
             addField(if (set) R.string.rr_rule_set else R.string.rr_ip_cidr, value)
         }
-        legacy(R.string.rr_rule_set, rule.ruleset)
+        if (rule.ruleset.isNotBlank()) {
+            RuleSets.entries(rule.ruleset).forEach { addField(R.string.rr_rule_set, it) }
+        }
         rule.packages.forEach { addField(R.string.apps, it) }
         legacy(R.string.rr_source_ip_cidr, rule.source)
         legacy(R.string.rl_port, rule.port)
@@ -56,6 +59,7 @@ internal class RuleSummary(rule: RuleEntity) {
     val useDialog = entries.size > 50 || entries.sumOf { it.value.length } > 2400 ||
         entries.any { it.value.length > 320 || '\n' in it.value }
     val preview = entries.take(3)
+    val hasAbbreviatedPreview = preview.any { it.label == R.string.rr_rule_set && RuleSets.isUrl(it.value) }
     val remaining = entries.size - preview.size
     val remainingLabel = if (entries.asSequence().drop(3).all {
             it.label == R.string.rr_domain || it.label == R.string.rr_domain_suffix

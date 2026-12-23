@@ -1712,4 +1712,15 @@
     <string name="cleanup_delete_message">非表示で現在も利用できないノードも削除されます。この操作は元に戻せません。サブスクリプションの更新で再度追加される場合があります。</string>
     <string name="cleanup_none">利用できないノードはありません</string>
     <string name="cleanup_error">処理が完了しませんでした。ノード一覧を確認して再試行してください。</string>
+    <string name="rule_set_item_actions">その他の操作</string>
+    <string name="rule_set_copy_url">URL をコピー</string>
+    <string name="rule_set_copy_name">名前をコピー</string>
+    <string name="rule_set_copy_source_url">元の URL をコピー</string>
+    <string name="rule_set_copied">コピーしました</string>
+    <string name="rule_set_edit_url">リモートルールセットを編集</string>
+    <string name="rule_set_edit_url_invalid">ユーザー名とパスワードを含まない有効な HTTPS リンクを 1 件入力してください。</string>
+    <string name="rule_set_url_exists">このルールセット URL は既に存在します</string>
+    <string name="rule_set_edit_sync_other_rules">このルールセットを使用している他の %1$d 件のルーティングルールも更新する</string>
+    <string name="rule_set_updated">ルールセットを更新しました</string>
+    <string name="rule_set_delete_url_confirm_detail">カスタムルールセット「%1$s」を削除しますか？\n\n%2$s</string>
 </resources>

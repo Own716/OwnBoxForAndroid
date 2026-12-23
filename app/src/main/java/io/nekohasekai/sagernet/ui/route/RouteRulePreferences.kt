@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.ui.route
 
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import androidx.core.text.bold
 import androidx.preference.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
@@ -59,7 +61,9 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         }
         pref(Key.ROUTE_RULESET).setOnPreferenceClickListener {
             val currentList = RuleSets.entries(DataStore.routeRuleset)
-            (fragment.activity as? RouteSettingsActivity)?.selectRuleSets?.launch(currentList)
+            (fragment.activity as? RouteSettingsActivity)?.selectRuleSets?.launch(
+                RuleSetPickerActivity.Request(currentList, DataStore.editingId)
+            )
             true
         }
         pref("rr_network_type").setOnPreferenceClickListener {
@@ -100,12 +104,28 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
     }
 
     private fun updateRuleSetSummary() {
-        val items = RuleSets.entries(DataStore.routeRuleset).map { RuleSets.shortName(it) }
-        pref(Key.ROUTE_RULESET).summary = if (items.isEmpty()) {
+        val entries = RuleSets.entries(DataStore.routeRuleset)
+        pref(Key.ROUTE_RULESET).summary = if (entries.isEmpty()) {
             context.getString(androidx.preference.R.string.not_set)
         } else {
-            val shown = items.take(3).joinToString("\n")
-            if (items.size > 3) "$shown\n…" else shown
+            val shown = entries.take(3)
+            if (shown.any { RuleSets.isUrl(it) }) {
+                SpannableStringBuilder().apply {
+                    shown.forEachIndexed { index, entry ->
+                        if (index > 0) append("\n\n")
+                        if (RuleSets.isUrl(entry)) {
+                            bold { append(RuleSets.shortName(entry)) }
+                            append("\n").append(entry)
+                        } else {
+                            append(RuleSets.shortName(entry))
+                        }
+                    }
+                    if (entries.size > 3) append("\n…")
+                }
+            } else {
+                val text = shown.joinToString("\n") { RuleSets.shortName(it) }
+                if (entries.size > 3) "$text\n…" else text
+            }
         }
     }
 
