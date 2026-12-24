@@ -12,6 +12,40 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun matchesAppSearchQuery(
+    name: CharSequence,
+    packageName: String,
+    uid: Int,
+    constraint: CharSequence?,
+): Boolean {
+    val query = constraint?.toString()?.trim().orEmpty()
+    if (query.isEmpty()) return true
+    return name.contains(query, ignoreCase = true) ||
+        packageName.contains(query, ignoreCase = true) ||
+        uid.toString().contains(query)
+}
+
+internal fun mergeSelectedPackageNames(
+    selectedVisiblePackages: Iterable<String>,
+    unlistedPackages: Iterable<String>,
+    excludePackage: String? = null,
+): String {
+    val merged = LinkedHashSet<String>()
+    for (pkg in selectedVisiblePackages) {
+        val trimmed = pkg.trim()
+        if (trimmed.isNotEmpty() && trimmed != excludePackage) {
+            merged.add(trimmed)
+        }
+    }
+    for (pkg in unlistedPackages) {
+        val trimmed = pkg.trim()
+        if (trimmed.isNotEmpty() && trimmed != excludePackage) {
+            merged.add(trimmed)
+        }
+    }
+    return merged.joinToString("\n")
+}
+
 internal class ProxiedApp(
     private val pm: PackageManager,
     private val appInfo: ApplicationInfo,

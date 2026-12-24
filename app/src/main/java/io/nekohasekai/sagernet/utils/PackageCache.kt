@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -19,12 +20,46 @@ import moe.matsuri.nb4a.plugin.Plugins
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal fun shouldIncludeSelectablePackage(
+    packageName: String?,
+    hasApplicationInfo: Boolean,
+    isApex: Boolean,
+    isResourceOverlay: Boolean,
+): Boolean {
+    if (packageName.isNullOrBlank() || !hasApplicationInfo) return false
+    if (isApex || isResourceOverlay) return false
+    return true
+}
+
+internal fun hasInternetPermissionOrSystem(
+    packageName: String,
+    requestedPermissions: Array<String>?,
+    permissionsLoaded: Boolean,
+): Boolean {
+    if (!permissionsLoaded) return true
+    return packageName == "android" || requestedPermissions?.contains(Manifest.permission.INTERNET) == true
+}
+
 object PackageCache {
 
-    lateinit var installedPackages: Map<String, PackageInfo>
-    lateinit var installedPluginPackages: Map<String, PackageInfo>
-    lateinit var installedApps: Map<String, ApplicationInfo>
-    lateinit var packageMap: Map<String, Int>
+    @Volatile
+    var allInstalledPackages: Map<String, PackageInfo> = emptyMap()
+
+    @Volatile
+    var installedPackages: Map<String, PackageInfo> = emptyMap()
+
+    @Volatile
+    var installedPluginPackages: Map<String, PackageInfo> = emptyMap()
+
+    @Volatile
+    var installedApps: Map<String, ApplicationInfo> = emptyMap()
+
+    @Volatile
+    var packageMap: Map<String, Int> = emptyMap()
+
+    @Volatile
+    private var hasLoaded = false
+
     val uidMap = HashMap<Int, HashSet<String>>()
     val loaded = Mutex(true)
     var registerd = AtomicBoolean(false)
@@ -40,9 +75,66 @@ object PackageCache {
         loaded.unlock()
     }
 
+    internal fun isSelectablePackage(pkgInfo: PackageInfo): Boolean {
+        val appInfo = pkgInfo.applicationInfo
+        val isApex = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pkgInfo.isApex else false
+        val isResourceOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appInfo != null) {
+            appInfo.isResourceOverlay
+        } else {
+            false
+        }
+        return shouldIncludeSelectablePackage(
+            packageName = pkgInfo.packageName,
+            hasApplicationInfo = appInfo != null,
+            isApex = isApex,
+            isResourceOverlay = isResourceOverlay,
+        )
+    }
+
+    @SuppressLint("InlinedApi")
+    fun loadSelectablePackageNames(pm: PackageManager, excludePackage: String? = null): List<String> {
+        val raw = try {
+            pm.getInstalledPackages(PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        } catch (t: Throwable) {
+            Logs.e(t)
+            try {
+                pm.getInstalledPackages(0)
+            } catch (t2: Throwable) {
+                Logs.e(t2)
+                emptyList()
+            }
+        }
+        return raw.filter { pkg ->
+            pkg.packageName != excludePackage && isSelectablePackage(pkg)
+        }.map { it.packageName }
+    }
+
+    @SuppressLint("InlinedApi")
+    private fun loadRawInstalledPackages(): Pair<List<PackageInfo>, Boolean> {
+        val attempts = listOf(
+            (PackageManager.MATCH_UNINSTALLED_PACKAGES
+                or PackageManager.GET_PERMISSIONS
+                or PackageManager.GET_PROVIDERS
+                or PackageManager.GET_META_DATA) to true,
+            (PackageManager.MATCH_UNINSTALLED_PACKAGES
+                or PackageManager.GET_PERMISSIONS) to true,
+            PackageManager.MATCH_UNINSTALLED_PACKAGES to false,
+            0 to false,
+        )
+        for ((flags, hasPermissions) in attempts) {
+            try {
+                return app.packageManager.getInstalledPackages(flags) to hasPermissions
+            } catch (t: Throwable) {
+                Logs.e(t)
+            }
+        }
+        return emptyList<PackageInfo>() to false
+    }
+
     @SuppressLint("InlinedApi")
     fun reload() {
         val installed = if (SagerNet.application.isBgProcess) {
+            allInstalledPackages = emptyMap()
             installedPackages = emptyMap()
             installedPluginPackages = emptyMap()
             try {
@@ -52,29 +144,19 @@ object PackageCache {
                 emptyList()
             }
         } else {
-            val rawPackageInfo = try {
-                app.packageManager.getInstalledPackages(
-                    PackageManager.MATCH_UNINSTALLED_PACKAGES
-                            or PackageManager.GET_PERMISSIONS
-                            or PackageManager.GET_PROVIDERS
-                            or PackageManager.GET_META_DATA
-                )
-            } catch (t: Throwable) {
-                Logs.e(t)
-                try {
-                    app.packageManager.getInstalledPackages(0)
-                } catch (t2: Throwable) {
-                    Logs.e(t2)
-                    emptyList()
-                }
-            }
+            val (rawPackageInfo, permissionsLoaded) = loadRawInstalledPackages()
 
-            installedPackages = rawPackageInfo.filter {
-                when (it.packageName) {
-                    "android" -> true
-                    else -> it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true
-                }
-            }.associateBy { it.packageName }
+            val selectable = rawPackageInfo.filter { isSelectablePackage(it) }
+                .associateBy { it.packageName }
+            allInstalledPackages = selectable
+
+            installedPackages = selectable.filterValues {
+                hasInternetPermissionOrSystem(
+                    packageName = it.packageName,
+                    requestedPermissions = it.requestedPermissions,
+                    permissionsLoaded = permissionsLoaded,
+                )
+            }
 
             installedPluginPackages = rawPackageInfo.filter {
                 Plugins.isExe(it)
@@ -99,13 +181,14 @@ object PackageCache {
             val uid = info.uid
             uidMap.getOrPut(uid) { HashSet() }.add(info.packageName)
         }
+        hasLoaded = true
     }
 
     operator fun get(uid: Int) = uidMap[uid]
     operator fun get(packageName: String) = packageMap[packageName]
 
     fun awaitLoadSync() {
-        if (::packageMap.isInitialized) {
+        if (hasLoaded) {
             return
         }
         if (!registerd.get()) {
@@ -165,6 +248,7 @@ object PackageCache {
     fun loadLabel(packageName: String): String {
         labelCache[packageName]?.let { return it }
         val info = installedApps[packageName]
+            ?: allInstalledPackages[packageName]?.applicationInfo
             ?: installedPackages[packageName]?.applicationInfo
             ?: installedPluginPackages[packageName]?.applicationInfo
             ?: return packageName

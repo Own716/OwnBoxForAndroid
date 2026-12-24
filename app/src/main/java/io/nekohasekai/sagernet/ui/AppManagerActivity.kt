@@ -55,6 +55,11 @@ class AppManagerActivity : ThemedActivity() {
         private const val SWITCH = "switch"
 
         private val cachedApps
+            get() = PackageCache.allInstalledPackages.toMutableMap().apply {
+                remove(BuildConfig.APPLICATION_ID)
+            }
+
+        private val autoSelectCandidateApps
             get() = PackageCache.installedPackages.toMutableMap().apply {
                 remove(BuildConfig.APPLICATION_ID)
             }
@@ -87,7 +92,11 @@ class AppManagerActivity : ThemedActivity() {
     }
 
     private fun buildIndividualSnapshot(): String {
-        return apps.filter { isProxiedApp(it) }.joinToString("\n") { it.packageName }
+        return mergeSelectedPackageNames(
+            selectedVisiblePackages = apps.filter { isProxiedApp(it) }.map { it.packageName },
+            unlistedPackages = unlistedPackages,
+            excludePackage = BuildConfig.APPLICATION_ID,
+        )
     }
 
     private var saveIndividualJob: Job? = null
@@ -142,10 +151,8 @@ class AppManagerActivity : ThemedActivity() {
 
         private val filterImpl = object : Filter() {
             override fun performFiltering(constraint: CharSequence) = FilterResults().apply {
-                var filteredApps = if (constraint.isEmpty()) apps else apps.filter {
-                    it.name.contains(constraint, true) || it.packageName.contains(
-                        constraint, true
-                    ) || it.uid.toString().contains(constraint)
+                var filteredApps = if (constraint.isBlank()) apps else apps.filter {
+                    matchesAppSearchQuery(it.name, it.packageName, it.uid, constraint)
                 }
                 if (!sysApps) filteredApps = filteredApps.filter { !it.sys }
                 count = filteredApps.size
@@ -172,6 +179,7 @@ class AppManagerActivity : ThemedActivity() {
 
     private lateinit var binding: LayoutAppsBinding
     private val proxiedUids = SparseBooleanArray()
+    private val unlistedPackages = LinkedHashSet<String>()
     private var loader: Job? = null
     private var apps = emptyList<ProxiedApp>()
     private val appsAdapter = AppsAdapter()
@@ -182,11 +190,18 @@ class AppManagerActivity : ThemedActivity() {
 
     private fun initProxiedUids(str: String = DataStore.individual) {
         proxiedUids.clear()
+        unlistedPackages.clear()
         val apps = cachedApps
-        for (line in str.lineSequence()) {
-            val app = (apps[line] ?: continue)
-            val uid = app.applicationInfo?.uid ?: continue
-            proxiedUids[uid] = true
+        for (rawLine in str.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line == BuildConfig.APPLICATION_ID) continue
+            val app = apps[line]
+            val uid = app?.applicationInfo?.uid
+            if (uid != null) {
+                proxiedUids[uid] = true
+            } else {
+                unlistedPackages.add(line)
+            }
         }
     }
 
@@ -323,8 +338,7 @@ class AppManagerActivity : ThemedActivity() {
                             proxiedUids[app.uid] = true
                         }
                     }
-                    DataStore.individual = apps.filter { isProxiedApp(it) }
-                        .joinToString("\n") { it.packageName }
+                    DataStore.individual = buildIndividualSnapshot()
                     apps = apps.sortedWith(compareBy({ !isProxiedApp(it) }, { it.name.toString() }))
                     onMainDispatcher {
                         appsAdapter.filter.filter(binding.search.text?.toString() ?: "")
@@ -339,6 +353,7 @@ class AppManagerActivity : ThemedActivity() {
                     hasConfigChanged = true
                     DataStore.dirty = true
                     proxiedUids.clear()
+                    unlistedPackages.clear()
                     DataStore.individual = ""
                     apps = apps.sortedWith(compareBy({ !isProxiedApp(it) }, { it.name.toString() }))
                     onMainDispatcher {
@@ -392,7 +407,7 @@ class AppManagerActivity : ThemedActivity() {
     private fun updateSelectionSummary() {
         supportActionBar?.subtitle = getString(
             if (DataStore.bypass) R.string.ui_apps_bypass else R.string.ui_apps_proxy,
-            apps.count { isProxiedApp(it) }
+            apps.count { isProxiedApp(it) } + unlistedPackages.size
         )
     }
 
@@ -476,9 +491,9 @@ class AppManagerActivity : ThemedActivity() {
     ) {
         lifecycleScope.launch {
             try {
-                val installed = cachedApps
+                val candidates = autoSelectCandidateApps
                 val matchedUids = withContext(Dispatchers.Default) {
-                    AppClassifier.collectMatchingUids(applicationContext, installed) { signals, bundledForeign ->
+                    AppClassifier.collectMatchingUids(applicationContext, candidates) { signals, bundledForeign ->
                         if (!bypass) {
                             AppClassifier.shouldSelectForProxy(
                                 signals = signals,
@@ -499,23 +514,28 @@ class AppManagerActivity : ThemedActivity() {
                 DataStore.dirty = true
                 saveIndividualJob?.cancel()
 
-                val beforeCount = if (apps.isNotEmpty()) apps.count { isProxiedApp(it) } else proxiedUids.size()
+                val beforeCount = (if (apps.isNotEmpty()) apps.count { isProxiedApp(it) } else proxiedUids.size()) + unlistedPackages.size
                 if (replace) {
                     proxiedUids.clear()
+                    unlistedPackages.clear()
                 }
                 for (uid in matchedUids) {
                     proxiedUids[uid] = true
                 }
-                val afterCount = if (apps.isNotEmpty()) apps.count { isProxiedApp(it) } else proxiedUids.size()
+                val afterCount = (if (apps.isNotEmpty()) apps.count { isProxiedApp(it) } else proxiedUids.size()) + unlistedPackages.size
                 val addedCount = (afterCount - beforeCount).coerceAtLeast(0)
 
                 val individualStr = if (apps.isNotEmpty()) {
                     buildIndividualSnapshot()
                 } else {
-                    installed.values.mapNotNull { info ->
-                        val u = info.applicationInfo?.uid ?: return@mapNotNull null
-                        if (proxiedUids[u]) info.packageName else null
-                    }.joinToString("\n")
+                    mergeSelectedPackageNames(
+                        selectedVisiblePackages = cachedApps.values.mapNotNull { info ->
+                            val u = info.applicationInfo?.uid ?: return@mapNotNull null
+                            if (proxiedUids[u]) info.packageName else null
+                        },
+                        unlistedPackages = unlistedPackages,
+                        excludePackage = BuildConfig.APPLICATION_ID,
+                    )
                 }
                 withContext(Dispatchers.IO) {
                     DataStore.individual = individualStr
