@@ -1,5 +1,11 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.44-preview
+
+## 贡献者全员随机排序
+
+- 「关于」页贡献者改为全员随机排序，不再固定前 6 位位置；每次打开或刷新顺序随机。其他界面与逻辑不变。
+
 # OwnBox for Android v26.12.12.43-preview
 
 ## 修复快捷开关实况通知地区误判与多出口归属抖动

@@ -118,7 +118,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         var manuallyRefreshed = false
         var portraitJob: Job? = null
         fun populate(items: List<ContributorItem>, force: Boolean) {
-            val randomized = items.take(PINNED_CONTRIBUTORS) + items.drop(PINNED_CONTRIBUTORS).shuffled()
+            val randomized = items.shuffled()
             binding.contributorsCard.isVisible = randomized.isNotEmpty()
             binding.contributorsCloud.setContributors(randomized)
             portraitJob?.cancel()
