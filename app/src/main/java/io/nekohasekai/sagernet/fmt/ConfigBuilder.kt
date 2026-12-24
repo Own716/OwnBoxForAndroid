@@ -1232,6 +1232,121 @@ internal fun configuredDirectDns(): List<String> = DataStore.directDns.lineSeque
 internal fun configuredDnsHosts(): Map<String, List<String>> =
     BUILTIN_DNS_BOOTSTRAP_HOSTS + parseDnsHosts(DataStore.dnsHosts)
 
+internal fun extractDnsHost(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank() || trimmed.startsWith("#")) return null
+    if (trimmed == "local" || trimmed == "hosts" || trimmed == "fakeip" || trimmed.startsWith("dhcp://", ignoreCase = true)) {
+        return null
+    }
+    val host: String? = if (trimmed.contains("://")) {
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull()
+        uri?.host ?: trimmed.substringAfter("://").substringBefore("/").substringBefore(":")
+    } else {
+        val rawNoPath = trimmed.substringBefore("/")
+        if (rawNoPath.startsWith("[") && rawNoPath.contains("]")) {
+            rawNoPath.substringAfter("[").substringBefore("]")
+        } else if (rawNoPath.contains(":") && rawNoPath.indexOf(":") == rawNoPath.lastIndexOf(":")) {
+            rawNoPath.substringBefore(":")
+        } else {
+            rawNoPath
+        }
+    }
+    return host?.trim()?.unwrapIPV6Host()?.lowercase()?.takeIf { it.isNotBlank() }
+}
+
+internal fun extractDnsTargets(
+    dnsList: List<String>,
+    isRemote: Boolean,
+    ipv6Mode: Int,
+    includeDefaultPublicDns: Boolean,
+): Pair<Set<String>, Set<String>> {
+    val domains = linkedSetOf<String>()
+    val ips = linkedSetOf<String>()
+
+    if (includeDefaultPublicDns) {
+        if (isRemote) {
+            domains.addAll(
+                listOf(
+                    "dns.google",
+                    "cloudflare-dns.com",
+                    "one.one.one.one",
+                    "dns.quad9.net",
+                    "dns.adguard-dns.com",
+                    "dns.opendns.com"
+                )
+            )
+            ips.addAll(
+                listOf(
+                    "8.8.8.8", "8.8.4.4",
+                    "1.1.1.1", "1.0.0.1",
+                    "9.9.9.9", "149.112.112.112",
+                    "94.140.14.14", "94.140.15.15",
+                    "208.67.222.222", "208.67.220.220",
+                    "2001:4860:4860::8888", "2001:4860:4860::8844",
+                    "2606:4700:4700::1111", "2606:4700:4700::1001",
+                    "2620:fe::fe", "2620:fe::9",
+                    "2620:119:35::35", "2620:119:53::53"
+                )
+            )
+        } else {
+            domains.addAll(
+                listOf(
+                    "dns.alidns.com",
+                    "doh.pub",
+                    "dot.pub",
+                    "doh.360.cn",
+                    "dot.360.cn"
+                )
+            )
+            ips.addAll(
+                listOf(
+                    "223.5.5.5", "223.6.6.6",
+                    "119.29.29.29", "1.12.12.12", "120.53.53.53",
+                    "114.114.114.114", "114.114.115.115",
+                    "180.76.76.76",
+                    "1.2.4.8", "210.2.4.8",
+                    "2400:3200::1", "2400:3200:baba::1"
+                )
+            )
+        }
+    }
+
+    dnsList.forEach { raw ->
+        val cleanHost = extractDnsHost(raw) ?: return@forEach
+        if (cleanHost.isIpAddress()) {
+            ips.add(cleanHost)
+        } else {
+            domains.add(cleanHost)
+        }
+    }
+
+    val formattedCidrs = ips.mapNotNull { ip ->
+        val clean = ip.trim().unwrapIPV6Host()
+        if (ipv6Mode == IPv6Mode.DISABLE && clean.isIpAddressV6()) return@mapNotNull null
+        if (ipv6Mode == IPv6Mode.ONLY && !clean.isIpAddressV6()) return@mapNotNull null
+        if (clean.contains("/")) clean
+        else if (clean.isIpAddressV6()) "$clean/128"
+        else "$clean/32"
+    }.toSet()
+
+    return Pair(domains, formattedCidrs)
+}
+
+internal fun buildDnsHostsMap(
+    customHostsRaw: String,
+    activeDnsAddresses: Iterable<String>,
+    includeAllBuiltinBootstrap: Boolean,
+): Map<String, List<String>> {
+    val customHosts = parseDnsHosts(customHostsRaw)
+    if (includeAllBuiltinBootstrap) {
+        return BUILTIN_DNS_BOOTSTRAP_HOSTS + customHosts
+    }
+    val activeHosts = activeDnsAddresses.mapNotNull { extractDnsHost(it) }
+        .filterNot { it.isIpAddress() }
+        .toSet()
+    return BUILTIN_DNS_BOOTSTRAP_HOSTS.filterKeys { it in activeHosts } + customHosts
+}
+
 private fun parseDnsHosts(value: String): Map<String, List<String>> {
     val hosts = linkedMapOf<String, MutableList<String>>()
     value.lineSequence().forEach { line ->
@@ -1338,7 +1453,6 @@ fun buildConfig(
     val remoteDns = DataStore.remoteDns.split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
     val directDNS = configuredDirectDns()
-    val dnsHosts by lazy { configuredDnsHosts() }
     val enableDnsRouting = DataStore.enableDnsRouting
     val useFakeDns = shouldUseFakeDns(
         enableFakeDns = DataStore.enableFakeDns,
@@ -1395,97 +1509,6 @@ fun buildConfig(
 
             else -> address
         }
-    }
-
-    fun extractDnsTargets(dnsList: List<String>, isRemote: Boolean): Pair<Set<String>, Set<String>> {
-        val domains = mutableSetOf<String>()
-        val ips = mutableSetOf<String>()
-
-        if (isRemote) {
-            domains.addAll(
-                listOf(
-                    "dns.google",
-                    "cloudflare-dns.com",
-                    "one.one.one.one",
-                    "dns.quad9.net",
-                    "dns.adguard-dns.com",
-                    "dns.opendns.com"
-                )
-            )
-            ips.addAll(
-                listOf(
-                    "8.8.8.8", "8.8.4.4",
-                    "1.1.1.1", "1.0.0.1",
-                    "9.9.9.9", "149.112.112.112",
-                    "94.140.14.14", "94.140.15.15",
-                    "208.67.222.222", "208.67.220.220",
-                    "2001:4860:4860::8888", "2001:4860:4860::8844",
-                    "2606:4700:4700::1111", "2606:4700:4700::1001",
-                    "2620:fe::fe", "2620:fe::9",
-                    "2620:119:35::35", "2620:119:53::53"
-                )
-            )
-        } else {
-            domains.addAll(
-                listOf(
-                    "dns.alidns.com",
-                    "doh.pub",
-                    "dot.pub",
-                    "doh.360.cn",
-                    "dot.360.cn"
-                )
-            )
-            ips.addAll(
-                listOf(
-                    "223.5.5.5", "223.6.6.6",
-                    "119.29.29.29", "1.12.12.12", "120.53.53.53",
-                    "114.114.114.114", "114.114.115.115",
-                    "180.76.76.76",
-                    "1.2.4.8", "210.2.4.8",
-                    "2400:3200::1", "2400:3200:baba::1"
-                )
-            )
-        }
-
-        dnsList.forEach { raw ->
-            val trimmed = raw.trim()
-            if (trimmed.isBlank() || trimmed.startsWith("#")) return@forEach
-            if (trimmed == "local" || trimmed == "hosts" || trimmed == "fakeip") return@forEach
-
-            val host: String? = if (trimmed.contains("://")) {
-                val uri = runCatching { java.net.URI(trimmed) }.getOrNull()
-                uri?.host ?: trimmed.substringAfter("://").substringBefore("/").substringBefore(":")
-            } else {
-                val rawNoPath = trimmed.substringBefore("/")
-                if (rawNoPath.startsWith("[") && rawNoPath.contains("]")) {
-                    rawNoPath.substringAfter("[").substringBefore("]")
-                } else if (rawNoPath.contains(":") && rawNoPath.indexOf(":") == rawNoPath.lastIndexOf(":")) {
-                    rawNoPath.substringBefore(":")
-                } else {
-                    rawNoPath
-                }
-            }
-
-            val cleanHost = host?.trim()?.unwrapIPV6Host()?.lowercase()
-            if (!cleanHost.isNullOrBlank()) {
-                if (cleanHost.isIpAddress()) {
-                    ips.add(cleanHost)
-                } else {
-                    domains.add(cleanHost)
-                }
-            }
-        }
-
-        val formattedCidrs = ips.mapNotNull { ip ->
-            val clean = ip.trim().unwrapIPV6Host()
-            if (ipv6Mode == IPv6Mode.DISABLE && clean.isIpAddressV6()) return@mapNotNull null
-            if (ipv6Mode == IPv6Mode.ONLY && !clean.isIpAddressV6()) return@mapNotNull null
-            if (clean.contains("/")) clean
-            else if (clean.isIpAddressV6()) "$clean/128"
-            else "$clean/32"
-        }.toSet()
-
-        return Pair(domains, formattedCidrs)
     }
 
     fun buildDnsServer(
@@ -1863,17 +1886,23 @@ fun buildConfig(
         val mainProxyTag = (if (buildSelector) TAG_PROXY else tagMap[proxy.id]) ?: TAG_PROXY
 
         if (!forTest) {
-            // 关键安全隔离：本地回环、多播与链路本地地址强制直连，
+            // 关键安全隔离：本地回环与链路本地地址强制直连，
             // 彻底防止 TUN 内部回环（TX/RX 对称空耗 50kB/s、CPU 狂飙 340% 的根本原因）
             route.rules.add(Rule_DefaultOptions().apply {
                 ip_cidr = listOf(
                     "127.0.0.0/8",
                     "::1/128",
-                    "224.0.0.0/4",
                     "169.254.0.0/16",
                     "fe80::/10"
                 )
                 outbound = TAG_DIRECT
+            })
+
+            // 统一拦截不可路由的 IPv4/IPv6 组播及保留网段，避免关闭「绕过局域网」时进入用户规则或代理；
+            // 开启「绕过局域网」时 224.0.0.0/3 本身不经 TUN，不影响局域网投屏与 mDNS。
+            route.rules.add(Rule_DefaultOptions().apply {
+                ip_cidr = listOf("224.0.0.0/3", "ff00::/8")
+                action = "reject"
             })
 
             // 绕过内部网络（无论全局还是规则模式，只要开启绕过局域网均生效）
@@ -2315,6 +2344,18 @@ fun buildConfig(
             }
         }
 
+        val directAddress = directResolverAddress(directDNS, ipv6Mode, forExport)
+        val normalizedDirect = normalizeDnsAddress(directAddress)
+        val remoteAddress = remoteDns.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://dns.google/dns-query"
+        val normalizedRemote = normalizeRemoteDnsAddress(remoteAddress)
+        val activeDirectDnsInputs = (directDNS + listOf(normalizedDirect) + perGroupResolver.values).distinct()
+        val activeRemoteDnsInputs = (remoteDns + listOf(normalizedRemote)).distinct()
+        val dnsHosts = buildDnsHostsMap(
+            customHostsRaw = DataStore.dnsHosts,
+            activeDnsAddresses = activeDirectDnsInputs + activeRemoteDnsInputs,
+            includeAllBuiltinBootstrap = isSmartRouting,
+        )
+
         remoteDns.forEach {
             var address = it
             if (address.contains("://")) {
@@ -2333,8 +2374,6 @@ fun buildConfig(
             detour = TAG_DIRECT
         })
 
-        val directAddress = directResolverAddress(directDNS, ipv6Mode, forExport)
-        val normalizedDirect = normalizeDnsAddress(directAddress)
         dns.servers.add(
             buildDnsServer(
                 address = normalizedDirect,
@@ -2345,8 +2384,6 @@ fun buildConfig(
             )
         )
 
-        val remoteAddress = remoteDns.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://dns.google/dns-query"
-        val normalizedRemote = normalizeRemoteDnsAddress(remoteAddress)
         val remoteUri = runCatching { java.net.URI(normalizedRemote) }.getOrNull()
         val remoteHost = remoteUri?.host ?: normalizedRemote.substringAfter("://").substringBefore("/").substringBefore(":")
         val remoteDomainResolver = if (dnsHosts.containsKey(remoteHost)) TAG_DNS_HOSTS else "dns-direct"
@@ -2491,10 +2528,21 @@ fun buildConfig(
                 })
             }
 
-            // 提取 directDNS 与 remoteDns 的域名及 IP/CIDR 目标
-            val (rawDirectDomains, directIps) = extractDnsTargets(directDNS, false)
-            val (rawRemoteDomains, remoteIps) = extractDnsTargets(remoteDns, true)
+            // 提取 directDNS 与 remoteDns 的域名及 IP/CIDR 目标（自定义模式仅保护实际配置的 DNS）
+            val (rawDirectDomains, rawDirectIps) = extractDnsTargets(
+                dnsList = activeDirectDnsInputs,
+                isRemote = false,
+                ipv6Mode = ipv6Mode,
+                includeDefaultPublicDns = isSmartRouting,
+            )
+            val (rawRemoteDomains, remoteIps) = extractDnsTargets(
+                dnsList = activeRemoteDnsInputs,
+                isRemote = true,
+                ipv6Mode = ipv6Mode,
+                includeDefaultPublicDns = isSmartRouting,
+            )
             val directDomains = rawDirectDomains - rawRemoteDomains
+            val directIps = rawDirectIps - remoteIps
             val remoteDomains = rawRemoteDomains
 
             // 构建基础设施前置路由规则（仅保留协议嗅探、DNS 隔离与显式 reject）
@@ -2662,20 +2710,22 @@ fun buildConfig(
 
             route.rules.addAll(0, topRouteRules)
 
-            // Telegram 官方数据中心（DC 1~5）兜底规则：置于所有用户自定义分流规则之后，
-            // 确保用户为 Telegram 配置的指定节点规则优先命中，未配置时兜底走主代理
-            if (isSmartRouting && DataStore.blockQuic) {
+            // Telegram 官方数据中心（DC 1~5）兜底规则：仅在智能分流模式下追加（置于所有用户自定义分流规则之后），
+            // 自定义路由模式由用户规则与 final 自行决定，避免塞入隐藏业务规则。
+            if (isSmartRouting) {
+                if (DataStore.blockQuic) {
+                    route.rules.add(Rule_DefaultOptions().apply {
+                        ip_cidr = telegramDcIps
+                        network = listOf("udp")
+                        port = listOf(443)
+                        action = "reject"
+                    }.excludeAwgTransport(chainCtx.awgMappingTags))
+                }
                 route.rules.add(Rule_DefaultOptions().apply {
                     ip_cidr = telegramDcIps
-                    network = listOf("udp")
-                    port = listOf(443)
-                    action = "reject"
-                }.excludeAwgTransport(chainCtx.awgMappingTags))
+                    outbound = mainProxyTag
+                })
             }
-            route.rules.add(Rule_DefaultOptions().apply {
-                ip_cidr = telegramDcIps
-                outbound = mainProxyTag
-            })
 
             if (DataStore.bypassLanInCore) {
                 route.rules.add(Rule_DefaultOptions().apply {
@@ -2690,11 +2740,6 @@ fun buildConfig(
                     action = "reject"
                 }.excludeAwgTransport(chainCtx.awgMappingTags))
             }
-            // block mcast (dst only; IPv4 mDNS 224.0.0.251 has already been handled earlier)
-            route.rules.add(Rule_DefaultOptions().apply {
-                ip_cidr = listOf("224.0.0.0/3", "ff00::/8")
-                action = "reject"
-            })
             // FakeDNS obj (sing-box 1.14: fakeip configured as a server in dns.servers)
             if (useFakeDns) {
                 dns.servers.add(DNSServerOptions().apply {
