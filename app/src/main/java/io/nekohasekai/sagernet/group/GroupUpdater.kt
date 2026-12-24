@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.isTLS
 import io.nekohasekai.sagernet.ktx.*
 import kotlinx.coroutines.*
+import io.nekohasekai.sagernet.database.SagerDatabase
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -174,10 +175,17 @@ abstract class GroupUpdater {
                 }
 
                 try {
-                    RawUpdater.doUpdate(proxyGroup, subscription, userInterface, byUser)
+                    // Work on a detached Room object. Failed downloads must not mutate the UI model.
+                    val candidate = checkNotNull(SagerDatabase.groupDao.getById(proxyGroup.id))
+                    val source = checkNotNull(candidate.subscription)
+                    check(source.link == subscription.link) { "Subscription changed, retry" }
+                    RawUpdater.doUpdate(candidate, source, userInterface, byUser)
                     true
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) { finishUpdate(proxyGroup) }
+                    throw e
                 } catch (e: Throwable) {
-                    Logs.w(e)
+                    Logs.w("Subscription update failed (${e.javaClass.simpleName})")
                     if (byUser) {
                         userInterface?.onUpdateFailure(proxyGroup, e.readableMessage)
                     }

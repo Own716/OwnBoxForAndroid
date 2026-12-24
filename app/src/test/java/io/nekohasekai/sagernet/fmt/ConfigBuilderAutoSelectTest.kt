@@ -36,6 +36,26 @@ class ConfigBuilderAutoSelectTest {
     }
 
     @Test
+    fun missingHopsAndCyclesAreRejectedAndSharedBranchesPreserveOrder() {
+        fun chain(id: Long, vararg members: Long) = ProxyEntity(
+            id = id, type = ProxyEntity.TYPE_CHAIN,
+            chainBean = ChainBean().apply { proxies = members.toMutableList() },
+        )
+        val a = socksEntity(1, "A")
+        val b = socksEntity(2, "B")
+        val shared = chain(3, 2, 1)
+        val cycle = chain(4, 5)
+        val store = listOf(a, b, shared, cycle, chain(5, 4)).associateBy { it.id }
+        fun expand(root: ProxyEntity) =
+            resolveChainMembers(root, { ids -> ids.mapNotNull(store::get) }).map { it.id }
+        assertTrue(runCatching { expand(chain(6, 1, 99, 2)) }.exceptionOrNull()?.message.orEmpty().contains("hop 2"))
+        assertTrue(runCatching { expand(cycle) }.exceptionOrNull()?.message.orEmpty().contains("cycle"))
+        assertTrue(runCatching { expand(chain(7)) }.exceptionOrNull()?.message.orEmpty().contains("Empty"))
+        assertEquals(listOf(2L,1L,2L,1L), expand(chain(8, 3, 3)))
+        assertEquals(listOf(1L), expand(a))
+    }
+
+    @Test
     fun buildAutoSelectOutboundSerializesOnlyActiveFields() {
         val m1 = socksEntity(1L, "SG 01", status = 1, ping = 42)
         val m2 = socksEntity(2L, "SG 02", status = 1, ping = 88)

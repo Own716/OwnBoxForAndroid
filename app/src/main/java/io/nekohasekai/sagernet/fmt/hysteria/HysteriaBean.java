@@ -26,6 +26,10 @@ public class HysteriaBean extends AbstractBean {
     public String sni;
     public String caText;
     public String pinSha256;
+    // Local-only metadata. It must never be sent to a provider or exported in a share URI.
+    public transient int pinOrigin;
+    public transient boolean pinReview;
+    private transient boolean readPinMetadata;
     public Integer uploadMbps;
     public Integer downloadMbps;
     public Boolean allowInsecure;
@@ -84,9 +88,34 @@ public class HysteriaBean extends AbstractBean {
         if (serverPorts == null) serverPorts = "443";
     }
 
+    private boolean writePinMetadata() {
+        return Integer.valueOf(2).equals(protocolVersion) &&
+                (pinReview || (pinSha256 != null && !pinSha256.isEmpty()));
+    }
+
+    // A profile is a length-delimited Kryo blob. Put v10 metadata AFTER the common
+    // name/JSON fields so a v9 reader still decodes the complete original profile.
+    @Override
+    public void serializeToBuffer(@NonNull ByteBufferOutput output) {
+        super.serializeToBuffer(output);
+        if (writePinMetadata()) {
+            output.writeInt(pinOrigin);
+            output.writeBoolean(pinReview);
+        }
+    }
+
+    @Override
+    public void deserializeFromBuffer(@NonNull ByteBufferInput input) {
+        super.deserializeFromBuffer(input);
+        if (readPinMetadata) {
+            pinOrigin = input.readInt();
+            pinReview = input.readBoolean();
+        }
+    }
+
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(9);
+        output.writeInt(writePinMetadata() ? 10 : 9);
         super.serialize(output);
 
         output.writeInt(protocolVersion);
@@ -115,6 +144,9 @@ public class HysteriaBean extends AbstractBean {
     @Override
     public void deserialize(ByteBufferInput input) {
         int version = input.readInt();
+        readPinMetadata = version >= 10;
+        pinOrigin = Hy2PinPolicy.SUBSCRIPTION;
+        pinReview = false;
         super.deserialize(input);
         if (version >= 7) {
             protocolVersion = input.readInt();
@@ -161,6 +193,9 @@ public class HysteriaBean extends AbstractBean {
         }
         if (version >= 9) {
             pinSha256 = input.readString();
+            if (version == 9 && protocolVersion == 2 && pinSha256 != null && !pinSha256.isEmpty()) {
+                pinOrigin = Hy2PinPolicy.LEGACY;
+            }
         } else {
             pinSha256 = "";
         }

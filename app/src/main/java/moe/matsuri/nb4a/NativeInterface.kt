@@ -1,6 +1,8 @@
 package moe.matsuri.nb4a
 
 import android.content.Context
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.bg.BaseService
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -66,8 +68,30 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     //  libbox interface
 
+    override fun maySkipProtect(): Boolean = runCatching {
+        val idle = setOf(BaseService.State.Idle, BaseService.State.Stopped)
+        when {
+            DataStore.vpnService != null -> false
+            DataStore.serviceMode == Key.MODE_PROXY -> true
+            DataStore.serviceConnectedPersisted || DataStore.serviceState !in idle ||
+                DataStore.liveServiceState !in idle -> false
+            else -> SagerNet.connectivity.allNetworks.none { network ->
+                val caps = SagerNet.connectivity.getNetworkCapabilities(network)
+                caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+        }
+    }.getOrDefault(false)
+
+    @Throws(java.io.IOException::class)
     override fun autoDetectInterfaceControl(fd: Int) {
-        DataStore.vpnService?.protect(fd)
+        val vpn = DataStore.vpnService
+        if (vpn == null) {
+            if (maySkipProtect()) return
+            throw java.io.IOException("VPN protection is not available")
+        }
+        if (DataStore.liveServiceState == BaseService.State.Stopping ||
+            !vpn.protect(fd) || vpn !== DataStore.vpnService
+        ) throw java.io.IOException("VPN protection failed")
     }
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {

@@ -724,6 +724,19 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		log.Printf("URLTestTrace goId=%d stage=parse-config ok elapsed=%s", diagnosticID, time.Since(createStarted))
 	}
 
+	// Validate references before compatibility cleanup can drop a rule,
+	// clear an explicit default or manufacture a direct outbound.
+	if err = validateReferences(&options); err != nil {
+		cancel()
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	if !platformLog {
+		if err = isolateTestOptions(&options); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+
 	// 全协议出站安全清洗：全面防范各协议特定字段冲突与非法参数（如 AnyTLS/Naive 不支持 TFO、
 	// Hysteria2 空密码 obfs、TUIC stream/relay 冲突、WireGuard detour/listen_port 冲突、Snell 缺失版本等），
 	// 无论上层配置或自定义 JSON 如何输入，彻底杜绝内核出站初始化阶段产生致命异常中断服务。
@@ -746,7 +759,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			return nil, fmt.Errorf("prepare geo rule-sets: %v", err)
 		}
 		if platformLog {
-			managed, err = prepareManagedRules(options.Route.RuleSet)
+			managed, err = prepareBoundRules(options.Route.RuleSet, ruleConfigScope(config))
 			if err != nil {
 				cancel()
 				return nil, fmt.Errorf("remote rule files: %w", err)
@@ -1290,31 +1303,31 @@ func (b *BoxInstance) resetStatefulUDPTransports() {
 }
 
 type activeConnectionItem struct {
-	ID            string   `json:"id"`
-	Network       string   `json:"network"`
-	Protocol      string   `json:"protocol"`
-	Host          string   `json:"host"`
-	Port          int      `json:"port"`
-	Inbound       string   `json:"inbound"`
-	InboundType   string   `json:"inboundType"`
-	SourceIP      string   `json:"sourceIP"`
-	SourcePort    int      `json:"sourcePort"`
-	DestinationIP string   `json:"destinationIP"`
-	IpVersion     string   `json:"ipVersion"`
-	PackageName   string   `json:"packageName"`
-	ProcessPath   string   `json:"processPath"`
-	Uid           int32    `json:"uid"`
-	Rule          string   `json:"rule"`
-	Chains        []string `json:"chains"`
-	Outbound      string   `json:"outbound"`
-	OutboundType  string   `json:"outboundType"`
-	Upload        int64    `json:"upload"`
-	Download      int64    `json:"download"`
-	StartMs       int64    `json:"startMs"`
-	ClosedMs      int64    `json:"closedMs"`
-	Active        bool     `json:"active"`
-	StrategyGroup string   `json:"strategyGroup,omitempty"`
-	StrategyMember string  `json:"strategyMember,omitempty"`
+	ID             string   `json:"id"`
+	Network        string   `json:"network"`
+	Protocol       string   `json:"protocol"`
+	Host           string   `json:"host"`
+	Port           int      `json:"port"`
+	Inbound        string   `json:"inbound"`
+	InboundType    string   `json:"inboundType"`
+	SourceIP       string   `json:"sourceIP"`
+	SourcePort     int      `json:"sourcePort"`
+	DestinationIP  string   `json:"destinationIP"`
+	IpVersion      string   `json:"ipVersion"`
+	PackageName    string   `json:"packageName"`
+	ProcessPath    string   `json:"processPath"`
+	Uid            int32    `json:"uid"`
+	Rule           string   `json:"rule"`
+	Chains         []string `json:"chains"`
+	Outbound       string   `json:"outbound"`
+	OutboundType   string   `json:"outboundType"`
+	Upload         int64    `json:"upload"`
+	Download       int64    `json:"download"`
+	StartMs        int64    `json:"startMs"`
+	ClosedMs       int64    `json:"closedMs"`
+	Active         bool     `json:"active"`
+	StrategyGroup  string   `json:"strategyGroup,omitempty"`
+	StrategyMember string   `json:"strategyMember,omitempty"`
 }
 
 func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeConnectionItem {
@@ -1416,31 +1429,31 @@ func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeC
 	}
 
 	return activeConnectionItem{
-		StrategyGroup: strategyGroup,
+		StrategyGroup:  strategyGroup,
 		StrategyMember: strategyMember,
-		ID:            m.ID.String(),
-		Network:       network,
-		Protocol:      strings.TrimSpace(m.Metadata.Protocol),
-		Host:          host,
-		Port:          int(m.Metadata.Destination.Port),
-		Inbound:       inbound,
-		InboundType:   inboundFull,
-		SourceIP:      sourceIP,
-		SourcePort:    int(m.Metadata.Source.Port),
-		DestinationIP: destIP,
-		IpVersion:     ipVersion,
-		PackageName:   pkg,
-		ProcessPath:   processPath,
-		Uid:           uid,
-		Rule:          rule,
-		Chains:        chains,
-		Outbound:      m.Outbound,
-		OutboundType:  m.OutboundType,
-		Upload:        up,
-		Download:      down,
-		StartMs:       m.CreatedAt.UnixMilli(),
-		ClosedMs:      closedMs,
-		Active:        active,
+		ID:             m.ID.String(),
+		Network:        network,
+		Protocol:       strings.TrimSpace(m.Metadata.Protocol),
+		Host:           host,
+		Port:           int(m.Metadata.Destination.Port),
+		Inbound:        inbound,
+		InboundType:    inboundFull,
+		SourceIP:       sourceIP,
+		SourcePort:     int(m.Metadata.Source.Port),
+		DestinationIP:  destIP,
+		IpVersion:      ipVersion,
+		PackageName:    pkg,
+		ProcessPath:    processPath,
+		Uid:            uid,
+		Rule:           rule,
+		Chains:         chains,
+		Outbound:       m.Outbound,
+		OutboundType:   m.OutboundType,
+		Upload:         up,
+		Download:       down,
+		StartMs:        m.CreatedAt.UnixMilli(),
+		ClosedMs:       closedMs,
+		Active:         active,
 	}
 }
 
@@ -2163,8 +2176,11 @@ func goServeProtect(start bool) {
 		protectCloser = nil
 	}
 	if start {
-		protectCloser = serveProtect(GetProtectSocketPath(), func(fd int) {
-			intfBox.AutoDetectInterfaceControl(int32(fd))
+		protectCloser = serveProtect(GetProtectSocketPath(), func(fd int) error {
+			if intfBox == nil {
+				return errors.New("no VPN callback")
+			}
+			return intfBox.AutoDetectInterfaceControl(int32(fd))
 		})
 	}
 }

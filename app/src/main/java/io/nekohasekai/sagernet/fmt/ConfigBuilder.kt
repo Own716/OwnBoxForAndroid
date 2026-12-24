@@ -149,6 +149,9 @@ internal fun syncRuleSetDownloadDetours(
     if (mainProxyTag.isBlank()) return
     ruleSets.orEmpty().forEach { rs ->
         if (rs.type == "remote" && !rs.download_detour.isNullOrBlank() && rs.download_detour !in availableOutboundTags) {
+            require(rs.download_detour == TAG_PROXY && mainProxyTag in availableOutboundTags) {
+                "route.rule_set.download_detour: missing outbound"
+            }
             rs.download_detour = mainProxyTag
         }
     }
@@ -475,6 +478,29 @@ internal fun assembleChainGraphForTest(
     )
 }
 
+// Only the current path participates in cycle detection. Reusing the same
+// subchain in another part of the graph must not drop its hops.
+internal fun resolveChainMembers(
+    entity: ProxyEntity,
+    lookup: (List<Long>) -> List<ProxyEntity>,
+    path: MutableSet<Long> = hashSetOf(),
+): MutableList<ProxyEntity> {
+    val chain = entity.requireBean() as? ChainBean ?: return mutableListOf(entity)
+    require(path.size < 64 && path.add(entity.id)) { "Chain cycle or excessive nesting at profile "+entity.id }
+    try {
+        require(!chain.proxies.isNullOrEmpty()) { "Empty chain "+entity.id }
+        val byId = lookup(chain.proxies).associateBy { it.id }
+        val members = ArrayList<ProxyEntity>()
+        for ((position, id) in chain.proxies.withIndex()) {
+            val child = requireNotNull(byId[id]) { "Missing chain hop "+(position+1)+" in profile "+entity.id }
+            members.addAll(resolveChainMembers(child, lookup, path))
+        }
+        return members.asReversed()
+    } finally {
+        path.remove(entity.id)
+    }
+}
+
 internal class ChainGraphContext(
     private val forTest: Boolean,
     private val ipv6Mode: Int,
@@ -527,26 +553,8 @@ internal class ChainGraphContext(
         return name
     }
 
-    private fun resolveChainInternal(
-        entity: ProxyEntity,
-        visitedChainIds: MutableSet<Long> = HashSet(),
-    ): MutableList<ProxyEntity> {
-        val bean = entity.requireBean()
-        if (bean is ChainBean) {
-            if (entity.id > 0L && !visitedChainIds.add(entity.id)) {
-                return mutableListOf()
-            }
-            val beans = getEntities(bean.proxies)
-            val beansMap = beans.associateBy { it.id }
-            val beanList = ArrayList<ProxyEntity>()
-            for (proxyId in bean.proxies) {
-                val item = beansMap[proxyId] ?: continue
-                beanList.addAll(resolveChainInternal(item, visitedChainIds))
-            }
-            return beanList.asReversed()
-        }
-        return mutableListOf(entity)
-    }
+    private fun resolveChainInternal(entity: ProxyEntity): MutableList<ProxyEntity> =
+        resolveChainMembers(entity, getEntities)
 
     fun resolveChain(
         entity: ProxyEntity,
@@ -554,8 +562,8 @@ internal class ChainGraphContext(
         useGroupLanding: Boolean = true,
     ): MutableList<ProxyEntity> {
         val thisGroup = getGroup(entity.groupId)
-        val frontProxy = if (useGroupFront) thisGroup?.frontProxy?.takeIf { it > 0L }?.let { getById(it) } else null
-        val landingProxy = if (useGroupLanding) thisGroup?.landingProxy?.takeIf { it > 0L }?.let { getById(it) } else null
+        val frontProxy = if (useGroupFront) thisGroup?.frontProxy?.takeIf { it > 0L }?.let { requireNotNull(getById(it)) { "Missing group front proxy" } } else null
+        val landingProxy = if (useGroupLanding) thisGroup?.landingProxy?.takeIf { it > 0L }?.let { requireNotNull(getById(it)) { "Missing group landing proxy" } } else null
         val list = resolveChainInternal(entity)
         return appendGroupFrontAndLandingHops(list, frontProxy, landingProxy)
     }
@@ -1982,18 +1990,12 @@ fun buildConfig(
                     -2L -> TAG_BLOCK
                     else -> when {
                         rawOutId == proxy.id -> mainProxyTag
-                        isEmptyBalancerOutbound -> {
-                            invalidRuleNames += rule.displayName()
-                            Logs.w("ConfigBuilder: route rule '${rule.displayName()}' targets empty balancer $rawOutId, fallback to '$mainProxyTag'")
-                            mainProxyTag
-                        }
+                        isEmptyBalancerOutbound -> ""
                         else -> tagMap[rawOutId] ?: ""
                     }
                 }
                 if (RouteRuleEditor.needsOutbound(rule.config, rule.outbound) && targetOutbound.isBlank()) {
-                    invalidRuleNames += rule.displayName()
-                    Logs.w("ConfigBuilder: route rule '${rule.displayName()}' skipped because outbound profile ${rule.outbound} does not exist")
-                    continue
+                    error("route.rules: missing or empty outbound for rule "+rule.id)
                 }
                 val extendedMatch = RouteRuleEditor.json(rule.config)
                 val scopedMatch = setOf("inbound",
@@ -2792,26 +2794,13 @@ fun buildConfig(
                 } else if (group?.name?.isNotBlank() == true && out == group.name && availableOutboundTags.contains(groupTag)) {
                     r.outbound = groupTag
                 } else {
-                    Logs.w("ConfigBuilder: rule outbound tag '$out' not found in outbounds, fallback to '$mainProxyTag'")
-                    invalidRuleNames += out
-                    r.outbound = mainProxyTag
+                    error("route.rules: missing outbound")
                 }
             }
         }
-        if (invalidRuleNames.isNotEmpty() && !forTest && !forExport) {
-            val joined = invalidRuleNames.joinToString(", ")
-            runOnMainDispatcher {
-                runCatching {
-                    Toast.makeText(
-                        SagerNet.application,
-                        SagerNet.application.getString(R.string.route_invalid_outbound_toast, joined),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-        if (!route.final_.isNullOrBlank() && route.final_ !in availableOutboundTags) {
-            route.final_ = mainProxyTag
+        require(invalidRuleNames.isEmpty()) { "route.rules: missing outbound action" }
+        require(route.final_.isNullOrBlank() || route.final_ in availableOutboundTags) {
+            "route.final: missing outbound"
         }
 
         // Legacy outbounds implicitly used their first item as the default route. Endpoints are

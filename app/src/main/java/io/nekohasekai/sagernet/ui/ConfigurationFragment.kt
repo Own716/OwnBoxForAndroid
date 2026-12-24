@@ -308,6 +308,15 @@ class ConfigurationFragment @JvmOverloads constructor(
     var groupTabContainer: View? = null
     private var groupTabEdgeOverlay: TabCapsuleEdgeOverlayView? = null
     lateinit var tabLayout: TabLayout
+    private val legacyTabScroll = android.view.ViewTreeObserver.OnScrollChangedListener { onTabScrolled() }
+
+    private fun onTabScrolled() {
+        if (tabLayout.tabMode == TabLayout.MODE_FIXED && tabLayout.scrollX != 0) {
+            tabLayout.scrollTo(0, 0)
+        }
+        updateTabEdgeOverlayScrollState()
+    }
+
     lateinit var groupPager: ViewPager2
 
     val alwaysShowAddress by lazy { DataStore.alwaysShowAddress }
@@ -2130,11 +2139,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupTabContainer = view.findViewById(R.id.group_tab_container)
         groupTabEdgeOverlay = view.findViewById(R.id.group_tab_edge_overlay)
         tabLayout = view.findViewById(R.id.group_tab)
-        tabLayout.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (tabLayout.tabMode == TabLayout.MODE_FIXED && tabLayout.scrollX != 0) {
-                tabLayout.scrollTo(0, 0)
-            }
-            updateTabEdgeOverlayScrollState()
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            tabLayout.setOnScrollChangeListener { _, _, _, _, _ -> onTabScrolled() }
+        } else {
+            tabLayout.viewTreeObserver.addOnScrollChangedListener(legacyTabScroll)
         }
         tabLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateTabEdgeOverlayScrollState()
@@ -2613,6 +2621,9 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onDestroyView() {
+        if (android.os.Build.VERSION.SDK_INT < 23 && ::tabLayout.isInitialized) {
+            tabLayout.viewTreeObserver.takeIf { it.isAlive }?.removeOnScrollChangedListener(legacyTabScroll)
+        }
         activeLatencyTest?.detach()
         switchProfileDebounceJob?.cancel()
         switchProfileDebounceJob = null

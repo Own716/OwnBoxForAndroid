@@ -48,6 +48,7 @@ type HTTPClient interface {
 	TrySocks5(port int32, username string, password string)
 	// TryBoxOutbound 经 mainInstance 默认 outbound 拨号（纯 TUN / 禁用 mixed 时用）。
 	TryBoxOutbound()
+	RequireProxy()
 	ForceDirect()
 	TryH3Direct()
 	KeepAlive()
@@ -84,6 +85,8 @@ type httpClient struct {
 	h1h2Transport http.Transport
 	h1h2Client    http.Client
 	trySocks5     bool
+	boxProxy      bool
+	proxyRequired bool
 	tryH3Direct   bool
 	forceDirect   bool
 }
@@ -91,6 +94,7 @@ type httpClient struct {
 func NewHttpClient() HTTPClient {
 	client := new(httpClient)
 	client.h1h2Client.Transport = &client.h1h2Transport
+	client.h1h2Client.CheckRedirect = checkHTTPRedirect
 	client.h1h2Transport.TLSClientConfig = &client.tls
 	client.h1h2Transport.DisableKeepAlives = true
 	return client
@@ -127,25 +131,54 @@ func (c *httpClient) PinnedSHA256(sumHex string) {
 	}
 }
 
+// Do not forward HWID, auth or subscription headers across origins, even to
+// a subdomain. Redirects must not downgrade TLS or introduce credentials.
+func checkHTTPRedirect(next *http.Request, via []*http.Request) error {
+	if len(via) == 0 {
+		return nil
+	}
+	prev := via[len(via)-1].URL
+	if len(via) >= 10 || next.URL.User != nil || (prev.Scheme == "https" && next.URL.Scheme != "https") {
+		return errors.New("unsafe HTTP redirect")
+	}
+	for _, prior := range via {
+		if !strings.EqualFold(prior.URL.Host, next.URL.Host) || prior.URL.Scheme != next.URL.Scheme {
+			if next.Method != http.MethodGet && next.Method != http.MethodHead {
+				return errors.New("cross-origin upload redirect")
+			}
+			next.Header = make(http.Header)
+			break
+		}
+	}
+	return nil
+}
+
+func (c *httpClient) RequireProxy() {
+	c.proxyRequired = true
+	c.h1h2Client.Timeout = 30 * time.Second
+}
+
 func (c *httpClient) TrySocks5(port int32, username string, password string) {
-	dialer := new(net.Dialer)
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		for {
-			socksConn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(int(port)))
-			if err != nil {
-				if c.tryH3Direct {
-					return nil, errFailConnectSocks5
-				}
-				break
+		conn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(int(port)))
+		if err == nil {
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			_, err = socks.ClientHandshake5(conn, socks5.CommandConnect, metadata.ParseSocksaddr(addr), username, password)
+			if err == nil {
+				_ = conn.SetDeadline(time.Time{})
+				return conn, nil
 			}
-			_, err = socks.ClientHandshake5(socksConn, socks5.CommandConnect, metadata.ParseSocksaddr(addr), username, password)
-			if err != nil {
-				if c.tryH3Direct {
-					return nil, errFailConnectSocks5
-				}
-				break
+			conn.Close()
+			if c.proxyRequired {
+				return nil, errors.New("proxy handshake rejected")
 			}
-			return socksConn, err
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if c.proxyRequired || c.tryH3Direct {
+			return nil, errFailConnectSocks5
 		}
 		return dialer.DialContext(ctx, network, addr)
 	}
@@ -156,6 +189,7 @@ func (c *httpClient) TrySocks5(port int32, username string, password string) {
 // 用于 disableMixedInbound（纯 TUN）场景：VPN 应用自身流量默认不进 tun，
 // 不能再走 127.0.0.1:mixedPort（入站已不存在），必须显式经节点出站。
 func (c *httpClient) TryBoxOutbound() {
+	c.boxProxy = true
 	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		b := mainInstance
 		if b == nil || b.Box == nil {
@@ -170,27 +204,31 @@ func (c *httpClient) TryBoxOutbound() {
 }
 
 func protectSocketFd(fd int) error {
-	if !isBgProcess {
-		var err error
-		protectPath := GetProtectSocketPath()
-		for attempt := 0; attempt < 3; attempt++ {
-			err = sendFdToProtect(fd, protectPath)
-			if err == nil {
-				return nil
-			}
-			if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ECONNREFUSED) {
+	if intfBox == nil {
+		return errors.New("VPN protection platform unavailable")
+	}
+	if isBgProcess {
+		return intfBox.AutoDetectInterfaceControl(int32(fd))
+	}
+	path := GetProtectSocketPath()
+	for attempt := 0; ; attempt++ {
+		err := sendFdToProtect(fd, path)
+		if err == nil {
+			return nil
+		}
+		// An explicit rejection or a missing acknowledgement is final. Only
+		// retry when no descriptor could have reached a starting listener.
+		if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ECONNREFUSED) {
+			if intfBox.MaySkipProtect() {
 				return nil
 			}
 			if attempt < 2 {
 				time.Sleep(25 * time.Millisecond)
+				continue
 			}
 		}
 		return fmt.Errorf("protect fd via protect_path: %w", err)
 	}
-	if intfBox != nil {
-		return intfBox.AutoDetectInterfaceControl(int32(fd))
-	}
-	return nil
 }
 
 func newProtectedDirectDialer(timeout time.Duration) *net.Dialer {
@@ -384,22 +422,25 @@ func (r *httpRequest) SetContentString(content string) {
 func (r *httpRequest) Execute() (HTTPResponse, error) {
 	defer device.DeferPanicToError("http execute", func(err error) { log.Println(err) })
 	// full direct
-	if r.tryH3Direct && !r.trySocks5 {
+	if r.proxyRequired && (r.forceDirect || (!r.trySocks5 && !r.boxProxy)) {
+		return nil, errors.New("required proxy unavailable")
+	}
+	if !r.proxyRequired && r.tryH3Direct && !r.trySocks5 && !r.boxProxy {
 		return r.doH3Direct()
 	}
 	response, err := r.h1h2Client.Do(&r.request)
 	if err != nil {
-		if r.trySocks5 {
-			log.Println("http execute via socks5 failed:", err)
-		} else {
-			log.Println("http execute direct failed:", err)
-		}
-		// trySocks5 && tryH3Direct
-		if r.tryH3Direct && errors.Is(err, errFailConnectSocks5) {
-			log.Println("http execute: socks5 unavailable, falling back to H3 direct")
+		if !r.proxyRequired && r.tryH3Direct && errors.Is(err, errFailConnectSocks5) {
 			return r.doH3Direct()
 		}
-		return nil, err
+		if errors.Is(err, errFailConnectSocks5) {
+			return nil, errFailConnectSocks5
+		}
+		if errors.Is(err, context.Canceled) {
+			return nil, context.Canceled
+		}
+		// url.Error contains the entire subscription URL including credentials.
+		return nil, errors.New("HTTP request failed")
 	}
 	httpResp := &httpResponse{Response: response}
 	if response.StatusCode >= 400 {
@@ -425,6 +466,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 		func() (response *http.Response, err error) {
 			request := r.request.Clone(context.Background())
 			echClient := &http.Client{
+				CheckRedirect: checkHTTPRedirect,
 				Transport: &http.Transport{
 					DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 						var d net.Dialer
@@ -448,6 +490,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 		func() (response *http.Response, err error) {
 			request := r.request.Clone(context.Background())
 			h3Client := &http.Client{
+				CheckRedirect: checkHTTPRedirect,
 				Transport: &http3.Transport{
 					TLSClientConfig: r.tls.Clone(),
 					QUICConfig: &quic.Config{
@@ -488,7 +531,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 			// 执行HTTP请求
 			rsp, err := f()
 			if rsp == nil || err != nil {
-				log.Println("h3 direct request", t, "failed:", err)
+				log.Println("h3 direct request", t, "failed")
 				mu.Lock()
 				finalErr = errors.Join(finalErr, fmt.Errorf("%s: %w", t, err))
 				mu.Unlock()
@@ -547,14 +590,10 @@ func (h *httpResponse) errorString() string {
 	if len(hwidTags) > 0 {
 		tagSuffix = " [" + strings.Join(hwidTags, ",") + "]"
 	}
-	content, err := h.getContentString()
-	if err != nil {
-		return fmt.Sprint("HTTP ", h.Status, tagSuffix)
+	if h.Body != nil {
+		h.Body.Close()
 	}
-	if len(content) > 100 {
-		content = content[:100] + " ..."
-	}
-	return fmt.Sprint("HTTP ", h.Status, tagSuffix, ": ", content)
+	return fmt.Sprint("HTTP ", h.StatusCode, tagSuffix)
 }
 
 func (h *httpResponse) GetHeader(key string) *StringBox {

@@ -271,7 +271,9 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
                     if (service != null) {
                         service.refreshRuleSet(tag, url).takeIf { it.isNotEmpty() }?.let { error(it) }
                     } else {
-                        Libcore.refreshRuleSet(null, tag, url)
+                        // App-managed rules request the proxy. Without an active
+                        // instance we cannot prove which outbound owns this file.
+                        error(app.getString(R.string.not_connected))
                     }
                     updated++
                 } catch (e: Exception) {

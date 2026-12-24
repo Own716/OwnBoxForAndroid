@@ -945,7 +945,7 @@ func (g *URLTestGroup) Select(network string) (adapter.Outbound, bool) {
 			return currentSelected, true
 		}
 		// 容差判定：仅在最优节点比当前活跃节点快超过 tolerance 时才触发平滑切换
-		if currentDelay > bestDelay+g.tolerance {
+		if uint32(currentDelay) > uint32(bestDelay)+uint32(g.tolerance) {
 			return bestOutbound, true
 		}
 		// 微小抖动未超出 tolerance，保持当前活跃节点，避免频繁颠簸

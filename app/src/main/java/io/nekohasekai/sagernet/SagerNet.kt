@@ -76,6 +76,7 @@ class SagerNet : Application(),
                 noBackupFilesDir.listFiles { file -> file.name.startsWith("urltest_") }
                     ?.forEach { it.delete() }
             }
+            io.nekohasekai.sagernet.database.RestoreGuard.recoverIfNeeded()
             DataStore.initTilePanelPreference()
             Seq.setContext(this)
             // Write performance mode flag and adaptive Go memory limit so Go's InitCore
@@ -133,6 +134,9 @@ class SagerNet : Application(),
             AppIconManager.init(this)
             subscriptionStartup = runOnDefaultDispatcher {
                 runCatching {
+                    // Reconcile only a now-missing ID after interruption between
+                    // the profile transaction and the independent selection store.
+                    DataStore.clearRemovedSelection(DataStore.selectedProxy)
                     DataStore.migrateSubscriptionUserAgents()
                     DataStore.migrateProfilesOnAppUpdate()
                 }.onFailure { Logs.w(it) }

@@ -52,20 +52,67 @@ type remoteRule struct {
 
 // The official local rule-set watcher reloads atomically replaced files in place.
 // Keep plain JSON configs on the official remote loader, including their initial_path.
-func prepareManagedRules(sets []option.RuleSet) (out []remoteRule, err error) {
+func prepareManagedRules(sets []option.RuleSet) ([]remoteRule, error) {
+	return prepareBoundRules(sets, "")
+}
+
+// Ignore local listen ports, logging and UI state. Bind to the endpoints,
+// actual outbound definitions, DNS and route defaults, not just display tags.
+// Only a digest is used in the file name. If JSON extensions are present,
+// scope to the exact input instead of guessing equivalence.
+func ruleConfigScope(config string) string {
+	var fields map[string]json.RawMessage
+	h := sha256.New()
+	if json.Unmarshal([]byte(config), &fields) != nil {
+		h.Write([]byte(config))
+	} else {
+		for _, key := range []string{"outbounds", "endpoints", "dns", "route", "http_clients", "certificate", "certificate_providers"} {
+			h.Write(fields[key])
+			h.Write([]byte{0})
+		}
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func scopedRuleFile(base, tag, link, format, detour, scope string) string {
+	if scope == "" && detour == "" {
+		return base
+	}
+	ext := filepath.Ext(base)
+	sum := sha256.Sum256([]byte(strings.Join([]string{tag, link, format, detour, scope}, "\x00")))
+	return fmt.Sprintf("%s--%x%s", strings.TrimSuffix(base, ext), sum[:16], ext)
+}
+
+func prepareBoundRules(sets []option.RuleSet, scope string) (out []remoteRule, err error) {
 	for i := range sets {
 		rs := &sets[i]
 		opt := rs.RemoteOptions
-		if rs.Type != C.RuleSetTypeRemote || len(rs.Tag) != 1 || opt.InitialPath == "" ||
-			opt.InitialPath != RemoteRulePath(rs.Tag[0], opt.URL) ||
-			len(opt.DownloadDetour.Parameters) > 0 ||
-			(opt.HTTPClient != nil && !opt.HTTPClient.IsEmpty()) {
+		if rs.Type != C.RuleSetTypeRemote || len(rs.Tag) != 1 {
+			continue
+		}
+		managedMarker := opt.InitialPath != "" && opt.InitialPath == RemoteRulePath(rs.Tag[0], opt.URL)
+		if opt.HTTPClient != nil && !opt.HTTPClient.IsEmpty() {
+			if opt.DownloadDetour.Tag != "" || len(opt.DownloadDetour.Parameters) > 0 {
+				return nil, errors.New("rule-set http_client and download_detour cannot be combined")
+			}
+			if managedMarker {
+				rs.RemoteOptions.InitialPath = ""
+			}
+			continue
+		}
+		if len(opt.DownloadDetour.Parameters) > 0 {
+			if managedMarker {
+				rs.RemoteOptions.InitialPath = ""
+			}
+			continue
+		}
+		if !managedMarker {
 			continue
 		}
 		if err = os.MkdirAll(remoteDir(), 0700); err != nil {
 			return nil, err
 		}
-		path := opt.InitialPath
+		path := scopedRuleFile(opt.InitialPath, rs.Tag[0], opt.URL, rs.Format, opt.DownloadDetour.Tag, scope)
 		// Epoch marks the zero-rule bootstrap, never a valid downloaded copy.
 		if _, e := os.Stat(path); errors.Is(e, os.ErrNotExist) {
 			var empty bytes.Buffer
@@ -169,16 +216,25 @@ func writeRule(ctx context.Context, path string, source io.Reader, stamp time.Ti
 // RefreshRuleSet uses the VPN process for connected users (including TUN-only).
 func RefreshRuleSet(b *BoxInstance, tag, link string) error {
 	ctx := context.Background()
-	if b != nil {
-		ctx = b.rulesContext
-	}
 	r := remoteRule{tag: tag, link: link, path: RemoteRulePath(tag, link)}
 	if b != nil {
+		if b.rulesContext == nil || b.rulesContext.Err() != nil || b.Box == nil {
+			return errors.New("rule-set instance unavailable")
+		}
+		ctx = b.rulesContext
+		matched := false
 		for _, current := range b.remoteRules {
-			if current.path == r.path {
-				r.detour = current.detour
-				break
+			if current.tag != tag || current.link != link {
+				continue
 			}
+			if matched {
+				return errors.New("ambiguous rule-set download policy")
+			}
+			r = current
+			matched = true
+		}
+		if !matched {
+			return errors.New("rule-set absent from the active policy")
 		}
 	}
 	if err := os.MkdirAll(remoteDir(), 0700); err != nil {
@@ -188,6 +244,12 @@ func RefreshRuleSet(b *BoxInstance, tag, link string) error {
 }
 
 func (r remoteRule) download(ctx context.Context, b *BoxInstance) error {
+	if b == nil && r.detour != "" {
+		return errors.New("rule-set outbound unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	started := time.Now()
 	dir, err := os.Open(filepath.Dir(r.path))
 	if err != nil {
@@ -245,6 +307,11 @@ func lastRuleUpdate(path string) time.Time {
 // Adopt only a matching URL, or an old manual file bound to the URL by
 // its generated filename. Never request the previous mirror to populate a cache.
 func (r remoteRule) restore(ctx context.Context) {
+	// Legacy entries prove at most a URL. A scoped cache also requires the
+	// original outbound identity, which a tag-only or URL-only copy lacks.
+	if r.detour != "" || r.path != RemoteRulePath(r.tag, r.link) {
+		return
+	}
 	if cache := service.FromContext[adapter.CacheFile](ctx); cache != nil {
 		if old := cache.LoadRuleSet(r.tag); old != nil {
 			h := sha256.Sum256([]byte(r.link))

@@ -108,7 +108,10 @@ fun String.decodeBase64UrlSafe(): String {
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 
-suspend fun parseProxies(text: String): List<AbstractBean> {
+internal class InvalidSubscriptionEntry(val source: String, val position: Int) :
+    IllegalArgumentException("Invalid subscription entry ($source #$position)")
+
+suspend fun parseProxies(text: String, strict: Boolean = false): List<AbstractBean> {
     val rawLines = text.split('\n').map { it.trim() }.filter { it.isNotBlank() }
     val isSingleLink = rawLines.size == 1
 
@@ -154,21 +157,21 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
         }
 
         if (startsWith("sn://")) {
-            Logs.d("Try parse universal link: $this")
+
             runCatching {
                 entities.add(parseUniversal(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("socks://") || startsWith("socks4://") || startsWith("socks4a://") || startsWith(
                 "socks5://"
             )
         ) {
-            Logs.d("Try parse socks link: $this")
+
             runCatching {
                 entities.add(parseSOCKS(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (matches("(http|https)://.*".toRegex())) {
             val parsedHttpUrl = runCatching { this.toHttpUrlOrNull() }.getOrNull()
@@ -191,11 +194,10 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
                 return
             }
 
-            Logs.d("Try parse http link: $this")
             runCatching {
                 entities.add(parseHttp(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
                 if (isSingleLink) {
                     val clashUrl = HttpUrl.Builder()
                         .scheme("https")
@@ -208,115 +210,120 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
                 }
             }
         } else if (startsWith("vmess://")) {
-            Logs.d("Try parse v2ray link: $this")
+
             runCatching {
                 entities.add(parseV2Ray(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("vless://") || startsWith("xhttp://", ignoreCase = true) || startsWith("splithttp://", ignoreCase = true)) {
-            Logs.d("Try parse vless/xhttp link: $this")
+
             runCatching {
                 entities.add(parseV2Ray(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("trojan://")) {
-            Logs.d("Try parse trojan link: $this")
+
             runCatching {
                 entities.add(parseTrojan(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("trojan-go://")) {
-            Logs.d("Try parse trojan-go link: $this")
+
             runCatching {
                 entities.add(parseTrojanGo(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("ss://")) {
-            Logs.d("Try parse shadowsocks link: $this")
+
             runCatching {
                 entities.add(parseShadowsocks(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("ssr://")) {
-            Logs.d("Try parse shadowsocksr link: $this")
+
             runCatching {
                 entities.add(parseShadowsocksR(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("naive+")) {
-            Logs.d("Try parse naive link: $this")
+
             runCatching {
                 entities.add(parseNaive(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("hysteria://")) {
-            Logs.d("Try parse hysteria1 link: $this")
+
             runCatching {
                 entities.add(parseHysteria1(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("hysteria2://") || startsWith("hy2://")) {
-            Logs.d("Try parse hysteria2 link: $this")
+
             runCatching {
-                entities.add(parseHysteria2(this))
+                entities.add(parseHysteria2(this, strict))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("tuic://")) {
-            Logs.d("Try parse TUIC link: $this")
+
             runCatching {
                 entities.add(parseTuic(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("juicity://")) {
-            Logs.d("Try parse Juicity link: $this")
+
             runCatching {
                 entities.add(parseJuicity(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("mierus://", ignoreCase = true)) {
-            Logs.d("Try parse Mieru link: $this")
+
             runCatching {
                 entities.add(parseMieru(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("snell://")) {
-            Logs.d("Try parse Snell link: $this")
+
             runCatching {
                 entities.add(parseSnell(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("anytls://")) {
-            Logs.d("Try parse anytls link: $this")
+
             runCatching {
                 entities.add(parseAnytls(this))
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         } else if (startsWith("awg://") || startsWith("wireguard://")) {
-            Logs.d("Try parse WireGuard/AWG link")
+
             runCatching {
                 io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardLink(this)?.let { entities.add(it) }
             }.onFailure {
-                Logs.w(it)
+                if (it is kotlinx.coroutines.CancellationException) throw it
             }
         }
     }
 
-    for (link in links) {
+    for ((index, link) in links.withIndex()) {
+        val previous = entities.size
         link.parseLink(entities)
+        if (strict && previous == entities.size && schemes.any { link.startsWith(it, true) } &&
+            !link.startsWith("sn://subscription?")) {
+            throw InvalidSubscriptionEntry("URI", index + 1)
+        }
     }
     for (link in linksByLine) {
         link.parseLink(entitiesByLine)

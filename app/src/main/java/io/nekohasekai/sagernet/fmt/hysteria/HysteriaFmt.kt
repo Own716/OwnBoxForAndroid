@@ -119,11 +119,20 @@ fun parseHysteria1(url: String): HysteriaBean {
 }
 
 // hysteria2://[auth@]hostname[:port]/?[key=value]&[key=value]...
-fun parseHysteria2(url: String): HysteriaBean {
+internal fun requireHy2CertificatePins(raw: String) {
+    if (raw.isBlank()) return
+    require(raw.split(',', '\n').all { normalizeSinglePinSha256(it) != null }) {
+        "Invalid Hysteria2 certificate pin"
+    }
+}
+
+fun parseHysteria2(url: String): HysteriaBean = parseHysteria2(url, false)
+
+internal fun parseHysteria2(url: String, strict: Boolean): HysteriaBean {
     val link = url
         .replace("hysteria2://", "https://")
         .replace("hy2://", "https://")
-        .toHttpUrlOrNull() ?: error("invalid hysteria link $url")
+        .toHttpUrlOrNull() ?: error("invalid hysteria link")
     return HysteriaBean().apply {
         protocolVersion = 2
         serverAddress = link.host
@@ -159,7 +168,17 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParameter("obfs-password")?.also {
             obfuscation = it
         }
-        link.queryParamIgnoreCase("pinSHA256", "pin_sha256", "pin-sha256", "fingerprint", "certificate_sha256")?.trim()?.takeIf {
+        // "fingerprint" can denote a browser type. Explicit certificate
+        // fields, however, must never be silently dropped in a subscription.
+        if (strict) {
+            for (i in 0 until link.querySize) {
+                when (link.queryParameterName(i).lowercase()) {
+                    "pinsha256", "pin_sha256", "pin-sha256", "certificate_sha256" ->
+                        requireHy2CertificatePins(link.queryParameterValue(i).orEmpty())
+                }
+            }
+        }
+        link.queryParamIgnoreCase("pinSHA256", "pin_sha256", "pin-sha256", "certificate_sha256", "fingerprint")?.trim()?.takeIf {
             normalizeHysteriaPinSha256(it).isNotEmpty()
         }?.also {
             pinSha256 = it

@@ -3,7 +3,6 @@ package libcore
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"libcore/procfs"
 	"log"
@@ -14,8 +13,6 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/sagernet/sing-box/adapter"
 	C "github.com/sagernet/sing-box/constant"
@@ -96,34 +93,11 @@ func (w *boxPlatformInterfaceWrapper) UsePlatformAutoDetectInterfaceControl() bo
 func (w *boxPlatformInterfaceWrapper) AutoDetectInterfaceControl(fd int) error {
 	started := time.Now()
 	w.urlTestTrace("protect", "begin fd=%d processBg=%v", fd, isBgProcess)
-	// call protect_path
-	if !isBgProcess {
-		var err error
-		protectPath := GetProtectSocketPath()
-		for attempt := 0; attempt < 3; attempt++ {
-			err = sendFdToProtect(fd, protectPath)
-			if err == nil {
-				w.urlTestTrace("protect", "ok fd=%d elapsed=%s via=protect_path attempt=%d", fd, time.Since(started), attempt+1)
-				return nil
-			}
-			// protect 服务不存在/无监听 = VPN 未运行，无需 protect，放行；
-			if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ECONNREFUSED) {
-				w.urlTestTrace("protect", "skip fd=%d elapsed=%s reason=no-vpn-service error=%v", fd, time.Since(started), err)
-				return nil
-			}
-			if attempt < 2 {
-				time.Sleep(25 * time.Millisecond)
-			}
-		}
-		w.urlTestTrace("protect", "failed fd=%d elapsed=%s error=%v", fd, time.Since(started), err)
-		return E.Cause(err, "protect fd via protect_path")
-	}
-	// bg process call VPNService
-	err := intfBox.AutoDetectInterfaceControl(int32(fd))
+	err := protectSocketFd(fd)
 	if err != nil {
-		w.urlTestTrace("protect", "failed fd=%d elapsed=%s via=vpn-service error=%v", fd, time.Since(started), err)
+		w.urlTestTrace("protect", "failed fd=%d elapsed=%s error=%v", fd, time.Since(started), err)
 	} else {
-		w.urlTestTrace("protect", "ok fd=%d elapsed=%s via=vpn-service", fd, time.Since(started))
+		w.urlTestTrace("protect", "ok fd=%d elapsed=%s", fd, time.Since(started))
 	}
 	return err
 }

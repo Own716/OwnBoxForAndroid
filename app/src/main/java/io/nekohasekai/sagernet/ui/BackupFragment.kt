@@ -24,6 +24,7 @@ import io.nekohasekai.sagernet.bg.Executable
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.database.preference.KeyValuePair
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
+import io.nekohasekai.sagernet.database.RestoreGuard
 import io.nekohasekai.sagernet.databinding.LayoutBackupBinding
 import io.nekohasekai.sagernet.databinding.LayoutImportBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressBinding
@@ -1076,30 +1077,33 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             }
         } else null
 
-        if (decodedProfiles != null && decodedGroups != null || decodedRules != null) {
-            SagerDatabase.instance.runInTransaction {
-                if (decodedProfiles != null && decodedGroups != null) {
-                    SagerDatabase.proxyDao.reset()
-                    SagerDatabase.proxyDao.insert(decodedProfiles)
-                    SagerDatabase.groupDao.reset()
-                    SagerDatabase.groupDao.insert(decodedGroups)
-                }
-                if (decodedRules != null) {
-                    SagerDatabase.rulesDao.reset()
-                    SagerDatabase.rulesDao.insert(decodedRules)
-                }
+        val restoreProfiles = decodedProfiles != null && decodedGroups != null || decodedRules != null
+        fun applyProfiles() {
+            if (decodedProfiles != null && decodedGroups != null) {
+                SagerDatabase.proxyDao.reset()
+                SagerDatabase.proxyDao.insert(decodedProfiles)
+                SagerDatabase.groupDao.reset()
+                SagerDatabase.groupDao.insert(decodedGroups)
+            }
+            if (decodedRules != null) {
+                SagerDatabase.rulesDao.reset()
+                SagerDatabase.rulesDao.insert(decodedRules)
             }
         }
-        if (decodedSettings != null) {
-            PublicDatabase.instance.runInTransaction {
-                val dao = PublicDatabase.kvPairDao
-                val settings = io.nekohasekai.sagernet.utils.BackupCodec.settingsForRestore(
-                    current = dao.all(),
-                    incoming = decodedSettings,
-                )
-                dao.reset()
-                dao.insert(settings)
-            }
+        fun applySettings() {
+            val settingsToApply = checkNotNull(decodedSettings)
+            val dao = PublicDatabase.kvPairDao
+            val settings = io.nekohasekai.sagernet.utils.BackupCodec.settingsForRestore(
+                current = dao.all(),
+                incoming = settingsToApply,
+            )
+            dao.reset()
+            dao.insert(settings)
+        }
+        when {
+            restoreProfiles && decodedSettings != null -> RestoreGuard.restore(::applyProfiles, ::applySettings)
+            restoreProfiles -> SagerDatabase.instance.runInTransaction { applyProfiles() }
+            decodedSettings != null -> PublicDatabase.instance.runInTransaction { applySettings() }
         }
     }
 

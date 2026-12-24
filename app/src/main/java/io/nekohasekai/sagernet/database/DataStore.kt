@@ -85,7 +85,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     }
 
     // only in bg process
-    var vpnService: VpnService? = null
+    @Volatile var vpnService: VpnService? = null
     @Volatile var baseService: BaseService.Interface? = null
 
     // Widgets and Quick Settings live in :bg. Only the running service can confirm a connection.
@@ -400,6 +400,15 @@ object DataStore : OnPreferenceDataStoreChangeListener {
             } catch (e: Throwable) {
                 Logs.w("Failed to execute migrateProfilesOnAppUpdate", e)
             }
+        }
+    }
+
+    // The selection is in a different Room database. Compare again under its
+    // own write lock so a later user selection always wins. Never nest locks.
+    internal fun clearRemovedSelection(expected: Long) {
+        if (expected <= 0L || SagerDatabase.proxyDao.getById(expected) != null) return
+        PublicDatabase.instance.runInTransaction {
+            if (selectedProxy == expected) selectedProxy = 0L
         }
     }
 

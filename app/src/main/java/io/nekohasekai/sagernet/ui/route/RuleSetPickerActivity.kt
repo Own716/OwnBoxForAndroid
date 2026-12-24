@@ -96,7 +96,6 @@ class RuleSetPickerActivity : ThemedActivity() {
     private var editingRuleId = 0L
     private lateinit var catalog: RuleSetCatalog
     private var searchJob: Job? = null
-    private val cacheDirSrs by lazy { File(getExternalFilesDir(null) ?: filesDir, "srs") }
     private var rows = emptyList<Row>()
     private val adapter = RowAdapter()
     private var currentTab = TAB_ALL
@@ -487,8 +486,14 @@ class RuleSetPickerActivity : ThemedActivity() {
         val url = catalog.urlOf(entry) ?: RuleSets.cleanUrl(entry)
         val tag = RuleSets.tagFor(entry)
         val file = File(libcore.Libcore.remoteRulePath(tag, url))
-        return if (file.isFile) file.takeIf { it.lastModified() > 0 }?.length()
-        else RuleSets.findCachedSrsFile(cacheDirSrs, entry)?.length()
+        // Report disk use across policy variants. Never promote a legacy
+        // cache to active status merely because it has the same display tag.
+        val prefix = file.nameWithoutExtension + "--"
+        val bytes = file.parentFile?.listFiles()?.asSequence()?.filter {
+            it.name.startsWith(prefix) && it.extension == file.extension &&
+                it.isFile && it.lastModified() > 0L
+        }?.sumOf { it.length() } ?: 0L
+        return bytes.takeIf { it > 0 }
     }
 
     private fun showRowActions(row: Row) {
