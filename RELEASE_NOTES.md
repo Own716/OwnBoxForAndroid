@@ -1,10 +1,8 @@
-# OwnBox for Android v26.12.12.50-preview
+# OwnBox for Android v26.12.12.51-preview
 
-## 精简自定义路由模式下的冗余与冲突内置规则
+## 修复未连接 VPN 时部分机型测速误报 protect_path 不可用与测速监听泄漏
 
-感谢 @Jamfly 在 [#141](https://github.com/Own716/OwnBoxForAndroid/issues/141) 中反馈的详细排查结果。
+- **修复断开 VPN 时误判 `protect_path` 失败**：在部分 Android 17 / ColorOS 多网卡或存在其他 VPN 通道的设备上，`ConnectivityManager.allNetworks` 会返回权限受限（`caps == null`）的底层网络或非 OwnBox 的 VPN，导致 `maySkipProtect()` 误判为 OwnBox 自身 VPN 正在运行，进而使未连接状态下的节点延迟测试、工具箱直连检测与 Hysteria 2 证书指纹获取全部秒报 `protect fd via protect_path: failed to connect: no such file or directory`。现改用由 `:bg` 进程 `VpnService` 在 TUN 活跃期间持有的跨进程内核文件锁（`OwnBoxVpnLease`）结合 OwnBox 自身服务状态进行精准判断，保留运行期防回环保护并在 `:bg` 异常退出后由内核自动释放锁以实现自愈。
+- **修复测速结束后默认网络监听器泄漏**：`interfaceMonitor` 跨 JNI 传入 Kotlin 时每次生成不同的 gomobile 代理对象，导致 `DefaultNetworkListener.stop()` 无法移除已关闭的测速监听并在后台持续残留回调。现为 `InterfaceUpdateListener` 增加稳定 `MonitorId()` 与关闭拦截标志，改为按稳定 ID 注册/注销监听并在关闭后屏蔽延迟回调。
 
-- **按需生成 DNS 隔离规则与 bootstrap hosts**：自定义路由模式下，顶部不再硬编码注入未使用的国内外公共 DNS 域名/IP 清单（`dns.google`、`1.1.1.1`、`8.8.8.8`、`dns.alidns.com`、`223.5.5.5` 等），也不再塞入未使用的内置 `dns-hosts`；改为仅针对当前实际生效的直连/远程 DNS 与分组解析器动态生成防环路规则，避免提前截胡用户自定义分流或测试流量（智能分流模式保留原有公共 DNS 保护清单不变）。
-- **自定义模式移除末尾硬编码 Telegram IP 兜底规则**：仅在智能分流模式下保留末尾的 Telegram DC IP 段兜底走主代理；自定义路由模式不再暗中追加该规则，同时保留顶部 `sniff` 中跳过 Telegram 纯 IP 嗅探等待的豁免逻辑。
-- **统一组播网段处理策略**：从顶部本地回环直连规则中移除 `224.0.0.0/4`，并将 `224.0.0.0/3`、`ff00::/8` 的拦截规则统一前移至用户规则之前，消除“前放行、后拦截”的逻辑冲突；开启「绕过局域网」时组播本来就不经 TUN，不影响投屏与 mDNS。
-
+本次沿用官方 sing-box v1.15.0-beta.5，未修改官方内核源码。

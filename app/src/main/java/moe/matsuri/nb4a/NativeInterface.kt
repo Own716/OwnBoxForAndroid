@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.ActiveOutboundTracker
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
+import io.nekohasekai.sagernet.bg.OwnBoxVpnLease
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -42,11 +43,10 @@ import libcore.NB4AInterface
 import libcore.NetworkInterfaceIterator
 import libcore.StringIterator
 import java.net.Inet6Address
-import java.util.Collections
-import java.util.WeakHashMap
 import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
 import libcore.NetworkInterface as LibcoreNetworkInterface
 
 class NativeInterface : BoxPlatformInterface, NB4AInterface {
@@ -69,17 +69,21 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     //  libbox interface
 
     override fun maySkipProtect(): Boolean = runCatching {
-        val idle = setOf(BaseService.State.Idle, BaseService.State.Stopped)
-        when {
-            DataStore.vpnService != null -> false
-            DataStore.serviceMode == Key.MODE_PROXY -> true
-            DataStore.serviceConnectedPersisted || DataStore.serviceState !in idle ||
-                DataStore.liveServiceState !in idle -> false
-            else -> SagerNet.connectivity.allNetworks.none { network ->
-                val caps = SagerNet.connectivity.getNetworkCapabilities(network)
-                caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            }
+        val isBg = SagerNet.application.isBgProcess
+        val leaseHeld = if (isBg) {
+            OwnBoxVpnLease.isHeldInCurrentProcess()
+        } else {
+            OwnBoxVpnLease.isHeld(SagerNet.application)
         }
+        shouldSkipProtect(
+            isBgProcess = isBg,
+            hasActiveVpnService = DataStore.vpnService != null,
+            serviceMode = DataStore.serviceMode,
+            serviceState = DataStore.serviceState,
+            liveServiceState = DataStore.liveServiceState,
+            vpnLeaseHeld = leaseHeld,
+            serviceConnectedPersisted = DataStore.serviceConnectedPersisted,
+        )
     }.getOrDefault(false)
 
     @Throws(java.io.IOException::class)
@@ -170,10 +174,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
-        val state = reportState(listener)
-        synchronized(state) {
-            state.closed = false
-        }
+        val (key, state) = interfaceMonitorRegistry.register(listener)
         // 必须同步注册：官方内核拨号时 DefaultInterface()==nil 会秒报
         // "no available network interface"（见 libcore/interface_monitor.go 批注）。
         // 原先 runOnDefaultDispatcher 异步注册，测试盒 box.Start() 后立刻拨号，
@@ -181,52 +182,30 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         // DefaultNetworkListener.start 会等待 actor 处理 Start；缓存命中时还会等待
         // 首次回调及 Go updateDefaultInterface 完成后才返回（Go 线程短暂阻塞，可接受）。
         runBlocking {
-            DefaultNetworkListener.start(listener) { network ->
-                checkDefaultInterfaceUpdate(listener, network)
+            DefaultNetworkListener.start(key) { network ->
+                checkDefaultInterfaceUpdate(state, listener, network)
             }
         }
     }
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
-        val state = reportState(listener)
-        synchronized(state) {
-            state.closed = true
-            state.generation++
-            state.retryJob?.cancel()
-            state.retryJob = null
-        }
+        val key = interfaceMonitorRegistry.unregister(listener)
         // 与 start 对称同步化，避免 box.Close 后监听者残留/时序错乱。
         runBlocking {
-            DefaultNetworkListener.stop(listener)
+            DefaultNetworkListener.stop(key)
         }
     }
 
     private val ifaceRetryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 每个监听器（box）的上报状态：用于 Info 去重 + 风暴计数诊断。
-    // WeakHashMap 键为 gomobile 代理对象，box close 后不泄漏。
-    private class IfaceReportState {
-        var name: String? = null
-        var index: Int = Int.MIN_VALUE
-        var network: Network? = null
-        var addressSignature: String? = null
-        var generation = 0L
-        var retryJob: Job? = null
-        var closed: Boolean = false
-    }
+    private val interfaceMonitorRegistry = InterfaceMonitorRegistry()
 
-    private val ifaceReportStates = Collections.synchronizedMap(
-        WeakHashMap<InterfaceUpdateListener, IfaceReportState>()
-    )
-
-    private fun reportState(listener: InterfaceUpdateListener): IfaceReportState =
-        synchronized(ifaceReportStates) {
-            ifaceReportStates.getOrPut(listener) { IfaceReportState() }
-        }
-
-    private fun checkDefaultInterfaceUpdate(listener: InterfaceUpdateListener, network: Network?) {
-        val state = reportState(listener)
+    private fun checkDefaultInterfaceUpdate(
+        state: InterfaceMonitorRegistry.IfaceReportState,
+        listener: InterfaceUpdateListener,
+        network: Network?,
+    ) {
         val generation = synchronized(state) {
             if (state.closed) return
             state.retryJob?.cancel()
@@ -458,4 +437,86 @@ private fun InterfaceAddress.toPrefix(): String {
     } else {
         "${address.hostAddress}/${networkPrefixLength}"
     }
+}
+
+internal val IDLE_PROTECT_STATES = setOf(
+    BaseService.State.Idle,
+    BaseService.State.Stopped,
+    BaseService.State.Suspended,
+)
+
+internal fun shouldSkipProtect(
+    isBgProcess: Boolean,
+    hasActiveVpnService: Boolean,
+    serviceMode: String,
+    serviceState: BaseService.State,
+    liveServiceState: BaseService.State,
+    vpnLeaseHeld: Boolean?,
+    serviceConnectedPersisted: Boolean,
+): Boolean {
+    if (serviceMode == Key.MODE_PROXY && !hasActiveVpnService) {
+        return true
+    }
+    if (isBgProcess) {
+        if (hasActiveVpnService || vpnLeaseHeld == true) return false
+        return liveServiceState in IDLE_PROTECT_STATES && serviceState in IDLE_PROTECT_STATES
+    }
+    if (hasActiveVpnService) return false
+    if (serviceState !in IDLE_PROTECT_STATES) return false
+    if (liveServiceState !in IDLE_PROTECT_STATES) return false
+    return when (vpnLeaseHeld) {
+        true -> false
+        false -> true
+        null -> !serviceConnectedPersisted
+    }
+}
+
+internal data class InterfaceMonitorKey(val id: Long)
+
+internal fun interfaceMonitorIdOf(listener: InterfaceUpdateListener): Long =
+    listener.monitorId().takeIf { it > 0L } ?: -System.identityHashCode(listener).toLong()
+
+internal class InterfaceMonitorRegistry {
+    internal class IfaceReportState {
+        var name: String? = null
+        var index: Int = Int.MIN_VALUE
+        var network: Network? = null
+        var addressSignature: String? = null
+        var generation = 0L
+        var retryJob: Job? = null
+        var closed: Boolean = false
+    }
+
+    private val states = ConcurrentHashMap<Long, IfaceReportState>()
+
+    fun register(listener: InterfaceUpdateListener): Pair<InterfaceMonitorKey, IfaceReportState> {
+        val id = interfaceMonitorIdOf(listener)
+        val state = IfaceReportState()
+        val previous = states.put(id, state)
+        if (previous != null) {
+            synchronized(previous) {
+                previous.closed = true
+                previous.generation++
+                previous.retryJob?.cancel()
+                previous.retryJob = null
+            }
+        }
+        return InterfaceMonitorKey(id) to state
+    }
+
+    fun unregister(listener: InterfaceUpdateListener): InterfaceMonitorKey {
+        val id = interfaceMonitorIdOf(listener)
+        val state = states.remove(id)
+        if (state != null) {
+            synchronized(state) {
+                state.closed = true
+                state.generation++
+                state.retryJob?.cancel()
+                state.retryJob = null
+            }
+        }
+        return InterfaceMonitorKey(id)
+    }
+
+    fun activeCount(): Int = states.size
 }

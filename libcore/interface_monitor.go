@@ -21,7 +21,10 @@ import (
 // true（默认）：name/index 变化时通知回调 → 官方 notifyInterfaceUpdate → ResetNetwork。
 // false：仍更新 DefaultInterface() 供新拨号绑定，但不通知回调（不拆现有出站）；
 // 从 nil 恢复时仍通知，以便 NetworkWake（否则 Lost 后会一直 pause）。
-var networkChangeResetConnections atomic.Bool
+var (
+	networkChangeResetConnections atomic.Bool
+	interfaceMonitorSequence      atomic.Int64
+)
 
 func init() {
 	networkChangeResetConnections.Store(true)
@@ -37,6 +40,7 @@ func SetNetworkChangeResetConnections(enable bool) {
 // 对齐官方 experimental/libbox/monitor.go 的 InterfaceUpdateListener（本仓库 JNI
 // 未传 isExpensive/isConstrained，二者由 NetworkInterfaces 缓存提供）。
 type InterfaceUpdateListener interface {
+	MonitorId() int64
 	UpdateDefaultInterface(interfaceName string, interfaceIndex int32)
 }
 
@@ -62,6 +66,8 @@ var (
 // Kotlin name+index，避免"永远 applied=0、ResetNetwork 从不触发"。
 // 不做时间防抖——切网重置完全交给官方 notifyInterfaceUpdate。
 type interfaceMonitor struct {
+	id                          int64
+	closed                      atomic.Bool
 	wrapper                     *boxPlatformInterfaceWrapper
 	access                      sync.Mutex
 	callbacks                   list.List[tun.DefaultInterfaceUpdateCallback]
@@ -72,11 +78,20 @@ type interfaceMonitor struct {
 }
 
 func newInterfaceMonitor(w *boxPlatformInterfaceWrapper, l logger.Logger) *interfaceMonitor {
-	return &interfaceMonitor{wrapper: w, logger: l}
+	return &interfaceMonitor{
+		id:      interfaceMonitorSequence.Add(1),
+		wrapper: w,
+		logger:  l,
+	}
+}
+
+func (m *interfaceMonitor) MonitorId() int64 {
+	return m.id
 }
 
 func (m *interfaceMonitor) Start() error {
 	started := time.Now()
+	m.closed.Store(false)
 	m.wrapper.urlTestTrace("interface-monitor", "start begin")
 	err := intfBox.StartDefaultInterfaceMonitor(m)
 	m.access.Lock()
@@ -94,6 +109,7 @@ func (m *interfaceMonitor) Start() error {
 
 func (m *interfaceMonitor) Close() error {
 	started := time.Now()
+	m.closed.Store(true)
 	err := intfBox.CloseDefaultInterfaceMonitor(m)
 	m.wrapper.urlTestTrace("interface-monitor", "close elapsed=%s error=%v", time.Since(started), err)
 	return err
@@ -182,6 +198,9 @@ func (m *interfaceMonitor) resolveInterface(interfaceName string, interfaceIndex
 
 // UpdateDefaultInterface 对齐官方 libbox monitor.go updateDefaultInterface。
 func (m *interfaceMonitor) UpdateDefaultInterface(interfaceName string, interfaceIndex int32) {
+	if m.closed.Load() {
+		return
+	}
 	totalStarted := time.Now()
 	m.wrapper.urlTestTrace("interface-update", "begin value=%s#%d", interfaceName, interfaceIndex)
 	// 官方：先刷新平台接口列表

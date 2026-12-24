@@ -99,6 +99,7 @@ class VpnService : BaseVpnService(),
             cleanupError = error
         } finally {
             conn = null
+            OwnBoxVpnLease.release()
         }
         super.killProcesses()?.let { error ->
             if (cleanupError == null) {
@@ -263,7 +264,13 @@ class VpnService : BaseVpnService(),
 
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(metered)
-        conn = builder.establish() ?: throw NullConnectionException()
+        OwnBoxVpnLease.acquire(this)
+        try {
+            conn = builder.establish() ?: throw NullConnectionException()
+        } catch (e: Throwable) {
+            OwnBoxVpnLease.release()
+            throw e
+        }
         updateUnderlyingNetwork()
 
         return conn!!.fd
@@ -292,6 +299,7 @@ class VpnService : BaseVpnService(),
     override fun onDestroy() {
         detachService()
         DataStore.vpnService = null
+        OwnBoxVpnLease.release()
         runCatching { data.smartAutoStopController?.stop() }
         data.smartAutoStopController = null
         super.onDestroy()
