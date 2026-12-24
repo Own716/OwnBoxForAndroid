@@ -483,6 +483,57 @@ func (p *prober) OnDeviceWake() bool {
 	return true
 }
 
+func (p *prober) ProbePinnedMemberAsync(tag string) {
+	if p == nil || tag == "" {
+		return
+	}
+	p.mu.Lock()
+	if p.closed || !p.started {
+		p.mu.Unlock()
+		return
+	}
+	baseCtx := p.ctx
+	p.mu.Unlock()
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	go p.probePinnedMember(baseCtx, tag)
+}
+
+func (p *prober) probePinnedMember(ctx context.Context, tag string) {
+	if p == nil || tag == "" || ctx.Err() != nil || p.isClosed() {
+		return
+	}
+	if p.scorer == nil || p.scorer.pinned() != tag {
+		return
+	}
+	delay, err := p.probeFn(ctx, tag)
+	if p.isClosed() || ctx.Err() != nil || p.scorer.pinned() != tag {
+		return
+	}
+	now := p.now()
+	ok := p.scorer.recordPinnedProbeResult(tag, delay, err, now)
+	if ok {
+		if p.onProbeSuccessFn != nil {
+			p.onProbeSuccessFn(tag)
+		}
+		if p.history != nil {
+			p.history.StoreURLTestHistory(tag, &adapter.URLTestHistory{
+				Time:  now,
+				Delay: delay,
+			})
+		}
+	} else if p.history != nil {
+		p.history.DeleteURLTestHistory(tag)
+	}
+	if p.history != nil {
+		p.history.NotifyUpdated()
+	}
+	if p.onPersistFn != nil {
+		p.onPersistFn()
+	}
+}
+
 func (p *prober) CheckAllNow(ctx context.Context) {
 	if ctx == nil {
 		ctx = p.ctx

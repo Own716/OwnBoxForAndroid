@@ -77,11 +77,14 @@ func TestManualCheckTimeoutScaling(t *testing.T) {
 	if got := manualCheckTimeout(0); got != 20*time.Second {
 		t.Fatalf("manualCheckTimeout(0) = %s, want 20s", got)
 	}
-	if got := manualCheckTimeout(8); got != 20*time.Second {
-		t.Fatalf("manualCheckTimeout(8) = %s, want 20s", got)
+	if got := manualCheckTimeout(4); got != 20*time.Second {
+		t.Fatalf("manualCheckTimeout(4) = %s, want 20s", got)
 	}
-	if got := manualCheckTimeout(17); got != 29*time.Second {
-		t.Fatalf("manualCheckTimeout(17) = %s, want 29s", got)
+	if got := manualCheckTimeout(8); got != 22*time.Second {
+		t.Fatalf("manualCheckTimeout(8) = %s, want 22s", got)
+	}
+	if got := manualCheckTimeout(17); got != 43*time.Second {
+		t.Fatalf("manualCheckTimeout(17) = %s, want 43s", got)
 	}
 	if got := manualCheckTimeout(78); got != 60*time.Second {
 		t.Fatalf("manualCheckTimeout(78) = %s, want 60s", got)

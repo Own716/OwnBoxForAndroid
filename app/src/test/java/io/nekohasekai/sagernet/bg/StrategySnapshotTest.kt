@@ -660,4 +660,49 @@ class StrategySnapshotTest {
         )
         assertEquals(20L to "美国", chainWithBalancer)
     }
+
+    @Test
+    fun liveDelayForProfileReturnsActivePinnedUnavailableOrNull() {
+        val snap = requireNotNull(StrategySnapshot.parse(
+            """
+            {
+              "active": true,
+              "strategyKey": "balancer_42",
+              "strategyKind": "balancer",
+              "strategyId": 42,
+              "editProfileId": 42,
+              "activeTag": "sg-1",
+              "activeDelay": 128,
+              "members": [
+                {"tag": "sg-1", "profileId": 1, "delay": 128, "active": true, "available": true},
+                {"tag": "sg-2", "profileId": 2, "delay": 349, "pinned": false, "available": true},
+                {"tag": "sg-3", "profileId": 3, "delay": 0, "error": "timeout", "role": "failed"}
+              ]
+            }
+            """.trimIndent()
+        ))
+
+        // Active member delay when unpinned
+        assertEquals(128, snap.liveDelayForProfile(42L))
+        // Non-matching profile or inactive snapshot or non-balancer kind returns null
+        assertNull(snap.liveDelayForProfile(99L))
+        assertNull(snap.copy(active = false).liveDelayForProfile(42L))
+        assertNull(snap.copy(strategyKind = "group").liveDelayForProfile(42L))
+        // Fallback to strategyId when editProfileId is unset
+        assertEquals(128, snap.copy(editProfileId = 0L, strategyId = 42L).liveDelayForProfile(42L))
+        // Pinned healthy member overrides active member
+        val pinnedHealthy = snap.copy(
+            pinnedTag = "sg-2",
+            pinnedProfileId = 2L,
+            members = snap.members.map { it.copy(pinned = it.tag == "sg-2") },
+        )
+        assertEquals(349, pinnedHealthy.liveDelayForProfile(42L))
+        // Pinned unavailable member returns -1
+        val pinnedDown = snap.copy(
+            pinnedTag = "sg-3",
+            pinnedProfileId = 3L,
+            members = snap.members.map { it.copy(pinned = it.tag == "sg-3") },
+        )
+        assertEquals(-1, pinnedDown.liveDelayForProfile(42L))
+    }
 }

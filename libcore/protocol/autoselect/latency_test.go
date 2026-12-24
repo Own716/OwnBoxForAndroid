@@ -261,3 +261,151 @@ func TestLatencyPinSurvivesBalanceAndProbe(t *testing.T) {
 		t.Fatal("probe moved a manual pin")
 	}
 }
+
+func TestRestorePersistedDoesNotIncrementCheckCount(t *testing.T) {
+	tags := []string{"a", "b"}
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...)}.normalized()
+	s := newScorer(tags, cfg)
+	now := time.Now()
+	if !s.restorePersisted("a", map[string]uint16{"a": 120}, now) {
+		t.Fatal("expected restorePersisted to return true")
+	}
+	totalA, failsA, delayA := s.sampleCounts("a")
+	if totalA != 0 || failsA != 0 || delayA != 120 {
+		t.Fatalf("expected cached restore with checkCount=0 failCount=0 delay=120, got %d/%d/%d", totalA, failsA, delayA)
+	}
+	totalB, failsB, delayB := s.sampleCounts("b")
+	if totalB != 0 || failsB != 0 || delayB != 0 {
+		t.Fatalf("expected untouched b 0/0/0, got %d/%d/%d", totalB, failsB, delayB)
+	}
+}
+
+func TestRecordExternalLatencyUpdatesActiveWithoutTouchingCounts(t *testing.T) {
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"a": newMockMember("a"),
+			"b": newMockMember("b"),
+		},
+	}
+	g, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, nil, "auto", AutoSelectOptions{
+		Outbounds: outboundRefs("a", "b"),
+		URL:       "https://cp.cloudflare.com/generate_204",
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	defer g.Close()
+
+	now := time.Now()
+	g.scorer.recordSample("a", 350, nil, now)
+	g.scorer.recordSample("b", 120, nil, now)
+	g.scorer.pin("a", now)
+
+	// Mismatched host must be ignored.
+	g.RecordExternalLatency("a", 99, "https://www.gstatic.com/generate_204")
+	if total, fails, delay := g.scorer.sampleCounts("a"); total != 1 || fails != 0 || delay != 350 {
+		t.Fatalf("mismatched host changed state: %d/%d/%d", total, fails, delay)
+	}
+
+	// Non-active/non-pinned member must be ignored.
+	g.RecordExternalLatency("b", 55, "https://cp.cloudflare.com/generate_204")
+	if total, fails, delay := g.scorer.sampleCounts("b"); total != 1 || fails != 0 || delay != 120 {
+		t.Fatalf("non-pinned member changed state: %d/%d/%d", total, fails, delay)
+	}
+
+	// Matching active/pinned member updates delay without mutating checkCount/failCount.
+	g.RecordExternalLatency("a", 188, "https://cp.cloudflare.com/generate_204")
+	if total, fails, delay := g.scorer.sampleCounts("a"); total != 1 || fails != 0 || delay != 188 {
+		t.Fatalf("expected updated delay 188 with unchanged counts 1/0, got %d/%d/%d", total, fails, delay)
+	}
+}
+
+func TestPinOutboundProbesSingleNodeAndIgnoresStalePin(t *testing.T) {
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"a": newMockMember("a"),
+			"b": newMockMember("b"),
+		},
+	}
+	g, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, nil, "auto", AutoSelectOptions{
+		Outbounds:     outboundRefs("a", "b"),
+		CheckInterval: badoption.Duration(300 * time.Second),
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect error: %v", err)
+	}
+	defer g.Close()
+
+	now := time.Now()
+	g.scorer.recordSample("a", 349, nil, now)
+	g.scorer.recordSample("b", 128, nil, now)
+	g.scorer.evaluate(now, nil)
+
+	// Mark started without running background startup timer by initializing prober context directly.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g.started.Store(true)
+	g.prober.mu.Lock()
+	g.prober.started = true
+	g.prober.ctx = ctx
+	g.prober.cancelFn = cancel
+	g.prober.nextCheckAt = now.Add(300 * time.Second)
+	g.prober.mu.Unlock()
+	g.prober.nowFn = func() time.Time { return now }
+
+	enteredA := make(chan struct{}, 1)
+	releaseA := make(chan struct{})
+	doneB := make(chan struct{}, 1)
+	g.prober.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "a" {
+			enteredA <- struct{}{}
+			<-releaseA
+			return 141, nil
+		}
+		return 205, nil
+	}
+	g.prober.onPersistFn = func() {
+		if g.scorer.pinned() == "b" {
+			select {
+			case doneB <- struct{}{}:
+			default:
+			}
+		}
+	}
+
+	if !g.PinOutbound("a") {
+		t.Fatal("expected PinOutbound(a) to succeed")
+	}
+	select {
+	case <-enteredA:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected PinOutbound(a) to trigger async single-node probe")
+	}
+
+	// Switch pin to "b" while "a" probe is still in flight.
+	if !g.PinOutbound("b") {
+		t.Fatal("expected PinOutbound(b) to succeed")
+	}
+	close(releaseA)
+
+	select {
+	case <-doneB:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected PinOutbound(b) probe to complete")
+	}
+
+	// Wait briefly to confirm stale "a" probe cannot overwrite "a" delay or move pin.
+	time.Sleep(50 * time.Millisecond)
+	if g.scorer.pinned() != "b" || g.Now() != "b" {
+		t.Fatalf("expected pin to stay on b, got pinned=%s active=%s", g.scorer.pinned(), g.Now())
+	}
+	if _, _, delayA := g.scorer.sampleCounts("a"); delayA != 349 {
+		t.Fatalf("expected stale probe for a to be ignored (delay=349), got %d", delayA)
+	}
+	if _, _, delayB := g.scorer.sampleCounts("b"); delayB != 205 {
+		t.Fatalf("expected pinned probe for b to update delay to 205, got %d", delayB)
+	}
+	if rem := g.prober.NextCheckRemainingSec(now); rem != 300 {
+		t.Fatalf("expected nextCheckAt schedule preserved (300s), got %ds", rem)
+	}
+}

@@ -175,7 +175,7 @@
     <string name="strategy_action_unconfirmed">暫未確認操作成功，請重試。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已鎖定</string>
-    <string name="strategy_latency_ms">%d 毫秒</string>
+    <string name="strategy_latency_ms">%d ms</string>
     <string name="strategy_untested">未檢查</string>
     <string name="strategy_time_never">尚未檢查</string>
     <string name="strategy_time_just_now">剛剛</string>

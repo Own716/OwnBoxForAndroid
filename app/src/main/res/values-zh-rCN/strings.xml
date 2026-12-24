@@ -1077,7 +1077,7 @@
     <string name="strategy_action_unconfirmed">暂未确认操作成功，请重试。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已锁定</string>
-    <string name="strategy_latency_ms">%d 毫秒</string>
+    <string name="strategy_latency_ms">%d ms</string>
     <string name="strategy_untested">未检查</string>
     <string name="strategy_time_never">尚未检查</string>
     <string name="strategy_time_just_now">刚刚</string>

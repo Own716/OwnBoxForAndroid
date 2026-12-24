@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -33,6 +35,7 @@ func GetFallbackLink(primaryLink string) string {
 // ProbeOutbound 对齐真实节点测速基准（两阶段 Keep-Alive 预热探测）：
 // 阶段一（预热）：通过 detour 建立代理连接并完成目标端 TLS 握手，消除冷启动握手带来的虚高延迟；
 // 阶段二（测量）：复用连接池中的保活连接发送探测，测得纯 1-RTT 真实往返时延（~100-250ms）；
+// 若阶段二未能复用长连接，补发一次短探测确保测得纯 1-RTT 时延；
 // 若主探测地址不可达，自动以备用地址重试，杜绝 CDN 兼容性造成的误报超时。
 func ProbeOutbound(ctx context.Context, detour adapter.Outbound, link string, timeout time.Duration) (uint16, error) {
 	if detour == nil {
@@ -69,26 +72,49 @@ func ProbeOutbound(ctx context.Context, detour adapter.Outbound, link string, ti
 	return 0, fbErr
 }
 
+func doSingleProbeRequest(parentCtx context.Context, client *http.Client, link string, timeout time.Duration) (uint16, bool, error) {
+	ctx, cancel := context.WithTimeout(parentCtx, timeout)
+	defer cancel()
+
+	var connReused atomic.Bool
+	trace := &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				connReused.Store(true)
+			}
+		},
+	}
+	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), http.MethodGet, link, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	req.Header.Set("User-Agent", BrowserUserAgent)
+
+	start := time.Now()
+	resp, err := client.Do(req)
+	if err == nil {
+		_, _ = io.CopyN(io.Discard, resp.Body, 8192)
+		_ = resp.Body.Close()
+		if resp.StatusCode >= 500 {
+			err = fmt.Errorf("HTTP error %d", resp.StatusCode)
+		}
+	}
+	if err != nil {
+		return 0, connReused.Load(), err
+	}
+	lat := uint16(time.Since(start).Milliseconds())
+	if lat == 0 {
+		lat = 1
+	}
+	return lat, connReused.Load(), nil
+}
+
 func probeSingleURL(parentCtx context.Context, detour adapter.Outbound, link string, timeout time.Duration) (uint16, error) {
 	linkURL, err := url.Parse(link)
 	if err != nil {
 		return 0, E.Cause(err, "parse test link")
 	}
 	hostname := linkURL.Hostname()
-	port := linkURL.Port()
-	if port == "" {
-		switch linkURL.Scheme {
-		case "http":
-			port = "80"
-		case "https":
-			port = "443"
-		default:
-			port = "443"
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(parentCtx, timeout)
-	defer cancel()
 
 	transport := &http.Transport{
 		DialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
@@ -114,49 +140,28 @@ func probeSingleURL(parentCtx context.Context, detour adapter.Outbound, link str
 	}
 
 	// 阶段一：以标准浏览器 UA 发起 GET 预热连接
-	req1, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	pass1, _, err := doSingleProbeRequest(parentCtx, client, link, timeout)
 	if err != nil {
 		return 0, err
 	}
-	req1.Header.Set("User-Agent", BrowserUserAgent)
 
-	start1 := time.Now()
-	resp1, err := client.Do(req1)
-	if err == nil {
-		_, _ = io.CopyN(io.Discard, resp1.Body, 8192)
-		_ = resp1.Body.Close()
-		if resp1.StatusCode >= 500 {
-			err = fmt.Errorf("HTTP error %d", resp1.StatusCode)
+	// 阶段二：使用独立超时复用保活长连接，避免阶段一冷握手耗尽预算而回退至虚高耗时
+	pass2Timeout := min(timeout, 2500*time.Millisecond)
+	lat2, reused2, err2 := doSingleProbeRequest(parentCtx, client, link, pass2Timeout)
+	if err2 == nil && lat2 > 0 {
+		if reused2 {
+			return lat2, nil
 		}
-	}
-	if err != nil {
-		return 0, err
-	}
-	pass1 := time.Since(start1)
-
-	// 阶段二：复用保活长连接，测量真实 1-RTT 时延
-	req2, err2 := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
-	if err2 == nil {
-		req2.Header.Set("User-Agent", BrowserUserAgent)
-		start2 := time.Now()
-		resp2, err2Do := client.Do(req2)
-		if err2Do == nil {
-			_, _ = io.CopyN(io.Discard, resp2.Body, 8192)
-			_ = resp2.Body.Close()
-			if resp2.StatusCode < 500 {
-				lat := uint16(time.Since(start2).Milliseconds())
-				if lat == 0 {
-					lat = 1
-				}
-				return lat, nil
+		// 阶段二未能复用长连接（如首条连接被关闭/重建），补测一次纯 1-RTT
+		lat3, reused3, err3 := doSingleProbeRequest(parentCtx, client, link, pass2Timeout)
+		if err3 == nil && lat3 > 0 {
+			if reused3 || lat3 < lat2 {
+				return lat3, nil
 			}
 		}
+		return lat2, nil
 	}
 
 	// 远端不支持 Keep-Alive 时，回退至阶段一耗时
-	lat := uint16(pass1.Milliseconds())
-	if lat == 0 {
-		lat = 1
-	}
-	return lat, nil
+	return pass1, nil
 }

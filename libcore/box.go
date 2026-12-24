@@ -553,6 +553,7 @@ type cachedUrlTestClient struct {
 	client    *http.Client
 	warmed    bool
 	lastUsed  time.Time
+	leafTag   string
 }
 
 type BoxInstance struct {
@@ -1165,7 +1166,7 @@ func manualCheckTimeout(memberCount int) time.Duration {
 	if memberCount <= 0 {
 		return 20 * time.Second
 	}
-	waves := (memberCount + 7) / 8
+	waves := (memberCount + 3) / 4
 	if waves < 1 {
 		waves = 1
 	}
@@ -1204,7 +1205,57 @@ func (b *BoxInstance) PinGroupOutbound(groupTag, memberTag string) bool {
 	if ctrl == nil {
 		return false
 	}
-	return ctrl.PinOutbound(memberTag)
+	ok := ctrl.PinOutbound(memberTag)
+	if ok && memberTag != autoselect.ClearLearnedControlTag {
+		b.resetUrlTestClients()
+	}
+	return ok
+}
+
+func resolveStrategyControllerForOutbound(outboundMgr adapter.OutboundManager, detour adapter.Outbound) urltest.StrategyGroupController {
+	visited := make(map[string]bool)
+	for detour != nil {
+		tag := detour.Tag()
+		if visited[tag] {
+			return nil
+		}
+		visited[tag] = true
+		if ctrl, ok := detour.(urltest.StrategyGroupController); ok {
+			return ctrl
+		}
+		if grp, isGroup := detour.(adapter.OutboundGroup); isGroup {
+			detour = grp.Selected("tcp")
+			continue
+		}
+		if nowGroup, hasNow := detour.(interface{ Now() string }); hasNow && outboundMgr != nil {
+			activeTag := nowGroup.Now()
+			if activeTag == "" || activeTag == tag {
+				return nil
+			}
+			next, loaded := outboundMgr.Outbound(activeTag)
+			if !loaded || next == nil {
+				return nil
+			}
+			detour = next
+			continue
+		}
+		return nil
+	}
+	return nil
+}
+
+func syncUrlTestLatencyToStrategy(instance *BoxInstance, outbound adapter.Outbound, leafTag, link string, latencyMs int32) {
+	if instance == nil || instance.Box == nil || outbound == nil || leafTag == "" || latencyMs <= 0 {
+		return
+	}
+	clamped := latencyMs
+	if clamped > 65535 {
+		clamped = 65535
+	}
+	ctrl := resolveStrategyControllerForOutbound(instance.Outbound(), outbound)
+	if rec, ok := ctrl.(urltest.ExternalLatencyRecorder); ok {
+		rec.RecordExternalLatency(leafTag, uint16(clamped), link)
+	}
 }
 
 func (b *BoxInstance) resetStatefulUDPTransports() {
@@ -1926,32 +1977,55 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	}
 
 	gen := instance.urlTestGen.Load()
+	currentLeafTag := ""
+	if !instance.isURLTest {
+		currentLeafTag = resolveRealTag(instance.Outbound(), outbound, "tcp")
+	}
 
-	// 同节点短时保活快速通道：45s 内复用已预热的长连接，单次 GET 1-RTT 返回
+	// 同节点短时保活快速通道：45s 内复用已预热的长连接（且底层真实出口节点未变化），单次 GET 1-RTT 返回
 	if !instance.isURLTest {
 		instance.urlTestMu.Lock()
 		cached := instance.urlTestClients[hostKey]
 		var hitClient *cachedUrlTestClient
-		if cached != nil && cached.warmed && time.Since(cached.lastUsed) < 45*time.Second {
+		var staleClient *cachedUrlTestClient
+		if cached != nil && cached.leafTag != currentLeafTag {
+			delete(instance.urlTestClients, hostKey)
+			staleClient = cached
+		} else if cached != nil && cached.warmed && cached.leafTag == currentLeafTag && time.Since(cached.lastUsed) < 45*time.Second {
 			hitClient = cached
 		}
 		instance.urlTestMu.Unlock()
+		if staleClient != nil && staleClient.transport != nil {
+			staleClient.transport.CloseIdleConnections()
+		}
 
 		if hitClient != nil {
 			lat, reused, err := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 			if err == nil {
-				instance.urlTestMu.Lock()
-				if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
-					hitClient.lastUsed = time.Now()
+				if !reused {
+					// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
+					lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
+					if err2 == nil {
+						lat = lat2
+					}
 				}
-				instance.urlTestMu.Unlock()
-				if reused {
-					return lat, nil
-				}
-				// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
-				lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
-				if err2 == nil {
-					return lat2, nil
+				leafTagAfter := resolveRealTag(instance.Outbound(), outbound, "tcp")
+				if instance.urlTestGen.Load() == gen && leafTagAfter == currentLeafTag {
+					instance.urlTestMu.Lock()
+					if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
+						hitClient.lastUsed = time.Now()
+					}
+					instance.urlTestMu.Unlock()
+					syncUrlTestLatencyToStrategy(instance, outbound, currentLeafTag, link, lat)
+				} else {
+					instance.urlTestMu.Lock()
+					if instance.urlTestClients[hostKey] == hitClient {
+						delete(instance.urlTestClients, hostKey)
+					}
+					instance.urlTestMu.Unlock()
+					if hitClient.transport != nil {
+						hitClient.transport.CloseIdleConnections()
+					}
 				}
 				return lat, nil
 			}
@@ -1976,34 +2050,42 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	}
 
 	pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
+	measured := pass1Ms
+	if err2 == nil {
+		measured = pass2Ms
+	}
 	if !instance.isURLTest {
-		instance.urlTestMu.Lock()
+		leafTagAfter := resolveRealTag(instance.Outbound(), outbound, "tcp")
 		stored := false
-		if instance.urlTestGen.Load() == gen {
-			if instance.urlTestClients == nil {
-				instance.urlTestClients = make(map[string]*cachedUrlTestClient)
+		if instance.urlTestGen.Load() == gen && leafTagAfter == currentLeafTag {
+			instance.urlTestMu.Lock()
+			if instance.urlTestGen.Load() == gen {
+				if instance.urlTestClients == nil {
+					instance.urlTestClients = make(map[string]*cachedUrlTestClient)
+				}
+				if prev := instance.urlTestClients[hostKey]; prev != nil && prev.transport != nil {
+					prev.transport.CloseIdleConnections()
+				}
+				instance.urlTestClients[hostKey] = &cachedUrlTestClient{
+					transport: transport,
+					client:    client,
+					warmed:    true,
+					lastUsed:  time.Now(),
+					leafTag:   currentLeafTag,
+				}
+				stored = true
 			}
-			if prev := instance.urlTestClients[hostKey]; prev != nil && prev.transport != nil {
-				prev.transport.CloseIdleConnections()
+			instance.urlTestMu.Unlock()
+			if measured > 0 {
+				syncUrlTestLatencyToStrategy(instance, outbound, currentLeafTag, link, measured)
 			}
-			instance.urlTestClients[hostKey] = &cachedUrlTestClient{
-				transport: transport,
-				client:    client,
-				warmed:    true,
-				lastUsed:  time.Now(),
-			}
-			stored = true
 		}
-		instance.urlTestMu.Unlock()
 		if !stored {
 			transport.CloseIdleConnections()
 		}
 	}
 
-	if err2 == nil {
-		return pass2Ms, nil
-	}
-	return pass1Ms, nil
+	return measured, nil
 }
 
 // urlTestDirect 为直连测速：同样采用两阶段 Keep-Alive 探测纯 RTT。

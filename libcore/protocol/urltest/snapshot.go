@@ -3,6 +3,8 @@ package urltest
 import (
 	"context"
 	"maps"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +15,31 @@ import (
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
 )
+
+// ExternalLatencyRecorder allows strategy groups to accept a live 1-RTT latency
+// measurement taken through their active or pinned leaf outbound (e.g. from StatsBar).
+type ExternalLatencyRecorder interface {
+	RecordExternalLatency(memberTag string, delay uint16, link string)
+}
+
+// SameProbeHost reports whether two probe URLs target the same host (case-insensitive).
+// An empty configuredLink defaults to DefaultCFURL.
+func SameProbeHost(configuredLink, testedLink string) bool {
+	if strings.TrimSpace(configuredLink) == "" {
+		configuredLink = DefaultCFURL
+	}
+	if strings.TrimSpace(testedLink) == "" {
+		testedLink = DefaultCFURL
+	}
+	cfgURL, err1 := url.Parse(configuredLink)
+	testURL, err2 := url.Parse(testedLink)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	cfgHost := strings.ToLower(strings.TrimSpace(cfgURL.Hostname()))
+	testHost := strings.ToLower(strings.TrimSpace(testURL.Hostname()))
+	return cfgHost != "" && cfgHost == testHost
+}
 
 // ProbeMeta stores the latest probe outcome for a single strategy group member.
 type ProbeMeta struct {

@@ -378,7 +378,15 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                     else -> snap.pinnedProfileId == profileId
                 }
                 if (snap != null && snap.strategyKey == group.strategyKey) renderSnapshot(snap)
-                if (confirmed && profileId > 0L) binding.summaryBar.setExpanded(true, true)
+                if (confirmed && profileId > 0L) {
+                    binding.summaryBar.setExpanded(true, true)
+                    lifecycleScope.launch {
+                        delay(700L)
+                        if (version == actionVersion && activityVisible && !pinUpdating) {
+                            refreshSnapshot()
+                        }
+                    }
+                }
                 val message = when {
                     confirmed -> successMessage
                     profileId > 0L -> getString(R.string.strategy_pin_failed)

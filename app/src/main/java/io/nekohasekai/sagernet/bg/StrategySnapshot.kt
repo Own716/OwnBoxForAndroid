@@ -109,6 +109,22 @@ data class StrategyGroupSnapshot(
         active && strategyKind == "balancer" && profileId > 0L && editProfileId == profileId &&
             memberIds.isNotEmpty() && memberIds.size == totalCount && members.size == totalCount &&
             members.mapTo(mutableSetOf()) { it.profileId } == memberIds
+
+    fun liveDelayForProfile(profileId: Long): Int? {
+        if (!active || profileId <= 0L) return null
+        val matchesProfile = strategyKind == "balancer" &&
+            (editProfileId == profileId || (editProfileId <= 0L && strategyId == profileId))
+        if (!matchesProfile) return null
+        val current = displayedMember()
+        if (current != null) {
+            return when {
+                current.isUnavailable -> -1
+                current.delay > 0 -> current.delay
+                else -> null
+            }
+        }
+        return activeDelay.takeIf { it > 0 }
+    }
 }
 
 object StrategySnapshot {

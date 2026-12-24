@@ -632,6 +632,26 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var strategyStatusJob: Job? = null
     private var strategyTickerJob: Job? = null
     private val strategyStatusGeneration = AtomicLong(0L)
+    private var lastSyncedStrategyProfileId: Long = 0L
+    private var lastSyncedStrategyDelay: Int? = null
+
+    internal fun liveStrategyDelayFor(profileId: Long): Int? {
+        if (select || !DataStore.serviceState.started) return null
+        return latestStrategySnapshot?.liveDelayForProfile(profileId)
+    }
+
+    private fun syncStrategyCardLatency(profileId: Long, liveDelay: Int?) {
+        if (profileId == lastSyncedStrategyProfileId && liveDelay == lastSyncedStrategyDelay) return
+        val changedIds = buildSet {
+            if (lastSyncedStrategyProfileId > 0L) add(lastSyncedStrategyProfileId)
+            if (profileId > 0L) add(profileId)
+        }
+        lastSyncedStrategyProfileId = profileId
+        lastSyncedStrategyDelay = liveDelay
+        if (changedIds.isNotEmpty() && ::adapter.isInitialized) {
+            adapter.groupFragments.values.forEach { it.adapter?.refreshProfileState(changedIds) }
+        }
+    }
 
     fun refreshProfileState() {
         lifecycleScope.launch(Dispatchers.Main.immediate) {
@@ -2695,9 +2715,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         strategyStatusJob?.cancel()
         strategyStatusJob = null
         cardStrategyStatus?.visibility = View.GONE
+        syncStrategyCardLatency(0L, null)
     }
 
-    private fun refreshStrategyStatus() {
+    internal fun refreshStrategyStatus() {
         if (select || !isAdded || view == null) return
         if (!DataStore.serviceState.started) {
             hideStrategyStatusBanner()
@@ -2731,9 +2752,14 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (snap == null || !snap.active || select || !DataStore.serviceState.started) {
             latestStrategySnapshot = null
             card.visibility = View.GONE
+            syncStrategyCardLatency(0L, null)
             return
         }
         latestStrategySnapshot = snap
+        val syncedId = if (snap.strategyKind == "balancer") {
+            snap.editProfileId.takeIf { it > 0L } ?: snap.strategyId
+        } else 0L
+        syncStrategyCardLatency(syncedId, snap.liveDelayForProfile(syncedId))
         card.visibility = View.VISIBLE
         card.strokeWidth = 0
         card.setCardBackgroundColor(
@@ -7442,6 +7468,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val secondary = snap.secondaryTextColor
                 val autoEof = proxyEntity.status == 3 &&
                     proxyEntity.vmessBean?.encryptionHint(proxyEntity.error) == EncryptionHint.VMESS_AUTO_EOF
+                val liveStrategyDelay = (parentFragment as? ConfigurationFragment)?.liveStrategyDelayFor(proxyEntity.id)
 
                 if (isCompact) {
                     val showSpeedInCompact = speedTestText != null && (proxyEntity.status <= 0 ||
@@ -7459,6 +7486,15 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     if (showSpeedInCompact) {
                         appendPart(speedTestText, secondary)
+                    } else if (liveStrategyDelay != null) {
+                        if (liveStrategyDelay < 0) {
+                            appendPart(getString(R.string.unavailable), snap.redColor)
+                        } else {
+                            appendPart(
+                                "$liveStrategyDelay ms",
+                                StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
+                            )
+                        }
                     } else {
                         when (proxyEntity.status) {
                             1 -> {
@@ -7492,7 +7528,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                     text.setSpan(ForegroundColorSpan(color), start, text.length, SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
 
-                when (proxyEntity.status) {
+                if (liveStrategyDelay != null) {
+                    if (liveStrategyDelay < 0) {
+                        appendPart(getString(R.string.unavailable), snap.redColor)
+                    } else {
+                        appendPart(
+                            getString(R.string.strategy_latency_ms, liveStrategyDelay),
+                            StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
+                        )
+                    }
+                } else when (proxyEntity.status) {
                     1 -> appendPart(
                         getString(R.string.available, proxyEntity.ping),
                         if (proxyEntity.ping >= 300) snap.amberColor else snap.greenColor,
@@ -7755,6 +7800,35 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (profileAddress.text?.toString() != newAddress) {
                         profileAddress.text = newAddress
                     }
+                    val snap = currentRenderSnapshot()
+                    val isCompact = snap.compactProfileRows || snap.profileViewMode == 1
+                    val isDoubleColumn = snap.groupLayoutMode == 1
+                    val live = adapter?.liveSpeedTests?.get(proxyEntity.id)
+                    val liveText = if (live != null && !live.done) {
+                        when (live.stage) {
+                            SpeedTestQueueRunner.STAGE_DOWNLOAD -> {
+                                val mbps = live.downloadBitsPerSecond / 1_000_000.0
+                                if (isCompact || isDoubleColumn) String.format(Locale.ROOT, "↓%.1fM", mbps)
+                                else "↓ ${getString(R.string.speed_test_rate_mbps, mbps)}"
+                            }
+                            SpeedTestQueueRunner.STAGE_UPLOAD -> {
+                                val mbps = live.uploadBitsPerSecond / 1_000_000.0
+                                if (isCompact || isDoubleColumn) String.format(Locale.ROOT, "↑%.1fM", mbps)
+                                else "↑ ${getString(R.string.speed_test_rate_mbps, mbps)}"
+                            }
+                            else -> null
+                        }
+                    } else null
+                    val speedTestText = liveText ?: speedTestResultText(proxyEntity, isCompact || isDoubleColumn)
+                    val showTraffic = !snap.compactProfileRows && snap.profileViewMode != 1 && (proxyEntity.rx + proxyEntity.tx != 0L)
+                    if (showTraffic && trafficText.text.isNullOrEmpty()) {
+                        trafficText.text = view.context.getString(
+                            R.string.traffic,
+                            Formatter.formatFileSize(view.context, proxyEntity.tx),
+                            Formatter.formatFileSize(view.context, proxyEntity.rx)
+                        )
+                    }
+                    bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
                 }
             }
 

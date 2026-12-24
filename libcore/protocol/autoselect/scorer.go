@@ -379,6 +379,68 @@ func (s *scorer) startupPhaseSplit(phase1Size int) ([]string, []string) {
 	return phase1, phase2
 }
 
+func (s *scorer) recordLiveLatency(tag string, delay uint16, now time.Time) bool {
+	if tag == "" || delay == 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pinnedTag != "" {
+		if s.pinnedTag != tag {
+			return false
+		}
+	} else if s.activeTag != tag {
+		return false
+	}
+	st, ok := s.members[tag]
+	if !ok {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	st.lastDelay = delay
+	st.available = true
+	st.lastError = ""
+	st.consecutiveFails = 0
+	st.lastCheckedAt = now
+	return true
+}
+
+func (s *scorer) recordPinnedProbeResult(tag string, delay uint16, err error, now time.Time) bool {
+	if tag == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pinnedTag != tag {
+		return false
+	}
+	st, ok := s.members[tag]
+	if !ok {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	st.lastCheckedAt = now
+	if err == nil && delay > 0 {
+		st.lastDelay = delay
+		st.available = true
+		st.lastError = ""
+		st.consecutiveFails = 0
+		return true
+	}
+	st.available = false
+	st.lastDelay = 0
+	if err != nil {
+		st.lastError = err.Error()
+	} else {
+		st.lastError = "probe failed"
+	}
+	return false
+}
+
 func (s *scorer) restorePersisted(activeTag string, delays map[string]uint16, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -391,7 +453,6 @@ func (s *scorer) restorePersisted(activeTag string, delays map[string]uint16, no
 			continue
 		}
 		if st, ok := s.members[tag]; ok {
-			st.checkCount++
 			st.lastCheckedAt = now
 			st.consecutiveFails = 0
 			st.available = true

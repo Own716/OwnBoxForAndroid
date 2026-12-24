@@ -9,6 +9,8 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 )
 
+const latencyProbeConcurrency = 4
+
 // The ticker can fire while a slow full check is still running. Recheck the
 // deadline after taking the lock rather than queuing a second optimization.
 func (p *prober) runScheduledLatencyCheck(ctx context.Context) {
@@ -159,7 +161,7 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 	} else {
 		var retry []string
 		activeFailed := false
-		p.probeLatencySet(ctx, tags, probeConcurrency, active, func(r probeOutcome) {
+		p.probeLatencySet(ctx, tags, latencyProbeConcurrency, active, func(r probeOutcome) {
 			record(r)
 			if !r.ok() {
 				if r.tag == active {
@@ -173,7 +175,7 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 			}
 		})
 		if len(retry) > 0 && ctx.Err() == nil && (len(delays) > 0 || p.connectivityCheckFn == nil || p.connectivityCheckFn(ctx)) {
-			p.probeLatencySet(ctx, retry, probeConcurrency/2, "", func(r probeOutcome) {
+			p.probeLatencySet(ctx, retry, max(1, latencyProbeConcurrency/2), "", func(r probeOutcome) {
 				record(r)
 				if cold || activeFailed {
 					offer(activeFailed)
