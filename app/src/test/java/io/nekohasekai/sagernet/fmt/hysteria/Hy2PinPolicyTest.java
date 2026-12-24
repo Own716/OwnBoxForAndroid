@@ -245,4 +245,71 @@ public class Hy2PinPolicyTest {
             check(next.pinSha256.equals(i % 2 == 0 ? old.pinSha256 : ""));
         }
     }
+
+    @Test public void legacyDuplicateEndpointsWithSameSubscriptionPinTransitionCleanly() {
+        HysteriaBean a = node("Old1", PIN, LEGACY);
+        HysteriaBean b = node("Old2", PIN, LEGACY);
+        HysteriaBean x = node("New1", PIN, SUBSCRIPTION);
+        HysteriaBean y = node("New2", PIN.toUpperCase(Locale.ROOT), SUBSCRIPTION);
+        HysteriaBean z = node("New3", PIN, SUBSCRIPTION);
+        Matches pairs = new Matches(Arrays.asList(a, b), Arrays.asList(x, y, z));
+        check(!pairs.ambiguous());
+        for (HysteriaBean next : Arrays.asList(x, y, z)) {
+            pairs.merge(a, next, true);
+            check(next.pinOrigin == SUBSCRIPTION && !next.pinReview && !next.pinSha256.isEmpty());
+        }
+    }
+
+    @Test public void legacyDuplicateWithDroppedOrChangedPinRemainsAmbiguousWhenExpanded() {
+        HysteriaBean a = node("Old1", PIN, LEGACY);
+        HysteriaBean empty1 = node("New1", "", SUBSCRIPTION);
+        HysteriaBean empty2 = node("New2", "", SUBSCRIPTION);
+        check(new Matches(Collections.singletonList(a), Arrays.asList(empty1, empty2)).ambiguous());
+
+        HysteriaBean other1 = node("New3", OTHER, SUBSCRIPTION);
+        HysteriaBean other2 = node("New4", OTHER, SUBSCRIPTION);
+        check(new Matches(Collections.singletonList(a), Arrays.asList(other1, other2)).ambiguous());
+
+        HysteriaBean matching = node("New5", PIN, SUBSCRIPTION);
+        Matches resolved = new Matches(Collections.singletonList(a), Arrays.asList(empty1, matching));
+        check(!resolved.ambiguous() && resolved.source(matching) == a && resolved.source(empty1) == null);
+    }
+
+    @Test public void identicalManualProfilesOnDuplicateEndpointsBindOneToOne() {
+        HysteriaBean a = node("Old1", PIN, MANUAL);
+        HysteriaBean b = node("Old2", PIN, MANUAL);
+        HysteriaBean x = node("New1", "", SUBSCRIPTION);
+        HysteriaBean y = node("New2", "", SUBSCRIPTION);
+        Matches pairs = new Matches(Arrays.asList(a, b), Arrays.asList(x, y));
+        check(!pairs.ambiguous());
+        HysteriaBean srcX = pairs.source(x);
+        HysteriaBean srcY = pairs.source(y);
+        check(srcX != null && srcY != null && srcX != srcY);
+        pairs.merge(srcX, x, false);
+        pairs.merge(srcY, y, false);
+        check(PIN.equals(x.pinSha256) && x.pinOrigin == MANUAL);
+        check(PIN.equals(y.pinSha256) && y.pinOrigin == MANUAL);
+    }
+
+    @Test public void skippingAlreadyMatchedRowResolvesRenamedSharedAuthManualNode() {
+        HysteriaBean a = node("Keep", "", SUBSCRIPTION);
+        HysteriaBean b = node("OldManual", PIN, MANUAL);
+        HysteriaBean x = node("Keep", "", SUBSCRIPTION);
+        HysteriaBean y = node("RenamedManual", "", SUBSCRIPTION);
+        Matches pairs = new Matches(Arrays.asList(a, b), Arrays.asList(x, y));
+        check(!pairs.ambiguous() && pairs.source(x) == a && pairs.source(y) == b);
+        pairs.merge(b, y, false);
+        check(PIN.equals(y.pinSha256) && y.pinOrigin == MANUAL);
+    }
+
+    @Test public void mixedOrConflictingUnmatchedManualRowsStayAmbiguous() {
+        HysteriaBean m1 = node("Old1", PIN, MANUAL);
+        HysteriaBean plain = node("Old2", "", SUBSCRIPTION);
+        HysteriaBean x = node("New1", "", SUBSCRIPTION);
+        HysteriaBean y = node("New2", "", SUBSCRIPTION);
+        check(new Matches(Arrays.asList(m1, plain), Arrays.asList(x, y)).ambiguous());
+
+        HysteriaBean m2 = node("Old2", OTHER, MANUAL);
+        check(new Matches(Arrays.asList(m1, m2), Arrays.asList(x, y)).ambiguous());
+    }
 }

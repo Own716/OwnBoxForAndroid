@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.fmt.hysteria;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +23,26 @@ public final class Hy2PinPolicy {
     private static String host(String value) {
         String s = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
         return s.startsWith("[") && s.endsWith("]") ? s.substring(1, s.length() - 1) : s;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private static Set<String> normalizedPins(HysteriaBean b) {
+        return new HashSet<>(HysteriaFmtKt.normalizeHysteriaPinSha256(b == null ? null : b.pinSha256));
+    }
+
+    private static boolean sameTrustProfile(HysteriaBean a, HysteriaBean b) {
+        if (protectedPin(a) != protectedPin(b) || a.pinOrigin != b.pinOrigin || a.pinReview != b.pinReview) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(a.allowInsecure) != Boolean.TRUE.equals(b.allowInsecure)) {
+            return false;
+        }
+        String caA = a.caText == null ? "" : a.caText.trim();
+        String caB = b.caText == null ? "" : b.caText.trim();
+        return Objects.equals(caA, caB) && normalizedPins(a).equals(normalizedPins(b));
     }
 
     /** No credentials or display names in the identifier. Include the full hopping range. */
@@ -67,6 +88,7 @@ public final class Hy2PinPolicy {
     public static final class Matches {
         private final Map<HysteriaBean, HysteriaBean> matched = new IdentityHashMap<>();
         private final Set<HysteriaBean> reserved = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<HysteriaBean> reconciledLegacy = Collections.newSetFromMap(new IdentityHashMap<>());
 
         private boolean ambiguous;
 
@@ -88,18 +110,59 @@ public final class Hy2PinPolicy {
                     bind(before.get(0), after.get(0));
                     continue;
                 }
-                // Disambiguate duplicate endpoints. Each chosen pair must be unique both ways.
-                for (int pass = 0; pass < 3; pass++) {
+                // Disambiguate duplicate endpoints. Each chosen pair must be unique both ways,
+                // ignoring rows that were already paired in earlier passes.
+                for (int pass = 0; pass < 4; pass++) {
                     for (HysteriaBean node : before) {
                         if (reserved.contains(node)) continue;
-                        HysteriaBean other = unique(node, after, pass);
-                        if (other != null && unique(other, before, pass) == node) bind(node, other);
+                        HysteriaBean other = unique(node, after, matched.keySet(), pass);
+                        if (other != null && unique(other, before, reserved, pass) == node) bind(node, other);
                     }
                 }
-                // No trustworthy pairing for at least one still-present endpoint. Let the
-                // updater keep the previous snapshot intact instead of deleting the manual pin.
-                if (before.stream().anyMatch(n -> protectedPin(n) && !reserved.contains(n)) &&
-                        after.stream().anyMatch(n -> !matched.containsKey(n))) ambiguous = true;
+                List<HysteriaBean> unmatchedBefore = new ArrayList<>();
+                List<HysteriaBean> unmatchedProtected = new ArrayList<>();
+                for (HysteriaBean n : before) {
+                    if (!reserved.contains(n)) {
+                        unmatchedBefore.add(n);
+                        if (protectedPin(n)) unmatchedProtected.add(n);
+                    }
+                }
+                List<HysteriaBean> unmatchedAfter = new ArrayList<>();
+                for (HysteriaBean n : after) {
+                    if (!matched.containsKey(n)) unmatchedAfter.add(n);
+                }
+                // No trustworthy pairing for at least one still-present endpoint.
+                if (!unmatchedProtected.isEmpty() && !unmatchedAfter.isEmpty()) {
+                    // Rule A: Legacy (v9) pins without origin metadata whose exact pin is still
+                    // delivered by the subscription have no conflict and can transition cleanly.
+                    boolean allLegacyNoCa = unmatchedProtected.stream()
+                            .allMatch(n -> n.pinOrigin == LEGACY && isBlank(n.caText));
+                    boolean allIncomingMatchedLegacy = allLegacyNoCa && unmatchedAfter.stream().allMatch(inc -> {
+                        if (!isBlank(inc.caText)) return false;
+                        Set<String> incPins = normalizedPins(inc);
+                        if (incPins.isEmpty()) return false;
+                        boolean incInsecure = Boolean.TRUE.equals(inc.allowInsecure);
+                        return unmatchedProtected.stream().anyMatch(prev ->
+                                Boolean.TRUE.equals(prev.allowInsecure) == incInsecure &&
+                                        normalizedPins(prev).equals(incPins));
+                    });
+                    if (allIncomingMatchedLegacy) {
+                        reconciledLegacy.addAll(unmatchedAfter);
+                        continue;
+                    }
+                    // Rule B: If every unmatched old row shares the exact same protected trust profile
+                    // and we are not fanning one pin out to more incoming nodes, pair 1-to-1 safely.
+                    boolean allIdenticalProtected = unmatchedBefore.size() >= unmatchedAfter.size()
+                            && unmatchedBefore.size() == unmatchedProtected.size()
+                            && unmatchedBefore.stream().allMatch(n -> sameTrustProfile(unmatchedBefore.get(0), n));
+                    if (allIdenticalProtected) {
+                        for (int i = 0; i < unmatchedAfter.size(); i++) {
+                            bind(unmatchedBefore.get(i), unmatchedAfter.get(i));
+                        }
+                        continue;
+                    }
+                    ambiguous = true;
+                }
             }
         }
 
@@ -112,12 +175,25 @@ public final class Hy2PinPolicy {
             return map;
         }
 
-        private static HysteriaBean unique(HysteriaBean node, List<HysteriaBean> nodes, int pass) {
+        private static HysteriaBean unique(HysteriaBean node, List<HysteriaBean> nodes, Set<HysteriaBean> skip, int pass) {
             HysteriaBean found = null;
+            Set<String> nodePins = pass == 3 ? normalizedPins(node) : Collections.emptySet();
+            if (pass == 3 && nodePins.isEmpty()) return null;
             for (HysteriaBean other : nodes) {
-                boolean sameAuth = Objects.equals(node.authPayload, other.authPayload);
-                boolean sameName = node.name != null && !node.name.trim().isEmpty() && node.name.equals(other.name);
-                if (!(pass == 0 ? sameName && sameAuth : pass == 1 ? sameAuth : sameName)) continue;
+                if (skip.contains(other)) continue;
+                boolean match;
+                if (pass == 0) {
+                    boolean sameAuth = Objects.equals(node.authPayload, other.authPayload);
+                    boolean sameName = !isBlank(node.name) && node.name.equals(other.name);
+                    match = sameName && sameAuth;
+                } else if (pass == 1) {
+                    match = Objects.equals(node.authPayload, other.authPayload);
+                } else if (pass == 2) {
+                    match = !isBlank(node.name) && node.name.equals(other.name);
+                } else {
+                    match = nodePins.equals(normalizedPins(other));
+                }
+                if (!match) continue;
                 if (found != null) return null;
                 found = other;
             }
@@ -135,6 +211,12 @@ public final class Hy2PinPolicy {
         /** Compare normalized pins, so hex, Base64 and reordered sets do not cause false alerts. */
         public void merge(HysteriaBean old, HysteriaBean incoming, boolean equalPins) {
             if (!protectedPin(old) || incoming == null || !Integer.valueOf(2).equals(incoming.protocolVersion)) return;
+            if (old.pinOrigin == LEGACY && equalPins && reconciledLegacy.contains(incoming) &&
+                    !endpoint(old).isEmpty() && endpoint(old).equals(endpoint(incoming)) &&
+                    isBlank(old.caText) && isBlank(incoming.caText) &&
+                    Boolean.TRUE.equals(old.allowInsecure) == Boolean.TRUE.equals(incoming.allowInsecure)) {
+                return;
+            }
             if (matched.get(incoming) != old) {
                 // A name-only or ambiguous match is not authority to move trust.
                 incoming.pinReview = true;

@@ -187,19 +187,51 @@ func (c *httpClient) TrySocks5(port int32, username string, password string) {
 
 // TryBoxOutbound 经当前 main box 默认 outbound 拨号（严格失败闭合，绝不静默回退物理直连）。
 // 用于 disableMixedInbound（纯 TUN）场景：VPN 应用自身流量默认不进 tun，
-// 不能再走 127.0.0.1:mixedPort（入站已不存在），必须显式经节点出站。
+// 不能再走 127.0.0.1:mixedPort（入站已不存在），必须显式经节点出站；
+// 主进程跨进程通过 App 私有 Unix Domain Socket（0600 + 同 UID 校验）转发至 :bg 默认出站。
 func (c *httpClient) TryBoxOutbound() {
 	c.boxProxy = true
 	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		b := mainInstance
-		if b == nil || b.Box == nil {
+		dest := metadata.ParseSocksaddr(addr)
+		if b := mainInstance; b != nil && b.Box != nil {
+			outbound := b.Outbound().Default()
+			if outbound == nil {
+				return nil, errors.New("no default outbound")
+			}
+			return outbound.DialContext(ctx, network, dest)
+		}
+		sockPath := GetBoxProxySocketPath()
+		if sockPath == "" {
+			if c.proxyRequired || c.tryH3Direct {
+				return nil, errFailConnectSocks5
+			}
 			return nil, errors.New("box not running")
 		}
-		outbound := b.Outbound().Default()
-		if outbound == nil {
-			return nil, errors.New("no default outbound")
+		unixDialer := &net.Dialer{Timeout: 5 * time.Second}
+		conn, err := unixDialer.DialContext(ctx, "unix", sockPath)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if c.proxyRequired || c.tryH3Direct {
+				return nil, errFailConnectSocks5
+			}
+			if isBgProcess {
+				return nil, errors.New("box not running")
+			}
+			directDialer := &net.Dialer{Timeout: 10 * time.Second}
+			return directDialer.DialContext(ctx, network, addr)
 		}
-		return outbound.DialContext(ctx, network, metadata.ParseSocksaddr(addr))
+		_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+		_, err = socks.ClientHandshake5(conn, socks5.CommandConnect, dest, "", "")
+		if err != nil {
+			_ = conn.Close()
+			// Never return errFailConnectSocks5 here so RawUpdater auto mode won't fall back to direct
+			// when the :bg proxy socket is alive but the outbound dial itself failed.
+			return nil, fmt.Errorf("box proxy dial failed: %w", err)
+		}
+		_ = conn.SetDeadline(time.Time{})
+		return conn, nil
 	}
 }
 
