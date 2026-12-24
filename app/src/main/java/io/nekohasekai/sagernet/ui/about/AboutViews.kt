@@ -1,9 +1,13 @@
 package io.nekohasekai.sagernet.ui.about
 
+import android.content.ActivityNotFoundException
 import android.content.Context
-import android.graphics.Typeface
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -12,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.constraintlayout.helper.widget.Flow
@@ -59,7 +64,57 @@ internal fun LinearLayout.addAboutLink(
     addView(row.root)
 }
 
-internal fun Context.showAboutSheet(anchor: View, body: View, heading: String? = null): AlertDialog {
+private fun Context.openProfile(profile: ContributorProfile) {
+    fun open(uri: String, target: String? = null): Boolean = try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+            if (target != null) setPackage(target)
+        })
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+    val target = if (profile.platform == "GitHub") "com.github.android" else null
+    if (!open(profile.appUri, target) && !open(profile.url)) {
+        Toast.makeText(this, R.string.contributor_profile_unavailable, Toast.LENGTH_SHORT).show()
+    }
+}
+
+internal fun LinearLayout.addContributorProfile(profile: ContributorProfile, first: Boolean) {
+    val button = context.aboutButton().apply {
+        text = context.getString(R.string.contributor_open_profile, profile.platform)
+        setIconResource(if (profile.platform == "GitHub") R.drawable.ic_platform_github else R.drawable.ic_platform_telegram)
+        iconTint = textColors
+        iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+        iconSize = dp2px(20)
+        iconPadding = dp2px(8)
+        setPaddingRelative(dp2px(12), dp2px(8), dp2px(12), dp2px(8))
+        setOnClickListener { context.openProfile(profile) }
+    }
+    addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+        topMargin = dp2px(if (first) 18 else 8)
+    })
+}
+
+private fun Context.aboutButton() = MaterialButton(this).apply {
+    isAllCaps = false
+    textSize = 15f
+    backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.about_close_bg))
+    setTextColor(ContextCompat.getColor(context, R.color.about_close_text))
+    cornerRadius = dp2px(16)
+    stateListAnimator = null
+    elevation = 0f
+    insetTop = 0
+    insetBottom = 0
+    minHeight = dp2px(48)
+    attachSmoothPress(0.97f)
+}
+
+internal fun Context.showAboutSheet(
+    anchor: View, body: View, heading: String? = null, secondaryClose: Boolean = false,
+): AlertDialog {
     val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp2px(21), dp2px(21), dp2px(21), dp2px(21))
@@ -82,22 +137,15 @@ internal fun Context.showAboutSheet(anchor: View, body: View, heading: String? =
     }
     scroll.addView(body, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     container.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
-    val close = MaterialButton(this).apply {
+    val close = aboutButton().apply {
         setText(R.string.close)
-        isAllCaps = false
-        textSize = 15f
-        backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.about_close_bg))
-        setTextColor(ContextCompat.getColor(context, R.color.about_close_text))
-        cornerRadius = dp2px(16)
-        stateListAnimator = null
-        elevation = 0f
-        insetTop = 0
-        insetBottom = 0
-        minHeight = dp2px(48)
-        attachSmoothPress(0.97f)
+        if (secondaryClose) {
+            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            setTextColor(ContextCompat.getColor(context, R.color.about_secondary))
+        }
     }
     container.addView(close, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = dp2px(18)
+        topMargin = dp2px(if (secondaryClose) 4 else 18)
     })
     val dialog = MaterialAlertDialogBuilder(this).setView(container).showSmooth(anchor)
     close.setOnClickListener { dialog.dismiss() }

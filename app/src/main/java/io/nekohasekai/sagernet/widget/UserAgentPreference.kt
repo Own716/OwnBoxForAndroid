@@ -6,7 +6,6 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.TextView
@@ -70,7 +69,8 @@ class UserAgentPreference
         switchLock.isChecked = DataStore.subscriptionLockUserAgent
 
         val adapter = object : ArrayAdapter<String>(
-            dialogContext, android.R.layout.simple_spinner_dropdown_item, presets,
+            dialogContext, android.R.layout.simple_spinner_dropdown_item,
+            presets + dialogContext.getString(R.string.ua_preset_custom),
         ) {
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 return (super.getDropDownView(position, convertView, parent) as TextView).apply {
@@ -83,30 +83,8 @@ class UserAgentPreference
         }
         spinner.adapter = adapter
 
-        val presetIndex = presets.indexOf(currentUa)
-        if (presetIndex >= 0) {
-            spinner.setSelection(presetIndex)
-        } else if (currentUa.isEmpty()) {
-            spinner.setSelection(0)
-        }
-
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            private var isFirst = true
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isFirst) {
-                    isFirst = false
-                    return
-                }
-                if (position == 0) {
-                    editUa.setText("")
-                } else if (position in presets.indices) {
-                    val chosen = presets[position]
-                    editUa.setText(chosen)
-                    editUa.setSelection(chosen.length)
-                }
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
+        // An empty group UA follows the global preference without persisting a copy.
+        bindUserAgentPresets(spinner, editUa, listOf("") + presets.drop(1))
 
         builder
             .setTitle(R.string.subscription_user_agent)

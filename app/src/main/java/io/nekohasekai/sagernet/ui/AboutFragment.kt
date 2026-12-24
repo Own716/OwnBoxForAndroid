@@ -35,7 +35,9 @@ import io.nekohasekai.sagernet.ui.about.ContributorItem
 import io.nekohasekai.sagernet.ui.about.ContributorRepository
 import io.nekohasekai.sagernet.ui.about.UpdateDialog
 import io.nekohasekai.sagernet.ui.about.addAboutLink
+import io.nekohasekai.sagernet.ui.about.addContributorProfile
 import io.nekohasekai.sagernet.ui.about.contributorBadge
+import io.nekohasekai.sagernet.ui.about.profiles
 import io.nekohasekai.sagernet.ui.about.showAboutSheet
 import io.nekohasekai.sagernet.ui.about.showCoreDetails
 import io.nekohasekai.sagernet.ui.motion.SmoothMotion
@@ -234,7 +236,10 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         }
         wall.avatarFor(item)?.let(::render)
         wall.onAvatarReady = { updated, image -> if (updated == item) render(image) }
-        ctx.showAboutSheet(anchor, container).setOnDismissListener { wall.onAvatarReady = null }
+        val profiles = item.profiles()
+        profiles.forEachIndexed { i, profile -> container.addContributorProfile(profile, first = i == 0) }
+        ctx.showAboutSheet(anchor, container, secondaryClose = profiles.isNotEmpty())
+            .setOnDismissListener { wall.onAvatarReady = null }
     }
 
     companion object {

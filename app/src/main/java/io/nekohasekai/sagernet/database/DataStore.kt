@@ -34,6 +34,17 @@ import moe.matsuri.nb4a.TempDatabase
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
+internal const val DEFAULT_SUBSCRIPTION_UA = "ClashMetaForAndroid/2.11.5.Meta"
+
+internal fun savedSubscriptionUserAgent(value: String?): String =
+    value?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBSCRIPTION_UA
+
+internal fun SubscriptionBean.applyUserAgentIfUnlocked(target: String): Boolean {
+    if (lockUserAgent == true || target.isBlank() || customUserAgent == target) return false
+    customUserAgent = target
+    return true
+}
+
 object DataStore : OnPreferenceDataStoreChangeListener {
 
     // share service state in main & bg process
@@ -267,10 +278,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     val mixedInboundPass: String get() = if (mixedInboundAuthed) mixedPassword else ""
 
     var defaultSubscriptionUserAgent: String
-        get() {
-            val stored = configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, "")
-            return if (!stored.isNullOrBlank()) stored else "ClashMetaForAndroid/2.11.5.Meta"
-        }
+        get() = savedSubscriptionUserAgent(configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT))
         set(value) = configurationStore.putString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, value)
 
     var subscriptionSendHwidHeaders by configurationStore.boolean(Key.SUBSCRIPTION_SEND_HWID_HEADERS) { false }
@@ -300,43 +308,17 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         if (remaining != before) hiddenAfterTest = remaining.mapTo(hashSetOf()) { it.toString() }
     }
 
-    private var migratedUaToClashMeta2115 by configurationStore.boolean("migratedUaToClashMeta2115") { false }
-
-    fun migrateSubscriptionUserAgents(targetUa: String? = null, forceAll: Boolean = false) {
-        val compatDefaultUa = "ClashMetaForAndroid/2.11.5.Meta"
-        val legacyNekoUa = "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)"
-        val shouldMigrateOneTime = targetUa == null && !forceAll && !migratedUaToClashMeta2115
-        if (targetUa == null && !forceAll) {
-            val storedDefault = configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, "")
-            if (storedDefault == "sing-box/1.15.0" || (shouldMigrateOneTime && storedDefault == legacyNekoUa)) {
-                configurationStore.putString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, compatDefaultUa)
-            }
-        }
-        val newUa = targetUa?.takeIf { it.isNotBlank() } ?: defaultSubscriptionUserAgent
+    // Only the explicit "update existing subscriptions" action may replace per-group values.
+    fun updateUnlockedSubscriptionUserAgents(target: String) {
         try {
-            val groupDao = SagerDatabase.groupDao
-            val allGroups = groupDao.allGroups()
-            var changed = false
-            for (group in allGroups) {
-                val sub = group.subscription ?: continue
-                if (sub.lockUserAgent == true) continue
-                val ua = sub.customUserAgent
-                if (forceAll ||
-                    ua.isNullOrBlank() ||
-                    (targetUa == null && (ua == "sing-box/1.15.0" || (shouldMigrateOneTime && ua == legacyNekoUa)))
-                ) {
-                    sub.customUserAgent = newUa
-                    groupDao.updateGroup(group)
-                    changed = true
+            SagerDatabase.instance.runInTransaction {
+                val dao = SagerDatabase.groupDao
+                for (group in dao.allGroups()) {
+                    val sub = group.subscription ?: continue
+                    if (sub.applyUserAgentIfUnlocked(target)) dao.updateGroup(group)
                 }
             }
-            if (shouldMigrateOneTime) {
-                migratedUaToClashMeta2115 = true
-            }
-            if (changed) {
-                Logs.d("Updated subscription User-Agents to: $newUa")
-            }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Logs.w(e)
         }
     }

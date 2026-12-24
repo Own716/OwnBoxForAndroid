@@ -127,13 +127,15 @@ class ServiceStartupAndToggleResilienceContractTest {
     }
 
     @Test
-    fun sagerNetRunsStartupMigrationsOffMainThread() {
+    fun appStartupMigratesProfilesOffMainThreadWithoutRewritingUserAgents() {
         val src = source("src/main/java/io/nekohasekai/sagernet/SagerNet.kt")
         val mainProcBlock = src
             .substringAfter("if (isMainProcess) {")
             .substringBefore("if (BuildConfig.DEBUG) {")
         val asyncBlock = mainProcBlock.substringAfter("runOnDefaultDispatcher {")
-        assertTrue(asyncBlock.contains("DataStore.migrateSubscriptionUserAgents()"))
+        assertFalse(src.contains("migrateSubscriptionUserAgents("))
+        assertFalse(src.contains("updateUnlockedSubscriptionUserAgents("))
+        assertFalse(src.contains("defaultSubscriptionUserAgent ="))
         assertTrue(asyncBlock.contains("DataStore.migrateProfilesOnAppUpdate()"))
     }
 

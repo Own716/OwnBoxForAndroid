@@ -20,7 +20,9 @@
     <string name="about_platform">執行平台</string>
     <string name="about_version">版本</string>
     <string name="contributors_title">貢獻者</string>
-    <string name="contributors_hint">左右拖動 · 點按頭像查看詳情</string>
+    <string name="contributors_hint">左右拖動 · 點按頭像查看主頁與詳情</string>
+    <string name="contributor_open_profile">造訪 %1$s 主頁 ↗</string>
+    <string name="contributor_profile_unavailable">無法開啟貢獻者主頁</string>
     <string name="contributors_refresh">重新整理</string>
     <string name="contributors_refreshing">重新整理中…</string>
     <string name="contributors_refreshed">貢獻者名單已更新</string>
@@ -362,6 +364,7 @@
     <string name="subscription_hwid_not_supported">該訂閱伺服器已開啟裝置限制，請前往「設定 → 進階設定」開啟「傳送裝置與 HWID 資訊」後重試</string>
     <string name="subscription_hwid_max_devices_reached">該訂閱已達伺服器允許的最大裝置綁定上限，請在面板後台解除綁定舊裝置後重試</string>
     <string name="select_ua_preset">預設 User-Agent</string>
+    <string name="ua_preset_custom">自訂</string>
     <string name="custom_ua_hint">輸入自訂 User-Agent</string>
     <string name="update_existing_subscriptions_ua">同時更新所有已儲存的訂閱</string>
     <string name="reset_to_default">恢復預設</string>

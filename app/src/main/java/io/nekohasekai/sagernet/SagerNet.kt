@@ -137,7 +137,6 @@ class SagerNet : Application(),
                     // Reconcile only a now-missing ID after interruption between
                     // the profile transaction and the independent selection store.
                     DataStore.clearRemovedSelection(DataStore.selectedProxy)
-                    DataStore.migrateSubscriptionUserAgents()
                     DataStore.migrateProfilesOnAppUpdate()
                 }.onFailure { Logs.w(it) }
 

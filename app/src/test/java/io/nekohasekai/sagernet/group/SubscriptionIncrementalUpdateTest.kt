@@ -4,6 +4,8 @@ import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SubscriptionBean
+import io.nekohasekai.sagernet.database.applyUserAgentIfUnlocked
+import io.nekohasekai.sagernet.database.savedSubscriptionUserAgent
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import moe.matsuri.nb4a.Protocols
 import org.junit.Assert.*
@@ -11,6 +13,33 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 
 class SubscriptionIncrementalUpdateTest {
+
+    @Test
+    fun savedDefaultsSurviveRepeatedReadsIncludingFormerMigrationTargets() {
+        for (ua in listOf("sing-box/1.15.0", "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)", "MyClient/42")) {
+            assertEquals(ua, savedSubscriptionUserAgent(savedSubscriptionUserAgent(ua)))
+        }
+        assertEquals("ClashMetaForAndroid/2.11.5.Meta", savedSubscriptionUserAgent(null))
+        assertEquals("ClashMetaForAndroid/2.11.5.Meta", savedSubscriptionUserAgent("   "))
+    }
+
+    @Test
+    fun explicitBatchChangeSkipsLockedAndUnchangedSubscriptions() {
+        val sub = SubscriptionBean().apply {
+            customUserAgent = "sing-box/1.15.0"
+            lockUserAgent = true
+        }
+        assertFalse(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertEquals("sing-box/1.15.0", sub.customUserAgent)
+        sub.lockUserAgent = false
+        assertTrue(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertEquals("Other/1", sub.customUserAgent)
+        assertFalse(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertFalse(sub.applyUserAgentIfUnlocked(""))
+        sub.customUserAgent = ""
+        assertTrue(sub.applyUserAgentIfUnlocked("sing-box/1.15.0"))
+        assertEquals("sing-box/1.15.0", sub.customUserAgent)
+    }
 
     @Test
     fun subscriptionBeanV5SerializationRoundTrip() {
@@ -43,6 +72,7 @@ class SubscriptionIncrementalUpdateTest {
         restored.deserializeFromBuffer(`in`)
 
         assertEquals(bean.link, restored.link)
+        assertEquals(bean.customUserAgent, restored.customUserAgent)
         assertEquals(true, restored.lockUserAgent)
         assertEquals(true, restored.retainValidNodes)
         assertEquals(bean.autoUpdateDelay, restored.autoUpdateDelay)

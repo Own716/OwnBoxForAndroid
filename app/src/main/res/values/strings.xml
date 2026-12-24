@@ -23,7 +23,9 @@
     <string name="about_platform">Platform</string>
     <string name="about_version">Version</string>
     <string name="contributors_title">Contributors</string>
-    <string name="contributors_hint">Swipe sideways · Tap an avatar for details</string>
+    <string name="contributors_hint">Swipe sideways · Tap an avatar for details and links</string>
+    <string name="contributor_open_profile">View %1$s profile ↗</string>
+    <string name="contributor_profile_unavailable">Could not open the contributor profile.</string>
     <string name="contributors_refresh">Refresh</string>
     <string name="contributors_refreshing">Refreshing…</string>
     <string name="contributors_refreshed">Contributors updated</string>
@@ -595,6 +597,7 @@
     <string name="subscription_hwid_not_supported">Subscription server requires a device identifier. Please enable \"Send Device &amp; HWID Info\" in Settings → Advanced Settings and try again.</string>
     <string name="subscription_hwid_max_devices_reached">Maximum device limit reached for this subscription. Please unbind an unused device in your subscription panel and try again.</string>
     <string name="select_ua_preset">Preset User-Agent</string>
+    <string name="ua_preset_custom">Custom</string>
     <string name="custom_ua_hint">Enter custom User-Agent</string>
     <string name="update_existing_subscriptions_ua">Update all saved subscriptions</string>
     <string name="reset_to_default">Reset to Default</string>

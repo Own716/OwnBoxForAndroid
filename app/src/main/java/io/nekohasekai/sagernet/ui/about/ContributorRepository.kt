@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.util.AtomicFile
 import android.util.LruCache
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.ktx.Logs
@@ -28,7 +29,25 @@ data class ContributorItem(
     val avatarAssetName: String = "",
     val avatarUrl: String = "",
     val preferLiveAvatar: Boolean = false,
+    val github: String = "",
+    val telegram: String = "",
 )
+
+// Only construct profile links from account handles. Do not launch arbitrary manifest URLs.
+internal data class ContributorProfile(val platform: String, val url: String, val appUri: String = url)
+
+private val githubHandle = Regex("[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?")
+private val telegramHandle = Regex("[a-zA-Z][a-zA-Z0-9_]{0,31}")
+
+internal fun ContributorItem.profiles(): List<ContributorProfile> = buildList {
+    fun handle(prefix: String) = if (profileUrl.startsWith(prefix)) profileUrl.removePrefix(prefix) else ""
+    val gh = github.ifBlank { handle("https://github.com/") }
+    val tg = telegram.ifBlank { handle("https://t.me/").removeSuffix("?profile") }
+    if (githubHandle.matches(gh)) add(ContributorProfile("GitHub", "https://github.com/$gh"))
+    if (telegramHandle.matches(tg)) {
+        add(ContributorProfile("Telegram", "https://t.me/$tg?profile", "tg://resolve?domain=$tg&profile"))
+    }
+}
 
 fun parseContributorsJson(raw: String): List<ContributorItem> {
     val trimmed = raw.trim()
@@ -92,6 +111,8 @@ fun parseContributorsJson(raw: String): List<ContributorItem> {
                 name = name,
                 role = role,
                 platform = platform,
+                github = github,
+                telegram = telegram,
                 profileUrl = profileUrl,
                 avatarAssetName = avatarAssetName,
                 avatarUrl = avatarUrl,
@@ -125,17 +146,31 @@ object ContributorRepository {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("contributors_cache", Context.MODE_PRIVATE)
 
+    // Ignore legacy manifests once, then keep the last good online list across app updates.
+    private fun manifest(context: Context) = AtomicFile(File(cacheRoot(context), "online-contributors.json"))
+
+    @Synchronized
+    private fun readManifest(context: Context): List<ContributorItem> = runCatching {
+        parseContributorsJson(manifest(context).readFully().decodeToString())
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    private fun writeManifest(context: Context, body: String) {
+        val file = manifest(context)
+        val stream = file.startWrite()
+        try {
+            stream.write(body.toByteArray())
+            file.finishWrite(stream)
+        } catch (e: Exception) {
+            file.failWrite(stream)
+            throw e
+        }
+    }
+
     fun loadInitial(context: Context): List<ContributorItem> {
         val appCtx = context.applicationContext
-        val cachedFile = File(cacheRoot(appCtx), "contributors.json")
-        val cachedVersionCode = prefs(appCtx).getLong("cache_version_code", -1L)
-        if (cachedFile.isFile && cachedVersionCode == BuildConfig.VERSION_CODE.toLong()) {
-            val cached = runCatching { parseContributorsJson(cachedFile.readText()) }
-                .getOrDefault(emptyList())
-            if (cached.isNotEmpty()) {
-                return cached
-            }
-        }
+        val cached = readManifest(appCtx)
+        if (cached.isNotEmpty()) return cached
         return runCatching {
             appCtx.assets.open(BUNDLED_MANIFEST_ASSET).bufferedReader().use {
                 parseContributorsJson(it.readText())
@@ -148,7 +183,7 @@ object ContributorRepository {
         val p = prefs(appCtx)
         val now = System.currentTimeMillis()
         val lastFetch = p.getLong("last_fetch_ms", 0L)
-        if (!force && now - lastFetch < MANIFEST_TTL_MS) {
+        if (!force && now - lastFetch in 0L until MANIFEST_TTL_MS && manifest(appCtx).baseFile.isFile) {
             return null
         }
 
@@ -166,11 +201,8 @@ object ContributorRepository {
             val parsed = parseContributorsJson(body)
             if (parsed.isEmpty()) return null
 
-            File(cacheRoot(appCtx), "contributors.json").writeText(body)
-            p.edit()
-                .putLong("last_fetch_ms", now)
-                .putLong("cache_version_code", BuildConfig.VERSION_CODE.toLong())
-                .apply()
+            writeManifest(appCtx, body)
+            p.edit().putLong("last_fetch_ms", now).apply()
             parsed
         } catch (e: Exception) {
             Logs.d("ContributorRepository remote refresh skipped", e)
