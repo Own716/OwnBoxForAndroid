@@ -1384,12 +1384,11 @@ class BaseService {
                         data.proxy = null
                         return@runOnMainDispatcher
                     }
-                    data.changeState(State.Connected)
                     data.cacheRecoveryAttempts = 0
                     data.networkSwitchRetryAttempts = 0
-
                     (this@Interface as? VpnService)?.notifyUnderlyingNetworkReady()
                         ?: DataStore.vpnService?.updateUnderlyingNetwork()
+                    data.changeState(State.Connected)
                     if (DataStore.ipv6Mode == IPv6Mode.ONLY &&
                         !NetworkIPv6Detector.inspectDefaultPhysicalNetwork().hasPublicIPv6
                     ) {

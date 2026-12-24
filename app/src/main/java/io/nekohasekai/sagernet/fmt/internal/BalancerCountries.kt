@@ -85,7 +85,7 @@ internal object BalancerCountries {
 
     fun identify(name: String): String {
         flagCode(name)?.let { return it }
-        val text = name.lowercase(Locale.ROOT)
+        val text = io.nekohasekai.sagernet.utils.RegionExtractor.stripNonRegionMetadata(name).lowercase(Locale.ROOT)
         for (i in text.indices) {
             val options = byInitial[text[i]] ?: continue
             for ((word, code) in options) {

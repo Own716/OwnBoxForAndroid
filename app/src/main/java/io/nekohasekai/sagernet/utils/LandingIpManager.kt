@@ -217,7 +217,7 @@ object LandingIpManager {
         profileCountryCache[profileId]?.let { return it }
         if (!SagerNet.isInitialized()) return null
         val persisted = runCatching {
-            DataStore.profileCacheStore.getString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId")
+            DataStore.configurationStore.getString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId")
         }.getOrNull()
             ?.trim()
             ?.uppercase(Locale.US)
@@ -230,19 +230,24 @@ object LandingIpManager {
         return null
     }
 
-    private fun recordProfileCountry(profileId: Long, rawCode: String?) {
+    internal fun recordProfileCountry(profileId: Long, rawCode: String?) {
         if (profileId <= 0L) return
         val normalized = rawCode?.trim()?.uppercase(Locale.US)
             ?.let { if (it == "UK") "GB" else it }
             ?: return
         if (normalized.length == 2 && normalized.all { it in 'A'..'Z' }) {
-            profileCountryCache[profileId] = normalized
-            if (SagerNet.isInitialized()) {
+            val changed = profileCountryCache.put(profileId, normalized) != normalized
+            if (changed && SagerNet.isInitialized()) {
                 runCatching {
-                    DataStore.profileCacheStore.putString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId", normalized)
+                    DataStore.configurationStore.putString("$PROFILE_LANDING_COUNTRY_KEY_PREFIX$profileId", normalized)
                 }
             }
         }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun clearProfileCountryCacheForTest() {
+        profileCountryCache.clear()
     }
 
     private fun isPrivateOrLocalIp(ip: String): Boolean {
@@ -404,7 +409,7 @@ object LandingIpManager {
                 }
             }
         }
-        val lower = name.lowercase()
+        val lower = RegionExtractor.stripNonRegionMetadata(name).lowercase()
         val hasWord: (String) -> Boolean = { word ->
             Regex("(?i)(^|[^a-z0-9])${Regex.escape(word)}([^a-z0-9]|$)").containsMatchIn(lower)
         }
@@ -1211,6 +1216,8 @@ object LandingIpManager {
                 currentCache?.let { !IpRiskParser.sameAddress(it.ip, cleanIp) } == true)) {
             return@withContext Result.failure(IOException("Exit IP changed"))
         }
+        val (activeProfileName, activeGroupName) = resolveProfileAndGroupNames(activeProfile)
+        val expectedCc = IpRiskParser.expectedOverseasCountryCode(activeProfileName, activeGroupName)
         val fused = IpRiskParser.fuseRiskReport(
             ip = cleanIp,
             scamalytics = scamReport,
@@ -1218,6 +1225,7 @@ object LandingIpManager {
             proxyCheck = proxyCheckSignal,
             basicInfo = cachedBasic,
             expectIpPure = isCurrentEgress && connected,
+            expectedCountryCode = expectedCc,
         ) ?: return@withContext Result.failure(IOException("IP risk query failed"))
 
         val localizedCountry = if (fused.countryCode.isNotBlank()) {
@@ -1240,6 +1248,16 @@ object LandingIpManager {
             val activePid = activeProfile
             val (pName, gName) = resolveProfileAndGroupNames(activePid)
             val guardCn = IpRiskParser.shouldGuardUnexpectedCn(report.countryCode, pName, gName)
+            val activeExpectedCc = IpRiskParser.expectedOverseasCountryCode(pName, gName)
+            val agreeingRiskSources = listOf(scamReport?.countryCode, ipPureSignal?.countryCode)
+                .map { IpRiskParser.normalizeCountryCode(it) }
+                .count { it.isNotEmpty() && it.equals(report.countryCode, ignoreCase = true) }
+            val keepCurrentCountry = guardCn || (
+                activeExpectedCc.isNotEmpty() &&
+                    current.countryCode.equals(activeExpectedCc, ignoreCase = true) &&
+                    !report.countryCode.equals(activeExpectedCc, ignoreCase = true) &&
+                    agreeingRiskSources < 2
+                )
             val updatedLevel = when (report.severity) {
                 IpRiskSeverity.HIGH, IpRiskSeverity.VERY_HIGH -> "风险"
                 IpRiskSeverity.LOW -> "优"
@@ -1247,11 +1265,11 @@ object LandingIpManager {
                 null -> current.levelLabel
             }
             val updated = current.copy(
-                country = if (guardCn) current.country else report.country,
-                countryCode = if (guardCn) current.countryCode else report.countryCode,
-                countryFlag = if (guardCn) current.countryFlag else report.countryFlag,
-                city = if (guardCn) current.city else report.city.ifBlank { current.city },
-                region = if (guardCn) current.region else report.region.ifBlank { current.region },
+                country = if (keepCurrentCountry) current.country else report.country,
+                countryCode = if (keepCurrentCountry) current.countryCode else report.countryCode,
+                countryFlag = if (keepCurrentCountry) current.countryFlag else report.countryFlag,
+                city = if (keepCurrentCountry) current.city else report.city.ifBlank { current.city },
+                region = if (keepCurrentCountry) current.region else report.region.ifBlank { current.region },
                 isp = report.isp.ifBlank { current.isp },
                 org = report.org.ifBlank { current.org },
                 asn = report.asn.ifBlank { current.asn },
@@ -1268,15 +1286,63 @@ object LandingIpManager {
                 return@withContext Result.success(report)
             }
             currentCache = updated
-            if (!guardCn && activePid > 0L) {
+            if (!keepCurrentCountry && activePid > 0L) {
                 recordProfileCountry(activePid, report.countryCode)
             }
-            if (!guardCn) {
+            if (!keepCurrentCountry) {
                 notifyLiveUpdateEgress(updated, activePid)
             }
         }
 
         Result.success(report)
+    }
+
+    private suspend fun reconcileCountryWithExpected(
+        candidate: LandingIpInfo,
+        profileName: String,
+        groupName: String,
+        ua: String,
+        startTime: Long,
+        myGen: Long,
+    ): LandingIpInfo {
+        if (!IpRiskParser.shouldCrossCheckCountryMismatch(candidate.countryCode, profileName, groupName)) {
+            return candidate
+        }
+        val expectedCc = IpRiskParser.expectedOverseasCountryCode(profileName, groupName)
+        val extras = java.util.concurrent.ConcurrentLinkedQueue<LandingIpInfo>()
+        withTimeoutOrNull(2200L) {
+            coroutineScope {
+                val tasks = buildList<suspend () -> LandingIpInfo?> {
+                    if (candidate.source != "ippure.com") {
+                        add { fetchFromIpPure(ua, startTime, myGen) }
+                    }
+                    if (candidate.source != "iplocate.io") {
+                        add { fetchFromIpLocate("", "", ua, startTime, myGen) }
+                    }
+                    if (candidate.source != "geojs.io") {
+                        add { fetchFromGeoJs("", "", ua, startTime, myGen) }
+                    }
+                    if (candidate.source != "ip-api.com") {
+                        add { fetchFromIpApiCom("", "", ua, startTime, myGen) }
+                    }
+                }
+                tasks.map { block ->
+                    async {
+                        val sample = block()?.takeIf {
+                            it.countryCode.isNotBlank() &&
+                                !IpRiskParser.shouldGuardUnexpectedCn(it.countryCode, profileName, groupName)
+                        }
+                        if (sample != null) extras.add(sample)
+                    }
+                }.forEach { it.await() }
+            }
+        }
+        val samples = listOf(candidate) + extras
+        val winningCc = IpRiskParser.selectMajorityCountryCode(
+            samples.map { it.countryCode },
+            expectedCountryCode = expectedCc,
+        )
+        return samples.firstOrNull { it.countryCode.equals(winningCc, ignoreCase = true) } ?: candidate
     }
 
     suspend fun queryLandingIp(
@@ -1373,17 +1439,21 @@ object LandingIpManager {
                     lastFailureTimeMs = System.currentTimeMillis()
                     return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
                 }
+                val reconciledDirect = reconcileCountryWithExpected(safeDirect, profileName, groupName, ua, startTime, myGen)
+                if (!isActive || queryGeneration.get() != myGen) {
+                    return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+                }
                 if (ipDetailCache.size > 64) {
                     ipDetailCache.clear()
                 }
-                ipDetailCache[safeDirect.ip] = safeDirect
+                ipDetailCache[reconciledDirect.ip] = reconciledDirect
                 lastFailureTimeMs = 0L
-                currentCache = safeDirect
+                currentCache = reconciledDirect
                 cachedProfileId = profileId
-                recordProfileCountry(profileId, safeDirect.countryCode)
-                onUpdate?.invoke(safeDirect)
-                notifyLiveUpdateEgress(safeDirect, profileId)
-                return@withContext Result.success(safeDirect)
+                recordProfileCountry(profileId, reconciledDirect.countryCode)
+                onUpdate?.invoke(reconciledDirect)
+                notifyLiveUpdateEgress(reconciledDirect, profileId)
+                return@withContext Result.success(reconciledDirect)
             }
 
             // 备用链路：先并发解析纯出口 IP，再查专业地理库核验国家与详细信息
@@ -1415,13 +1485,17 @@ object LandingIpManager {
                     lastFailureTimeMs = System.currentTimeMillis()
                     return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
                 }
+                val reconciledReused = reconcileCountryWithExpected(safeReused, profileName, groupName, ua, startTime, myGen)
+                if (!isActive || queryGeneration.get() != myGen) {
+                    return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+                }
                 lastFailureTimeMs = 0L
-                currentCache = safeReused
+                currentCache = reconciledReused
                 cachedProfileId = profileId
-                recordProfileCountry(profileId, safeReused.countryCode)
-                onUpdate?.invoke(safeReused)
-                notifyLiveUpdateEgress(safeReused, profileId)
-                return@withContext Result.success(safeReused)
+                recordProfileCountry(profileId, reconciledReused.countryCode)
+                onUpdate?.invoke(reconciledReused)
+                notifyLiveUpdateEgress(reconciledReused, profileId)
+                return@withContext Result.success(reconciledReused)
             }
 
             // 未经专业库核验前只先展示 IP 本身，绝不提前展示或写入未核验的边缘节点国家猜测
@@ -1477,13 +1551,17 @@ object LandingIpManager {
                 lastFailureTimeMs = System.currentTimeMillis()
                 return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
             }
+            val reconciledFinal = reconcileCountryWithExpected(safeFinal, profileName, groupName, ua, startTime, myGen)
+            if (!isActive || queryGeneration.get() != myGen) {
+                return@withContext Result.failure(IllegalStateException("Landing IP query superseded"))
+            }
             lastFailureTimeMs = 0L
-            currentCache = safeFinal
+            currentCache = reconciledFinal
             cachedProfileId = profileId
-            recordProfileCountry(profileId, safeFinal.countryCode)
-            onUpdate?.invoke(safeFinal)
-            notifyLiveUpdateEgress(safeFinal, profileId)
-            Result.success(safeFinal)
+            recordProfileCountry(profileId, reconciledFinal.countryCode)
+            onUpdate?.invoke(reconciledFinal)
+            notifyLiveUpdateEgress(reconciledFinal, profileId)
+            Result.success(reconciledFinal)
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             if (queryGeneration.get() == myGen) {
@@ -1546,6 +1624,11 @@ object LandingIpManager {
                 recheck.ip == candidate.ip -> recheck
                 else -> return@withContext Result.failure(IllegalStateException("Unexpected CN egress anomaly blocked"))
             }
+        }
+
+        candidate = reconcileCountryWithExpected(candidate, profileName, groupName, ua, startTime, myGen)
+        if (!isActive || queryGeneration.get() != myGen) {
+            return@withContext Result.failure(IllegalStateException("Live egress check superseded"))
         }
 
         if (ipDetailCache.size > 64) {

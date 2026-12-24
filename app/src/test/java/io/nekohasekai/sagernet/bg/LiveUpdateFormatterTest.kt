@@ -197,4 +197,18 @@ class LiveUpdateFormatterTest {
         assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{country_code}")))
         assertTrue(LiveUpdateFormatter.requiresEgressProbe(base.copy(collapsed = "{flag}")))
     }
+
+    @Test
+    fun testDataUnitsAndSubstringsDoNotFalselyMatchCountries() {
+        assertEquals("", LiveUpdateFormatter.resolveCountryCodeFromName("剩余流量：36.7 GB"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("剩余流量：36.7 GB"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("Custom Proxy"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("Auto Select"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("Free Node"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("Traffic 100GB"))
+        assertEquals("", LiveUpdateFormatter.inferCountryFromName("Login Server"))
+
+        assertEquals("GB", LiveUpdateFormatter.resolveCountryCodeFromName("GB-01"))
+        assertEquals("英国", LiveUpdateFormatter.inferCountryFromName("UK London"))
+    }
 }

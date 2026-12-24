@@ -226,6 +226,29 @@ object IpRiskParser {
         return normalizeCountryCode(traceCountryCode)
     }
 
+    /**
+     * Picks the country code with the most votes across authoritative sources.
+     * Ties break toward [expectedCountryCode] when it is among the top-voted codes;
+     * otherwise the first top-voted code wins (preserving source priority).
+     */
+    fun selectMajorityCountryCode(
+        candidates: List<String?>,
+        expectedCountryCode: String = "",
+    ): String {
+        val normalized = candidates.map { normalizeCountryCode(it) }.filter { it.isNotEmpty() }
+        if (normalized.isEmpty()) return ""
+        val counts = LinkedHashMap<String, Int>()
+        for (code in normalized) {
+            counts[code] = (counts[code] ?: 0) + 1
+        }
+        val maxVotes = counts.values.max()
+        val expected = normalizeCountryCode(expectedCountryCode)
+        if (expected.isNotEmpty() && counts[expected] == maxVotes) {
+            return expected
+        }
+        return counts.entries.first { it.value == maxVotes }.key
+    }
+
     fun countryCodeToFlagEmoji(countryCode: String?): String {
         val code = normalizeCountryCode(countryCode)
         if (code.isEmpty()) return "🌐"
@@ -352,6 +375,7 @@ object IpRiskParser {
         proxyCheck: ProxyCheckSignal?,
         basicInfo: LandingIpInfo? = null,
         expectIpPure: Boolean = ipPure != null,
+        expectedCountryCode: String = "",
     ): IpRiskReport? {
         val scam = scamalytics?.takeIf { sameAddress(ip, it.ip) }
         val pure = ipPure?.takeIf {
@@ -409,30 +433,42 @@ object IpRiskParser {
             )
         }
 
-        val rawCountryCode = sequenceOf(
-            scam?.countryCode,
-            pure?.countryCode,
-            basic?.countryCode,
-        ).map { normalizeCountryCode(it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val rawCountryCode = selectMajorityCountryCode(
+            listOf(scam?.countryCode, pure?.countryCode, basic?.countryCode),
+            expectedCountryCode = expectedCountryCode,
+        )
 
-        val rawCountry = sequenceOf(
-            scam?.country,
-            pure?.country,
-            basic?.country,
-            rawCountryCode,
-        ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val locCandidates = listOf(
+            Triple(normalizeCountryCode(scam?.countryCode), scam?.country, Pair(scam?.region, scam?.city)),
+            Triple(normalizeCountryCode(pure?.countryCode), pure?.country, Pair(pure?.region, pure?.city)),
+            Triple(normalizeCountryCode(basic?.countryCode), basic?.country, Pair(basic?.region, basic?.city)),
+        )
+        val matchedLocCandidates = if (rawCountryCode.isNotEmpty()) {
+            locCandidates.filter { it.first == rawCountryCode }
+        } else {
+            locCandidates
+        }
 
-        val region = sequenceOf(
-            scam?.region,
-            pure?.region,
-            basic?.region,
-        ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val rawCountry = matchedLocCandidates.asSequence()
+            .map { it.second?.trim().orEmpty() }
+            .firstOrNull { it.isNotEmpty() }
+            ?: rawCountryCode.ifEmpty {
+                locCandidates.asSequence().map { it.second?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            }
 
-        val city = sequenceOf(
-            scam?.city,
-            pure?.city,
-            basic?.city,
-        ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val region = matchedLocCandidates.asSequence()
+            .map { it.third.first?.trim().orEmpty() }
+            .firstOrNull { it.isNotEmpty() }
+            ?: if (rawCountryCode.isEmpty()) {
+                locCandidates.asSequence().map { it.third.first?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            } else ""
+
+        val city = matchedLocCandidates.asSequence()
+            .map { it.third.second?.trim().orEmpty() }
+            .firstOrNull { it.isNotEmpty() }
+            ?: if (rawCountryCode.isEmpty()) {
+                locCandidates.asSequence().map { it.third.second?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            } else ""
 
         val asn = sequenceOf(
             scam?.asn,
@@ -553,12 +589,14 @@ object IpRiskParser {
 
     private fun extractOverseasCodeFromText(text: String): String {
         if (text.isBlank()) return ""
-        val lower = text.lowercase(Locale.US)
+        val cleaned = RegionExtractor.stripNonRegionMetadata(text)
+        if (cleaned.isEmpty()) return ""
+        val lower = cleaned.lowercase(Locale.US)
         for ((code, patterns) in OVERSEAS_REGION_PATTERNS) {
             for (pattern in patterns) {
                 if (pattern.all { it.isLetter() && it.code < 128 }) {
                     val regex = Regex("(?i)(^|[^a-z0-9])${Regex.escape(pattern)}([^a-z0-9]|\$)")
-                    if (regex.containsMatchIn(text)) return code
+                    if (regex.containsMatchIn(cleaned)) return code
                 } else if (lower.contains(pattern)) {
                     return code
                 }
@@ -584,6 +622,17 @@ object IpRiskParser {
     ): Boolean {
         if (normalizeCountryCode(detectedCountryCode) != "CN") return false
         return expectedOverseasCountryCode(profileName, groupName).isNotEmpty()
+    }
+
+    fun shouldCrossCheckCountryMismatch(
+        detectedCountryCode: String?,
+        profileName: String?,
+        groupName: String? = null,
+    ): Boolean {
+        val detected = normalizeCountryCode(detectedCountryCode)
+        if (detected.isEmpty()) return false
+        val expected = expectedOverseasCountryCode(profileName, groupName)
+        return expected.isNotEmpty() && detected != expected
     }
 
     internal fun parseSeverity(text: String, score: Int): IpRiskSeverity {

@@ -152,7 +152,8 @@ object LiveUpdateFormatter {
 
     fun resolveCountryCodeFromName(name: String): String {
         if (name.isBlank()) return ""
-        val trimmed = name.trim()
+        val trimmed = RegionExtractor.stripNonRegionMetadata(name)
+        if (trimmed.isEmpty()) return ""
         val lower = trimmed.lowercase(Locale.ROOT)
         for ((code, patterns) in COUNTRY_CODE_RULES) {
             for (pattern in patterns) {
@@ -191,34 +192,19 @@ object LiveUpdateFormatter {
         }
     }
 
+    private val CHINA_MARKERS = listOf("🇨🇳", "中国", "中國", "回国", "回國", "国内", "國內", "大陆", "大陸")
+    private val CHINA_WORD_REGEX = Regex("(?i)(^|[^a-z0-9])(china|cn)([^a-z0-9]|$)")
+
     fun inferCountryFromName(name: String): String {
-        if (name.isEmpty()) return ""
-        val n = name.lowercase(Locale.ROOT)
-        return when {
-            name.contains("🇯🇵") || name.contains("日本") || n.contains("japan") || n.contains("tokyo") || n.contains("osaka") || n.contains("jp") -> "日本"
-            name.contains("🇭🇰") || name.contains("香港") || n.contains("hong kong") || n.contains("hongkong") || n.contains("hk") -> "香港"
-            name.contains("🇹🇼") || name.contains("台湾") || name.contains("臺灣") || n.contains("taiwan") || n.contains("taipei") || n.contains("tw") -> "台湾"
-            name.contains("🇸🇬") || name.contains("新加坡") || name.contains("狮城") || n.contains("singapore") || n.contains("sg") -> "新加坡"
-            name.contains("🇺🇸") || name.contains("美国") || name.contains("美國") || n.contains("united states") || n.contains("usa") || n.contains("los angeles") || n.contains("silicon") || n.contains("us") -> "美国"
-            name.contains("🇬🇧") || name.contains("英国") || name.contains("英國") || n.contains("united kingdom") || n.contains("london") || n.contains("uk") -> "英国"
-            name.contains("🇰🇷") || name.contains("韩国") || name.contains("韓國") || n.contains("korea") || n.contains("seoul") || n.contains("kr") -> "韩国"
-            name.contains("🇩🇪") || name.contains("德国") || name.contains("德國") || n.contains("germany") || n.contains("frankfurt") || n.contains("de") -> "德国"
-            name.contains("🇫🇷") || name.contains("法国") || name.contains("法國") || n.contains("france") || n.contains("paris") || n.contains("fr") -> "法国"
-            name.contains("🇨🇦") || name.contains("加拿大") || n.contains("canada") || n.contains("toronto") || n.contains("vancouver") || n.contains("ca") -> "加拿大"
-            name.contains("🇦🇺") || name.contains("澳大利亚") || name.contains("澳洲") || n.contains("australia") || n.contains("sydney") || n.contains("au") -> "澳大利亚"
-            name.contains("🇷🇺") || name.contains("俄罗斯") || name.contains("俄羅斯") || n.contains("russia") || n.contains("moscow") || n.contains("ru") -> "俄罗斯"
-            name.contains("🇲🇾") || name.contains("马来西亚") || name.contains("馬來西亞") || n.contains("malaysia") || n.contains("my") -> "马来西亚"
-            name.contains("🇹🇭") || name.contains("泰国") || name.contains("泰國") || n.contains("thailand") || n.contains("bangkok") || n.contains("th") -> "泰国"
-            name.contains("🇵🇭") || name.contains("菲律宾") || name.contains("菲律賓") || n.contains("philippines") || n.contains("ph") -> "菲律宾"
-            name.contains("🇮🇳") || name.contains("印度") || n.contains("india") || n.contains("in") -> "印度"
-            name.contains("🇻🇳") || name.contains("越南") || n.contains("vietnam") || n.contains("vn") -> "越南"
-            name.contains("🇹🇷") || name.contains("土耳其") || n.contains("turkey") || n.contains("istanbul") || n.contains("tr") -> "土耳其"
-            name.contains("🇦🇷") || name.contains("阿根廷") || n.contains("argentina") || n.contains("ar") -> "阿根廷"
-            name.contains("🇧🇷") || name.contains("巴西") || n.contains("brazil") || n.contains("br") -> "巴西"
-            name.contains("🇳🇱") || name.contains("荷兰") || name.contains("荷蘭") || n.contains("netherlands") || n.contains("amsterdam") || n.contains("nl") -> "荷兰"
-            name.contains("🇨🇳") || name.contains("回国") || name.contains("国内") || n.contains("china") -> "中国"
-            else -> ""
+        if (name.isBlank()) return ""
+        val cleaned = RegionExtractor.stripNonRegionMetadata(name)
+        if (cleaned.isEmpty()) return ""
+        RegionExtractor.extractKnownRegionName(cleaned).takeIf { it.isNotEmpty() }?.let { return it }
+        val lower = cleaned.lowercase(Locale.ROOT)
+        if (CHINA_MARKERS.any { lower.contains(it) } || CHINA_WORD_REGEX.containsMatchIn(cleaned)) {
+            return "中国"
         }
+        return ""
     }
 
     private val PLACEHOLDER_REGEX = Regex("""\{\s*([a-zA-Z0-9_]+)\s*\}""")
@@ -362,6 +348,12 @@ object LiveUpdateFormatter {
                     }
                 }
             }
+            if (country.isEmpty() && rawCountryCode.isEmpty() && effectiveProfileId > 0L) {
+                val persistedCode = LandingIpManager.getCachedProfileCountry(effectiveProfileId)
+                if (!persistedCode.isNullOrBlank()) {
+                    rawCountryCode = IpRiskParser.normalizeCountryCode(persistedCode)
+                }
+            }
         }
 
         if (isStrategy && profile != null) {
@@ -402,23 +394,19 @@ object LiveUpdateFormatter {
         }
 
         if (country.isEmpty()) {
-            val fromRegion = RegionExtractor.extractRegion(profileName, null).ifBlank {
-                RegionExtractor.extractRegion(groupName, null)
-            }
-            if (fromRegion.isNotBlank()) {
-                country = cleanCountryName(fromRegion)
-            }
-        }
-
-        if (country.isEmpty()) {
-            val inferred = inferCountryFromName(profileName).ifEmpty { inferCountryFromName(groupName) }
-            if (inferred.isNotEmpty()) {
-                country = inferred
+            val known = RegionExtractor.extractKnownRegionName(profileName)
+                .ifEmpty { inferCountryFromName(profileName) }
+                .ifEmpty { RegionExtractor.extractKnownRegionName(groupName) }
+                .ifEmpty { inferCountryFromName(groupName) }
+            if (known.isNotEmpty()) {
+                country = cleanCountryName(known)
             }
         }
 
         if (country.isEmpty()) {
-            country = profileName.ifEmpty { groupName }
+            val fallback = RegionExtractor.extractRegionName(profileName)
+                .ifEmpty { profileName.ifEmpty { groupName } }
+            country = cleanCountryName(fallback)
         }
 
         val countryCode = IpRiskParser.normalizeCountryCode(rawCountryCode).ifEmpty {

@@ -34,8 +34,10 @@ import io.nekohasekai.sagernet.utils.IpRiskParser
 import io.nekohasekai.sagernet.widget.OwnBoxWidgetHelper
 import kotlinx.coroutines.channels.Channel
 import io.nekohasekai.sagernet.ui.SwitchActivity
+import io.nekohasekai.sagernet.utils.LandingIpInfo
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -457,9 +459,19 @@ class ServiceNotification(
             changed = true
         }
         val cleanCode = IpRiskParser.normalizeCountryCode(countryCode)
-        if (cleanCode.isNotEmpty() && cleanCode != currentEgressCountryCode) {
-            currentEgressCountryCode = cleanCode
-            changed = true
+        if (cleanCode.isNotEmpty()) {
+            val targetProfileId = if (profileId > 0L) profileId else {
+                val activeProfile = service.data.proxy?.profile
+                    ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
+                LiveUpdateFormatter.resolveEffectiveProfileId(activeProfile, DataStore.selectedProxy)
+            }
+            if (targetProfileId > 0L) {
+                LandingIpManager.recordProfileCountry(targetProfileId, cleanCode)
+            }
+            if (cleanCode != currentEgressCountryCode) {
+                currentEgressCountryCode = cleanCode
+                changed = true
+            }
         }
         if (changed) {
             postNotificationSpeedUpdate(lastStats)
@@ -484,6 +496,38 @@ class ServiceNotification(
         update()
     }
 
+    private fun applyProbeResult(info: LandingIpInfo, generation: Long, effectiveProfileId: Long): Boolean {
+        if (egressProbeGeneration.get() != generation) return false
+        val latestProfile = service.data.proxy?.profile
+            ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
+        if (LiveUpdateFormatter.resolveEffectiveProfileId(latestProfile, DataStore.selectedProxy) != effectiveProfileId) {
+            return false
+        }
+        var changed = false
+        if (info.ip.isNotEmpty() && info.ip != currentEgressIp) {
+            currentEgressIp = info.ip
+            changed = true
+        }
+        val c = LiveUpdateFormatter.cleanCountryName(info.country)
+        if (c.isNotEmpty() && c != currentEgressCountry) {
+            currentEgressCountry = c
+            changed = true
+        }
+        val cc = IpRiskParser.normalizeCountryCode(info.countryCode)
+        if (cc.isNotEmpty() && cc != currentEgressCountryCode) {
+            currentEgressCountryCode = cc
+            changed = true
+        }
+        if (changed) {
+            runOnDefaultDispatcher {
+                if (egressProbeGeneration.get() == generation) {
+                    postNotificationSpeedUpdate(lastStats)
+                }
+            }
+        }
+        return changed
+    }
+
     private fun probeEgress(
         forceRefresh: Boolean = false,
         debounceMs: Long = 0L,
@@ -506,49 +550,38 @@ class ServiceNotification(
 
             val cached = if (forceRefresh) null else LandingIpManager.getCachedInfo(expectedProfileId = effectiveProfileId)
             if (cached != null && cached.ip.isNotEmpty()) {
-                if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
-                currentEgressIp = cached.ip
-                if (cached.country.isNotEmpty()) {
-                    currentEgressCountry = LiveUpdateFormatter.cleanCountryName(cached.country)
-                }
-                val cachedCode = IpRiskParser.normalizeCountryCode(cached.countryCode)
-                if (cachedCode.isNotEmpty()) {
-                    currentEgressCountryCode = cachedCode
-                }
-                postNotificationSpeedUpdate(lastStats)
+                applyProbeResult(cached, generation, effectiveProfileId)
             } else if (service.data.state == BaseService.State.Connected) {
-                LandingIpManager.queryLandingIp(
-                    profileId = effectiveProfileId,
-                    forceRefresh = forceRefresh,
-                    isAutoRefresh = isAutoRefresh,
-                ) { info ->
-                    if (egressProbeGeneration.get() != generation) return@queryLandingIp
-                    val latestProfile = service.data.proxy?.profile
-                        ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
-                    if (LiveUpdateFormatter.resolveEffectiveProfileId(latestProfile, DataStore.selectedProxy) != effectiveProfileId) {
-                        return@queryLandingIp
+                val retrySchedule = listOf(
+                    0L to isAutoRefresh,
+                    2_000L to false,
+                    (LandingIpManager.AUTO_FAILURE_BACKOFF_MS + 250L) to true,
+                )
+                for ((attempt, spec) in retrySchedule.withIndex()) {
+                    val (waitMs, autoRefresh) = spec
+                    if (attempt > 0) {
+                        delay(waitMs)
+                        if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
+                        if (service.data.state != BaseService.State.Connected || service.data.isSmartStopped) return@runOnDefaultDispatcher
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
                     }
-                    var changed = false
-                    if (info.ip.isNotEmpty() && info.ip != currentEgressIp) {
-                        currentEgressIp = info.ip
-                        changed = true
+                    val result = LandingIpManager.queryLandingIp(
+                        profileId = effectiveProfileId,
+                        forceRefresh = forceRefresh && attempt == 0,
+                        isAutoRefresh = autoRefresh,
+                    ) { info ->
+                        applyProbeResult(info, generation, effectiveProfileId)
                     }
-                    val c = LiveUpdateFormatter.cleanCountryName(info.country)
-                    if (c.isNotEmpty() && c != currentEgressCountry) {
-                        currentEgressCountry = c
-                        changed = true
-                    }
-                    val cc = IpRiskParser.normalizeCountryCode(info.countryCode)
-                    if (cc.isNotEmpty() && cc != currentEgressCountryCode) {
-                        currentEgressCountryCode = cc
-                        changed = true
-                    }
-                    if (changed) {
-                        runOnDefaultDispatcher {
-                            if (egressProbeGeneration.get() == generation) {
-                                postNotificationSpeedUpdate(lastStats)
-                            }
-                        }
+                    if (result.isSuccess) {
+                        applyProbeResult(result.getOrThrow(), generation, effectiveProfileId)
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
+                    } else {
+                        val failure = result.exceptionOrNull()
+                        if (failure is CancellationException) throw failure
+                        if (failure?.message == "Landing IP query superseded") return@runOnDefaultDispatcher
+                        if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
+                        if (service.data.state != BaseService.State.Connected || service.data.isSmartStopped) return@runOnDefaultDispatcher
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
                     }
                 }
             }

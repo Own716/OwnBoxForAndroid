@@ -362,4 +362,74 @@ class IpRiskParserTest {
         assertTrue(managerSrc.contains("Proxy(Proxy.Type.HTTP, InetSocketAddress(\"127.0.0.1\", mixedPort))"))
         assertTrue(managerSrc.contains("else if (DataStore.serviceMode != Key.MODE_VPN)"))
     }
+
+    @Test
+    fun `expectedOverseasCountryCode ignores data units while preserving real UK and GB nodes`() {
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("剩余流量：36.7 GB", "吹雪云"))
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("100GB 剩余"))
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("10Gbps 专线"))
+        assertEquals("GB", IpRiskParser.expectedOverseasCountryCode("🇬🇧 GB-01"))
+        assertEquals("GB", IpRiskParser.expectedOverseasCountryCode("GB 专线 01"))
+        assertEquals("SG", IpRiskParser.expectedOverseasCountryCode("新加坡家宽原生 IP"))
+    }
+
+    @Test
+    fun `selectMajorityCountryCode and fuseRiskReport prevent minority HK outlier from overriding SG`() {
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG", "SG")))
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG"), expectedCountryCode = "SG"))
+        assertEquals("JP", IpRiskParser.selectMajorityCountryCode(listOf("JP", "JP", "US"), expectedCountryCode = "SG"))
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG", "SG", "SG", "SG")))
+
+        assertTrue(IpRiskParser.shouldCrossCheckCountryMismatch("HK", "新加坡家宽原生 IP"))
+        assertFalse(IpRiskParser.shouldCrossCheckCountryMismatch("SG", "新加坡家宽原生 IP"))
+        assertFalse(IpRiskParser.shouldCrossCheckCountryMismatch("HK", "剩余流量：36.7 GB"))
+
+        val fused = IpRiskParser.fuseRiskReport(
+            ip = "202.156.27.111",
+            scamalytics = IpRiskReport(
+                ip = "202.156.27.111",
+                country = "Hong Kong",
+                countryCode = "HK",
+                countryFlag = "🇭🇰",
+                region = "Hong Kong",
+                city = "Hong Kong",
+                asn = "AS4657",
+                isp = "StarHub",
+                org = "StarHub",
+                hostname = "",
+                checks = emptyList(),
+                analysisNote = "",
+                scamalyticsScore = 0,
+            ),
+            ipPure = IpPureRiskSignal(
+                ip = "202.156.27.111",
+                fraudScore = 2,
+                isResidential = true,
+                isBroadcast = false,
+                countryCode = "SG",
+                country = "Singapore",
+                region = "",
+                city = "",
+            ),
+            proxyCheck = null,
+            basicInfo = LandingIpInfo(
+                ip = "202.156.27.111",
+                country = "Singapore",
+                countryCode = "SG",
+                countryFlag = "🇸🇬",
+                city = "Singapore",
+                region = "Central Singapore",
+                isp = "StarHub",
+                org = "StarHub",
+                asn = "AS4657",
+                durationMs = 80,
+                source = "iplocate.io",
+            ),
+            expectedCountryCode = "SG",
+        )!!
+        assertEquals("SG", fused.countryCode)
+        assertEquals("Singapore", fused.country)
+        assertEquals("Singapore", fused.city)
+        assertEquals("Central Singapore", fused.region)
+    }
 }
