@@ -57,4 +57,10 @@ class RuleSummaryTest {
         assertEquals(listOf("geoip-cn"), builtin.entries.map { it.value })
         assertFalse(builtin.hasAbbreviatedPreview)
     }
+
+    @Test fun dnsServerUsesLocalizedLabel() {
+        val summary = RuleSummary(RuleEntity(domains = "example.cn", outbound = -1L, config = """{"dns_server":"dns-local"}"""))
+        assertTrue(summary.entries.contains(RuleSummary.Entry(R.string.rr_dns_server, "dns-local")))
+        assertFalse(summary.entries.any { it.label == R.string.rl_raw })
+    }
 }

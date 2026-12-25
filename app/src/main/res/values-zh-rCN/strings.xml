@@ -1246,6 +1246,12 @@
     <string name="rr_protocol">协议</string>
     <string name="rr_inbound">入站标签</string>
     <string name="rr_ip_version">IP 版本</string>
+    <string name="rr_dns_server">DNS 解析器</string>
+    <string name="rr_dns_server_default_direct">跟随默认（直连 DNS）</string>
+    <string name="rr_dns_server_local">系统 DNS（dns-local）</string>
+    <string name="rr_dns_server_default_proxy">跟随默认（跟随 FakeDNS）</string>
+    <string name="rr_dns_server_remote">远程 DNS（dns-remote）</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s（仅对域名、域名规则集或仅应用规则生效）</string>
     <string name="rr_ip_is_private">私有 IP</string>
     <string name="rr_source_ip_is_private">私有源 IP</string>
     <string name="rr_invert">反转匹配结果</string>

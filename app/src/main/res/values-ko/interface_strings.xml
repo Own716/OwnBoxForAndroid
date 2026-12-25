@@ -495,6 +495,12 @@
     <string name="rr_protocol">프로토콜</string>
     <string name="rr_inbound">들어오는 태그</string>
     <string name="rr_ip_version">IP 버전</string>
+    <string name="rr_dns_server">DNS 리졸버</string>
+    <string name="rr_dns_server_default_direct">기본값(직접 DNS)</string>
+    <string name="rr_dns_server_local">시스템 DNS(dns-local)</string>
+    <string name="rr_dns_server_default_proxy">기본값(FakeDNS 따름)</string>
+    <string name="rr_dns_server_remote">원격 DNS(dns-remote)</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s(도메인, 도메인 규칙 집합 또는 앱 전용 규칙에만 적용)</string>
     <string name="rr_ip_is_private">개인 대상 IP</string>
     <string name="rr_source_ip_is_private">개인 소스 IP</string>
     <string name="rr_invert">일치 반전</string>

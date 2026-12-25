@@ -250,6 +250,12 @@
     <string name="rr_protocol">協議</string>
     <string name="rr_inbound">入站標籤</string>
     <string name="rr_ip_version">IP 版本</string>
+    <string name="rr_dns_server">DNS 解析器</string>
+    <string name="rr_dns_server_default_direct">跟隨預設（直連 DNS）</string>
+    <string name="rr_dns_server_local">系統 DNS（dns-local）</string>
+    <string name="rr_dns_server_default_proxy">跟隨預設（跟隨 FakeDNS）</string>
+    <string name="rr_dns_server_remote">遠端 DNS（dns-remote）</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s（僅對網域、網域規則集或僅應用規則生效）</string>
     <string name="rr_ip_is_private">私有 IP</string>
     <string name="rr_source_ip_is_private">私有源 IP</string>
     <string name="rr_invert">反轉匹配結果</string>

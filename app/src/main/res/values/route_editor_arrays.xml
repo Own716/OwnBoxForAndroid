@@ -8,4 +8,8 @@
     <string-array name="rr_strategy_values"><item></item><item>prefer_ipv4</item><item>prefer_ipv6</item><item>ipv4_only</item><item>ipv6_only</item></string-array>
     <string-array name="rr_ip_version_entries"><item>@string/rr_default</item><item>IPv4</item><item>IPv6</item></string-array>
     <string-array name="rr_ip_version_values"><item></item><item>4</item><item>6</item></string-array>
+    <string-array name="rr_dns_server_direct_entries"><item>@string/rr_dns_server_default_direct</item><item>@string/rr_dns_server_local</item></string-array>
+    <string-array name="rr_dns_server_direct_values"><item></item><item>dns-local</item></string-array>
+    <string-array name="rr_dns_server_proxy_entries"><item>@string/rr_dns_server_default_proxy</item><item>@string/rr_dns_server_remote</item></string-array>
+    <string-array name="rr_dns_server_proxy_values"><item></item><item>dns-remote</item></string-array>
 </resources>

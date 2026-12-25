@@ -1,7 +1,8 @@
-# OwnBox for Android v26.12.12.56-preview
+# OwnBox for Android v26.12.12.57-preview
 
-## 修复唤醒锁 Wi-Fi 保活并补充电池优化引导
+## 支持单条自定义路由按出站隔离指定 DNS 解析器（#143）
 
-- **升级 Android 10+ Wi-Fi 保活锁并统一释放生命周期**：将 `VpnService` 原先使用的已废弃 `WIFI_MODE_FULL_HIGH_PERF` 在 Android 10（API 29）及以上升级为 `WIFI_MODE_FULL_LOW_LATENCY`（异常时自动回退旧模式）；抽取 `WakeLockHelper` 统一管理 CPU 与 Wi-Fi 唤醒锁的防重入获取及安全释放，补全 `ProxyService` 的 Wi-Fi 锁与 `BaseService.lateInit()`、`killProcesses()`、`onDestroy()` 释放链路，避免重复申请泄漏或异常退出报错。
-- **优化「获取唤醒锁」说明并补充电池优化引导**：保留原开关标题不变，更新多语言说明为清晰的息屏持续保活与耗电提示；开启开关时若尚未加入系统「忽略电池优化」，自动弹窗引导一键跳转设置（含多层 Intent 回退兼容不同 ROM）。
-- **兼容性说明**：0 新增开关，默认保持关闭；本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+- **单条自定义路由可选 DNS 解析器**：在自定义路由编辑页默认折叠的「高级选项」内新增「DNS 解析器」下拉项，按出站严格隔离可选项：绕过（直连）规则仅可选 `跟随默认（直连 DNS）` / `系统 DNS（dns-local）`，代理或指定节点规则仅可选 `跟随默认（跟随 FakeDNS）` / `远程 DNS（dns-remote）`，拦截与非路由动作自动隐藏，满足国内直连 CDN 调度与 DDNS 刷新分工及个别海外域名绕过 FakeIP 的需求。
+- **三层防泄漏与顺位保护**：切换出站时自动清空不匹配的 `dns_server`；保存校验拦截跨出站或非法值；`ConfigBuilder` 生成层强制执行白名单兜底并剥离写入 `route.rules` 的私有键；同步修正 `firstDirectDnsIdx` 顺位识别，确保 `dns-local` 直连规则不会顶乱落地 IP 探测顺序。
+- **防呆提示与完全兼容**：当规则不含域名、域名规则集或非仅应用规则时，界面自动标注适用范围提示；字段复用现有 `RuleEntity.config` JSON，0 数据库迁移，100% 兼容老版本与 WebDAV 备份。
+- **兼容性说明**：默认留空（跟随现有行为），智能分流模式不受影响；本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。

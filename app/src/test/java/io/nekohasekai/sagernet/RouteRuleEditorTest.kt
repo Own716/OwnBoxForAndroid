@@ -155,4 +155,94 @@ class RouteRuleEditorTest {
         assertTrue(builder.contains("RouteRuleEditor.mergeDomainMatchersInto(this, rule.config)"))
         assertTrue(builder.contains("RouteRuleEditor.stripDomainMatchFromCustomConfig(ruleObj)"))
     }
+
+    @Test fun dnsServerEnforcesOutboundIsolationAndStripsFromRouteJson() {
+        assertEquals(setOf(Editor.DNS_SERVER_LOCAL), Editor.allowedDnsServers("route", -1L))
+        assertEquals(setOf(Editor.DNS_SERVER_REMOTE), Editor.allowedDnsServers("route", 0L))
+        assertEquals(setOf(Editor.DNS_SERVER_REMOTE), Editor.allowedDnsServers("route", 42L))
+        assertTrue(Editor.allowedDnsServers("route", -2L).isEmpty())
+        for (act in listOf("reject", "sniff", "resolve", "hijack-dns", "route-options")) {
+            assertTrue(act, Editor.allowedDnsServers(act, -1L).isEmpty())
+            assertTrue(act, Editor.allowedDnsServers(act, 0L).isEmpty())
+        }
+
+        // Valid overrides resolve; cross-outbound or unknown values return null
+        val directLocal = """{"dns_server":"dns-local"}"""
+        val proxyRemote = """{"dns_server":"dns-remote"}"""
+        assertEquals("dns-local", Editor.resolveDnsServerOverride(directLocal, "route", -1L))
+        assertNull(Editor.resolveDnsServerOverride(directLocal, "route", 0L))
+        assertNull(Editor.resolveDnsServerOverride(directLocal, "route", 42L))
+        assertNull(Editor.resolveDnsServerOverride(directLocal, "reject", -1L))
+        assertEquals("dns-remote", Editor.resolveDnsServerOverride(proxyRemote, "route", 0L))
+        assertEquals("dns-remote", Editor.resolveDnsServerOverride(proxyRemote, "route", 42L))
+        assertNull(Editor.resolveDnsServerOverride(proxyRemote, "route", -1L))
+        assertNull(Editor.resolveDnsServerOverride("""{"dns_server":"dns-fake"}""", "route", 0L))
+
+        // problems() flags cross-outbound as ACTION_OPTIONS and unknown as VALUE
+        assertTrue(Editor.problems(RuleEntity(domains = "a.cn", outbound = -1L, config = directLocal)).isEmpty())
+        assertTrue(Editor.problems(RuleEntity(domains = "a.com", outbound = 0L, config = proxyRemote)).isEmpty())
+        assertEquals(
+            Editor.Error.ACTION_OPTIONS,
+            Editor.problems(RuleEntity(domains = "a.com", outbound = 0L, config = directLocal)).single { it.field == Editor.DNS_SERVER_FIELD }.error,
+        )
+        assertEquals(
+            Editor.Error.ACTION_OPTIONS,
+            Editor.problems(RuleEntity(domains = "a.cn", outbound = -1L, config = proxyRemote)).single { it.field == Editor.DNS_SERVER_FIELD }.error,
+        )
+        assertEquals(
+            Editor.Error.VALUE,
+            Editor.problems(RuleEntity(domains = "a.cn", outbound = -1L, config = """{"dns_server":"dns-direct"}""")).single { it.field == Editor.DNS_SERVER_FIELD }.error,
+        )
+
+        // sanitizeDnsServer clears mismatched entries and keeps valid/other fields intact
+        assertEquals("", Editor.sanitizeDnsServer(directLocal, "route", 0L))
+        val mixed = """{"domain_suffix":["a.cn"],"dns_server":"dns-local"}"""
+        val sanitized = JSONObject(Editor.sanitizeDnsServer(mixed, "route", 0L))
+        assertFalse(sanitized.has(Editor.DNS_SERVER_FIELD))
+        assertEquals("a.cn", sanitized.getJSONArray("domain_suffix").getString(0))
+        assertEquals(mixed, Editor.sanitizeDnsServer(mixed, "route", -1L))
+
+        // applyAction() and validationConfig() always strip dns_server
+        val routeOnly = SingBoxOptions.Rule_DefaultOptions().apply { outbound = "direct" }
+        Editor.applyAction(routeOnly, directLocal)
+        assertNull(routeOnly._hack_custom_config)
+
+        val routeMixed = SingBoxOptions.Rule_DefaultOptions().apply { outbound = "direct" }
+        Editor.applyAction(routeMixed, """{"domain_suffix":["a.cn"],"invert":true,"dns_server":"dns-local"}""")
+        val cleaned = JSONObject(routeMixed._hack_custom_config!!)
+        assertFalse(cleaned.has(Editor.DNS_SERVER_FIELD))
+        assertTrue(cleaned.getBoolean("invert"))
+
+        val validated = JSONObject(Editor.validationConfig(RuleEntity(domains = "a.cn", outbound = -1L, config = directLocal)))
+            .getJSONObject("route").getJSONArray("rules").getJSONObject(0)
+        assertFalse(validated.has(Editor.DNS_SERVER_FIELD))
+    }
+
+    @Test fun supportsDnsRuleMatchesConfigBuilderEligibility() {
+        assertTrue(Editor.supportsDnsRule(RuleEntity(domains = "example.cn", outbound = -1L)))
+        assertTrue(Editor.supportsDnsRule(RuleEntity(domains = "geosite:cn", outbound = -1L)))
+        assertTrue(Editor.supportsDnsRule(RuleEntity(config = """{"domain_suffix":["example.cn"]}""", outbound = -1L)))
+        assertTrue(Editor.supportsDnsRule(RuleEntity(ruleset = "rssite:https://example.com/cn.srs", outbound = -1L)))
+        assertTrue(Editor.supportsDnsRule(RuleEntity(packages = setOf("com.example.app"), outbound = 0L)))
+
+        assertFalse(Editor.supportsDnsRule(RuleEntity(ip = "192.0.2.1/32", outbound = -1L)))
+        assertFalse(Editor.supportsDnsRule(RuleEntity(ip = "geoip:cn", outbound = -1L)))
+        assertFalse(Editor.supportsDnsRule(RuleEntity(packages = setOf("com.example.app"), port = "443", outbound = 0L)))
+        assertFalse(Editor.supportsDnsRule(RuleEntity(domains = "example.cn", config = """{"invert":true}""", outbound = -1L)))
+        assertFalse(Editor.supportsDnsRule(RuleEntity(domains = "example.cn", outbound = -2L)))
+        assertFalse(Editor.supportsDnsRule(RuleEntity(domains = "example.cn", config = """{"action":"reject"}""", outbound = -1L)))
+    }
+
+    @Test fun backupCodecPreservesDnsServerAndLoadsLegacyRules() {
+        val modern = RuleEntity(name = "direct-local", domains = "example.cn", outbound = -1L, config = """{"dns_server":"dns-local"}""")
+        val encoded = io.nekohasekai.sagernet.utils.BackupCodec.ruleToJson(modern)
+        val decoded = io.nekohasekai.sagernet.utils.BackupCodec.ruleFromJson(encoded)
+        assertEquals(modern.config, decoded.config)
+        assertEquals("dns-local", Editor.resolveDnsServerOverride(decoded.config, "route", decoded.outbound))
+
+        val legacyJson = JSONObject().put("name", "legacy").put("domains", "example.com").put("outbound", 0L)
+        val legacyDecoded = io.nekohasekai.sagernet.utils.BackupCodec.ruleFromJson(legacyJson)
+        assertEquals("", legacyDecoded.config)
+        assertNull(Editor.resolveDnsServerOverride(legacyDecoded.config, "route", legacyDecoded.outbound))
+    }
 }

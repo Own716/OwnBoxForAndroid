@@ -92,6 +92,13 @@
         app:key="rr_advanced"
         app:title="@string/rl_advanced"
         app:isPreferenceVisible="false">
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/solar_server_square_linear"
+            app:key="rr_dns_server"
+            app:persistent="false"
+            app:title="@string/rr_dns_server"
+            app:entries="@array/rr_dns_server_direct_entries"
+            app:entryValues="@array/rr_dns_server_direct_values" />
         <Preference
             app:icon="@drawable/solar_transmission_linear"
             app:key="rr_network_type"

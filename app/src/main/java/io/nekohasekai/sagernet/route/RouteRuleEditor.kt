@@ -10,9 +10,16 @@ import java.net.InetAddress
 
 /** Advanced fields stay in the existing config column and Parcel, without changing legacy rows. */
 object RouteRuleEditor {
+    const val DNS_SERVER_FIELD = "dns_server"
+    const val DNS_SERVER_LOCAL = "dns-local"
+    const val DNS_SERVER_REMOTE = "dns-remote"
+    val DNS_SCOPED_MATCH_EXCLUDED = setOf(
+        "inbound", "ip_version", "ip_is_private", "source_ip_is_private", "invert",
+        "port", "port_range", "source_ip_cidr", "source_port", "source_port_range",
+    )
     val lists = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "inbound", "sniffer", "network_type")
     val booleans = setOf("ip_is_private", "source_ip_is_private", "invert", "no_drop", "network_is_expensive", "route_only")
-    val scalars = setOf("action", "method", "strategy", "ip_version", "override_address", "override_port")
+    val scalars = setOf("action", "method", "strategy", "ip_version", "override_address", "override_port", DNS_SERVER_FIELD)
     val fields = lists + booleans + scalars
     val actions = setOf("route", "route-options", "reject", "hijack-dns", "sniff", "resolve")
     val nonTerminal = setOf("route-options", "sniff", "resolve")
@@ -47,6 +54,88 @@ object RouteRuleEditor {
         return if (action == "route" && outbound == -2L) "reject" else action
     }
     fun needsOutbound(config: String, outbound: Long): Boolean = action(config, outbound) in setOf("route", "bypass")
+
+    fun allowedDnsServers(action: String, outbound: Long): Set<String> {
+        if (action != "route" || outbound == -2L) return emptySet()
+        return if (outbound == -1L) setOf(DNS_SERVER_LOCAL) else setOf(DNS_SERVER_REMOTE)
+    }
+
+    fun resolveDnsServerOverride(config: String, action: String, outbound: Long): String? {
+        val obj = runCatching { json(config) }.getOrNull() ?: return null
+        val raw = obj.optString(DNS_SERVER_FIELD).trim()
+        return raw.takeIf { it.isNotEmpty() && it in allowedDnsServers(action, outbound) }
+    }
+
+    fun sanitizeDnsServer(config: String, action: String, outbound: Long): String {
+        if (config.isBlank()) return config
+        val obj = runCatching { json(config) }.getOrNull() ?: return config
+        if (!obj.has(DNS_SERVER_FIELD)) return config
+        val raw = obj.optString(DNS_SERVER_FIELD).trim()
+        if (raw.isNotEmpty() && raw in allowedDnsServers(action, outbound)) return config
+        obj.remove(DNS_SERVER_FIELD)
+        return if (obj.length() == 0) "" else obj.toString(2)
+    }
+
+    fun supportsDnsRule(rule: RuleEntity): Boolean {
+        val act = action(rule.config, rule.outbound)
+        if (act != "route" || rule.outbound == -2L) return false
+        val obj = runCatching { json(rule.config) }.getOrNull() ?: return false
+        if (DNS_SCOPED_MATCH_EXCLUDED.any { obj.has(it) }) return false
+        val domainList = if (rule.domains.isNotBlank()) rule.domains.listByLineOrComma() else null
+        val ipList = if (rule.ip.isNotBlank()) rule.ip.listByLineOrComma() else null
+        val inlineDomains = domainList?.filterNot { it.startsWith("geosite:") || it.startsWith("geosite-") }
+        val legacyGeosites = domainList?.filter { it.startsWith("geosite:") || it.startsWith("geosite-") }
+        val hasInlineDomain = !inlineDomains.isNullOrEmpty() || hasDomainMatchFields(rule.config)
+        val hasLegacyGeosite = !legacyGeosites.isNullOrEmpty()
+        val rulesetIsIp = if (rule.ruleset.isNotBlank()) {
+            val catalog = RuleSetCatalog.current()
+            RuleSets.entries(rule.ruleset).map { entry ->
+                val trimmed = entry.trim()
+                when {
+                    trimmed.startsWith("local:") -> {
+                        val pathOrName = trimmed.removePrefix("local:").trim()
+                        RuleSets.isIpRuleSet(trimmed, pathOrName, RuleSetCatalog.localRuleSetTag(pathOrName))
+                    }
+                    RuleSets.isUrl(trimmed) -> {
+                        val url = RuleSets.cleanUrl(trimmed)
+                        RuleSets.isIpRuleSet(trimmed, url, RuleSets.tagFor(trimmed))
+                    }
+                    else -> {
+                        val normalized = trimmed.replace(':', '-')
+                        when {
+                            normalized.startsWith("geoip-") -> true
+                            normalized.startsWith("geosite-") -> false
+                            else -> {
+                                val url = catalog.urlOf(trimmed) ?: trimmed
+                                RuleSets.isIpRuleSet(trimmed, url, RuleSets.tagFor(trimmed))
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            emptyList()
+        }
+        val hasDomainRuleset = rulesetIsIp.any { !it } || hasLegacyGeosite
+        val hasDomainCriteria = hasInlineDomain || hasLegacyGeosite
+        val hasInlineIp = ipList?.any {
+            it == "geoip:private" || it == "geoip-private" || (!it.startsWith("geoip:") && !it.startsWith("geoip-"))
+        } == true
+        val hasIpRuleset = rulesetIsIp.any { it } || ipList?.any {
+            it != "geoip:private" && it != "geoip-private" && (it.startsWith("geoip:") || it.startsWith("geoip-"))
+        } == true
+        val hasIpCriteria = hasInlineIp || hasIpRuleset
+        val isAppOnly = rule.packages.isNotEmpty() &&
+            !hasDomainCriteria &&
+            !hasIpCriteria &&
+            !hasDomainRuleset &&
+            rule.port.isBlank() &&
+            rule.sourcePort.isBlank() &&
+            rule.network.isBlank() &&
+            rule.source.isBlank() &&
+            rule.protocol.isBlank()
+        return hasDomainCriteria || hasDomainRuleset || isAppOnly
+    }
 
     fun address(text: String): Boolean {
         val parts = text.split('/')
@@ -147,6 +236,13 @@ object RouteRuleEditor {
         for (key in setOf("override_destination", "sniff_override_destination", "reject_method", "process_name", "process_path", "process_path_regex", "wifi_ssid", "wifi_bssid")) {
             if (obj.has(key)) out += Problem(key, Error.UNSUPPORTED)
         }
+        if (obj.has(DNS_SERVER_FIELD)) {
+            val dnsServer = obj.optString(DNS_SERVER_FIELD).trim()
+            if (dnsServer.isNotEmpty() && dnsServer !in allowedDnsServers(act, rule.outbound)) {
+                val error = if (dnsServer == DNS_SERVER_LOCAL || dnsServer == DNS_SERVER_REMOTE) Error.ACTION_OPTIONS else Error.VALUE
+                out += Problem(DNS_SERVER_FIELD, error)
+            }
+        }
         if (!hasConditions(rule)) out += Problem("match", Error.EMPTY)
         return out
     }
@@ -157,10 +253,11 @@ object RouteRuleEditor {
             obj.optBoolean("source_ip_is_private") || obj.optBoolean("network_is_expensive") ||
             obj.optInt("ip_version") in setOf(4, 6) || obj.has("rule_set") || obj.has("rules")
     }
-    /** Remove a generated outbound only when an explicit non-routing action requires it. */
+    /** Remove a generated outbound only when an explicit non-routing action requires it, and strip private DNS fields. */
     fun applyAction(rule: SingBoxOptions.Rule_DefaultOptions, config: String) {
         if (config.isBlank()) return
         val obj = json(config)
+        var modified = obj.remove(DNS_SERVER_FIELD) != null
         val act = obj.optString("action")
         if (act.isNotEmpty()) {
             val effective = if (act == "route" && rule.action == "reject" && rule.outbound == null) "reject" else act
@@ -168,11 +265,16 @@ object RouteRuleEditor {
             if (effective !in setOf("route", "bypass")) rule.outbound = null
             if (effective != act) {
                 obj.put("action", effective)
-                rule._hack_custom_config = obj.toString()
-                return
+                modified = true
             }
         }
-        rule._hack_custom_config = config
+        rule._hack_custom_config = if (obj.length() == 0) {
+            null
+        } else if (modified) {
+            obj.toString()
+        } else {
+            config
+        }
     }
 
     fun hasDomainMatchFields(config: String): Boolean {

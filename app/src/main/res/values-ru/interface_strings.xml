@@ -494,6 +494,12 @@
     <string name="rr_protocol">Протокол</string>
     <string name="rr_inbound">Входящие метки</string>
     <string name="rr_ip_version">IP версия</string>
+    <string name="rr_dns_server">DNS-резолвер</string>
+    <string name="rr_dns_server_default_direct">По умолчанию (прямой DNS)</string>
+    <string name="rr_dns_server_local">Системный DNS (dns-local)</string>
+    <string name="rr_dns_server_default_proxy">По умолчанию (как в FakeDNS)</string>
+    <string name="rr_dns_server_remote">Удалённый DNS (dns-remote)</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s (действует только для доменов, наборов доменов и правил только по приложениям)</string>
     <string name="rr_ip_is_private">Частный IP-адрес</string>
     <string name="rr_source_ip_is_private">Частный источник IP</string>
     <string name="rr_invert">Перевернутый матч</string>

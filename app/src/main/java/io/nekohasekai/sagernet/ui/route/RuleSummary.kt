@@ -79,6 +79,7 @@ internal class RuleSummary(rule: RuleEntity) {
             "no_drop" to R.string.rr_no_drop, "route_only" to R.string.rr_route_only,
             "override_address" to R.string.rr_override_address,
             "override_port" to R.string.rr_override_port,
+            RouteRuleEditor.DNS_SERVER_FIELD to R.string.rr_dns_server,
         )
     }
 }

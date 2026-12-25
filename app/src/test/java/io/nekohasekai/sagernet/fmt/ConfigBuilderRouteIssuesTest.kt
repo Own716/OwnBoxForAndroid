@@ -447,4 +447,20 @@ class ConfigBuilderRouteIssuesTest {
         assertTrue(text.contains("val remoteDomainResolver = resolveDnsServerDomainResolver("))
         assertTrue(text.contains("val subDomainResolver = resolveDnsServerDomainResolver("))
     }
+
+    @Test
+    fun perRuleDnsServerOrderingAndAntiLeakContracts() {
+        val remote = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-remote" }
+        val local = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-local" }
+        val direct = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-direct" }
+        assertEquals(1, findFirstDirectDnsRuleIndex(listOf(remote, local, direct)))
+        assertEquals(1, findFirstDirectDnsRuleIndex(listOf(remote, direct, local)))
+        assertEquals(-1, findFirstDirectDnsRuleIndex(listOf(remote)))
+
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertTrue(text.contains("val customDnsServer = RouteRuleEditor.resolveDnsServerOverride(rule.config, routingAction, rule.outbound)"))
+        assertTrue(text.contains("val directDnsServer = customDnsServer ?: \"dns-direct\""))
+        assertTrue(text.contains("val useFakeForRule = useFakeDns && customDnsServer != RouteRuleEditor.DNS_SERVER_REMOTE"))
+        assertTrue(text.contains("val firstDirectDnsIdx = findFirstDirectDnsRuleIndex(dns.rules)"))
+    }
 }

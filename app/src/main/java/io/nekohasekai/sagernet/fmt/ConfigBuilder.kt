@@ -141,6 +141,12 @@ internal class LandingProbeScope private constructor(
     }
 }
 
+internal fun findFirstDirectDnsRuleIndex(rules: List<DNSRule>): Int =
+    rules.indexOfFirst {
+        it is DNSRule_DefaultOptions &&
+            (it.server == "dns-direct" || it.server == RouteRuleEditor.DNS_SERVER_LOCAL)
+    }
+
 internal fun syncRuleSetDownloadDetours(
     ruleSets: List<RuleSet>?,
     availableOutboundTags: Set<String>,
@@ -2044,11 +2050,10 @@ fun buildConfig(
                     error("route.rules: missing or empty outbound for rule "+rule.id)
                 }
                 val extendedMatch = RouteRuleEditor.json(rule.config)
-                val scopedMatch = setOf("inbound",
-                    "ip_version", "ip_is_private", "source_ip_is_private", "invert", "port", "port_range",
-                    "source_ip_cidr", "source_port", "source_port_range")
+                val scopedMatch = RouteRuleEditor.DNS_SCOPED_MATCH_EXCLUDED
                 val usesDnsOutbound = routingAction in setOf("route", "reject") && scopedMatch.none { extendedMatch.has(it) }
                 val shouldAddDnsRule = usesDnsOutbound && (hasDomainCriteria || isAppOnlyDns)
+                val customDnsServer = RouteRuleEditor.resolveDnsServerOverride(rule.config, routingAction, rule.outbound)
 
                 fun makeDomainDnsRuleObj(): DNSRule_DefaultOptions? {
                     if (!hasInlineDomainCriteria) return null
@@ -2078,14 +2083,15 @@ fun buildConfig(
                 when (if (routingAction == "reject") -2L else rule.outbound) {
                     -1L -> {
                         if (usesDnsOutbound) {
-                            makeDomainDnsRuleObj()?.let { userDNSRuleList += it.apply { server = "dns-direct" } }
+                            val directDnsServer = customDnsServer ?: "dns-direct"
+                            makeDomainDnsRuleObj()?.let { userDNSRuleList += it.apply { server = directDnsServer } }
                             if (isAppOnlyDns) {
-                                makeAppDnsRuleObj().forEach { userDNSRuleList += it.apply { server = "dns-direct" } }
+                                makeAppDnsRuleObj().forEach { userDNSRuleList += it.apply { server = directDnsServer } }
                             }
                             for (tag in domainRulesetTags) {
                                 userDNSRuleList += DNSRule_DefaultOptions().apply {
                                     rule_set = mutableListOf(tag)
-                                    server = "dns-direct"
+                                    server = directDnsServer
                                 }
                             }
                         }
@@ -2108,8 +2114,9 @@ fun buildConfig(
 
                     else -> {
                         if (usesDnsOutbound) {
+                            val useFakeForRule = useFakeDns && customDnsServer != RouteRuleEditor.DNS_SERVER_REMOTE
                             makeDomainDnsRuleObj()?.let {
-                                if (useFakeDns) {
+                                if (useFakeForRule) {
                                     userDNSRuleList += it.apply {
                                         server = "dns-fake"
                                         inbound = tunInboundTags
@@ -2121,7 +2128,7 @@ fun buildConfig(
                             }
                             if (isAppOnlyDns) {
                                 makeAppDnsRuleObj().forEach {
-                                    if (useFakeDns) {
+                                    if (useFakeForRule) {
                                         userDNSRuleList += it.apply {
                                             server = "dns-fake"
                                             inbound = tunInboundTags
@@ -2133,7 +2140,7 @@ fun buildConfig(
                                 }
                             }
                             for (tag in domainRulesetTags) {
-                                if (useFakeDns) {
+                                if (useFakeForRule) {
                                     userDNSRuleList += DNSRule_DefaultOptions().apply {
                                         rule_set = mutableListOf(tag)
                                         server = "dns-fake"
@@ -2546,9 +2553,7 @@ fun buildConfig(
                 }
                 landingProbe?.let { add(it.dnsRule()) }
             }
-            val firstDirectDnsIdx = dns.rules.indexOfFirst {
-                it is DNSRule_DefaultOptions && it.server == "dns-direct"
-            }
+            val firstDirectDnsIdx = findFirstDirectDnsRuleIndex(dns.rules)
             dns.rules.addAll(if (firstDirectDnsIdx >= 0) firstDirectDnsIdx else dns.rules.size, protectedDnsRules)
 
             // 所属国家/地区核心应用与常用域名后缀静态直连保底名单（仅在智能分流模式下附加，避免覆盖自定义路由）

@@ -8,6 +8,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.route.RouteRuleEditor
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.RouteSettingsActivity
@@ -89,6 +90,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull()
         if (obj != null) {
             for (field in RouteRuleEditor.fields) {
+                if (field == RouteRuleEditor.DNS_SERVER_FIELD) continue
                 val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
                 when (preference) {
                     is SwitchPreferenceCompat -> preference.isChecked = obj.optBoolean(field)
@@ -186,9 +188,37 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         return count
     }
 
+    private fun currentOutboundId(): Long = when (DataStore.routeOutbound) {
+        0 -> 0L
+        1 -> -1L
+        2 -> -2L
+        else -> DataStore.routeOutboundRule
+    }
+
+    private fun currentRuleSnapshot(outboundId: Long): RuleEntity = RuleEntity(
+        config = DataStore.serverConfig,
+        domains = DataStore.routeDomain,
+        ip = DataStore.routeIP,
+        port = DataStore.routePort,
+        sourcePort = DataStore.routeSourcePort,
+        network = DataStore.routeNetwork,
+        source = DataStore.routeSource,
+        protocol = DataStore.routeProtocol,
+        ruleset = DataStore.routeRuleset,
+        outbound = outboundId,
+        packages = DataStore.routePackages.split("\n").filter { it.isNotBlank() }.toSet(),
+    )
+
     private fun preferenceScreenState() {
         pref("rr_advanced").isVisible = expanded
         pref("rr_config_section").isVisible = expanded
+        val act = runCatching { RouteRuleEditor.json(DataStore.serverConfig).optString("action").ifBlank { "route" } }.getOrDefault("route")
+        val outboundId = currentOutboundId()
+        val sanitizedConfig = RouteRuleEditor.sanitizeDnsServer(DataStore.serverConfig, act, outboundId)
+        if (sanitizedConfig != DataStore.serverConfig) {
+            DataStore.serverConfig = sanitizedConfig
+            DataStore.dirty = true
+        }
         val advancedCount = countAdvancedSet()
         pref("rr_toggle").apply {
             title = if (advancedCount > 0) {
@@ -199,8 +229,29 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             setSummary(if (expanded) R.string.rr_hide_advanced else R.string.rl_show)
             setIcon(if (expanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24)
         }
-        val act = runCatching { RouteRuleEditor.json(DataStore.serverConfig).optString("action").ifBlank { "route" } }.getOrDefault("route")
         pref(Key.ROUTE_OUTBOUND).isEnabled = act == "route"
+        fragment.findPreference<ListPreference>("rr_${RouteRuleEditor.DNS_SERVER_FIELD}")?.let { dnsPref ->
+            val allowed = RouteRuleEditor.allowedDnsServers(act, outboundId)
+            dnsPref.isVisible = allowed.isNotEmpty()
+            if (allowed.isNotEmpty()) {
+                val entriesRes = if (outboundId == -1L) R.array.rr_dns_server_direct_entries else R.array.rr_dns_server_proxy_entries
+                val valuesRes = if (outboundId == -1L) R.array.rr_dns_server_direct_values else R.array.rr_dns_server_proxy_values
+                val targetValues = context.resources.getStringArray(valuesRes)
+                if (dnsPref.entryValues?.map { it.toString() } != targetValues.toList()) {
+                    dnsPref.setEntries(entriesRes)
+                    dnsPref.setEntryValues(valuesRes)
+                }
+                val currentVal = RouteRuleEditor.resolveDnsServerOverride(DataStore.serverConfig, act, outboundId).orEmpty()
+                dnsPref.value = currentVal
+                val idx = dnsPref.findIndexOfValue(currentVal).coerceAtLeast(0)
+                val label = dnsPref.entries.getOrNull(idx)?.toString().orEmpty()
+                dnsPref.summary = if (RouteRuleEditor.supportsDnsRule(currentRuleSnapshot(outboundId))) {
+                    label
+                } else {
+                    context.getString(R.string.rr_dns_server_ineligible_summary, label)
+                }
+            }
+        }
         // Preserve previously entered action options so changing actions never silently loses data.
         for ((field, applicable) in mapOf(
             "method" to (act == "reject"),
