@@ -2447,7 +2447,16 @@
     <string name="rule_set_edit_url">Edit remote rule-set</string>
     <string name="rule_set_edit_url_invalid">Please enter a single valid HTTPS URL without username or password.</string>
     <string name="rule_set_url_exists">This rule-set URL already exists</string>
-    <string name="rule_set_edit_sync_other_rules">Also update %1$d other routing rule(s) using this rule-set</string>
+    <string name="rule_set_edit_sync_other_rules">Update %1$d other saved route(s) immediately. Uncheck to leave those routes unchanged.</string>
+    <string name="rule_set_unreferenced">Unused</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="one">Used by %1$d route</item>
+        <item quantity="other">Used by %1$d routes</item>
+    </plurals>
+    <string name="rule_set_in_use">Rule set in use</string>
+    <string name="rule_set_remove_references">These saved routes reference this rule set, including any disabled routes.\n\n%1$s\n\nDeselect this rule set in each route and save the changes before removing it.</string>
+    <string name="rule_set_check_failed">Could not check saved routes. Nothing was removed.</string>
+    <string name="rule_set_delete_failed">Could not delete the local rule set.</string>
     <string name="rule_set_updated">Rule-set updated</string>
     <string name="rule_set_delete_url_confirm_detail">Remove custom rule-set \"%1$s\"?\n\n%2$s</string>
 </resources>

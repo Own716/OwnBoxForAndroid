@@ -2370,7 +2370,15 @@
     <string name="rule_set_edit_url">编辑远程规则集</string>
     <string name="rule_set_edit_url_invalid">请输入单条有效的 HTTPS 地址（不含账号和密码）。</string>
     <string name="rule_set_url_exists">该规则集地址已存在</string>
-    <string name="rule_set_edit_sync_other_rules">同时更新其他 %1$d 条引用此规则集的路由规则</string>
+    <string name="rule_set_edit_sync_other_rules">立即同步修改其他 %1$d 条路由的地址。取消勾选则不改动其他路由。</string>
+    <string name="rule_set_unreferenced">未引用</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="other">%1$d 条路由引用</item>
+    </plurals>
+    <string name="rule_set_in_use">此规则集仍在使用</string>
+    <string name="rule_set_remove_references">以下路由仍引用此规则集（含已停用的路由）\n\n%1$s\n\n请先在这些路由中取消勾选并保存，再移除此规则集。</string>
+    <string name="rule_set_check_failed">无法核对路由引用，未移除规则集。</string>
+    <string name="rule_set_delete_failed">无法删除本地规则集文件。</string>
     <string name="rule_set_updated">已更新规则集</string>
     <string name="rule_set_delete_url_confirm_detail">确定移除自定义规则集“%1$s”？\n\n%2$s</string>
 </resources>

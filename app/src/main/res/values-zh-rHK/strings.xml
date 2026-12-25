@@ -388,7 +388,15 @@
     <string name="rule_set_edit_url">編輯遠端規則集</string>
     <string name="rule_set_edit_url_invalid">請輸入單條有效的 HTTPS 網址（不含帳號和密碼）。</string>
     <string name="rule_set_url_exists">該規則集網址已存在</string>
-    <string name="rule_set_edit_sync_other_rules">同時更新其他 %1$d 條引用此規則集的路由規則</string>
+    <string name="rule_set_edit_sync_other_rules">立即同步修改其他 %1$d 條路由的位址。取消勾選則不改動其他路由。</string>
+    <string name="rule_set_unreferenced">未引用</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="other">%1$d 條路由引用</item>
+    </plurals>
+    <string name="rule_set_in_use">此規則集仍在使用</string>
+    <string name="rule_set_remove_references">以下路由仍引用此規則集（含已停用的路由）\n\n%1$s\n\n請先在這些路由中取消勾選並儲存，再移除此規則集。</string>
+    <string name="rule_set_check_failed">無法核對路由引用，未移除規則集。</string>
+    <string name="rule_set_delete_failed">無法刪除本機規則集檔案。</string>
     <string name="rule_set_updated">已更新規則集</string>
     <string name="rule_set_delete_url_confirm_detail">確定移除自訂規則集“%1$s”？\n\n%2$s</string>
 </resources>

@@ -49,6 +49,7 @@ import io.nekohasekai.sagernet.ktx.crossFadeFrom
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.route.RuleSetCatalog
+import io.nekohasekai.sagernet.route.RuleSetReferences
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +96,7 @@ class RuleSetPickerActivity : ThemedActivity() {
     private val selected = LinkedHashSet<String>()
     private var editingRuleId = 0L
     private lateinit var catalog: RuleSetCatalog
+    private lateinit var references: RuleSetReferences
     private var searchJob: Job? = null
     private var rows = emptyList<Row>()
     private val adapter = RowAdapter()
@@ -191,6 +193,7 @@ class RuleSetPickerActivity : ThemedActivity() {
         }
 
         lifecycleScope.launch {
+            references = readReferences() ?: RuleSetReferences(emptyList(), emptyList())
             catalog = withContext(Dispatchers.IO) { RuleSetCatalog.current() }
             rebuild()
         }
@@ -212,7 +215,25 @@ class RuleSetPickerActivity : ThemedActivity() {
         }
     }
 
-    private fun getCustomRows(selected: Set<String>): List<Row> {
+    private suspend fun readReferences(): RuleSetReferences? = try {
+        withContext(Dispatchers.IO) {
+            RuleSetReferences(SagerDatabase.rulesDao.allRules(), RuleSetCatalog.localRuleSetDirs(this@RuleSetPickerActivity))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Toast.makeText(this, R.string.rule_set_check_failed, Toast.LENGTH_LONG).show()
+        null
+    }
+
+    private fun referenceLabel(row: Row): String {
+        if (row.kind != Kind.URL && row.kind != Kind.LOCAL && row.kind != Kind.CUSTOM_DB) return ""
+        val count = references.routes(row.entry).size
+        return if (count == 0) getString(R.string.rule_set_unreferenced)
+        else resources.getQuantityString(R.plurals.rule_set_reference_count, count, count)
+    }
+
+    private fun getCustomRows(selected: Set<String>, saved: RuleSetReferences): List<Row> {
         val result = mutableListOf<Row>()
         val seenEntries = mutableSetOf<String>()
 
@@ -240,9 +261,8 @@ class RuleSetPickerActivity : ThemedActivity() {
             }
         }
 
-        // 3. URLs and custom rule sets from DataStore or selected
-        val allCustom = (DataStore.customRuleSets + selected.filter { it.startsWith("local:") || RuleSets.isUrl(it) }).distinct()
-        for (item in allCustom) {
+        // Keep the combined view separate from both the library and the draft.
+        for (item in saved.entries(DataStore.customRuleSets, selected)) {
             if (item !in seenEntries) {
                 seenEntries.add(item)
                 if (RuleSets.isUrl(item)) {
@@ -258,14 +278,15 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     @Suppress("NotifyDataSetChanged")
     private fun rebuild() {
-        if (!::catalog.isInitialized) return
+        if (!::catalog.isInitialized || !::references.isInitialized) return
         searchJob?.cancel()
         val query = binding.search.text?.toString()?.trim().orEmpty()
         val tab = currentTab
         val selection = selected.toSet()
         val source = catalog
+        val saved = references
         searchJob = lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { searchRows(source, tab, query, selection) }
+            val result = withContext(Dispatchers.IO) { searchRows(source, tab, query, selection, saved) }
             if (selection != selected) {
                 rebuild()
                 return@launch
@@ -283,9 +304,9 @@ class RuleSetPickerActivity : ThemedActivity() {
         }
     }
 
-    private fun searchRows(catalog: RuleSetCatalog, tab: Int, query: String, selected: Set<String>): List<Row> {
+    private fun searchRows(catalog: RuleSetCatalog, tab: Int, query: String, selected: Set<String>, saved: RuleSetReferences): List<Row> {
         val matches = when (tab) {
-            TAB_CUSTOM -> getCustomRows(selected).filter { it.entry.contains(query, true) }
+            TAB_CUSTOM -> getCustomRows(selected, saved).filter { it.entry.contains(query, true) }
             TAB_SELECTED -> return selected.map { entry ->
                 val url = catalog.urlOf(entry)
                 when {
@@ -298,7 +319,8 @@ class RuleSetPickerActivity : ThemedActivity() {
             else -> catalog.search(query, Int.MAX_VALUE).map { (name, url) -> Row(name, RuleSets.source(url), Kind.KNOWN) }
         }
         val (picked, rest) = if (tab == TAB_CUSTOM) {
-            matches.partition { isEntrySelected(it.entry, selected) }
+            val keys = selected.mapTo(hashSetOf(), saved::key)
+            matches.partition { it.entry in keys }
         } else {
             val normalized = selected.mapTo(HashSet()) { if (catalog.urlOf(it) != null) it.replace(':', '-') else it }
             matches.partition { it.entry in normalized }
@@ -314,12 +336,15 @@ class RuleSetPickerActivity : ThemedActivity() {
 
     private fun isEntrySelected(entry: String, selected: Set<String> = this.selected): Boolean {
         if (entry in selected) return true
-        if (RuleSets.isUrl(entry) || entry.startsWith("local:")) return false
+        if (entry.startsWith("local:")) return selected.any { references.key(it) == references.key(entry) }
+        if (RuleSets.isUrl(entry)) return false
         return entry.replaceFirst('-', ':') in selected
     }
 
     private fun toggleSelection(entry: String) {
-        val removed = if (RuleSets.isUrl(entry) || entry.startsWith("local:")) {
+        val removed = if (entry.startsWith("local:")) {
+            selected.removeAll { references.key(it) == references.key(entry) }
+        } else if (RuleSets.isUrl(entry)) {
             selected.remove(entry)
         } else {
             selected.remove(entry) or selected.remove(entry.replaceFirst('-', ':'))
@@ -597,6 +622,8 @@ class RuleSetPickerActivity : ThemedActivity() {
                 Kind.UNKNOWN -> getString(R.string.rule_set_unknown)
             }
         }
+        val reference = referenceLabel(row)
+        if (reference.isNotEmpty()) statusTextView.append(" · $reference")
         detailCol.addView(statusTextView)
         detailCard.addView(detailCol)
         root.addView(detailCard)
@@ -680,7 +707,7 @@ class RuleSetPickerActivity : ThemedActivity() {
                     editUrl(row)
                 }
                 addAction(R.drawable.ic_baseline_delete_24, R.string.delete, dangerColor) {
-                    confirmDeleteUrl(row)
+                    checkReferences(row) { confirmDeleteUrl(row) }
                 }
             }
             Kind.LOCAL, Kind.CUSTOM_DB -> {
@@ -688,9 +715,9 @@ class RuleSetPickerActivity : ThemedActivity() {
                     copyToClipboard(row.entry.removePrefix("local:"))
                 }
                 val targetFile = row.file
-                if (targetFile != null && targetFile.isFile) {
+                if (targetFile != null && targetFile.isFile && row.entry == "local:${targetFile.name}") {
                     addAction(R.drawable.ic_baseline_delete_24, R.string.delete, dangerColor) {
-                        confirmDeleteLocal(row, targetFile)
+                        checkReferences(row) { confirmDeleteLocal(row, targetFile) }
                     }
                 }
             }
@@ -835,6 +862,7 @@ class RuleSetPickerActivity : ThemedActivity() {
                             }
                         }
 
+                        readReferences()?.let { references = it }
                         updateSubtitle()
                         rebuild()
                         Toast.makeText(this@RuleSetPickerActivity, R.string.rule_set_updated, Toast.LENGTH_SHORT).show()
@@ -851,21 +879,36 @@ class RuleSetPickerActivity : ThemedActivity() {
         }
     }
 
+    // Check both before showing confirmation and at the point of removal.
+    private fun checkReferences(row: Row, ifUnused: () -> Unit) {
+        lifecycleScope.launch {
+            val latest = readReferences() ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            references = latest
+            val owners = latest.routes(row.entry)
+            if (owners.isEmpty()) {
+                ifUnused()
+                return@launch
+            }
+            rebuild()
+            MaterialAlertDialogBuilder(this@RuleSetPickerActivity)
+                .setTitle(R.string.rule_set_in_use)
+                .setMessage(getString(R.string.rule_set_remove_references,
+                    owners.joinToString("\n") { "• $it" }))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
     private fun confirmDeleteLocal(row: Row, targetFile: File) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete)
             .setMessage(getString(R.string.rule_set_delete_confirm))
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                targetFile.delete()
-                selected.remove(row.entry)
-                selected.remove(targetFile.name)
-                val set = DataStore.customRuleSets.toMutableSet()
-                set.remove(targetFile.name)
-                set.remove(row.entry)
-                DataStore.customRuleSets = set
-                updateSubtitle()
-                rebuild()
-                Toast.makeText(this, getString(R.string.rule_set_deleted, targetFile.name), Toast.LENGTH_SHORT).show()
+                checkReferences(row) {
+                    if (targetFile.delete()) removeUnused(row, targetFile.name)
+                    else Toast.makeText(this, R.string.rule_set_delete_failed, Toast.LENGTH_LONG).show()
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -877,16 +920,19 @@ class RuleSetPickerActivity : ThemedActivity() {
             .setTitle(R.string.delete)
             .setMessage(getString(R.string.rule_set_delete_url_confirm_detail, displayName, row.entry))
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                selected.remove(row.entry)
-                val set = DataStore.customRuleSets.toMutableSet()
-                set.remove(row.entry)
-                DataStore.customRuleSets = set
-                updateSubtitle()
-                rebuild()
-                Toast.makeText(this, getString(R.string.rule_set_deleted, displayName), Toast.LENGTH_SHORT).show()
+                checkReferences(row) { removeUnused(row, displayName) }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun removeUnused(row: Row, displayName: String) {
+        val keys = if (row.kind == Kind.URL) setOf(row.entry) else setOf(row.entry, displayName)
+        selected.removeAll(keys)
+        DataStore.customRuleSets = DataStore.customRuleSets - keys
+        updateSubtitle()
+        rebuild()
+        Toast.makeText(this, getString(R.string.rule_set_deleted, displayName), Toast.LENGTH_SHORT).show()
     }
 
     private inner class RowAdapter : RecyclerView.Adapter<RowHolder>(), SmoothFastScrollRecyclerView.SectionedAdapter {
@@ -962,13 +1008,15 @@ class RuleSetPickerActivity : ThemedActivity() {
             )
 
             cancelLookup()
-            val source = when (row.kind) {
+            val description = when (row.kind) {
                 Kind.KNOWN -> row.source
                 Kind.URL -> getString(R.string.rule_set_url_source, row.source)
                 Kind.LOCAL -> getString(R.string.rule_set_local_source)
                 Kind.CUSTOM_DB -> getString(R.string.rule_set_custom_db_source)
                 Kind.UNKNOWN -> getString(R.string.rule_set_unknown)
             }
+            val reference = referenceLabel(row)
+            val source = if (reference.isEmpty()) description else "$reference · $description"
             binding.source.text = source
             if (row.kind == Kind.KNOWN || row.kind == Kind.URL) {
                 lookup = lifecycleScope.launch {
