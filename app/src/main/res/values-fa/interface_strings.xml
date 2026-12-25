@@ -498,7 +498,8 @@
     <string name="rr_dns_server">حل‌کننده DNS</string>
     <string name="rr_dns_server_default_direct">پیش‌فرض (DNS مستقیم)</string>
     <string name="rr_dns_server_local">DNS سیستم (dns-local)</string>
-    <string name="rr_dns_server_default_proxy">پیش‌فرض (پیروی از FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy">پیش‌فرض (FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy_remote">پیش‌فرض (DNS راه‌دور)</string>
     <string name="rr_dns_server_remote">DNS راه‌دور (dns-remote)</string>
     <string name="rr_dns_server_ineligible_summary">%1$s (فقط برای دامنه‌ها، مجموعه‌قوانین دامنه یا قوانین فقط‌برنامه اعمال می‌شود)</string>
     <string name="rr_ip_is_private">نشانی IP مقصد خصوصی</string>

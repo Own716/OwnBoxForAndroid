@@ -245,4 +245,25 @@ class RouteRuleEditorTest {
         assertEquals("", legacyDecoded.config)
         assertNull(Editor.resolveDnsServerOverride(legacyDecoded.config, "route", legacyDecoded.outbound))
     }
+
+    @Test fun dnsServerPickerReflectsActiveFakeDnsWithoutHidingProxyOption() {
+        assertEquals(R.array.rr_dns_server_direct_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(-1L, true))
+        assertEquals(R.array.rr_dns_server_direct_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(-1L, false))
+        assertEquals(R.array.rr_dns_server_proxy_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(0L, true))
+        assertEquals(R.array.rr_dns_server_proxy_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(42L, true))
+        assertEquals(R.array.rr_dns_server_proxy_remote_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(0L, false))
+        assertEquals(R.array.rr_dns_server_proxy_remote_entries, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerEntriesRes(42L, false))
+
+        assertEquals(R.array.rr_dns_server_direct_values, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerValuesRes(-1L))
+        assertEquals(R.array.rr_dns_server_proxy_values, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerValuesRes(0L))
+        assertEquals(R.array.rr_dns_server_proxy_values, io.nekohasekai.sagernet.ui.route.RouteRulePreferences.dnsServerValuesRes(42L))
+
+        assertTrue(io.nekohasekai.sagernet.fmt.shouldUseFakeDns(enableFakeDns = true, forTest = false, serviceMode = Key.MODE_VPN, proxyApps = false, bypass = false))
+        assertFalse(io.nekohasekai.sagernet.fmt.shouldUseFakeDns(enableFakeDns = false, forTest = false, serviceMode = Key.MODE_VPN, proxyApps = false, bypass = false))
+        assertFalse(io.nekohasekai.sagernet.fmt.shouldUseFakeDns(enableFakeDns = true, forTest = false, serviceMode = Key.MODE_PROXY, proxyApps = false, bypass = false))
+
+        val prefsSource = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/route/RouteRulePreferences.kt").readText()
+        assertTrue(prefsSource.contains("shouldUseFakeDns("))
+        assertTrue(prefsSource.contains("dnsPref.entries?.map { it.toString() } != targetEntries.toList()"))
+    }
 }

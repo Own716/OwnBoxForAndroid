@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.fmt.shouldUseFakeDns
 import io.nekohasekai.sagernet.route.RouteRuleEditor
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.RouteSettingsActivity
@@ -22,6 +23,15 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
     companion object {
         val NETWORK_TYPES = listOf("wifi", "cellular", "ethernet", "other")
         private val BASIC_FIELDS = setOf("action", "method", "strategy", "route_only", "domain_suffix")
+
+        internal fun dnsServerEntriesRes(outboundId: Long, useFakeDns: Boolean): Int = when {
+            outboundId == -1L -> R.array.rr_dns_server_direct_entries
+            useFakeDns -> R.array.rr_dns_server_proxy_entries
+            else -> R.array.rr_dns_server_proxy_remote_entries
+        }
+
+        internal fun dnsServerValuesRes(outboundId: Long): Int =
+            if (outboundId == -1L) R.array.rr_dns_server_direct_values else R.array.rr_dns_server_proxy_values
     }
 
     fun bind() {
@@ -234,10 +244,20 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             val allowed = RouteRuleEditor.allowedDnsServers(act, outboundId)
             dnsPref.isVisible = allowed.isNotEmpty()
             if (allowed.isNotEmpty()) {
-                val entriesRes = if (outboundId == -1L) R.array.rr_dns_server_direct_entries else R.array.rr_dns_server_proxy_entries
-                val valuesRes = if (outboundId == -1L) R.array.rr_dns_server_direct_values else R.array.rr_dns_server_proxy_values
+                val useFakeDns = shouldUseFakeDns(
+                    enableFakeDns = DataStore.enableFakeDns,
+                    forTest = false,
+                    serviceMode = DataStore.serviceMode,
+                    proxyApps = DataStore.proxyApps,
+                    bypass = DataStore.bypass,
+                )
+                val entriesRes = dnsServerEntriesRes(outboundId, useFakeDns)
+                val valuesRes = dnsServerValuesRes(outboundId)
+                val targetEntries = context.resources.getStringArray(entriesRes)
                 val targetValues = context.resources.getStringArray(valuesRes)
-                if (dnsPref.entryValues?.map { it.toString() } != targetValues.toList()) {
+                if (dnsPref.entries?.map { it.toString() } != targetEntries.toList() ||
+                    dnsPref.entryValues?.map { it.toString() } != targetValues.toList()
+                ) {
                     dnsPref.setEntries(entriesRes)
                     dnsPref.setEntryValues(valuesRes)
                 }

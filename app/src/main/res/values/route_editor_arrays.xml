@@ -11,5 +11,6 @@
     <string-array name="rr_dns_server_direct_entries"><item>@string/rr_dns_server_default_direct</item><item>@string/rr_dns_server_local</item></string-array>
     <string-array name="rr_dns_server_direct_values"><item></item><item>dns-local</item></string-array>
     <string-array name="rr_dns_server_proxy_entries"><item>@string/rr_dns_server_default_proxy</item><item>@string/rr_dns_server_remote</item></string-array>
+    <string-array name="rr_dns_server_proxy_remote_entries"><item>@string/rr_dns_server_default_proxy_remote</item><item>@string/rr_dns_server_remote</item></string-array>
     <string-array name="rr_dns_server_proxy_values"><item></item><item>dns-remote</item></string-array>
 </resources>

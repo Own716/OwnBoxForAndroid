@@ -1325,7 +1325,8 @@
     <string name="rr_dns_server">DNS resolver</string>
     <string name="rr_dns_server_default_direct">Default (direct DNS)</string>
     <string name="rr_dns_server_local">System DNS (dns-local)</string>
-    <string name="rr_dns_server_default_proxy">Default (follow FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy">Default (FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy_remote">Default (remote DNS)</string>
     <string name="rr_dns_server_remote">Remote DNS (dns-remote)</string>
     <string name="rr_dns_server_ineligible_summary">%1$s (applies only to domain, domain rule-set, or app-only rules)</string>
     <string name="rr_ip_is_private">Private destination IP</string>
