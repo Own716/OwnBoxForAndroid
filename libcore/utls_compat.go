@@ -28,6 +28,18 @@ func normalizeUTLSFingerprint(t *option.OutboundTLSOptions) bool {
 		} else {
 			t.UTLS = nil
 		}
+	case "chrome120", "chrome133", "chrome_auto":
+		t.UTLS.Fingerprint = "chrome"
+	case "firefox120", "firefox148", "firefox_auto":
+		t.UTLS.Fingerprint = "firefox"
+	case "safari16", "safari_auto":
+		t.UTLS.Fingerprint = "safari"
+	case "edge_auto":
+		t.UTLS.Fingerprint = "edge"
+	case "ios_auto":
+		t.UTLS.Fingerprint = "ios"
+	case "android_auto":
+		t.UTLS.Fingerprint = "android"
 	case "", "chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized",
 		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
 		t.UTLS.Fingerprint = fp

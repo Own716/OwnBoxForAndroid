@@ -37,6 +37,7 @@ internal class LatencyPanel(
     title: String,
     initiallyExpanded: Boolean,
     private val onAction: (Action) -> Unit,
+    private val animateEnter: Boolean = true,
 ) : ScrollView(host.context) {
     enum class Action { STOP, BACKGROUND, FASTEST, SORT, RETRY, DISMISS }
 
@@ -66,7 +67,6 @@ internal class LatencyPanel(
     private val actionInk = Theme.resolveReadableThemeColor(context, accent, card)
     private val primaryFill = Theme.resolveReadableThemeColor(context, accent, card, 3.0)
     private val onPrimary = Theme.resolveOnPrimaryColor(context, primaryFill)
-    private val start = batch.startedAt
     private var lastSince: Long? = null
     private val lastTick = object : Runnable {
         override fun run() {
@@ -103,8 +103,8 @@ internal class LatencyPanel(
     private val legend = line()
     private val latencyGroups = listOf(good, warm, bad).map { label("", 11f, it, true) }
     private val footer = column()
-    private val page = host.findViewById<View>(R.id.group_pager)
-    private val oldBottom = page.paddingBottom
+    private val page: View? = host.findViewById(R.id.group_pager)
+    private val oldBottom = page?.paddingBottom ?: 0
 
     init {
         isClickable = true
@@ -170,14 +170,16 @@ internal class LatencyPanel(
         details.addView(legend, space(5))
         body.addView(footer)
         showActions()
-        host.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
+        host.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             marginStart = dp(12); marginEnd = dp(12)
         })
         host.addOnLayoutChangeListener(relayout)
         anchor?.addOnLayoutChangeListener(relayout)
         position()
         if (initiallyExpanded) toggle() else render()
-        if (!initiallyExpanded && SmoothMotion.isEnabled()) {
+        if (batch.complete) {
+            completed()
+        } else if (animateEnter && !initiallyExpanded && SmoothMotion.isEnabled()) {
             alpha = 0f
             translationY = dp(16).toFloat()
             animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(SmoothMotion.smoothOutInterpolator).start()
@@ -235,8 +237,9 @@ internal class LatencyPanel(
             }
         }
         actions.isVisible = buttons.isNotEmpty()
+        val maxPanelWidth = minOf(resources.displayMetrics.widthPixels, dp(560))
         val stack = buttons.sumOf { it.paint.measureText(it.text.toString()).toDouble() + dp(28) } >
-            resources.displayMetrics.widthPixels - dp(48)
+            maxPanelWidth - dp(48)
         actions.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         buttons.forEachIndexed { index, b ->
             val lp = if (stack) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -259,16 +262,25 @@ internal class LatencyPanel(
         } else dp(104)
         val lp = layoutParams as FrameLayout.LayoutParams
         val cap = (host.height - margin - dp(8)).coerceAtLeast(dp(104))
-        if (lp.bottomMargin != margin || maxPanelHeight != cap) {
+        val clampedMargin = margin.coerceAtMost((host.height - cap).coerceAtLeast(0))
+        if (lp.bottomMargin != clampedMargin || maxPanelHeight != cap) {
             maxPanelHeight = cap
-            lp.bottomMargin = margin.coerceAtMost((host.height - cap).coerceAtLeast(0))
+            lp.bottomMargin = clampedMargin
             layoutParams = lp
         }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availableWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+        val maxWidth = dp(560)
+        val widthSpec = if (widthMode != MeasureSpec.UNSPECIFIED && availableWidth > maxWidth) {
+            MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY)
+        } else {
+            widthMeasureSpec
+        }
         val cap = minOf(maxPanelHeight, MeasureSpec.getSize(heightMeasureSpec))
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -276,7 +288,7 @@ internal class LatencyPanel(
         // Keep the last node reachable behind the compact card.
         if (!exiting) {
             val reserved = if (expanded) root.top + body.top + dp(14) else h
-            page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, oldBottom + reserved)
+            page?.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, oldBottom + reserved)
         }
     }
 
@@ -312,7 +324,7 @@ internal class LatencyPanel(
     }
 
     private fun render() {
-        if (!batch.complete) elapsed = (SystemClock.elapsedRealtime() - start) / 1000
+        elapsed = batch.elapsedSeconds(SystemClock.elapsedRealtime())
         val first = batch.fastest.firstOrNull()
         caption.text = when {
             !batch.complete && batch.total == 0 -> str(R.string.connection_test_testing)
@@ -351,7 +363,8 @@ internal class LatencyPanel(
     fun completed() {
         removeCallbacks(lastTick)
         removeCallbacks(refreshTask)
-        elapsed = (SystemClock.elapsedRealtime() - start) / 1000
+        footer.removeAllViews()
+        elapsed = batch.elapsedSeconds(SystemClock.elapsedRealtime())
         close.isVisible = true
         close.contentDescription = str(R.string.close)
         val highlight = if (batch.success > 0) good else bad
@@ -399,7 +412,7 @@ internal class LatencyPanel(
         removeCallbacks(refreshTask)
         host.removeOnLayoutChangeListener(relayout)
         anchor?.removeOnLayoutChangeListener(relayout)
-        page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, oldBottom)
+        page?.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, oldBottom)
         animate().cancel()
         if (animated && SmoothMotion.isEnabled() && isShown) {
             animate().alpha(0f).translationY(dp(16).toFloat()).setDuration(165)

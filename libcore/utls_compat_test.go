@@ -64,3 +64,32 @@ func TestUnsupportedFingerprintIsolatedOnlyWithAlternatives(t *testing.T) {
 		t.Fatal("unexpected fingerprint rewrite")
 	}
 }
+
+func TestVersionedUTLSFingerprintAliasesNormalized(t *testing.T) {
+	cases := map[string]string{
+		"chrome120":    "chrome",
+		"Chrome133":    "chrome",
+		"chrome_auto":  "chrome",
+		"firefox120":   "firefox",
+		"firefox148":   "firefox",
+		"firefox_auto": "firefox",
+		"safari16":     "safari",
+		"safari_auto":  "safari",
+		"edge_auto":    "edge",
+		"ios_auto":     "ios",
+		"android_auto": "android",
+	}
+	for input, expected := range cases {
+		tlsOpts := testFingerprintTLS(input)
+		if !normalizeUTLSFingerprint(tlsOpts) {
+			t.Fatalf("expected alias %q to be supported", input)
+		}
+		if tlsOpts.UTLS.Fingerprint != expected {
+			t.Fatalf("alias %q normalized to %q, want %q", input, tlsOpts.UTLS.Fingerprint, expected)
+		}
+	}
+	unknown := testFingerprintTLS("unknown-test")
+	if normalizeUTLSFingerprint(unknown) {
+		t.Fatal("expected unknown fingerprint to remain rejected")
+	}
+}

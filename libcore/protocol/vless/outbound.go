@@ -133,23 +133,37 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		}
 		primaryTransportTLS = outbound.tlsConfig
 		if options.TLS.Enabled && options.TLS.Reality != nil && options.TLS.Reality.Enabled {
+			fp := ""
+			if options.TLS.UTLS != nil {
+				fp = options.TLS.UTLS.Fingerprint
+			}
+			pqHasMLKEM := fingerprintSupportsMLKEM(fp)
 			compactTLSConfig, compactErr := newCompactRealityConfig(ctx, options.Server, common.PtrValueOrDefault(options.TLS))
 			if compactErr != nil {
 				logger.Warn("create compact REALITY fallback config: ", compactErr)
 			}
-			if compactTLSConfig != nil {
+			modernPQConfig, modernErr := newModernPQRealityConfig(ctx, options.Server, common.PtrValueOrDefault(options.TLS))
+			if modernErr != nil {
+				logger.Warn("create modern PQ REALITY fallback config: ", modernErr)
+			}
+			if compactTLSConfig != nil || modernPQConfig != nil {
 				outbound.tlsDialer = newAdaptiveRealityDialer(
 					outboundDialer,
 					outbound.tlsConfig,
 					compactTLSConfig,
+					modernPQConfig,
+					pqHasMLKEM,
 					options.RealitySupportX25519MLKEM768,
 					logger,
 				)
-				if options.RealitySupportX25519MLKEM768 != nil && !*options.RealitySupportX25519MLKEM768 {
+				if options.RealitySupportX25519MLKEM768 != nil && !*options.RealitySupportX25519MLKEM768 && compactTLSConfig != nil {
 					primaryTransportTLS = compactTLSConfig
 					altTransportTLS = outbound.tlsConfig
 					outbound.altSwitchesToCompact = false
-				} else {
+				} else if options.RealitySupportX25519MLKEM768 == nil && !pqHasMLKEM && modernPQConfig != nil {
+					altTransportTLS = modernPQConfig
+					outbound.altSwitchesToCompact = false
+				} else if compactTLSConfig != nil {
 					altTransportTLS = compactTLSConfig
 					outbound.altSwitchesToCompact = true
 				}
@@ -321,7 +335,9 @@ func (h *vlessDialer) dialTransport(ctx context.Context) (net.Conn, error) {
 		primary = h.altTransport
 		secondary = h.transport
 	}
-	conn, err := primary.DialContext(ctx)
+	hsCtx, cancel := realityAttemptContext(ctx, true)
+	conn, err := primary.DialContext(hsCtx)
+	cancel()
 	if err == nil {
 		return conn, nil
 	}

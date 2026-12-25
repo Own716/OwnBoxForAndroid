@@ -55,4 +55,13 @@ class LatencyBatchTest {
         assertEquals(LatencyBatch.Failure.REFUSED, LatencyBatch.classify(java.net.ConnectException("ECONNREFUSED")))
         assertEquals(LatencyBatch.Failure.OTHER, LatencyBatch.classify(Exception("TLS error")))
     }
+
+    @Test fun elapsedSecondsFreezesOnComplete() {
+        val batch = LatencyBatch(startedAt = 10_000L)
+        assertEquals(0L, batch.elapsedSeconds(9_500L))
+        assertEquals(4L, batch.elapsedSeconds(14_900L))
+        batch.finishedAt = 17_200L
+        batch.complete = true
+        assertEquals(7L, batch.elapsedSeconds(99_000L))
+    }
 }

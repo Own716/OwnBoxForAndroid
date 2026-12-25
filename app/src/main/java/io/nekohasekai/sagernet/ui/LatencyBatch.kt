@@ -6,10 +6,16 @@ internal class LatencyBatch(val startedAt: Long = 0L) {
 
     var total = 0
     var complete = false
+    var finishedAt = 0L
     var success = 0
         private set
     var skipped = 0
         private set
+
+    fun elapsedSeconds(now: Long): Long {
+        val end = if (complete && finishedAt > 0L) finishedAt else now
+        return ((end - startedAt).coerceAtLeast(0L)) / 1000L
+    }
     val failures = linkedSetOf<Long>()
     val causes = IntArray(Failure.entries.size)
     val buckets = IntArray(10)

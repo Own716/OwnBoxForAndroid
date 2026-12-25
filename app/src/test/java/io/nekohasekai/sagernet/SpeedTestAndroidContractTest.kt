@@ -253,7 +253,8 @@ class SpeedTestAndroidContractTest {
         val entry = fragment
             .substringAfter("fun urlTest(targetProfileIds:")
             .substringBefore("inner class GroupPagerAdapter")
-        val batch = fragment.substringAfter("inner class LatencyTest(").substringBefore("fun urlTestSingle(")
+        val batch = fragment.substringAfter("private class LatencyTest(").substringBefore("fun urlTestSingle(")
+        val batchReload = fragment.substringAfter("private fun reloadAfterLatencyTest(").substringBefore("private class LatencyTest(")
         val actions = fragment
             .substringAfter("R.id.action_connection_test_clear_results ->")
             .substringBefore("R.id.action_remove_duplicate ->")
@@ -270,10 +271,11 @@ class SpeedTestAndroidContractTest {
         assertTrue(batch.contains("order.record(profile.id, profile.status, profile.ping)"))
         assertTrue(batch.contains("scheduleSort()"))
         assertTrue(batch.contains("page.proxyGroup.id == groupId"))
-        assertTrue(batch.contains("reloadProfiles(afterLatencyTest = true)"))
+        assertTrue(batchReload.contains("reloadProfiles(afterLatencyTest = true)"))
+        assertTrue(batch.contains("reloadAfterLatencyTest("))
         assertTrue(batch.contains("DataStore.runningTest = false"))
         assertTrue(batch.contains("startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)"))
-        val sort = batch.substringAfter("LatencyPanel.Action.SORT ->").substringBefore("fun start()")
+        val sort = batch.substringAfter("LatencyPanel.Action.SORT ->").substringBefore("fun start(")
         assertTrue(sort.contains("sortOnceByDelay = true"))
         assertFalse(sort.contains("dismiss("))
         assertFalse(sort.contains("order = GroupOrder"))

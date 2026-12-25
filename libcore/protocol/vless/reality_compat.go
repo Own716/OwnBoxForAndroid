@@ -68,8 +68,38 @@ func init() {
 	compactRandomizedFingerprint.Weights = &weights
 }
 
+func canonicalUTLSFingerprint(name string) string {
+	fp := strings.ToLower(strings.TrimSpace(name))
+	switch fp {
+	case "chrome120", "chrome133", "chrome_auto":
+		return "chrome"
+	case "firefox120", "firefox148", "firefox_auto":
+		return "firefox"
+	case "safari16", "safari_auto":
+		return "safari"
+	case "edge_auto":
+		return "edge"
+	case "ios_auto":
+		return "ios"
+	case "android_auto":
+		return "android"
+	default:
+		return fp
+	}
+}
+
+func fingerprintSupportsMLKEM(name string) bool {
+	switch canonicalUTLSFingerprint(name) {
+	case "", "chrome", "firefox", "safari", "random",
+		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
+		return true
+	default:
+		return false
+	}
+}
+
 func resolveCompactUTLSClientHelloID(name string) (utls.ClientHelloID, error) {
-	switch name {
+	switch canonicalUTLSFingerprint(name) {
 	case "chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
 		fallthrough
 	case "chrome", "":
@@ -110,9 +140,44 @@ type compactRealityConfig struct {
 	clientHelloID    utls.ClientHelloID
 	publicKey        []byte
 	shortID          [8]byte
+	stripMLKEM       bool
+	clientVer        [3]byte
 }
 
 func newCompactRealityConfig(ctx context.Context, serverAddress string, options option.OutboundTLSOptions) (aTLS.Config, error) {
+	if options.UTLS == nil || !options.UTLS.Enabled {
+		return nil, E.New("uTLS is required by reality client")
+	}
+	clientHelloID, err := resolveCompactUTLSClientHelloID(options.UTLS.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	return newCustomRealityConfig(ctx, serverAddress, options, clientHelloID, true, [3]byte{1, 8, 2})
+}
+
+func newModernPQRealityConfig(ctx context.Context, serverAddress string, options option.OutboundTLSOptions) (aTLS.Config, error) {
+	if options.UTLS == nil || !options.UTLS.Enabled {
+		return nil, E.New("uTLS is required by reality client")
+	}
+	clientHelloID := utls.HelloChrome_Auto
+	if fingerprintSupportsMLKEM(options.UTLS.Fingerprint) {
+		resolved, err := resolveCompactUTLSClientHelloID(options.UTLS.Fingerprint)
+		if err != nil {
+			return nil, err
+		}
+		clientHelloID = resolved
+	}
+	return newCustomRealityConfig(ctx, serverAddress, options, clientHelloID, false, [3]byte{26, 10, 0})
+}
+
+func newCustomRealityConfig(
+	ctx context.Context,
+	serverAddress string,
+	options option.OutboundTLSOptions,
+	clientHelloID utls.ClientHelloID,
+	stripMLKEM bool,
+	clientVer [3]byte,
+) (aTLS.Config, error) {
 	if options.UTLS == nil || !options.UTLS.Enabled {
 		return nil, E.New("uTLS is required by reality client")
 	}
@@ -151,11 +216,6 @@ func newCompactRealityConfig(ctx context.Context, serverAddress string, options 
 		return nil, E.New("invalid short_id")
 	}
 
-	clientHelloID, err := resolveCompactUTLSClientHelloID(options.UTLS.Fingerprint)
-	if err != nil {
-		return nil, err
-	}
-
 	var handshakeTimeout time.Duration
 	if options.HandshakeTimeout > 0 {
 		handshakeTimeout = options.HandshakeTimeout.Build()
@@ -192,6 +252,8 @@ func newCompactRealityConfig(ctx context.Context, serverAddress string, options 
 		clientHelloID:    clientHelloID,
 		publicKey:        publicKey,
 		shortID:          shortID,
+		stripMLKEM:       stripMLKEM,
+		clientVer:        clientVer,
 	}, nil
 }
 
@@ -242,6 +304,8 @@ func (e *compactRealityConfig) Clone() aTLS.Config {
 		clientHelloID:    e.clientHelloID,
 		publicKey:        slices.Clone(e.publicKey),
 		shortID:          e.shortID,
+		stripMLKEM:       e.stripMLKEM,
+		clientVer:        e.clientVer,
 	}
 }
 
@@ -267,30 +331,36 @@ func (e *compactRealityConfig) buildCompactRealityUConn(conn net.Conn, nowTime t
 		return nil, nil, err
 	}
 
-	for _, extension := range uConn.Extensions {
-		if ce, ok := extension.(*utls.SupportedCurvesExtension); ok {
-			ce.Curves = common.Filter(ce.Curves, func(curveID utls.CurveID) bool {
-				return curveID != utls.X25519MLKEM768
-			})
+	if e.stripMLKEM {
+		for _, extension := range uConn.Extensions {
+			if ce, ok := extension.(*utls.SupportedCurvesExtension); ok {
+				ce.Curves = common.Filter(ce.Curves, func(curveID utls.CurveID) bool {
+					return curveID != utls.X25519MLKEM768
+				})
+			}
+			if ks, ok := extension.(*utls.KeyShareExtension); ok {
+				ks.KeyShares = common.Filter(ks.KeyShares, func(share utls.KeyShare) bool {
+					return share.Group != utls.X25519MLKEM768
+				})
+			}
 		}
-		if ks, ok := extension.(*utls.KeyShareExtension); ok {
-			ks.KeyShares = common.Filter(ks.KeyShares, func(share utls.KeyShare) bool {
-				return share.Group != utls.X25519MLKEM768
-			})
+		err = uConn.BuildHandshakeState()
+		if err != nil {
+			return nil, nil, err
 		}
-	}
-	err = uConn.BuildHandshakeState()
-	if err != nil {
-		return nil, nil, err
 	}
 
 	hello := uConn.HandshakeState.Hello
 	hello.SessionId = make([]byte, 32)
 	copy(hello.Raw[39:], hello.SessionId)
 
-	hello.SessionId[0] = 1
-	hello.SessionId[1] = 8
-	hello.SessionId[2] = 2
+	clientVer := e.clientVer
+	if clientVer == [3]byte{} {
+		clientVer = [3]byte{1, 8, 2}
+	}
+	hello.SessionId[0] = clientVer[0]
+	hello.SessionId[1] = clientVer[1]
+	hello.SessionId[2] = clientVer[2]
 	binary.BigEndian.PutUint32(hello.SessionId[4:], uint32(nowTime.Unix()))
 	copy(hello.SessionId[8:], e.shortID[:])
 
@@ -303,6 +373,9 @@ func (e *compactRealityConfig) buildCompactRealityUConn(conn net.Conn, nowTime t
 		return nil, nil, E.New("nil KeyShareKeys")
 	}
 	ecdheKey := keyShareKeys.Ecdhe
+	if ecdheKey == nil {
+		ecdheKey = keyShareKeys.MlkemEcdhe
+	}
 	if ecdheKey == nil {
 		return nil, nil, E.New("nil ecdheKey")
 	}
@@ -467,17 +540,22 @@ func (c *compactRealityConnWrapper) WriterReplaceable() bool {
 }
 
 const (
-	realityModeAutoPQ        int32 = 0
-	realityModePreferCompact int32 = 1
-	realityModePreferPQ      int32 = 2
+	realityModeAutoPQ         int32 = 0
+	realityModePreferCompact  int32 = 1
+	realityModePreferPQ       int32 = 2
+	realityModePreferModernPQ int32 = 3
 )
 
+const modernPQFallbackLabel = "modern PQ (Chrome X25519MLKEM768 + ClientVer 26.10.0)"
+
 type adaptiveRealityDialer struct {
-	dialer        N.Dialer
-	pqConfig      aTLS.Config
-	compactConfig aTLS.Config
-	logger        logger.ContextLogger
-	mode          atomic.Int32
+	dialer         N.Dialer
+	pqConfig       aTLS.Config
+	compactConfig  aTLS.Config
+	modernPQConfig aTLS.Config
+	pqHasMLKEM     bool
+	logger         logger.ContextLogger
+	mode           atomic.Int32
 }
 
 var _ sbTLS.Dialer = (*adaptiveRealityDialer)(nil)
@@ -486,14 +564,18 @@ func newAdaptiveRealityDialer(
 	dialer N.Dialer,
 	pqConfig aTLS.Config,
 	compactConfig aTLS.Config,
+	modernPQConfig aTLS.Config,
+	pqHasMLKEM bool,
 	supportPQ *bool,
 	logger logger.ContextLogger,
 ) *adaptiveRealityDialer {
 	d := &adaptiveRealityDialer{
-		dialer:        dialer,
-		pqConfig:      pqConfig,
-		compactConfig: compactConfig,
-		logger:        logger,
+		dialer:         dialer,
+		pqConfig:       pqConfig,
+		compactConfig:  compactConfig,
+		modernPQConfig: modernPQConfig,
+		pqHasMLKEM:     pqHasMLKEM,
+		logger:         logger,
 	}
 	if supportPQ != nil && !*supportPQ {
 		d.mode.Store(realityModePreferCompact)
@@ -505,11 +587,37 @@ func newAdaptiveRealityDialer(
 	return d
 }
 
+func realityAttemptContext(parent context.Context, hasFallback bool) (context.Context, context.CancelFunc) {
+	if !hasFallback {
+		return parent, func() {}
+	}
+	if parent == nil {
+		parent = context.Background()
+	}
+	if deadline, ok := parent.Deadline(); ok {
+		rem := time.Until(deadline)
+		if rem < 1000*time.Millisecond {
+			return parent, func() {}
+		}
+		budget := rem * 55 / 100
+		if budget < 800*time.Millisecond {
+			budget = 800 * time.Millisecond
+		}
+		if budget > 4*time.Second {
+			budget = 4 * time.Second
+		}
+		return context.WithTimeout(parent, budget)
+	}
+	return context.WithTimeout(parent, 4*time.Second)
+}
+
 func shouldFallbackRealityError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	// Callers check parent ctx.Err() == nil separately so a sub-budget handshake
+	// deadline exceeded can fall back while a parent timeout/cancel stops.
+	if errors.Is(err, context.Canceled) {
 		return false
 	}
 	return true
@@ -525,12 +633,14 @@ func isRealityVerificationError(err error) bool {
 	return strings.Contains(err.Error(), "reality verification failed")
 }
 
-func (d *adaptiveRealityDialer) dialOnce(ctx context.Context, destination M.Socksaddr, cfg aTLS.Config) (aTLS.Conn, bool, error) {
+func (d *adaptiveRealityDialer) dialOnce(ctx context.Context, destination M.Socksaddr, cfg aTLS.Config, splitBudget bool) (aTLS.Conn, bool, error) {
 	conn, err := d.dialer.DialContext(ctx, N.NetworkTCP, destination)
 	if err != nil {
 		return nil, false, err
 	}
-	tlsConn, err := aTLS.ClientHandshake(ctx, conn, cfg)
+	hsCtx, cancel := realityAttemptContext(ctx, splitBudget)
+	tlsConn, err := aTLS.ClientHandshake(hsCtx, conn, cfg)
+	cancel()
 	if err != nil {
 		if !isRealityVerificationError(err) {
 			_ = conn.Close()
@@ -540,34 +650,118 @@ func (d *adaptiveRealityDialer) dialOnce(ctx context.Context, destination M.Sock
 	return tlsConn, true, nil
 }
 
-func (d *adaptiveRealityDialer) DialTLSContext(ctx context.Context, destination M.Socksaddr) (aTLS.Conn, error) {
-	preferCompact := d.mode.Load() == realityModePreferCompact && d.compactConfig != nil
-	firstCfg := d.pqConfig
-	secondCfg := d.compactConfig
-	secondMode := realityModePreferCompact
-	switchLabel := "compact (without X25519MLKEM768)"
-	if preferCompact {
-		firstCfg = d.compactConfig
-		secondCfg = d.pqConfig
-		secondMode = realityModePreferPQ
-		switchLabel = "standard (with X25519MLKEM768)"
-	}
-
-	tlsConn, tcpConnected, err := d.dialOnce(ctx, destination, firstCfg)
+func (d *adaptiveRealityDialer) tryFallback(
+	ctx context.Context,
+	destination M.Socksaddr,
+	cfg aTLS.Config,
+	mode int32,
+	label string,
+	initialErr error,
+	splitBudget bool,
+) (aTLS.Conn, bool, error) {
+	tlsConn, tcpConnected, err := d.dialOnce(ctx, destination, cfg, splitBudget)
 	if err == nil {
-		return tlsConn, nil
+		d.mode.Store(mode)
+		if d.logger != nil {
+			d.logger.InfoContext(ctx, "REALITY handshake switched to ", label, " after initial handshake error: ", initialErr)
+		}
+		return tlsConn, true, nil
 	}
-	if !tcpConnected || ctx.Err() != nil || secondCfg == nil || !shouldFallbackRealityError(err) {
+	return nil, tcpConnected, err
+}
+
+func (d *adaptiveRealityDialer) DialTLSContext(ctx context.Context, destination M.Socksaddr) (aTLS.Conn, error) {
+	mode := d.mode.Load()
+	if mode == realityModePreferCompact && d.compactConfig != nil {
+		hasFallback := d.pqConfig != nil || d.modernPQConfig != nil
+		tlsConn, tcpConnected, err := d.dialOnce(ctx, destination, d.compactConfig, hasFallback)
+		if err == nil {
+			return tlsConn, nil
+		}
+		if !tcpConnected || ctx.Err() != nil || !shouldFallbackRealityError(err) {
+			return nil, err
+		}
+		if isRealityVerificationError(err) && !d.pqHasMLKEM && d.modernPQConfig != nil {
+			if conn2, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err, false); conn2 != nil {
+				return conn2, nil
+			}
+			return nil, err
+		}
+		if d.pqConfig != nil {
+			splitPQ := isRealityVerificationError(err) && d.modernPQConfig != nil
+			conn2, tcp2, err2 := d.tryFallback(ctx, destination, d.pqConfig, realityModePreferPQ, "standard (with X25519MLKEM768)", err, splitPQ)
+			if conn2 != nil {
+				return conn2, nil
+			}
+			if tcp2 && ctx.Err() == nil && isRealityVerificationError(err2) && d.modernPQConfig != nil {
+				if conn3, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err2, false); conn3 != nil {
+					return conn3, nil
+				}
+			}
+			return nil, err
+		}
+		if isRealityVerificationError(err) && d.modernPQConfig != nil {
+			if conn2, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err, false); conn2 != nil {
+				return conn2, nil
+			}
+		}
 		return nil, err
 	}
 
-	tlsConn2, _, err2 := d.dialOnce(ctx, destination, secondCfg)
-	if err2 == nil {
-		d.mode.Store(secondMode)
-		if d.logger != nil {
-			d.logger.InfoContext(ctx, "REALITY handshake switched to ", switchLabel, " after initial handshake error: ", err)
+	if mode == realityModePreferModernPQ && d.modernPQConfig != nil {
+		tlsConn, tcpConnected, err := d.dialOnce(ctx, destination, d.modernPQConfig, d.compactConfig != nil)
+		if err == nil {
+			return tlsConn, nil
 		}
-		return tlsConn2, nil
+		if !tcpConnected || ctx.Err() != nil || d.compactConfig == nil || !shouldFallbackRealityError(err) {
+			return nil, err
+		}
+		if conn2, _, _ := d.tryFallback(ctx, destination, d.compactConfig, realityModePreferCompact, "compact (without X25519MLKEM768)", err, false); conn2 != nil {
+			return conn2, nil
+		}
+		return nil, err
+	}
+
+	// Default: realityModeAutoPQ / realityModePreferPQ
+	hasFallback := d.modernPQConfig != nil || (d.pqHasMLKEM && d.compactConfig != nil)
+	tlsConn, tcpConnected, err := d.dialOnce(ctx, destination, d.pqConfig, hasFallback)
+	if err == nil {
+		return tlsConn, nil
+	}
+	if !tcpConnected || ctx.Err() != nil || !shouldFallbackRealityError(err) {
+		return nil, err
+	}
+	if isRealityVerificationError(err) {
+		if !d.pqHasMLKEM && d.modernPQConfig != nil {
+			if conn2, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err, false); conn2 != nil {
+				return conn2, nil
+			}
+			return nil, err
+		}
+		if d.compactConfig != nil {
+			conn2, tcp2, err2 := d.tryFallback(ctx, destination, d.compactConfig, realityModePreferCompact, "compact (without X25519MLKEM768)", err, d.modernPQConfig != nil)
+			if conn2 != nil {
+				return conn2, nil
+			}
+			if tcp2 && ctx.Err() == nil && isRealityVerificationError(err2) && d.modernPQConfig != nil {
+				if conn3, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err2, false); conn3 != nil {
+					return conn3, nil
+				}
+			}
+			return nil, err
+		}
+		if d.modernPQConfig != nil {
+			if conn2, _, _ := d.tryFallback(ctx, destination, d.modernPQConfig, realityModePreferModernPQ, modernPQFallbackLabel, err, false); conn2 != nil {
+				return conn2, nil
+			}
+		}
+		return nil, err
+	}
+	// Non-verification error (e.g., PQ ClientHello timeout/EOF/reset): fall back to compact only.
+	if d.pqHasMLKEM && d.compactConfig != nil {
+		if conn2, _, _ := d.tryFallback(ctx, destination, d.compactConfig, realityModePreferCompact, "compact (without X25519MLKEM768)", err, false); conn2 != nil {
+			return conn2, nil
+		}
 	}
 	return nil, err
 }

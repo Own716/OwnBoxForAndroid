@@ -150,4 +150,71 @@ class AnyTLSFmtTest {
         assertEquals("/data/local/tmp/client.pem", parsedPath.clientCertificate)
         assertEquals("/data/local/tmp/client.key", parsedPath.clientKey)
     }
+
+    @Test
+    fun parseAnytls_preservesColonPasswordAndQueryAliases() {
+        val url = "ANYTLS://user:pass:extra@host.example:20450" +
+            "?peer=sni.example&allowInsecure=1&alpn=h2,http/1.1&fingerprint=firefox&pbk=pubKey123&sid=0123abcd#node-1"
+        val parsed = parseAnytls(url)
+        assertEquals("host.example", parsed.serverAddress)
+        assertEquals(20450, parsed.serverPort.toInt())
+        assertEquals("user:pass:extra", parsed.password)
+        assertEquals("sni.example", parsed.sni)
+        assertTrue(parsed.allowInsecure)
+        assertEquals("h2\nhttp/1.1", parsed.alpn)
+        assertEquals("firefox", parsed.utlsFingerprint)
+        assertEquals("pubKey123", parsed.realityPubKey)
+        assertEquals("0123abcd", parsed.realityShortId)
+        assertEquals("node-1", parsed.name)
+
+        // Roundtrip preserves colon password and alpn
+        val roundtrip = parseAnytls(parsed.toUri())
+        assertEquals("user:pass:extra", roundtrip.password)
+        assertEquals("h2\nhttp/1.1", roundtrip.alpn)
+        assertEquals("sni.example", roundtrip.sni)
+        assertTrue(roundtrip.allowInsecure)
+        assertEquals("firefox", roundtrip.utlsFingerprint)
+
+        // Plain password without colon & percent-encoded password & alternate aliases
+        val plain = parseAnytls("anytls://plainpw@host.example:443?servername=alt.example&skip-cert-verify=true&fp=safari")
+        assertEquals("plainpw", plain.password)
+        assertEquals("alt.example", plain.sni)
+        assertTrue(plain.allowInsecure)
+        assertEquals("safari", plain.utlsFingerprint)
+
+        val encoded = parseAnytls("anytls://p%3Aw%401@host.example:443?insecure=0")
+        assertEquals("p:w@1", encoded.password)
+        assertFalse(encoded.allowInsecure)
+    }
+
+    @Test
+    fun rawUpdater_parsesClashYamlAnyTlsWithServernameRealityOptsAndGlobalFp() = kotlinx.coroutines.runBlocking {
+        val yaml = """
+            global-client-fingerprint: firefox
+            proxies:
+              - name: anytls-node
+                type: anytls
+                server: a.example.com
+                port: 20450
+                password: 001234
+                servername: sni.example.com
+                skip-cert-verify: true
+                alpn:
+                  - h2
+                  - http/1.1
+                reality-opts:
+                  public-key: PubKeyExample
+                  short-id: 01234567
+        """.trimIndent()
+        val parsed = checkNotNull(io.nekohasekai.sagernet.group.RawUpdater.parseRaw(yaml, strict = true))
+        assertEquals(1, parsed.size)
+        val bean = parsed.single() as AnyTLSBean
+        assertEquals("001234", bean.password)
+        assertEquals("sni.example.com", bean.sni)
+        assertTrue(bean.allowInsecure)
+        assertEquals("h2\nhttp/1.1", bean.alpn)
+        assertEquals("PubKeyExample", bean.realityPubKey)
+        assertEquals("01234567", bean.realityShortId)
+        assertEquals("firefox", bean.utlsFingerprint)
+    }
 }

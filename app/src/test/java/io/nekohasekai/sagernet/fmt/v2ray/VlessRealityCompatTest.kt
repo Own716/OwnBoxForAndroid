@@ -102,4 +102,64 @@ class VlessRealityCompatTest {
         assertEquals("firefox", parsedBean.utlsFingerprint)
         assertFalse(parsedBean.realitySupportX25519MLKEM768!!)
     }
+
+    @Test
+    fun rawUpdater_preservesLeadingZeroAndScientificShortIdInClashYaml() = kotlinx.coroutines.runBlocking {
+        val yaml = """
+            proxies:
+              - name: v1
+                type: vless
+                server: 1.2.3.4
+                port: 443
+                uuid: 11111111-2222-3333-4444-555555555555
+                tls: true
+                servername: www.icloud.com
+                skip-cert-verify: true
+                client-fingerprint: chrome
+                reality-opts:
+                  public-key: TestPubKey123
+                  short-id: 01234567
+                  support-x25519mlkem768: false
+              - name: v2
+                type: vless
+                server: 1.2.3.4
+                port: 443
+                uuid: 11111111-2222-3333-4444-555555555555
+                tls: true
+                reality-opts:
+                  public-key: TestPubKey123
+                  short-id: 0000
+              - name: v3
+                type: vless
+                server: 1.2.3.4
+                port: 443
+                uuid: 11111111-2222-3333-4444-555555555555
+                tls: true
+                reality-opts:
+                  public-key: TestPubKey123
+                  short-id: 1234e5
+              - name: v4
+                type: vless
+                server: 1.2.3.4
+                port: 443
+                uuid: 11111111-2222-3333-4444-555555555555
+                tls: true
+                reality-opts:
+                  public-key: TestPubKey123
+                  short-id:
+        """.trimIndent()
+        val parsed = checkNotNull(io.nekohasekai.sagernet.group.RawUpdater.parseRaw(yaml, strict = true))
+        assertEquals(4, parsed.size)
+        val v1 = parsed[0] as VMessBean
+        val v2 = parsed[1] as VMessBean
+        val v3 = parsed[2] as VMessBean
+        val v4 = parsed[3] as VMessBean
+        assertEquals(443, v1.serverPort.toInt())
+        assertTrue(v1.allowInsecure)
+        assertEquals(java.lang.Boolean.FALSE, v1.realitySupportX25519MLKEM768)
+        assertEquals("01234567", v1.realityShortId)
+        assertEquals("0000", v2.realityShortId)
+        assertEquals("1234e5", v3.realityShortId)
+        assertTrue(v4.realityShortId.isNullOrEmpty())
+    }
 }

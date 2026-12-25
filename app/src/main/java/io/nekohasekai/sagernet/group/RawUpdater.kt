@@ -55,9 +55,32 @@ import org.json.JSONTokener
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.nodes.MappingNode
+import org.yaml.snakeyaml.nodes.ScalarNode
 import org.yaml.snakeyaml.nodes.Tag
 import androidx.core.net.toUri
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+private val YAML_RAW_STRING_KEYS = setOf(
+    "short-id",
+    "reality-short-id",
+    "public-key",
+    "reality-pub-key",
+    "uuid",
+    "password",
+    "obfs-password",
+    "token",
+    "psk",
+    "userkey",
+    "private-key",
+    "pre-shared-key",
+    "username",
+    "name",
+    "sni",
+    "servername",
+    "client-fingerprint",
+    "global-client-fingerprint",
+)
 
 internal fun parseYamlBool(value: Any?): Boolean {
     return when (value) {
@@ -666,6 +689,23 @@ object RawUpdater : GroupUpdater() {
                     init {
                         yamlConstructors[Tag.STR]?.let { yamlConstructors[Tag("str")] = it }
                     }
+
+                    override fun constructMapping2ndStep(
+                        node: MappingNode,
+                        mapping: MutableMap<Any, Any>,
+                    ) {
+                        flattenMapping(node)
+                        for (tuple in node.value) {
+                            val keyNode = tuple.keyNode as? ScalarNode ?: continue
+                            val valueNode = tuple.valueNode as? ScalarNode ?: continue
+                            if (valueNode.tag == Tag.NULL) continue
+                            val normalizedKey = keyNode.value.trim().lowercase().replace('_', '-')
+                            if (normalizedKey in YAML_RAW_STRING_KEYS) {
+                                valueNode.tag = Tag.STR
+                            }
+                        }
+                        super.constructMapping2ndStep(node, mapping)
+                    }
                 }
                 val yaml = (Yaml(safeConstructor).load<Any?>(text) as? Map<String, Any?>)
                     ?: error(app.getString(R.string.no_proxies_found_in_file))
@@ -1002,16 +1042,23 @@ object RawUpdater : GroupUpdater() {
                                     "server" -> bean.serverAddress = opt.value as String
                                     "port" -> bean.serverPort = opt.value.toString().toInt()
                                     "password" -> bean.password = opt.value.toString()
-                                    "client-fingerprint" -> bean.utlsFingerprint =
-                                        opt.value as String
+                                    "client-fingerprint" -> opt.value?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                        bean.utlsFingerprint = it
+                                    }
 
                                     "sni" -> bean.sni = opt.value.toString()
+                                    "servername" -> if (bean.sni.isNullOrBlank()) {
+                                        bean.sni = opt.value.toString()
+                                    }
                                     "skip-cert-verify" -> bean.allowInsecure =
                                         parseYamlBool(opt.value)
 
                                     "alpn" -> {
-                                        val alpn = (opt.value as? (List<String>))
-                                        bean.alpn = alpn?.joinToString("\n")
+                                        bean.alpn = when (val v = opt.value) {
+                                            is List<*> -> v.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                                                .joinToString("\n")
+                                            else -> v.toString().trim()
+                                        }.takeIf { it.isNotEmpty() }
                                     }
                                     "client-certificate", "client-certificate-path" -> bean.clientCertificate =
                                         (opt.value as? List<*>)?.joinToString("\n") { it?.toString().orEmpty() }
@@ -1019,6 +1066,16 @@ object RawUpdater : GroupUpdater() {
                                     "client-key", "client-key-path" -> bean.clientKey =
                                         (opt.value as? List<*>)?.joinToString("\n") { it?.toString().orEmpty() }
                                             ?: opt.value.toString()
+                                    "reality-opts" -> (opt.value as? Map<*, *>)?.also {
+                                        for ((k, v) in it) {
+                                            when (k?.toString()?.replace("_", "-")) {
+                                                "public-key" -> bean.realityPubKey =
+                                                    v?.toString()?.trim()
+                                                "short-id" -> bean.realityShortId =
+                                                    v?.toString()?.trim()
+                                            }
+                                        }
+                                    }
                                     "reality-pub-key", "public-key" -> bean.realityPubKey =
                                         opt.value.toString()
                                     "reality-short-id", "short-id" -> bean.realityShortId =
@@ -1418,6 +1475,15 @@ object RawUpdater : GroupUpdater() {
                         if (!it.realityPubKey.isNullOrBlank() && it.utlsFingerprint.isNullOrBlank()) {
                             it.utlsFingerprint = globalClientFingerprint
                             if (it.utlsFingerprint.isNullOrBlank()) it.utlsFingerprint = "chrome"
+                        }
+                    }
+                    if (it is AnyTLSBean) {
+                        if (it.utlsFingerprint.isNullOrBlank()) {
+                            if (globalClientFingerprint.isNotBlank()) {
+                                it.utlsFingerprint = globalClientFingerprint
+                            } else if (!it.realityPubKey.isNullOrBlank()) {
+                                it.utlsFingerprint = "chrome"
+                            }
                         }
                     }
                 }
