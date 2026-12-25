@@ -228,7 +228,7 @@ const val LOCALHOST = "127.0.0.1"
 // Only types backed by the target sing-box endpoint registry belong here. Keeping this
 // whitelist explicit prevents a user-supplied legacy/custom outbound from being silently
 // reinterpreted as an endpoint.
-private val ENDPOINT_TYPES = setOf("wireguard")
+private val ENDPOINT_TYPES = setOf("wireguard", MASQUE_CLIENT)
 
 private fun SingBoxOption.isGeneratedEndpoint(): Boolean {
     return this is Endpoint && type in ENDPOINT_TYPES
@@ -903,7 +903,7 @@ internal class ChainGraphContext(
                 }
             } else {
                 currentOutbound = when (bean) {
-                    is ConfigBean -> CustomSingBoxOption(sanitizeSingBoxConfig(bean.config)) as SingBoxOption
+                    is ConfigBean -> bean.singleNodeOption(forTest)
                     is ShadowTLSBean -> buildSingBoxOutboundShadowTLSBean(bean)
                     is StandardV2RayBean -> buildSingBoxOutboundStandardV2RayBean(bean)
                     is HysteriaBean -> buildSingBoxOutboundHysteriaBean(bean)
@@ -980,6 +980,18 @@ internal class ChainGraphContext(
                     if (defaultServerDomainStrategy != "" && !serverAddress.isIpAddress()) {
                         domainListDNSDirectForce.add("full:$serverAddress")
                     }
+                }
+                if (this is Endpoint && type == MASQUE_CLIENT) {
+                    // Do not replace imported transport settings with outbound defaults.
+                    if ("detour" !in _hack_config_map) {
+                        val resolver = if (perGroupResolver.containsKey(proxyEntity.groupId)) {
+                            "dns-sub-${proxyEntity.groupId}"
+                        } else "dns-direct"
+                        _hack_config_map.putIfAbsent("domain_resolver", resolver)
+                    }
+                    _hack_config_map["tag"] = tagOut
+                    _hack_custom_config = bean.customOutboundJson
+                    return@apply
                 }
                 _hack_config_map["domain_strategy"] = defaultServerDomainStrategy
                 _hack_config_map["fallback_delay"] = "100ms"

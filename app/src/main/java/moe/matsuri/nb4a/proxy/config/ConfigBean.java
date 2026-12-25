@@ -54,6 +54,7 @@ public class ConfigBean extends InternalBean {
             try {
                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);
                 if (json != null && json.has("type")) {
+                    if ("masque-client".equals(json.get("type").getAsString())) return "MASQUE";
                     return json.get("type").getAsString().toUpperCase() + " (sing-box)";
                 }
             } catch (Exception ignored) {

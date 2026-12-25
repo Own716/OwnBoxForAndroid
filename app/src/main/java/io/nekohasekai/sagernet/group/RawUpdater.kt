@@ -39,7 +39,8 @@ import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.awgKey
 import io.nekohasekai.sagernet.fmt.wireguard.replaceAwgParameters
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardConfig
-import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoints
+import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoint
+import io.nekohasekai.sagernet.fmt.parseMasqueClient
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.utils.DeviceHwidManager
 import libcore.Libcore
@@ -651,6 +652,9 @@ object RawUpdater : GroupUpdater() {
                 val item = entries.optJSONObject(i) ?: throw InvalidSubscriptionEntry(key, i + 1)
                 val type = item.optString("type").lowercase()
                 if (type.isBlank()) throw InvalidSubscriptionEntry(key, i + 1)
+                if (key == "endpoints" && type == "masque-client" && parseMasqueClient(item) == null) {
+                    throw InvalidSubscriptionEntry(key, i + 1)
+                }
                 if (key == "endpoints" && type in listOf("wireguard", "amneziawg", "awg")) {
                     val peers = item.optJSONArray("peers")
                     if (peers == null || peers.length() != 1 || item.has("listen_port") || item.has("detour")) {
@@ -659,7 +663,7 @@ object RawUpdater : GroupUpdater() {
                     val peer = peers.optJSONObject(0) ?: throw InvalidSubscriptionEntry(key, i + 1)
                     checkPrefixes(peer.opt("allowed_ips"), key, i + 1)
                     val valid = runCatching {
-                        io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoint(
+                        parseWireGuardEndpoint(
                             JavaUtil.gson.fromJson(item.toString(), com.google.gson.JsonObject::class.java)
                         )
                     }.getOrNull()
@@ -1634,12 +1638,18 @@ object RawUpdater : GroupUpdater() {
                                     name = it.getStr("tag")
                                 }
                         }
-                        .plus(runCatching {
-                            parseWireGuardEndpoints(
-                                JavaUtil.gson.fromJson(json.toString(), com.google.gson.JsonObject::class.java)
-                            )
-                        }.getOrDefault(emptyList()))
+                        .plus(json.optJSONArray("endpoints")?.filterIsInstance<JSONObject>().orEmpty().mapNotNull { item ->
+                            when (item.getStr("type")?.lowercase()) {
+                                "masque-client" -> parseMasqueClient(item)
+                                "wireguard", "amneziawg", "awg" -> runCatching {
+                                    parseWireGuardEndpoint(JavaUtil.gson.fromJson(item.toString(), com.google.gson.JsonObject::class.java))
+                                }.getOrNull()
+                                else -> null
+                            }
+                        })
                 }
+
+                json.getStr("type") == "masque-client" -> return listOfNotNull(parseMasqueClient(json))
 
                 (json.has("server") || json.has("address")) &&
                     (json.has("server_port") || json.has("port") || json.has("port_range") || json.has("server_ports")) -> {

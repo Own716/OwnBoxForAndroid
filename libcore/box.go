@@ -759,7 +759,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			return nil, fmt.Errorf("prepare geo rule-sets: %v", err)
 		}
 		if platformLog {
-			managed, err = prepareBoundRules(options.Route.RuleSet, ruleConfigScope(config))
+			managed, err = prepareRuntimeRules(&options, config)
 			if err != nil {
 				cancel()
 				return nil, fmt.Errorf("remote rule files: %w", err)

@@ -84,6 +84,40 @@ func scopedRuleFile(base, tag, link, format, detour, scope string) string {
 }
 
 func prepareBoundRules(sets []option.RuleSet, scope string) (out []remoteRule, err error) {
+	return prepareRulesForProxy(sets, scope, "")
+}
+
+// A public GitHub raw file is identified by its full URL, not the selected
+// proxy. Keep private/signed URLs, special transports and custom trust scoped.
+func publicRuleURL(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.Host != "raw.githubusercontent.com" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	if len(parts) < 4 || !(strings.HasSuffix(u.Path, ".srs") || strings.HasSuffix(u.Path, ".json")) {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." || strings.Contains(part, "\\") {
+			return false
+		}
+	}
+	return true
+}
+
+func prepareRuntimeRules(options *option.Options, config string) ([]remoteRule, error) {
+	route := options.Route
+	var mainTag string
+	if options.Certificate == nil && len(options.CertificateProviders) == 0 &&
+		len(options.HTTPClients) == 0 && route.DefaultHTTPClient == "" && len(route.Final.Parameters) == 0 {
+		mainTag = route.Final.Tag
+	}
+	return prepareRulesForProxy(route.RuleSet, ruleConfigScope(config), mainTag)
+}
+
+func prepareRulesForProxy(sets []option.RuleSet, scope, mainTag string) (out []remoteRule, err error) {
 	for i := range sets {
 		rs := &sets[i]
 		opt := rs.RemoteOptions
@@ -112,7 +146,12 @@ func prepareBoundRules(sets []option.RuleSet, scope string) (out []remoteRule, e
 		if err = os.MkdirAll(remoteDir(), 0700); err != nil {
 			return nil, err
 		}
-		path := scopedRuleFile(opt.InitialPath, rs.Tag[0], opt.URL, rs.Format, opt.DownloadDetour.Tag, scope)
+		cacheDetour, cacheScope := opt.DownloadDetour.Tag, scope
+		if mainTag != "" && cacheDetour == mainTag && publicRuleURL(opt.URL) {
+			// Normalize just the file identity. Downloads still use the real detour.
+			cacheDetour, cacheScope = "main", "public-github-v1"
+		}
+		path := scopedRuleFile(opt.InitialPath, rs.Tag[0], opt.URL, rs.Format, cacheDetour, cacheScope)
 		// Epoch marks the zero-rule bootstrap, never a valid downloaded copy.
 		if _, e := os.Stat(path); errors.Is(e, os.ErrNotExist) {
 			var empty bytes.Buffer
