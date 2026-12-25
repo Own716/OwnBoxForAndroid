@@ -450,7 +450,7 @@
     <string name="packet_encoding">Codificación de paquetes</string>
     <string name="acquire_wake_lock">Adquirir WakeLock</string>
     <string name="release_wake_lock">Liberar WakeLock</string> 
-    <string name="acquire_wake_lock_summary">Mantener la CPU encendida</string> 
+    <string name="acquire_wake_lock_summary">Mantener activos la CPU y el Wi-Fi con la pantalla apagada para evitar cortes y descargas en segundo plano detenidas (aumenta el consumo en espera; se recomienda excluir de la optimización de batería)</string> 
     <string name="action_switch">Cambiar</string> 
  
     <string name="connection_test_delete_unavailable">Borrado no disponible</string> 

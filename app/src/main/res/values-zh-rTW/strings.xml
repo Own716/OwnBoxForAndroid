@@ -516,7 +516,9 @@
     <string name="nat_result_hint">NAT 測試結果</string>
     <string name="acquire_wake_lock">獲取喚醒鎖</string>
     <string name="release_wake_lock">釋放喚醒鎖</string>
-    <string name="acquire_wake_lock_summary">保持 CPU 開啟</string>
+    <string name="acquire_wake_lock_summary">息屏持續保活：保持 CPU 與 Wi-Fi 活躍，防止鎖屏斷流或背景下載歸零（會增加待機耗電，建議配合系統「忽略電池最佳化」）</string>
+    <string name="acquire_wake_lock_battery_opt_message">為防止手機鎖屏後系統強制凍結背景導致斷流，建議同時將 OwnBox 加入系統的「忽略電池最佳化 / 電池無限制」白名單。</string>
+    <string name="acquire_wake_lock_battery_opt_action">前往設定</string>
     <string name="hide_from_recent_apps">從最近任務中隱藏</string>
     <string name="hide_from_recent_apps_summary">應用在後臺執行時，在最近任務中隱藏</string>
     <string name="action_switch">切換</string>

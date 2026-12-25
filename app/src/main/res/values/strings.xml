@@ -748,7 +748,9 @@
     <string name="packet_encoding">Packet Encoding</string>
     <string name="acquire_wake_lock">Acquire WakeLock</string>
     <string name="release_wake_lock">Release WakeLock</string>
-    <string name="acquire_wake_lock_summary">Keep the CPU on</string>
+    <string name="acquire_wake_lock_summary">Keep CPU and Wi-Fi active while the screen is off to prevent lock-screen stalls and zeroed background transfers (increases standby battery drain; works best with battery optimization ignored)</string>
+    <string name="acquire_wake_lock_battery_opt_message">To prevent the system from freezing OwnBox in the background while the screen is locked, it is also recommended to exempt OwnBox from battery optimizations.</string>
+    <string name="acquire_wake_lock_battery_opt_action">Open Settings</string>
     <string name="performance_priority_mode">Performance Priority Mode</string>
     <string name="performance_priority_mode_summary">Removes core memory limit for higher throughput at the cost of higher background RAM usage; when off, Go runtime aggressively reclaims memory (recommended off)</string>
     <string name="hide_from_recent_apps">Hide from recent tasks</string>

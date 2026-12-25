@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.os.*
 import android.app.ActivityManager
 import android.widget.Toast
@@ -885,12 +886,8 @@ class BaseService {
                 recordCleanupFailure("proxy-close", error)
             }
 
-            try {
-                wakeLock?.release()
-            } catch (error: Throwable) {
+            releaseWakeLock()?.let { error ->
                 recordCleanupFailure("wake-lock-release", error)
-            } finally {
-                wakeLock = null
             }
 
             try {
@@ -1254,13 +1251,19 @@ class BaseService {
         }
 
         var wakeLock: PowerManager.WakeLock?
+        var wifiLock: WifiManager.WifiLock?
         fun acquireWakeLock()
 
+        fun releaseWakeLock(): Throwable? {
+            val cpuErr = WakeLockHelper.releaseCpuWakeLock(wakeLock)
+            wakeLock = null
+            val wifiErr = WakeLockHelper.releaseWifiLock(wifiLock)
+            wifiLock = null
+            return cpuErr ?: wifiErr
+        }
+
         suspend fun lateInit() {
-            wakeLock?.apply {
-                release()
-                wakeLock = null
-            }
+            releaseWakeLock()
 
             if (DataStore.acquireWakeLock) {
                 acquireWakeLock()

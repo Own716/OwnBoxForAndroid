@@ -602,7 +602,9 @@
     <string name="action_reset">重置</string>
     <string name="acquire_wake_lock">获取唤醒锁</string>
     <string name="release_wake_lock">释放唤醒锁</string>
-    <string name="acquire_wake_lock_summary">保持 CPU 开启</string>
+    <string name="acquire_wake_lock_summary">息屏持续保活：保持 CPU 与 Wi-Fi 活跃，防止锁屏断流或后台下载归零（会增加待机耗电，建议配合系统「忽略电池优化」）</string>
+    <string name="acquire_wake_lock_battery_opt_message">为防止手机锁屏后系统强制冻结后台导致断流，建议同时将 OwnBox 加入系统的「忽略电池优化 / 电池无限制」白名单。</string>
+    <string name="acquire_wake_lock_battery_opt_action">前往设置</string>
     <string name="performance_priority_mode">性能优先模式</string>
     <string name="performance_priority_mode_summary">开启后内核不限内存，速度更快但后台 RAM 占用增大；关闭时 Go 运行时积极回收内存（推荐默认关闭）</string>
     <string name="hide_from_recent_apps">从最近任务中隐藏</string>

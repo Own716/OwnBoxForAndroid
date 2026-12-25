@@ -481,7 +481,9 @@
     <string name="packet_encoding">رمزگذاری بسته</string>
     <string name="acquire_wake_lock">به دست آوردن WakeLock</string>
     <string name="release_wake_lock">رها کردن WakeLock</string>
-    <string name="acquire_wake_lock_summary">پردازنده را روشن نگه‌می‌دارد.</string>
+    <string name="acquire_wake_lock_summary">فعال نگه داشتن CPU و Wi-Fi هنگام خاموش بودن صفحه برای جلوگیری از قطع اتصال و توقف دانلود در پس‌زمینه (مصرف باتری در حالت آماده به کار افزایش می‌یابد؛ توصیه می‌شود از بهینه‌سازی باتری مستثنی شود)</string>
+    <string name="acquire_wake_lock_battery_opt_message">برای جلوگیری از متوقف شدن OwnBox توسط سیستم در پس‌زمینه هنگام قفل بودن صفحه، توصیه می‌شود این برنامه را از بهینه‌سازی باتری مستثنی کنید.</string>
+    <string name="acquire_wake_lock_battery_opt_action">باز کردن تنظیمات</string>
     <string name="action_switch">سوییچ</string>
 
     <string name="tuic_udp_relay_mode">حالت بازپخش UDP</string>

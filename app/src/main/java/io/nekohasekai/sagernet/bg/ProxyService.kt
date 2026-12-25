@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.bg
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.PowerManager
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
@@ -20,12 +21,13 @@ class ProxyService : Service(), BaseService.Interface {
         )
 
     override var wakeLock: PowerManager.WakeLock? = null
+    override var wifiLock: WifiManager.WifiLock? = null
     override var upstreamInterfaceName: String? = null
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:proxy")
-            .apply { acquire() }
+        wakeLock = WakeLockHelper.acquireCpuWakeLock(wakeLock, "sagernet:proxy")
+        wifiLock = WakeLockHelper.acquireWifiLock(this, wifiLock, "sagernet:proxy_wifi")
     }
 
     override fun onBind(intent: Intent) = super.onBind(intent)
@@ -34,6 +36,7 @@ class ProxyService : Service(), BaseService.Interface {
 
     override fun onDestroy() {
         detachService()
+        releaseWakeLock()
         runCatching { data.smartAutoStopController?.stop() }
         data.smartAutoStopController = null
         super.onDestroy()

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ProxyInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -46,40 +47,17 @@ class VpnService : BaseVpnService(),
     }
 
     override var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    override var wifiLock: WifiManager.WifiLock? = null
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        if (wakeLock == null) {
-            wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:vpn")
-                .apply { acquire() }
-        }
-        if (wifiLock == null) {
-            try {
-                val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                @Suppress("DEPRECATION")
-                wifiLock = wifiManager?.createWifiLock(
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                    "sagernet:vpn_wifi"
-                )?.apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            } catch (_: Throwable) {
-            }
-        }
+        wakeLock = WakeLockHelper.acquireCpuWakeLock(wakeLock, "sagernet:vpn")
+        wifiLock = WakeLockHelper.acquireWifiLock(this, wifiLock, "sagernet:vpn_wifi")
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override suspend fun killProcesses(): Throwable? {
-        try {
-            wifiLock?.let {
-                if (it.isHeld) it.release()
-            }
-        } catch (_: Throwable) {
-        } finally {
-            wifiLock = null
-        }
+        releaseWakeLock()
 
         val closingAt = android.os.SystemClock.elapsedRealtime()
         val currentConnection = conn
@@ -298,6 +276,7 @@ class VpnService : BaseVpnService(),
 
     override fun onDestroy() {
         detachService()
+        releaseWakeLock()
         DataStore.vpnService = null
         OwnBoxVpnLease.release()
         runCatching { data.smartAutoStopController?.stop() }

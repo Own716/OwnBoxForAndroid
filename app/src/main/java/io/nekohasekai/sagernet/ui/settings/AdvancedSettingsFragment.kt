@@ -1,6 +1,12 @@
 package io.nekohasekai.sagernet.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.Toast
@@ -59,7 +65,24 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
             true
         }
 
-        findPreference<Preference>(Key.ACQUIRE_WAKE_LOCK)?.onPreferenceChangeListener = reloadListener
+        findPreference<SwitchPreferenceCompat>(Key.ACQUIRE_WAKE_LOCK)?.setOnPreferenceChangeListener { pref, newValue ->
+            val result = reloadListener.onPreferenceChange(pref, newValue)
+            if (newValue as? Boolean == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val ctx = context ?: return@setOnPreferenceChangeListener result
+                val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle(R.string.ignore_battery_optimizations)
+                        .setMessage(R.string.acquire_wake_lock_battery_opt_message)
+                        .setPositiveButton(R.string.acquire_wake_lock_battery_opt_action) { _, _ ->
+                            openBatteryOptimizationSettings(ctx)
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            result
+        }
 
         val smartAutoStopPref = findPreference<SwitchPreferenceCompat>(Key.SMART_AUTO_STOP)
         val smartAutoStopNetworksPref = findPreference<Preference>(Key.SMART_AUTO_STOP_NETWORKS)
@@ -232,6 +255,22 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
                 file.name == "neko.log" -> file.writeText("")
                 file.isDirectory -> clearFiles(file)
                 !file.delete() && file.exists() -> throw IOException(file.name)
+            }
+        }
+    }
+
+    private fun openBatteryOptimizationSettings(ctx: Context) {
+        val packageUri = Uri.fromParts("package", ctx.packageName, null)
+        val candidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                add(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri))
+                add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+        }
+        for (intent in candidates) {
+            if (runCatching { ctx.startActivity(intent) }.isSuccess) {
+                return
             }
         }
     }

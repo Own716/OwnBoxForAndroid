@@ -449,7 +449,9 @@
     <string name="packet_encoding">パケットエンコーディング</string>
     <string name="acquire_wake_lock">WakeLock を取得</string>
     <string name="release_wake_lock">WakeLock を解放</string>
-    <string name="acquire_wake_lock_summary">CPU をオンのままにする</string>
+    <string name="acquire_wake_lock_summary">画面オフ時も CPU と Wi-Fi を維持し、ロック画面中の切断やバックグラウンド通信の停止を防ぎます（待機時のバッテリー消費が増加します。バッテリー最適化の除外と併用推奨）</string>
+    <string name="acquire_wake_lock_battery_opt_message">ロック画面中にシステムによってバックグラウンドで凍結されるのを防ぐため、OwnBox をバッテリー最適化の対象外に設定することもおすすめします。</string>
+    <string name="acquire_wake_lock_battery_opt_action">設定を開く</string>
     <string name="hide_from_recent_apps">最近のタスクから隠す</string>
     <string name="hide_from_recent_apps_summary">バックグラウンド実行時に最近のタスクからアプリを隠す</string>
     <string name="action_switch">切り替え</string>

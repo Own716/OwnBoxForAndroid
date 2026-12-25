@@ -464,7 +464,7 @@
     <string name="packet_encoding">Кодування пакетів</string>
     <string name="acquire_wake_lock">Захоплювати WakeLock</string>
     <string name="release_wake_lock">Відпускати WakeLock</string>
-    <string name="acquire_wake_lock_summary">Не давати процесору заснути</string>
+    <string name="acquire_wake_lock_summary">Утримувати CPU та Wi-Fi активними при вимкненому екрані, щоб запобігти обривам і зупинці фонового завантаження (збільшує витрати батареї в режимі очікування; рекомендовано виключення з оптимізації батареї)</string>
     <string name="action_switch">Перемкнути</string>
     <string name="tuic_udp_relay_mode">Режим ретрансляції UDP</string>
     <string name="tuic_congestion_controller">Контролер перевантаження</string>

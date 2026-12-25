@@ -443,7 +443,9 @@
     <string name="packet_encoding">패킷 인코딩</string>
     <string name="acquire_wake_lock">WakeLock 획득</string>
     <string name="release_wake_lock">WakeLock 해제</string>
-    <string name="acquire_wake_lock_summary">CPU를 켠 상태로 유지</string>
+    <string name="acquire_wake_lock_summary">화면이 꺼져 있을 때도 CPU와 Wi-Fi를 활성 상태로 유지해 잠금 화면 끊김 및 백그라운드 전송 중단을 방지합니다(대기 배터리 소모 증가, 배터리 최적화 제외와 함께 사용 권장)</string>
+    <string name="acquire_wake_lock_battery_opt_message">잠금 화면에서 시스템이 백그라운드로 OwnBox를 동결하는 것을 방지하려면 배터리 최적화 예외 목록에 OwnBox를 추가하는 것도 권장됩니다.</string>
+    <string name="acquire_wake_lock_battery_opt_action">설정 열기</string>
     <string name="hide_from_recent_apps">최근 작업에서 숨기기</string>
     <string name="hide_from_recent_apps_summary">백그라운드 실행 시 최근 작업에서 앱 숨기기</string>
     <string name="action_switch">전환</string>

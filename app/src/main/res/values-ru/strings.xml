@@ -8,7 +8,9 @@
 <string name="abc_shareactionprovider_share_with">Поделиться с помощью</string>
 <string name="abc_toolbar_collapse_description">Свернуть</string>
 <string name="acquire_wake_lock">Использовать WakeLock</string>
-<string name="acquire_wake_lock_summary">Сохранять CPU включенным</string>
+<string name="acquire_wake_lock_summary">Удерживать CPU и Wi-Fi активными при выключенном экране, чтобы предотвратить обрывы и остановку фоновой загрузки (увеличивает расход батареи в режиме ожидания; рекомендуется исключение из оптимизации батареи)</string>
+<string name="acquire_wake_lock_battery_opt_message">Чтобы система не замораживала OwnBox в фоне при заблокированном экране, также рекомендуется исключить OwnBox из оптимизации батареи.</string>
+<string name="acquire_wake_lock_battery_opt_action">Открыть настройки</string>
 <string name="action_download">СКАЧАТЬ</string>
 <string name="action_export">Экспортировать</string>
 <string name="action_export_clipboard">Экспорт в буфер обмена</string>
