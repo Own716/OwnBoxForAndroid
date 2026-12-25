@@ -399,4 +399,52 @@ class ConfigBuilderRouteIssuesTest {
         val trailingTgWindow = text.substring(trailingTgGuard, trailingTgEnd)
         assertTrue(trailingTgWindow.contains("ip_cidr = telegramDcIps") && trailingTgWindow.contains("outbound = mainProxyTag"))
     }
+
+    @Test
+    fun dnsDirectUsesBuiltinAndCustomDnsHostsBeforeLocalFallback() {
+        val hosts = buildDnsHostsMap(
+            customHostsRaw = "My.DoH.Example 1.2.3.4\nOnlyV6.DoH.Example 2001:db8::53",
+            activeDnsAddresses = listOf(
+                "quic://dns.alidns.com",
+                "https://doh.pub/dns-query",
+                "https://My.DoH.Example/dns-query",
+                "https://OnlyV6.DoH.Example/dns-query",
+            ),
+            includeAllBuiltinBootstrap = false,
+        )
+
+        // Builtin dual-stack host (dns.alidns.com) matches TAG_DNS_HOSTS in all IPv6 modes
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // IPv4-only builtin host (doh.pub) falls back safely on IPv6-only networks
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // Custom mixed-case host normalized to lowercase and filtered by IP family
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://my.doh.example/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://MY.DOH.EXAMPLE/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://my.doh.example/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // IPv6-only custom host falls back when IPv6 is disabled
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://onlyv6.doh.example/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://onlyv6.doh.example/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // Unmapped domains, plain IP, and local fall back directly
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://unmapped.doh.example/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://223.5.5.5/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("local", hosts, IPv6Mode.ENABLE, "dns-local"))
+
+        // Source contract: dns-direct, dns-remote, and dns-sub-* all use resolveDnsServerDomainResolver
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertFalse(
+            "dns-direct must not hardcode domainResolver = \"dns-local\"",
+            text.contains("tag = \"dns-direct\",\n                detour = TAG_DIRECT,\n                domainResolver = \"dns-local\","),
+        )
+        assertTrue(text.contains("val directDomainResolver = resolveDnsServerDomainResolver("))
+        assertTrue(text.contains("val remoteDomainResolver = resolveDnsServerDomainResolver("))
+        assertTrue(text.contains("val subDomainResolver = resolveDnsServerDomainResolver("))
+    }
 }
