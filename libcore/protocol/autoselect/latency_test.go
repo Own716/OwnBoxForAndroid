@@ -280,46 +280,6 @@ func TestRestorePersistedDoesNotIncrementCheckCount(t *testing.T) {
 	}
 }
 
-func TestRecordExternalLatencyUpdatesActiveWithoutTouchingCounts(t *testing.T) {
-	mgr := &mockOutboundManager{
-		items: map[string]adapter.Outbound{
-			"a": newMockMember("a"),
-			"b": newMockMember("b"),
-		},
-	}
-	g, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, nil, "auto", AutoSelectOptions{
-		Outbounds: outboundRefs("a", "b"),
-		URL:       "https://cp.cloudflare.com/generate_204",
-	})
-	if err != nil {
-		t.Fatalf("NewAutoSelect error: %v", err)
-	}
-	defer g.Close()
-
-	now := time.Now()
-	g.scorer.recordSample("a", 350, nil, now)
-	g.scorer.recordSample("b", 120, nil, now)
-	g.scorer.pin("a", now)
-
-	// Mismatched host must be ignored.
-	g.RecordExternalLatency("a", 99, "https://www.gstatic.com/generate_204")
-	if total, fails, delay := g.scorer.sampleCounts("a"); total != 1 || fails != 0 || delay != 350 {
-		t.Fatalf("mismatched host changed state: %d/%d/%d", total, fails, delay)
-	}
-
-	// Non-active/non-pinned member must be ignored.
-	g.RecordExternalLatency("b", 55, "https://cp.cloudflare.com/generate_204")
-	if total, fails, delay := g.scorer.sampleCounts("b"); total != 1 || fails != 0 || delay != 120 {
-		t.Fatalf("non-pinned member changed state: %d/%d/%d", total, fails, delay)
-	}
-
-	// Matching active/pinned member updates delay without mutating checkCount/failCount.
-	g.RecordExternalLatency("a", 188, "https://cp.cloudflare.com/generate_204")
-	if total, fails, delay := g.scorer.sampleCounts("a"); total != 1 || fails != 0 || delay != 188 {
-		t.Fatalf("expected updated delay 188 with unchanged counts 1/0, got %d/%d/%d", total, fails, delay)
-	}
-}
-
 func TestPinOutboundProbesSingleNodeAndIgnoresStalePin(t *testing.T) {
 	mgr := &mockOutboundManager{
 		items: map[string]adapter.Outbound{

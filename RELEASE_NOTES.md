@@ -1,8 +1,9 @@
-# OwnBox for Android v26.12.12.51-preview
+# OwnBox for Android v26.12.12.52-preview
 
-## 修复未连接 VPN 时部分机型测速误报 protect_path 不可用与测速监听泄漏
+## 解耦底栏即时测速与策略组内部延迟统计
 
-- **修复断开 VPN 时误判 `protect_path` 失败**：在部分 Android 17 / ColorOS 多网卡或存在其他 VPN 通道的设备上，`ConnectivityManager.allNetworks` 会返回权限受限（`caps == null`）的底层网络或非 OwnBox 的 VPN，导致 `maySkipProtect()` 误判为 OwnBox 自身 VPN 正在运行，进而使未连接状态下的节点延迟测试、工具箱直连检测与 Hysteria 2 证书指纹获取全部秒报 `protect fd via protect_path: failed to connect: no such file or directory`。现改用由 `:bg` 进程 `VpnService` 在 TUN 活跃期间持有的跨进程内核文件锁（`OwnBoxVpnLease`）结合 OwnBox 自身服务状态进行精准判断，保留运行期防回环保护并在 `:bg` 异常退出后由内核自动释放锁以实现自愈。
-- **修复测速结束后默认网络监听器泄漏**：`interfaceMonitor` 跨 JNI 传入 Kotlin 时每次生成不同的 gomobile 代理对象，导致 `DefaultNetworkListener.stop()` 无法移除已关闭的测速监听并在后台持续残留回调。现为 `InterfaceUpdateListener` 增加稳定 `MonitorId()` 与关闭拦截标志，改为按稳定 ID 注册/注销监听并在关闭后屏蔽延迟回调。
+- **移除底栏单次测速回写策略组延迟**：点击主页底栏握手延迟（`StatsBar` -> `Libcore.urlTest()`）不再把单次瞬时延迟回写进 `AutoSelect`、`URLTest` 和 `LoadBalance` 的成员延迟、检测时间戳、历史缓存与本地持久化状态，避免偶发抖动打乱策略组同轮排名或干扰选路与容差切换决策。
+- **保留切换后缓存失效保护**：保留 `urlTest()` 按真实叶子节点 `leafTag` 绑定长连接缓存及策略组切换/锁定后立即淘汰旧连接的机制，确保底栏测速仍始终指向当前实际出口；顶部策略横幅、策略组卡片与「自动选择统计」统一只展示策略组本轮测评结果。
+- **清理冗余刷新触发**：底栏测速完成后不再触发 `refreshActiveStrategyStatus()`，并移除无用的 `RecordExternalLatency`、`ExternalLatencyRecorder`、`SameProbeHost` 等接口。
 
 本次沿用官方 sing-box v1.15.0-beta.5，未修改官方内核源码。

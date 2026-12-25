@@ -1227,52 +1227,6 @@ func (b *BoxInstance) PinGroupOutbound(groupTag, memberTag string) bool {
 	return ok
 }
 
-func resolveStrategyControllerForOutbound(outboundMgr adapter.OutboundManager, detour adapter.Outbound) urltest.StrategyGroupController {
-	visited := make(map[string]bool)
-	for detour != nil {
-		tag := detour.Tag()
-		if visited[tag] {
-			return nil
-		}
-		visited[tag] = true
-		if ctrl, ok := detour.(urltest.StrategyGroupController); ok {
-			return ctrl
-		}
-		if grp, isGroup := detour.(adapter.OutboundGroup); isGroup {
-			detour = grp.Selected("tcp")
-			continue
-		}
-		if nowGroup, hasNow := detour.(interface{ Now() string }); hasNow && outboundMgr != nil {
-			activeTag := nowGroup.Now()
-			if activeTag == "" || activeTag == tag {
-				return nil
-			}
-			next, loaded := outboundMgr.Outbound(activeTag)
-			if !loaded || next == nil {
-				return nil
-			}
-			detour = next
-			continue
-		}
-		return nil
-	}
-	return nil
-}
-
-func syncUrlTestLatencyToStrategy(instance *BoxInstance, outbound adapter.Outbound, leafTag, link string, latencyMs int32) {
-	if instance == nil || instance.Box == nil || outbound == nil || leafTag == "" || latencyMs <= 0 {
-		return
-	}
-	clamped := latencyMs
-	if clamped > 65535 {
-		clamped = 65535
-	}
-	ctrl := resolveStrategyControllerForOutbound(instance.Outbound(), outbound)
-	if rec, ok := ctrl.(urltest.ExternalLatencyRecorder); ok {
-		rec.RecordExternalLatency(leafTag, uint16(clamped), link)
-	}
-}
-
 func (b *BoxInstance) resetStatefulUDPTransports() {
 	if b == nil || b.Box == nil {
 		return
@@ -2031,7 +1985,6 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 						hitClient.lastUsed = time.Now()
 					}
 					instance.urlTestMu.Unlock()
-					syncUrlTestLatencyToStrategy(instance, outbound, currentLeafTag, link, lat)
 				} else {
 					instance.urlTestMu.Lock()
 					if instance.urlTestClients[hostKey] == hitClient {
@@ -2091,9 +2044,6 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 				stored = true
 			}
 			instance.urlTestMu.Unlock()
-			if measured > 0 {
-				syncUrlTestLatencyToStrategy(instance, outbound, currentLeafTag, link, measured)
-			}
 		}
 		if !stored {
 			transport.CloseIdleConnections()

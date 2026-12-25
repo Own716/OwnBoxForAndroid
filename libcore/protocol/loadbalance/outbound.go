@@ -407,42 +407,6 @@ func (s *LoadBalance) PinOutbound(tag string) bool {
 	return true
 }
 
-func (s *LoadBalance) RecordExternalLatency(memberTag string, delay uint16, link string) {
-	if memberTag == "" || delay == 0 || !urltestPkg.SameProbeHost(s.link, link) {
-		return
-	}
-	active := s.PinnedOutbound()
-	if active == "" {
-		active = s.inspectActiveTag()
-	}
-	if active == "" {
-		return
-	}
-	matches := active == memberTag
-	if !matches && s.outbound != nil {
-		if ob, ok := s.outbound.Outbound(active); ok && ob != nil {
-			matches = urltestPkg.ResolveOutboundRealTag(s.outbound, ob, N.NetworkTCP) == memberTag
-		}
-	}
-	if !matches {
-		return
-	}
-	now := s.now()
-	urltestPkg.MergeProbeMeta(&s.metaMu, &s.probeMeta, map[string]urltestPkg.ProbeMeta{
-		memberTag: {
-			Delay:     delay,
-			CheckedAt: now,
-		},
-	})
-	if s.history != nil {
-		s.history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
-			Time:  now,
-			Delay: delay,
-		})
-		s.history.NotifyUpdated()
-	}
-}
-
 func (s *LoadBalance) inspectActiveTag() string {
 	if pinned := s.PinnedOutbound(); pinned != "" {
 		return pinned

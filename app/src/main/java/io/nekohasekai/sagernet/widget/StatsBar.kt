@@ -1161,7 +1161,6 @@ class StatsBar @JvmOverloads constructor(
                             lastSilentTestFailTime = 0L
                             LandingIpManager.updateCachedDuration(elapsed.toLong())
                             updateStatusViews(elapsed)
-                            activity.refreshActiveStrategyStatus()
                         } else {
                             lastSilentTestFailTime = android.os.SystemClock.elapsedRealtime()
                             lastMeasuredLatency = -1

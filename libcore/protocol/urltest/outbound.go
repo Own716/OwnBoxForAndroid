@@ -207,55 +207,6 @@ func (s *URLTest) PinOutbound(tag string) bool {
 	return s.group.PinOutbound(tag)
 }
 
-func (s *URLTest) RecordExternalLatency(memberTag string, delay uint16, link string) {
-	if s.group == nil {
-		return
-	}
-	s.group.RecordExternalLatency(memberTag, delay, link)
-}
-
-func (g *URLTestGroup) RecordExternalLatency(memberTag string, delay uint16, link string) {
-	if memberTag == "" || delay == 0 || !SameProbeHost(g.link, link) {
-		return
-	}
-	g.selectAccess.RLock()
-	active := g.manualTag
-	if active == "" {
-		if g.selectedOutboundTCP != nil {
-			active = g.selectedOutboundTCP.Tag()
-		} else if g.selectedOutboundUDP != nil {
-			active = g.selectedOutboundUDP.Tag()
-		}
-	}
-	g.selectAccess.RUnlock()
-	if active == "" {
-		return
-	}
-	matches := active == memberTag
-	if !matches && g.outbound != nil {
-		if ob, ok := g.outbound.Outbound(active); ok && ob != nil {
-			matches = ResolveOutboundRealTag(g.outbound, ob, N.NetworkTCP) == memberTag
-		}
-	}
-	if !matches {
-		return
-	}
-	now := time.Now()
-	MergeProbeMeta(&g.metaAccess, &g.probeMeta, map[string]ProbeMeta{
-		memberTag: {
-			Delay:     delay,
-			CheckedAt: now,
-		},
-	})
-	if g.history != nil {
-		g.history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
-			Time:  now,
-			Delay: delay,
-		})
-		g.history.NotifyUpdated()
-	}
-}
-
 func (s *URLTest) GroupSnapshot() GroupSnapshot {
 	snap := GroupSnapshot{
 		GroupTag:     s.Tag(),

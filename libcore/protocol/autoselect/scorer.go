@@ -379,34 +379,6 @@ func (s *scorer) startupPhaseSplit(phase1Size int) ([]string, []string) {
 	return phase1, phase2
 }
 
-func (s *scorer) recordLiveLatency(tag string, delay uint16, now time.Time) bool {
-	if tag == "" || delay == 0 {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pinnedTag != "" {
-		if s.pinnedTag != tag {
-			return false
-		}
-	} else if s.activeTag != tag {
-		return false
-	}
-	st, ok := s.members[tag]
-	if !ok {
-		return false
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	st.lastDelay = delay
-	st.available = true
-	st.lastError = ""
-	st.consecutiveFails = 0
-	st.lastCheckedAt = now
-	return true
-}
-
 func (s *scorer) recordPinnedProbeResult(tag string, delay uint16, err error, now time.Time) bool {
 	if tag == "" {
 		return false

@@ -653,29 +653,6 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 	return true
 }
 
-func (g *AutoSelect) RecordExternalLatency(memberTag string, delay uint16, link string) {
-	if g == nil || g.scorer == nil || memberTag == "" || delay == 0 {
-		return
-	}
-	if !customUrltest.SameProbeHost(g.cfg.url, link) {
-		return
-	}
-	now := g.now()
-	if !g.scorer.recordLiveLatency(memberTag, delay, now) {
-		return
-	}
-	g.resetDialFail(memberTag)
-	g.resetNoRespFail(memberTag)
-	if g.history != nil {
-		g.history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
-			Time:  now,
-			Delay: delay,
-		})
-		g.history.NotifyUpdated()
-	}
-	go g.saveState()
-}
-
 func (g *AutoSelect) resetFailedOutbound(tag string) {
 	if tag == "" {
 		return

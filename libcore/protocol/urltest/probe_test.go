@@ -54,21 +54,6 @@ func TestGetFallbackLink(t *testing.T) {
 	}
 }
 
-func TestSameProbeHost(t *testing.T) {
-	if !SameProbeHost("", DefaultCFURL) {
-		t.Fatal("expected empty configured URL to match DefaultCFURL")
-	}
-	if !SameProbeHost("https://CP.Cloudflare.com/generate_204", "https://cp.cloudflare.com/cdn-cgi/trace") {
-		t.Fatal("expected case-insensitive same-host match")
-	}
-	if SameProbeHost("https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204") {
-		t.Fatal("expected different hosts not to match")
-	}
-	if SameProbeHost("://bad-url", DefaultCFURL) {
-		t.Fatal("expected invalid URL not to match")
-	}
-}
-
 func TestProbeOutboundReturnsReusedPass2Latency(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

@@ -671,10 +671,6 @@ class MainActivity : ThemedActivity(),
         return connection.service!!.urlTest()
     }
 
-    fun refreshActiveStrategyStatus() {
-        (currentMainFragment as? ConfigurationFragment)?.refreshStrategyStatus()
-    }
-
     suspend fun importSubscription(uri: Uri) {
         val group: ProxyGroup
 
