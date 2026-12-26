@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolboxStage2ContractTest {
+    @Test
+    fun speedReportOmitsUnknownJitterWithOnlyOneLatencySample() {
+        val state = requireNotNull(ToolboxModels.parseSpeedTestState("""{"phase":"done","latency":31,"jitter":-1}"""))
+        val report = ToolboxModels.formatSpeedTestReport(state)
+        assertTrue(report, report.contains("空载延迟"))
+        assertTrue(report, !report.contains("抖动"))
+        assertTrue(ToolboxModels.formatSpeedTestReport(state.copy(jitter = 0.0)).contains("抖动"))
+    }
 
     @Test
     fun speedTestParsingAndReportFormatting() {

@@ -780,7 +780,9 @@ object ToolboxModels {
         if (state.downloadPeak > 0) sb.appendLine("下载峰值 (1 s): ${"%.2f".format(state.downloadPeak)} Mbps")
         if (state.uploadPeak > 0) sb.appendLine("上传峰值 (1 s): ${"%.2f".format(state.uploadPeak)} Mbps")
         if (state.latency >= 0) {
-            sb.appendLine("空载延迟: ${"%.1f".format(state.latency)} ms · 抖动: ${"%.1f".format(state.jitter)} ms")
+            sb.append("空载延迟: ${"%.1f".format(state.latency)} ms")
+            if (state.jitter >= 0) sb.append(" · 抖动: ${"%.1f".format(state.jitter)} ms")
+            sb.appendLine()
         }
         if (state.downloadLatency >= 0 || state.uploadLatency >= 0) {
             val dl = if (state.downloadLatency >= 0) "${"%.1f".format(state.downloadLatency)} ms" else "-"

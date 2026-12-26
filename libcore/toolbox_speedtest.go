@@ -57,6 +57,8 @@ const (
 
 	tbSpeedDownloadBytes = 25_000_000
 	tbSpeedUploadBytes   = 10_000_000
+	tbUploadInitialBytes = 64_000
+	tbUploadMinimumBytes = 16_000
 	tbSpeedLatencyCount  = 20
 	tbSpeedSampleTick    = 100 * time.Millisecond
 	tbSpeedPushTick      = 200 * time.Millisecond
@@ -66,8 +68,7 @@ const (
 )
 
 var (
-	tbCfDownloadSizes  = []int{25_000_000, 5_000_000, 2_000_000, 1_000_000}
-	tbUploadChunkSizes = []int{10_000_000, 4_000_000, 1_000_000}
+	tbCfDownloadSizes = []int{25_000_000, 5_000_000, 2_000_000, 1_000_000}
 
 	tbSpeedBufPool = sync.Pool{
 		New: func() any {
@@ -181,7 +182,6 @@ type tbSpeedUploadReader struct {
 	offset    int
 	remaining int64
 	exhausted atomic.Bool
-	counter   *atomic.Int64
 	total     *atomic.Int64
 }
 
@@ -208,9 +208,6 @@ func (r *tbSpeedUploadReader) Read(p []byte) (int, error) {
 	r.remaining -= int64(n)
 	if r.remaining == 0 {
 		r.exhausted.Store(true)
-	}
-	if r.counter != nil {
-		r.counter.Add(int64(n))
 	}
 	if r.total != nil {
 		r.total.Add(int64(n))
@@ -325,6 +322,8 @@ func newToolboxSpeedTester(params ToolboxSpeedTestParams, direct bool, box *BoxI
 	if direct && strings.EqualFold(params.ServerCountry, tbSpeedMainlandCountry) {
 		params.ServerCountry = tbSpeedMainlandCountry
 		params.Provider = "speedtest"
+	} else if direct && strings.EqualFold(params.ServerCountry, tbSpeedAutoCountry) {
+		params.ServerCountry = tbSpeedAutoCountry
 	} else {
 		params.ServerCountry = ""
 	}
@@ -983,6 +982,31 @@ func cloudflareDownloadURL(base string, size int) string {
 	return strings.TrimRight(base, "/") + "/__down?bytes=" + strconv.Itoa(size)
 }
 
+// A proxy login page may return HTTP 200 even after a successful server probe.
+// Upload endpoints may legitimately return JSON acknowledgements.
+func tbInvalidSpeedPayload(header http.Header, data []byte, upload bool) bool {
+	if len(data) == 0 {
+		return !upload // Empty POST acknowledgements, including 204, are valid.
+	}
+	contentType, _, _ := mime.ParseMediaType(header.Get("Content-Type"))
+	detected := http.DetectContentType(data)
+	if contentType == "text/html" || contentType == "application/xhtml+xml" || strings.HasPrefix(detected, "text/html") {
+		return true
+	}
+	return !upload && (strings.Contains(contentType, "json") ||
+		strings.Contains(contentType, "xml") || strings.HasPrefix(detected, "text/xml"))
+}
+
+// Peek at enough bytes to identify HTML even if the first read ends mid-tag.
+// Include this prefix in the measured transfer exactly once.
+func tbReadDownloadPrefix(resp *http.Response, buf []byte) (int, bool) {
+	if resp.StatusCode != http.StatusOK {
+		return 0, false
+	}
+	n, _ := io.ReadFull(resp.Body, buf[:512])
+	return n, !tbInvalidSpeedPayload(resp.Header, buf[:n], false)
+}
+
 func (t *toolboxSpeedTester) probeSpeedtestDownloadURL(ctx context.Context, base string) bool {
 	for _, pathSuffix := range []string{"/download?size=65536", "/random1000x1000.jpg"} {
 		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -999,13 +1023,9 @@ func (t *toolboxSpeedTester) probeSpeedtestDownloadURL(ctx context.Context, base
 		}
 		statusOK := resp.StatusCode == http.StatusOK
 		if statusOK {
-			contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 			body := make([]byte, 4096)
 			_, readErr := io.ReadFull(resp.Body, body)
-			detected := http.DetectContentType(body)
-			statusOK = readErr == nil && contentType != "text/html" &&
-				!strings.Contains(contentType, "json") && !strings.Contains(contentType, "xml") &&
-				detected != "text/html; charset=utf-8" && detected != "text/xml; charset=utf-8"
+			statusOK = readErr == nil && !tbInvalidSpeedPayload(resp.Header, body, false)
 		}
 		_ = resp.Body.Close()
 		cancel()
@@ -1466,8 +1486,19 @@ func sleepPhaseCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// Keep the live counters independent of the final upload result. The reader
-// can be drained into a local buffer even when the server rejects the POST.
+// Start each stream with a short POST, then target about two seconds per
+// acknowledgement. Leave time for the last response without extending a run.
+func tbNextUploadBytes(sent, limit int64, elapsed, remaining time.Duration) int64 {
+	window := min(2*time.Second, remaining*4/5)
+	if window < 100*time.Millisecond {
+		return 0
+	}
+	next := sent * int64(window) / int64(max(elapsed, time.Millisecond))
+	return min(limit, sent*8, max(tbUploadMinimumBytes, next))
+}
+
+// Only complete, successful POSTs contribute to the live and final readings.
+// Bytes read into a local socket buffer still count towards data consumption.
 type tbUploadTotals struct {
 	mu              sync.Mutex
 	start, deadline time.Time
@@ -1541,7 +1572,6 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 	useCFAdaptive := !isUpload && t.params.Provider == "cloudflare" && t.baseURL == ""
 
 	var cfChunkIdx atomic.Int32
-	var ulChunkIdx atomic.Int32
 	var useFallbackDownload atomic.Bool
 	var rateLimitedHit atomic.Bool
 
@@ -1608,19 +1638,14 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 			defer wg.Done()
 			bufPtr := tbSpeedBufPool.Get().(*[]byte)
 			defer tbSpeedBufPool.Put(bufPtr)
+			chunkBytes, uploadLimit := int64(tbUploadInitialBytes), int64(tbSpeedUploadBytes)
 			for phaseCtx.Err() == nil {
 				var err error
 				var downgraded bool
 				if isUpload {
-					uIdx := int(ulChunkIdx.Load())
-					if uIdx >= len(tbUploadChunkSizes) {
-						uIdx = len(tbUploadChunkSizes) - 1
-					}
-					chunkBytes := int64(tbUploadChunkSizes[uIdx])
 					body := &tbSpeedUploadReader{
 						payload:   payload,
 						remaining: chunkBytes,
-						counter:   &phaseBytes,
 						total:     &t.bytes,
 					}
 					req, rErr := http.NewRequestWithContext(phaseCtx, http.MethodPost, targetURL, body)
@@ -1632,19 +1657,27 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 						if doErr != nil {
 							err = doErr
 						} else {
-							_, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+							reply, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
 							_ = resp.Body.Close()
+							end := time.Now()
 							if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices &&
 								resp.Request != nil && resp.Request.Method == http.MethodPost &&
-								body.exhausted.Load() && readErr == nil && phaseCtx.Err() == nil {
-								uploads.accept(requestStart, time.Now(), chunkBytes)
+								body.exhausted.Load() && readErr == nil && !tbInvalidSpeedPayload(resp.Header, reply, true) &&
+								phaseCtx.Err() == nil && !end.After(uploads.deadline) {
+								uploads.accept(requestStart, end, chunkBytes)
+								phaseBytes.Add(chunkBytes)
+								chunkBytes = tbNextUploadBytes(chunkBytes, uploadLimit, end.Sub(requestStart), uploads.deadline.Sub(end))
+								if chunkBytes == 0 {
+									return
+								}
 							} else {
 								if (resp.StatusCode == http.StatusRequestEntityTooLarge ||
 									resp.StatusCode == http.StatusTooManyRequests ||
 									resp.StatusCode == http.StatusBadRequest ||
 									resp.StatusCode >= http.StatusInternalServerError) &&
-									uIdx+1 < len(tbUploadChunkSizes) {
-									ulChunkIdx.CompareAndSwap(int32(uIdx), int32(uIdx+1))
+									chunkBytes > tbUploadMinimumBytes {
+									uploadLimit = max(tbUploadMinimumBytes, chunkBytes/2)
+									chunkBytes = uploadLimit
 									downgraded = true
 								} else {
 									if resp.StatusCode == http.StatusTooManyRequests {
@@ -1686,7 +1719,7 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 								}
 								err = errors.New(tbSpeedErrorBlocked)
 							}
-						} else if resp.StatusCode != http.StatusOK {
+						} else if prefix, valid := tbReadDownloadPrefix(resp, *bufPtr); !valid {
 							_ = resp.Body.Close()
 							if fallbackDownloadURL != "" && !useFallbackDownload.Swap(true) {
 								downgraded = true
@@ -1694,6 +1727,8 @@ func (t *toolboxSpeedTester) measurePhase(ctx context.Context, phase string, tar
 								err = errors.New(tbSpeedErrorBlocked)
 							}
 						} else {
+							phaseBytes.Add(int64(prefix))
+							t.bytes.Add(int64(prefix))
 							for phaseCtx.Err() == nil {
 								n, readErr := resp.Body.Read(*bufPtr)
 								if n > 0 {
@@ -1907,7 +1942,7 @@ func (t *toolboxSpeedTester) run(ctx context.Context) {
 	}
 
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry != tbSpeedMainlandCountry {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	t.update(func(s *ToolboxSpeedTestState) {
@@ -2056,7 +2091,7 @@ func (t *toolboxSpeedTester) probeOnly(ctx context.Context) {
 		return
 	}
 	exitIP := target.exitIP
-	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry == "" {
+	if exitIP == "" && t.baseURL == "" && t.cfDownBaseURL == "" && t.params.ServerCountry != tbSpeedMainlandCountry {
 		exitIP = t.fetchExitIP(ctx)
 	}
 	if target.server != nil && target.server.City == "" && t.params.Provider == "cloudflare" && target.latencyURL != "" {

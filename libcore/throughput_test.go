@@ -112,7 +112,75 @@ func TestToolboxSpeedMixedUploadResponses(t *testing.T) {
 	defer tester.close()
 	tester.setupProtocolClients(context.Background(), &tbSpeedTarget{})
 	_, confirmed, _ := tester.measurePhase(context.Background(), tbSpeedPhaseUpload, &tbSpeedTarget{uploadURL: srv.URL, latencyURL: srv.URL}, true)
-	if attempts.Load() < 2 || confirmed != int64(tbUploadChunkSizes[0]) || tester.snapshot().Bytes <= confirmed {
+	if attempts.Load() < 2 || confirmed != tbUploadInitialBytes || tester.snapshot().Bytes <= confirmed {
 		t.Fatalf("attempts %d, confirmed %d, traffic %d", attempts.Load(), confirmed, tester.snapshot().Bytes)
+	}
+}
+
+func TestToolboxSpeedSlowUploadGetsAcknowledged(t *testing.T) {
+	// A 10 MB POST per stream would not finish within the three-second run.
+	tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Streams: 8, Duration: 3}, true, nil)
+	defer tester.close()
+	const endpoint = "https://slow.invalid/"
+	var accepted atomic.Int64
+	client := &http.Client{Transport: toolboxRegionTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			defer r.Body.Close()
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				return nil, err
+			}
+			if !sleepPhaseCtx(r.Context(), 100*time.Millisecond+time.Duration(r.ContentLength)*time.Second/250_000) {
+				return nil, r.Context().Err()
+			}
+			accepted.Add(r.ContentLength)
+		}
+		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Request: r}, nil
+	})}
+	tester.load, tester.probe = []*http.Client{client}, client
+	target := &tbSpeedTarget{uploadURL: endpoint, latencyURL: endpoint}
+	_, confirmed, _ := tester.measurePhase(context.Background(), tbSpeedPhaseUpload, target, true)
+	if confirmed <= 0 || confirmed > accepted.Load() || tester.snapshot().Upload <= 0 {
+		t.Fatalf("confirmed %d, accepted %d, upload %f", confirmed, accepted.Load(), tester.snapshot().Upload)
+	}
+}
+
+func TestToolboxSpeedPayloadValidation(t *testing.T) {
+	for _, tc := range []struct {
+		mime, body      string
+		upload, invalid bool
+	}{
+		{"text/html; charset=UTF-8", "Sign in", true, true},
+		{"text/html", "<html>blocked</html>", false, true},
+		{"application/octet-stream", "<!DOCTYPE html><html>", true, true},
+		{"application/json", `{"ok":true}`, true, false},
+		{"application/json", `{"error":"timeout"}`, false, true},
+		{"", "", true, false},
+		{"", "", false, true},
+		{"application/octet-stream", "binary data", false, false},
+	} {
+		h := http.Header{"Content-Type": {tc.mime}}
+		if tbInvalidSpeedPayload(h, []byte(tc.body), tc.upload) != tc.invalid {
+			t.Errorf("unexpected classification: %+v", tc)
+		}
+	}
+}
+
+func TestToolboxSpeedAutoRegionUsesDetectedCountry(t *testing.T) {
+	for _, mode := range []string{"auto", ""} {
+		tester := newToolboxSpeedTester(ToolboxSpeedTestParams{Provider: "speedtest", ServerCountry: mode}, true, nil)
+		defer tester.close()
+		tester.client.Transport = toolboxRegionTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Hostname() == "api-ipv4.ip.sb" {
+				return toolboxRegionResponse(200, `{"ip":"192.0.2.1","country_code":"CN"}`), nil
+			}
+			if r.URL.Query().Get("search") == "China" {
+				return toolboxRegionResponse(200, `[{"host":"local.invalid","cc":"CN"}]`), nil
+			}
+			return toolboxRegionResponse(200, `[{"host":"foreign.invalid","cc":"US"}]`), nil
+		})
+		servers, err := tester.speedtestNetCandidates(context.Background(), "")
+		if err != nil || len(servers) != 1 || (servers[0].Cc == "CN") != (mode == "auto") {
+			t.Errorf("region %q: %v, %v", mode, servers, err)
+		}
 	}
 }
