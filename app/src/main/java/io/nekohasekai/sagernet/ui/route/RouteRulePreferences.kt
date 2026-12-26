@@ -97,6 +97,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
     }
 
     fun refresh() {
+        if (!fragment.isAdded) return
         val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull()
         if (obj != null) {
             for (field in RouteRuleEditor.fields) {

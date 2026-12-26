@@ -440,6 +440,7 @@ class RouteSettingsActivity(
 
     override fun onDestroy() {
         DataStore.profileCacheStore.unregisterChangeListener(this)
+        rulePreferences = null
         super.onDestroy()
     }
 
@@ -447,7 +448,7 @@ class RouteSettingsActivity(
         if (key != Key.PROFILE_DIRTY) {
             DataStore.dirty = true
             runOnUiThread {
-                rulePreferences?.refresh()
+                if (!isFinishing && !isDestroyed) rulePreferences?.refresh()
             }
         }
     }
