@@ -30,4 +30,8 @@
     <string name="rl_port">Port</string>
     <string name="rl_source_port">Source port</string>
     <string name="rl_raw">Custom JSON</string>
+    <string name="route_target_missing">Rule #%1$d “%2$s” refers to missing node #%3$d. Choose a new outbound and save.</string>
+    <string name="route_target_empty">Rule #%1$d “%2$s” uses group “%3$s” with no matching nodes. Check its members and filters or choose a new outbound.</string>
+    <string name="route_target_group">Empty group · %1$s</string>
+    <string name="route_target_edit">Edit rule</string>
 </resources>

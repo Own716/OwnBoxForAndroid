@@ -58,7 +58,10 @@ class ConfigBuilderRouteIssuesTest {
             smartDomesticGuard > topRouteStart && playSuffixAdd > smartDomesticGuard &&
                 text.substring(smartDomesticGuard, playSuffixAdd).contains("val googlePlayRouteRules = buildList"))
         assertTrue("Smart Play protection must stay before domestic bypass", firstUserDirectLookup > playSuffixAdd)
-        val dnsGuard = text.indexOf("if (isSmartRouting || DataStore.globalMode)")
+        assertTrue(text.contains("val globalMode = !forTest && DataStore.globalMode"))
+        assertTrue("Unused custom route targets must not be built in global mode",
+            text.contains("forTest || globalMode -> listOf()"))
+        val dnsGuard = text.indexOf("if (isSmartRouting || globalMode)")
         assertTrue("Custom mode must not force Google DNS",
             dnsGuard >= 0 && text.indexOf("domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES") in dnsGuard until topRouteStart)
         assertTrue("Expected domesticCoreDomainSuffixes scoped to isSmartRouting", smartDomesticGuard >= 0 && domesticAdd > smartDomesticGuard)

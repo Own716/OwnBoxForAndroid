@@ -76,9 +76,8 @@ class OutboundPreference
         if (value == VALUE_SELECT_PROFILE) {
             val routeOutbound = DataStore.profileCacheStore.getLong(key + "Long") ?: 0
             if (routeOutbound > 0) {
-                ProfileManager.getProfile(routeOutbound)?.displayName()?.let {
-                    return it
-                }
+                return ProfileManager.getProfile(routeOutbound)?.displayName()
+                    ?: context.getString(R.string.rl_missing) + " #$routeOutbound"
             }
         }
         return super.getSummary()

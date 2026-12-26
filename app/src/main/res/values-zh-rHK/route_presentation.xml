@@ -30,4 +30,8 @@
     <string name="rl_port">連接埠</string>
     <string name="rl_source_port">來源連接埠</string>
     <string name="rl_raw">自訂 JSON</string>
+    <string name="route_target_missing">規則 #%1$d「%2$s」引用的節點 #%3$d 已不存在。請重新選擇出口並儲存。</string>
+    <string name="route_target_empty">規則 #%1$d「%2$s」的策略組「%3$s」沒有符合的節點。請檢查組成員和篩選條件，或重新選擇出口。</string>
+    <string name="route_target_group">策略組為空 · %1$s</string>
+    <string name="route_target_edit">修復規則</string>
 </resources>

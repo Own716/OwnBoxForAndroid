@@ -33,6 +33,8 @@ import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.ui.route.*
 import io.nekohasekai.sagernet.widget.ListListener
+import io.nekohasekai.sagernet.route.RouteTarget
+import io.nekohasekai.sagernet.route.referencesProfile
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import kotlinx.coroutines.*
 
@@ -452,7 +454,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
-        private val outboundNames = HashMap<Long, String?>()
+        private val targets = HashMap<Long, RouteTarget?>()
 
         fun focusRule(id: Long) {
             val index = ruleList.indexOfFirst { it.id == id }
@@ -461,13 +463,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
         suspend fun reload() {
             val rules = ProfileManager.getRules()
-            val names = HashMap<Long, String?>()
-            rules.asSequence().map { it.outbound }.filter { it > 0 }.distinct().chunked(500).forEach { ids ->
-                ProfileManager.getProfiles(ids).forEach { names[it.id] = it.displayName() }
+            val resolved = HashMap<Long, RouteTarget>()
+            rules.asSequence().filter { it.referencesProfile() }.map { it.outbound }.distinct().chunked(500).forEach { ids ->
+                ProfileManager.getProfiles(ids).forEach { resolved[it.id] = RouteTarget.inspect(it) }
             }
             ruleListView.post {
-                outboundNames.clear()
-                outboundNames.putAll(names)
+                targets.clear()
+                targets.putAll(resolved)
                 ruleList.clear()
                 ruleList.addAll(rules)
                 ruleAdapter.notifyDataSetChanged()
@@ -548,14 +550,14 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
         }
 
-        private suspend fun outboundName(rule: RuleEntity) = if (rule.outbound > 0) {
-            onIoDispatcher { ProfileManager.getProfile(rule.outbound)?.displayName() }
+        private suspend fun outboundTarget(rule: RuleEntity) = if (rule.referencesProfile()) {
+            onIoDispatcher { ProfileManager.getProfile(rule.outbound)?.let { RouteTarget.inspect(it) } }
         } else null
 
         override suspend fun onAdd(rule: RuleEntity) {
-            val name = outboundName(rule)
+            val target = outboundTarget(rule)
             ruleListView.post {
-                if (rule.outbound > 0) outboundNames[rule.outbound] = name
+                if (rule.referencesProfile()) targets[rule.outbound] = target
                 ruleList.add(rule)
                 ruleAdapter.notifyItemInserted(ruleList.size)
                 autoReloadServiceIfStarted()
@@ -563,11 +565,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
 
         override suspend fun onUpdated(rule: RuleEntity) {
-            val name = outboundName(rule)
+            val target = outboundTarget(rule)
             ruleListView.post {
                 val index = ruleList.indexOfFirst { it.id == rule.id }
                 if (index == -1) return@post
-                if (rule.outbound > 0) outboundNames[rule.outbound] = name
+                if (rule.referencesProfile()) targets[rule.outbound] = target
                 ruleList[index] = rule
                 ruleAdapter.notifyItemChanged(index + 1)
                 autoReloadServiceIfStarted()
@@ -591,7 +593,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         override suspend fun onCleared() {
             ruleListView.post {
                 expandedIds.clear()
-                outboundNames.clear()
+                targets.clear()
                 ruleList.clear()
                 ruleAdapter.notifyDataSetChanged()
                 autoReloadServiceIfStarted()
@@ -655,8 +657,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 resize?.cancel()
                 rule = ruleEntity
                 summary = RuleSummary(rule)
-                profileName.text = ruleTitle(rule)
-                routeOutbound.bindAction(rule, summary.action, surface, outboundNames[rule.outbound])
+                val target = targets[rule.outbound]
+                val invalid = rule.outbound > 0 && (summary.action == "route" || summary.action == "bypass") &&
+                    (target == null || target.emptyGroup)
+                profileName.text = if (invalid) "#${rule.id}  ${ruleTitle(rule)}" else ruleTitle(rule)
+                routeOutbound.bindAction(rule, summary.action, surface, target)
                 showSummary(!summary.useDialog && rule.id in expandedIds)
                 enable.contentDescription = profileName.text
                 enable.setOnCheckedChangeListener(null)

@@ -683,10 +683,10 @@ class TabCapsuleEdgeOverlayView @JvmOverloads constructor(
             canvas.clipPath(outerSafePath)
 
             if (leftFraction > 0.01f) {
-                val alphaMax = (255f * leftFraction).roundToInt().coerceIn(0, 255)
+                val alphaMax = (Color.alpha(fillColor) * leftFraction).roundToInt().coerceIn(0, 255)
                 if (leftShader == null || leftShaderAlphaKey != alphaMax) {
-                    val alphaMidHigh = (225f * leftFraction).roundToInt().coerceIn(0, 255)
-                    val alphaMidLow = (110f * leftFraction).roundToInt().coerceIn(0, 255)
+                    val alphaMidHigh = (Color.alpha(fillColor) * leftFraction * 225f / 255f).roundToInt().coerceIn(0, 255)
+                    val alphaMidLow = (Color.alpha(fillColor) * leftFraction * 110f / 255f).roundToInt().coerceIn(0, 255)
                     leftShader = LinearGradient(
                         inset,
                         0f,
@@ -708,10 +708,10 @@ class TabCapsuleEdgeOverlayView @JvmOverloads constructor(
             }
 
             if (rightFraction > 0.01f) {
-                val alphaMax = (255f * rightFraction).roundToInt().coerceIn(0, 255)
+                val alphaMax = (Color.alpha(fillColor) * rightFraction).roundToInt().coerceIn(0, 255)
                 if (rightShader == null || rightShaderAlphaKey != alphaMax) {
-                    val alphaMidHigh = (225f * rightFraction).roundToInt().coerceIn(0, 255)
-                    val alphaMidLow = (110f * rightFraction).roundToInt().coerceIn(0, 255)
+                    val alphaMidHigh = (Color.alpha(fillColor) * rightFraction * 225f / 255f).roundToInt().coerceIn(0, 255)
+                    val alphaMidLow = (Color.alpha(fillColor) * rightFraction * 110f / 255f).roundToInt().coerceIn(0, 255)
                     rightShader = LinearGradient(
                         w - inset - fadeLen,
                         0f,

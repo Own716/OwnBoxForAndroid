@@ -24,6 +24,7 @@ import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.route.RouteTarget
 import io.nekohasekai.sagernet.utils.PackageCache
 
 internal fun readableOn(color: Int, surface: Int): Int {
@@ -42,7 +43,7 @@ internal fun View.tintedBackground(color: Int, radius: Int, opacity: Int = 28) {
     }
 }
 
-internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int, outboundName: String?) {
+internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int, target: RouteTarget?) {
     val (label, tint) = when {
         action == "reject" || (action == "route" && rule.outbound == -2L) ->
             context.getString(R.string.route_block) to R.color.color_route_block
@@ -52,8 +53,9 @@ internal fun TextView.bindAction(rule: RuleEntity, action: String, surface: Int,
         }
         rule.outbound == -1L -> context.getString(R.string.direct) to R.color.color_route_direct
         rule.outbound == 0L -> context.getString(R.string.route_proxy) to R.color.color_route_proxy
-        outboundName == null -> context.getString(R.string.rl_missing) to android.R.color.holo_orange_dark
-        else -> outboundName to R.color.color_route_config
+        target == null -> context.getString(R.string.rl_missing) to android.R.color.holo_orange_dark
+        target.emptyGroup -> context.getString(R.string.route_target_group, target.name) to android.R.color.holo_orange_dark
+        else -> target.name to R.color.color_route_config
     }
     text = label
     val base = ContextCompat.getColor(context, tint)

@@ -30,4 +30,8 @@
     <string name="rl_port">端口</string>
     <string name="rl_source_port">源端口</string>
     <string name="rl_raw">自定义 JSON</string>
+    <string name="route_target_missing">规则 #%1$d「%2$s」引用的节点 #%3$d 已不存在。请重新选择出口并保存。</string>
+    <string name="route_target_empty">规则 #%1$d「%2$s」的策略组「%3$s」没有匹配的节点。请检查组成员和筛选条件，或重新选择出口。</string>
+    <string name="route_target_group">策略组为空 · %1$s</string>
+    <string name="route_target_edit">修复规则</string>
 </resources>

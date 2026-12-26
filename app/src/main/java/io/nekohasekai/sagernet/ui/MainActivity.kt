@@ -96,6 +96,7 @@ import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.ui.MessageStore
+import io.nekohasekai.sagernet.route.RouteTargetException
 import io.nekohasekai.sagernet.ktx.Logs
 import moe.matsuri.nb4a.utils.Util
 
@@ -1635,7 +1636,23 @@ class MainActivity : ThemedActivity(),
             showWhenConnected = state == BaseService.State.Connected,
             animate = animateControls,
         )
-        if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
+        if (msg != null) {
+            val target = RouteTargetException.decode(msg)
+            if (target == null) {
+                snackbar(getString(R.string.vpn_error, msg)).show()
+            } else {
+                snackbar(target.second).apply {
+                    duration = Snackbar.LENGTH_INDEFINITE
+                    val label = view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)
+                    setActionTextColor(label.currentTextColor)
+                    setAction(R.string.route_target_edit) {
+                        startActivity(Intent(this@MainActivity, RouteSettingsActivity::class.java).apply {
+                            putExtra(RouteSettingsActivity.EXTRA_ROUTE_ID, target.first)
+                        })
+                    }
+                }.show()
+            }
+        }
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {

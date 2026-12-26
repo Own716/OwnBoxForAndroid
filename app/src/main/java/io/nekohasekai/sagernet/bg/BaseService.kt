@@ -27,6 +27,7 @@ import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
+import io.nekohasekai.sagernet.route.RouteTargetException
 import io.nekohasekai.sagernet.utils.NodeTopology
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1440,6 +1441,12 @@ class BaseService {
                 } catch (exc: Throwable) {
                     if (data.proxy !== proxy) {
                         runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
+                    if (exc is RouteTargetException) {
+                        // A rule name must never trigger the cache or network recovery heuristics.
+                        if (data.connectingJob === coroutineContext[Job]) data.connectingJob = null
+                        stopRunner(false, exc.serviceMessage)
                         return@runOnMainDispatcher
                     }
                     val msg = exc.readableMessage

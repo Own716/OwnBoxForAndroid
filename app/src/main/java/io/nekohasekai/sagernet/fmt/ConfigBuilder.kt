@@ -60,6 +60,8 @@ import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import io.nekohasekai.sagernet.route.RouteTargetException
+import io.nekohasekai.sagernet.route.referencesProfile
 import io.nekohasekai.sagernet.route.RuleSets
 import java.util.UUID
 
@@ -1464,15 +1466,16 @@ fun buildConfig(
     val groupTag = group?.name?.trim()?.takeIf { it.isNotBlank() } ?: TAG_PROXY
     readableNames.add(groupTag)
 
-    val isSmartRouting = !forTest && DataStore.smartMode && !DataStore.globalMode
+    val globalMode = !forTest && DataStore.globalMode
+    val isSmartRouting = !forTest && DataStore.smartMode && !globalMode
     val extraRules = when {
-        forTest -> listOf()
+        forTest || globalMode -> listOf()
         isSmartRouting -> io.nekohasekai.sagernet.route.SmartRouteRules.buildSmartRules(DataStore.smartRouteCountry)
         else -> SagerDatabase.rulesDao.enabledRules()
     }
     val extraProxies =
         if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
-            rule.outbound.takeIf { it > 0 && it != proxy.id }
+            rule.outbound.takeIf { it != proxy.id && rule.referencesProfile() }
         }.toHashSet().toList()).associateBy { it.id }
     val buildSelector = !forTest && group?.isSelector == true && !forExport
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
@@ -1877,7 +1880,7 @@ fun buildConfig(
         }
 
         // build outbounds
-        val emptySelectorBalancerIds = hashSetOf<Long>()
+        val emptyBalancers = hashMapOf<Long, String>()
         if (buildSelector) {
             val list = if (group != null && group.id != 0L) {
                 SagerDatabase.proxyDao.getByGroup(group.id)
@@ -1891,8 +1894,8 @@ fun buildConfig(
             list.forEach {
                 val builtTag = try {
                     buildChain(it.id, it, isMainChain = (it.id == proxy.id))
-                } catch (_: EmptyUnselectedBalancerException) {
-                    emptySelectorBalancerIds.add(it.id)
+                } catch (empty: EmptyUnselectedBalancerException) {
+                    emptyBalancers[it.id] = empty.balancerName
                     return@forEach
                 }
                 tagMap[it.id] = builtTag
@@ -1911,12 +1914,11 @@ fun buildConfig(
             tagMap[proxy.id] = mainTag
         }
         // build outbounds from route item
-        val emptyRouteBalancerIds = hashSetOf<Long>()
         extraProxies.forEach { (key, p) ->
             try {
                 tagMap[key] = buildChain(key, p, isMainChain = false)
-            } catch (_: EmptyUnselectedBalancerException) {
-                emptyRouteBalancerIds.add(key)
+            } catch (empty: EmptyUnselectedBalancerException) {
+                emptyBalancers[key] = empty.balancerName
             }
         }
 
@@ -1960,7 +1962,7 @@ fun buildConfig(
         val userRulesStartIndex = route.rules.size
 
         // 在应用用户规则之前检查全局模式
-        if (!forTest && DataStore.globalMode) {
+        if (globalMode) {
             // 全局模式下的规则处理
             route.rules.add(Rule_DefaultOptions().apply {
                 inbound = tunInboundTags
@@ -2048,8 +2050,7 @@ fun buildConfig(
                         rule.protocol.isBlank()
                 val routingAction = RouteRuleEditor.action(rule.config, rule.outbound)
                 val rawOutId = rule.outbound
-                val isEmptyBalancerOutbound = rawOutId > 0L &&
-                    (rawOutId in emptyRouteBalancerIds || rawOutId in emptySelectorBalancerIds)
+                val isEmptyBalancerOutbound = rawOutId in emptyBalancers
                 val targetOutbound = when (rawOutId) {
                     0L -> mainProxyTag
                     -1L -> TAG_BYPASS
@@ -2061,7 +2062,7 @@ fun buildConfig(
                     }
                 }
                 if (RouteRuleEditor.needsOutbound(rule.config, rule.outbound) && targetOutbound.isBlank()) {
-                    error("route.rules: missing or empty outbound for rule "+rule.id)
+                    throw RouteTargetException(rule, emptyBalancers[rawOutId])
                 }
                 val extendedMatch = RouteRuleEditor.json(rule.config)
                 val scopedMatch = RouteRuleEditor.DNS_SCOPED_MATCH_EXCLUDED
@@ -2559,7 +2560,7 @@ fun buildConfig(
             )
             // 自定义模式下由用户规则和 DNS 设置决定 Google 域名的解析路径。
             val protectedDnsRules = buildList {
-                if (isSmartRouting || DataStore.globalMode) {
+                if (isSmartRouting || globalMode) {
                     add(DNSRule_DefaultOptions().apply {
                         domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
                         server = "dns-remote"
@@ -2909,7 +2910,7 @@ fun buildConfig(
         }
         Logs.i(
             "RouteFinalTrace profileId=${proxy.id} forTest=$forTest " +
-                "globalMode=${!forTest && DataStore.globalMode} selector=$buildSelector " +
+                "globalMode=$globalMode selector=$buildSelector " +
                 "finalState=$routeFinalState ruleCount=${route.rules.size}"
         )
 

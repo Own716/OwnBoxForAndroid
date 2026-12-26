@@ -1930,6 +1930,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         val padH = dp2px(8)
         val padV = dp2px(5)
+        val glass = wallpaperStyle != null
+        val trackFill = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor
+        val trackStroke = if (glass) Color.argb(if (isBlack || isNight) 52 else 100, 255, 255, 255) else containerStrokeColor
+        val trackWidth = (if (glass) 0.5f else 0.9f) * density
         groupTabContainer?.let { container ->
             if (container.paddingLeft != padH || container.paddingTop != padV ||
                 container.paddingRight != padH || container.paddingBottom != padV
@@ -1943,9 +1947,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             val drawable = tabCapsuleDrawable?.apply {
                 updateStyle(
-                    fillColor = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor,
-                    strokeColor = containerStrokeColor,
-                    strokeWidthPx = 0.9f * density,
+                    fillColor = trackFill,
+                    strokeColor = trackStroke,
+                    strokeWidthPx = trackWidth,
                     cornerRadiusPx = containerRadius,
                     insetLeft = padH,
                     insetTop = padV,
@@ -1955,9 +1959,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     shadowBaseColor = shadowBaseColor,
                 )
             } ?: SingleFloatingCapsuleDrawable(
-                fillColor = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor,
-                strokeColor = containerStrokeColor,
-                strokeWidthPx = 0.9f * density,
+                fillColor = trackFill,
+                strokeColor = trackStroke,
+                strokeWidthPx = trackWidth,
                 cornerRadiusPx = containerRadius,
                 insetLeft = padH,
                 insetTop = padV,
@@ -1984,11 +1988,13 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         tabLayout.clipToPadding = true
         tabLayout.isHorizontalFadingEdgeEnabled = false
+        // The opaque inset ring is only needed on solid tabs. Over wallpaper it reads
+        // as a second, much thicker border. Keep just the translucent end fades.
         groupTabEdgeOverlay?.updateStyle(
-            fillColor = containerBgColor,
-            strokeColor = containerStrokeColor,
-            strokeWidthPx = 0.9f * density,
-            innerGapPx = innerGap,
+            fillColor = trackFill,
+            strokeColor = if (glass) Color.TRANSPARENT else containerStrokeColor,
+            strokeWidthPx = if (glass) 0f else trackWidth,
+            innerGapPx = if (glass) 0 else innerGap,
             fadingEdgePx = metrics.fadingEdgePx,
         )
         updateTabEdgeOverlayScrollState()
@@ -5418,11 +5424,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             val home = parentFragment as? ConfigurationFragment
             val render = home?.wallpaper?.takeIf { it.frost != null }
             if (frost?.render === render) return
-            frost?.let { configurationListView.removeItemDecoration(it) }
+            frost?.detach()
             frost = null
             val root = home?.view ?: return
             if (render != null) {
-                frost = WallpaperFrost(root, render).also { configurationListView.addItemDecoration(it) }
+                frost = WallpaperFrost(root, configurationListView, render).also { it.attach() }
             }
         }
 
@@ -6217,7 +6223,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 GroupManager.removeListener(it)
             }
             if (::configurationListView.isInitialized) {
-                frost?.let { configurationListView.removeItemDecoration(it) }
+                frost?.detach()
                 frost = null
                 configurationListView.clearOnScrollListeners()
                 configurationListView.adapter = null
