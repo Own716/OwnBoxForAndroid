@@ -20,6 +20,11 @@
             app:key="appIconSettings"
             app:persistent="false"
             app:title="@string/app_icon_mode" />
+        <Preference
+            app:icon="@drawable/ic_image_photo"
+            app:key="homeWallpaper"
+            app:persistent="false"
+            app:title="@string/wallpaper_title" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue=""
             app:entries="@array/language_entries"

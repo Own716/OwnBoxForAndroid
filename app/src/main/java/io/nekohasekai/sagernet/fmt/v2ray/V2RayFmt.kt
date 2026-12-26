@@ -935,11 +935,11 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
     return null
 }
 
-fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
+fun buildSingBoxOutboundTLS(bean: StandardV2RayBean, applyGlobalTls: Boolean = true): OutboundTLSOptions? {
     if (bean !is TrojanBean && bean.security != "tls" && bean.security != "reality" && bean.realityPubKey.isBlank()) return null
     return OutboundTLSOptions().apply {
         enabled = true
-        insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        insecure = bean.allowInsecure || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
         val trimmedSni = bean.sni?.trim()
         server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()
         if (bean.alpn.isNotBlank()) {
@@ -990,7 +990,7 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
     }
 }
 
-fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
+fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean, applyGlobalTls: Boolean = true): Outbound {
     when (bean) {
         is HttpBean -> {
             return Outbound_HTTPOptions().apply {
@@ -999,7 +999,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 server_port = bean.serverPort
                 username = bean.username
                 password = bean.password
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
             }
         }
 
@@ -1022,7 +1022,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 if (bean.realityPubKey.isNotBlank() && bean.realitySupportX25519MLKEM768 != null) {
                     reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
             return Outbound_VMessOptions().apply {
@@ -1037,7 +1037,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     1 -> packet_encoding = "packetaddr"
                     2 -> packet_encoding = "xudp"
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
         }
@@ -1048,12 +1048,12 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 server = bean.serverAddress
                 server_port = bean.serverPort
                 password = bean.password
-                tls = (buildSingBoxOutboundTLS(bean) ?: OutboundTLSOptions()).apply {
+                tls = (buildSingBoxOutboundTLS(bean, applyGlobalTls) ?: OutboundTLSOptions()).apply {
                     enabled = true
                     if (server_name.isNullOrBlank()) {
                         server_name = bean.sni.takeIf { it.isNotBlank() } ?: bean.serverAddress
                     }
-                    insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                    insecure = bean.allowInsecure || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
                 }
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }

@@ -41,6 +41,7 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:id="@+id/wallpaper_subscription_icon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:contentDescription="@null"

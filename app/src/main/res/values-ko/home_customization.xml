@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">노드 JSON 보기</string>
+    <string name="node_json_hint">노드 JSON · 복사 시 비밀번호 등 민감한 정보가 포함됩니다</string>
+    <string name="node_json_show">표시</string>
+    <string name="node_json_hide">숨기기</string>
+    <string name="node_json_copy">JSON 복사</string>
+    <string name="node_json_error">이 노드만 JSON으로 내보낼 수 없습니다</string>
+    <string name="wallpaper_title">홈 배경화면</string>
+    <string name="wallpaper_on">켜짐 · 구성 홈에만 표시</string>
+    <string name="wallpaper_off">꺼짐 · 기기의 사진을 선택할 수 있습니다</string>
+    <string name="wallpaper_enable">배경화면 사용</string>
+    <string name="wallpaper_scope">구성 홈 화면에만 표시</string>
+    <string name="wallpaper_choose">이미지 선택</string>
+    <string name="wallpaper_replace">이미지 변경</string>
+    <string name="wallpaper_position">가운데 맞춤</string>
+    <string name="wallpaper_crop">배경화면 자르기</string>
+    <string name="wallpaper_recrop">다시 자르기</string>
+    <string name="wallpaper_zoom">확대</string>
+    <string name="wallpaper_frame">홈 화면 · %1$d × %2$d</string>
+    <string name="wallpaper_drag">사진을 드래그하거나 두 손가락으로 확대하세요. 프레임 안쪽만 표시됩니다.</string>
+    <string name="wallpaper_cropped">미리보기를 눌러 다시 자르고 저장하면 홈에 적용됩니다.</string>
+    <string name="wallpaper_local">기기에서 사진을 선택하세요. 사진은 이 기기에만 저장됩니다.</string>
+    <string name="wallpaper_effects">화면 효과</string>
+    <string name="wallpaper_fade">배경 흐리기</string>
+    <string name="wallpaper_blur">블러</string>
+    <string name="wallpaper_opacity">카드 불투명도</string>
+    <string name="wallpaper_reset">효과 초기화</string>
+    <string name="wallpaper_remove">배경화면 삭제</string>
+    <string name="wallpaper_remove_hint">OwnBox 배경화면을 삭제하고 효과를 초기화할까요? 원본 사진은 유지됩니다.</string>
+    <string name="wallpaper_error">이미지를 열 수 없습니다. 64 MB 이하의 다른 이미지를 선택하세요</string>
+    <string name="wallpaper_save_error">배경화면을 저장할 수 없습니다</string>
+    <string name="wallpaper_preview">홈 미리보기</string>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">Показать JSON узла</string>
+    <string name="node_json_hint">JSON узла · При копировании будут включены пароли и ключи</string>
+    <string name="node_json_show">Показать</string>
+    <string name="node_json_hide">Скрыть</string>
+    <string name="node_json_copy">Копировать JSON</string>
+    <string name="node_json_error">Не удалось экспортировать узел отдельно в JSON</string>
+    <string name="wallpaper_title">Обои главного экрана</string>
+    <string name="wallpaper_on">Включено · Только на экране профилей</string>
+    <string name="wallpaper_off">Выключено · Можно выбрать фото с устройства</string>
+    <string name="wallpaper_enable">Включить обои</string>
+    <string name="wallpaper_scope">Только на главном экране профилей</string>
+    <string name="wallpaper_choose">Выбрать фото</string>
+    <string name="wallpaper_replace">Сменить фото</string>
+    <string name="wallpaper_position">По центру</string>
+    <string name="wallpaper_crop">Обрезка обоев</string>
+    <string name="wallpaper_recrop">Обрезать</string>
+    <string name="wallpaper_zoom">Масштаб</string>
+    <string name="wallpaper_frame">Экран · %1$d × %2$d</string>
+    <string name="wallpaper_drag">Двигайте фото и меняйте масштаб двумя пальцами. Видна только область в рамке.</string>
+    <string name="wallpaper_cropped">Нажмите на фото для обрезки. Сохраните для применения на главном экране.</string>
+    <string name="wallpaper_local">Выберите фото. Копия сохраняется только на этом устройстве.</string>
+    <string name="wallpaper_effects">Эффекты</string>
+    <string name="wallpaper_fade">Затенение фона</string>
+    <string name="wallpaper_blur">Размытие</string>
+    <string name="wallpaper_opacity">Непрозрачность карточек</string>
+    <string name="wallpaper_reset">Сбросить эффекты</string>
+    <string name="wallpaper_remove">Удалить обои</string>
+    <string name="wallpaper_remove_hint">Удалить обои OwnBox и сбросить эффекты? Исходное фото останется на устройстве.</string>
+    <string name="wallpaper_error">Не удалось открыть файл. Выберите другое фото до 64 МБ</string>
+    <string name="wallpaper_save_error">Не удалось сохранить обои</string>
+    <string name="wallpaper_preview">Предпросмотр</string>
+</resources>

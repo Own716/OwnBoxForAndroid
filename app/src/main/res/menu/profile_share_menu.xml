@@ -47,6 +47,9 @@
             android:title="@string/menu_configuration">
             <menu>
                 <item
+                    android:id="@+id/action_node_json"
+                    android:title="@string/node_json" />
+                <item
                     android:id="@+id/action_config_export_clipboard"
                     android:title="@string/action_export_clipboard" />
                 <item

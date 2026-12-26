@@ -365,7 +365,7 @@ fun HysteriaBean.canUseSingBox(): Boolean {
     return true
 }
 
-fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBoxOption {
+fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean, applyGlobalTls: Boolean = true): SingBoxOptions.SingBoxOption {
     return when (bean.protocolVersion) {
         1 -> SingBoxOptions.Outbound_HysteriaOptions().apply {
             type = "hysteria"
@@ -401,7 +401,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 } else {
                     alpn = listOf("h3")
                 }
-                val effectiveInsecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                val effectiveInsecure = bean.allowInsecure == true || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
                 if (!bean.caText.isNullOrBlank()) {
                     certificate = bean.caText
                 } else if (!effectiveInsecure) {
@@ -470,7 +470,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 } else {
                     alpn = listOf("h3")
                 }
-                val effectiveInsecure = bean.allowInsecure == true || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                val effectiveInsecure = bean.allowInsecure == true || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
                 if (!bean.caText.isNullOrBlank()) {
                     certificate = bean.caText
                 } else if (!effectiveInsecure) {

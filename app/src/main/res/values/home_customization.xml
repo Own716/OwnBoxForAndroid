@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">View node JSON</string>
+    <string name="node_json_hint">Node JSON · Copy includes passwords and keys.</string>
+    <string name="node_json_show">Reveal</string>
+    <string name="node_json_hide">Hide</string>
+    <string name="node_json_copy">Copy JSON</string>
+    <string name="node_json_error">Could not export this node as JSON</string>
+    <string name="wallpaper_title">Home wallpaper</string>
+    <string name="wallpaper_on">On · Configuration screen only</string>
+    <string name="wallpaper_off">Off · Choose a picture on this device</string>
+    <string name="wallpaper_enable">Use wallpaper</string>
+    <string name="wallpaper_scope">Only on the configuration home screen</string>
+    <string name="wallpaper_choose">Choose image</string>
+    <string name="wallpaper_replace">Change image</string>
+    <string name="wallpaper_position">Recenter</string>
+    <string name="wallpaper_crop">Crop wallpaper</string>
+    <string name="wallpaper_recrop">Re-crop</string>
+    <string name="wallpaper_zoom">Zoom</string>
+    <string name="wallpaper_frame">Home · %1$d × %2$d</string>
+    <string name="wallpaper_drag">Move the photo or pinch to zoom. Only the area inside the frame will appear.</string>
+    <string name="wallpaper_cropped">Tap the preview to adjust the crop. Save to apply it to the home screen.</string>
+    <string name="wallpaper_local">Choose a local image. A private copy stays on this device.</string>
+    <string name="wallpaper_effects">Appearance</string>
+    <string name="wallpaper_fade">Background fade</string>
+    <string name="wallpaper_blur">Blur</string>
+    <string name="wallpaper_opacity">Card opacity</string>
+    <string name="wallpaper_reset">Reset effects</string>
+    <string name="wallpaper_remove">Remove wallpaper</string>
+    <string name="wallpaper_remove_hint">Remove the wallpaper from OwnBox and reset its effects? The original photo will be kept.</string>
+    <string name="wallpaper_error">Cannot open this image. Try another image under 64 MB.</string>
+    <string name="wallpaper_save_error">Unable to save the wallpaper</string>
+    <string name="wallpaper_preview">Home preview</string>
+</resources>

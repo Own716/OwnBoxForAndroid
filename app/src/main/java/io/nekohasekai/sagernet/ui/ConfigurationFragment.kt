@@ -103,6 +103,8 @@ import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeLi
 import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.canShowNodeJson
+import io.nekohasekai.sagernet.fmt.nodeJson
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
@@ -785,6 +787,41 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var isPageChangeCallbackRegistered = false
     private var pendingSelectedGroupSaveId: Long? = null
     private var homeRenderSnapshot: GroupFragment.ProfileRenderSnapshot? = null
+    private var wallpaper: HomeWallpaper.Render? = null
+    private val wallpaperStyle get() = wallpaper?.style
+    private var wallpaperLoad: Job? = null
+
+    private fun refreshWallpaper() {
+        if (select || multiSelect || activity !is MainActivity) return
+        if (HomeWallpaper.disabled && wallpaper == null) return
+        val root = view ?: return
+        val context = root.context
+        val base = context.getColorAttr(android.R.attr.colorBackground)
+        if (wallpaper?.version == HomeWallpaper.version && wallpaper?.base == base) return
+        wallpaperLoad?.cancel()
+        wallpaperLoad = viewLifecycleOwner.lifecycleScope.launch {
+            val rendered = HomeWallpaper.cached?.takeIf { it.base == base }
+                ?: withContext(Dispatchers.IO) { HomeWallpaper.load(context, base) }
+            if (rendered === wallpaper) return@launch
+            wallpaper = rendered
+            if (rendered != null) {
+                root.background = WallpaperDrawable(rendered.bitmap, base, rendered.style, baked = true)
+                root.findViewById<View>(R.id.appbar).setBackgroundColor(Color.TRANSPARENT)
+                root.findViewById<View>(R.id.toolbar_container).setBackgroundColor(Color.TRANSPARENT)
+            } else {
+                root.setBackgroundColor(base)
+                root.findViewById<View>(R.id.appbar).setBackgroundColor(base)
+                root.findViewById<View>(R.id.toolbar_container).setBackgroundColor(base)
+            }
+            homeRenderSnapshot = null
+            tabCapsuleStyleKey = null
+            styleCapsuleTabLayout()
+            applyTopBarIconTint(resolveTopBarIconTint(context))
+            if (::adapter.isInitialized) adapter.groupFragments.values.forEach { page ->
+                if (page.view != null) page.refreshCardStyle()
+            }
+        }
+    }
     private var measuredTabWidth = -1
     private var measuredTabCount = 0
 
@@ -1806,6 +1843,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         val isBlack = Theme.isBlackTheme(ctx)
         val isNight = Theme.usingNightMode(ctx)
         return when {
+            wallpaper != null && (isBlack || isNight) -> Color.WHITE
+            wallpaper != null -> 0xFF253145.toInt()
             isBlack -> Color.WHITE
             isNight -> Color.parseColor("#94A3B8")
             else -> Color.parseColor("#475569")
@@ -1904,7 +1943,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             val drawable = tabCapsuleDrawable?.apply {
                 updateStyle(
-                    fillColor = containerBgColor,
+                    fillColor = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor,
                     strokeColor = containerStrokeColor,
                     strokeWidthPx = 0.9f * density,
                     cornerRadiusPx = containerRadius,
@@ -1916,7 +1955,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     shadowBaseColor = shadowBaseColor,
                 )
             } ?: SingleFloatingCapsuleDrawable(
-                fillColor = containerBgColor,
+                fillColor = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor,
                 strokeColor = containerStrokeColor,
                 strokeWidthPx = 0.9f * density,
                 cornerRadiusPx = containerRadius,
@@ -2673,6 +2712,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         topBarCapsulesDrawable = null
         groupTabEdgeOverlay = null
         tabCapsuleDrawable = null
+        wallpaper = null
+        wallpaperLoad = null
         tabCapsuleStyleKey = null
         measuredTabWidth = -1
         homeRenderSnapshot = null
@@ -2699,6 +2740,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onResume() {
         super.onResume()
+        refreshWallpaper()
         if (speedTestHidden && speedTestJob != null) {
             speedTestHidden = false
             speedTestNotification?.updateNotification(0, 0, true)
@@ -5370,8 +5412,24 @@ class ConfigurationFragment @JvmOverloads constructor(
             itemTouchHelper.attachToRecyclerView(configurationListView)
         }
         lateinit var configurationListView: SmoothFastScrollRecyclerView
+        private var frost: WallpaperFrost? = null
+
+        private fun syncFrost() {
+            val home = parentFragment as? ConfigurationFragment
+            val render = home?.wallpaper?.takeIf { it.frost != null }
+            if (frost?.render === render) return
+            frost?.let { configurationListView.removeItemDecoration(it) }
+            frost = null
+            val root = home?.view ?: return
+            if (render != null) {
+                frost = WallpaperFrost(root, render).also { configurationListView.addItemDecoration(it) }
+            }
+        }
 
         internal data class ProfileRenderSnapshot(
+            val glass: Boolean,
+            val glassAccent: Int,
+            val glassDark: Boolean,
             val compactProfileRows: Boolean,
             val profileViewMode: Int,
             val groupLayoutMode: Int,
@@ -5428,7 +5486,23 @@ class ConfigurationFragment @JvmOverloads constructor(
         private fun globalRenderSnapshot(safeCtx: Context): ProfileRenderSnapshot {
             val density = safeCtx.resources.displayMetrics.density
             fun d(dp: Int) = (dp * density).toInt()
+            val wallpaper = (parentFragment as? ConfigurationFragment)?.wallpaperStyle
+            val primary = safeCtx.getColorAttr(R.attr.colorPrimary)
+            val surface = safeCtx.getColorAttr(R.attr.colorSurface)
+            val dark = wallpaper != null && ColorUtils.calculateLuminance(surface) < .45
+            val contrastSurface = if (dark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+            fun readable(color: Int) = if (wallpaper == null) color
+                else Theme.resolveReadableThemeColor(safeCtx, color, contrastSurface)
+            val neutral = wallpaper != null && (Theme.isBlackTheme(safeCtx) ||
+                Theme.isLightGrayTheme(safeCtx) || Theme.isWhiteTheme(safeCtx))
             return ProfileRenderSnapshot(
+                glass = wallpaper != null,
+                glassDark = dark,
+                glassAccent = when {
+                    wallpaper == null -> primary
+                    neutral -> if (dark) 0xFFA5CFFF.toInt() else 0xFF475E94.toInt()
+                    else -> Theme.resolveReadableThemeColor(safeCtx, Theme.getPrimaryColor(safeCtx), contrastSurface, 3.0)
+                },
                 compactProfileRows = DataStore.compactProfileRows,
                 profileViewMode = DataStore.profileViewMode,
                 groupLayoutMode = DataStore.groupLayoutMode,
@@ -5436,12 +5510,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileCardFactor = UiScaleManager.profileCardFactor(),
                 showBalancerSummary = DataStore.showBalancerSummary,
                 showChainSummary = DataStore.showChainSummary,
-                surfaceColor = safeCtx.getColorAttr(R.attr.colorSurface),
-                primaryColor = safeCtx.getColorAttr(R.attr.colorPrimary),
-                secondaryTextColor = safeCtx.getColorAttr(android.R.attr.textColorSecondary),
-                greenColor = safeCtx.getColour(R.color.material_green_500),
-                redColor = safeCtx.getColour(R.color.material_red_500),
-                amberColor = Color.parseColor("#FFA000"),
+                surfaceColor = wallpaper?.cardColor(surface) ?: surface,
+                primaryColor = primary,
+                secondaryTextColor = readable(safeCtx.getColorAttr(android.R.attr.textColorSecondary)),
+                greenColor = readable(safeCtx.getColour(R.color.material_green_500)),
+                redColor = readable(safeCtx.getColour(R.color.material_red_500)),
+                amberColor = readable(Color.parseColor("#FFA000")),
                 softStrokeColor = when {
                     Theme.isBlackTheme(safeCtx) || Theme.usingNightMode(safeCtx) -> Color.parseColor("#18FFFFFF")
                     Theme.isWhiteTheme(safeCtx) -> Color.parseColor("#14000000")
@@ -5449,7 +5523,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 },
                 selectedStrokeWidthPx = safeCtx.resources.getDimensionPixelSize(R.dimen.card_stroke_width_selected),
                 unselectedStrokeWidthPx = (0.7f * density).toInt().coerceAtLeast(1),
-                classicElevationPx = safeCtx.resources.getDimension(R.dimen.profile_card_elevation_classic),
+                classicElevationPx = if (wallpaper != null) 0f
+                    else safeCtx.resources.getDimension(R.dimen.profile_card_elevation_classic),
                 density = density,
                 dp1 = d(1),
                 dp2 = d(2),
@@ -5466,15 +5541,24 @@ class ConfigurationFragment @JvmOverloads constructor(
         private fun getCachedProtocolColor(ctx: Context, type: Int): Int {
             val idx = protocolColorCache.indexOfKey(type)
             if (idx >= 0) return protocolColorCache.valueAt(idx)
-            val resolved = ctx.getProtocolColor(type)
+            val snap = renderSnapshot
+            val raw = ctx.getProtocolColor(type)
+            val resolved = if (snap?.glass == true) {
+                val background = if (snap.glassDark) 0xFF474B54.toInt() else 0xFFC9CDD5.toInt()
+                Theme.resolveReadableThemeColor(ctx, raw, background, minimumContrast = 5.0)
+            } else raw
             protocolColorCache.put(type, resolved)
             return resolved
         }
 
         fun refreshCardStyle() {
+            if (::configurationListView.isInitialized) syncFrost()
             val previous = renderSnapshot
             val current = refreshRenderSnapshot() ?: return
             if (previous == current) return
+            view?.findViewById<MaterialCardView>(R.id.card_subscription_info)?.let {
+                applySubscriptionSurface(it, current)
+            }
             val layoutChanged = previous?.groupLayoutMode != current.groupLayoutMode
             val rowsChanged = previous?.compactProfileRows != current.compactProfileRows
             val anchor = if (layoutChanged || rowsChanged) visibleAnchor() else null
@@ -5637,7 +5721,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             parent?.registerGroupPage(proxyGroup.id, this)
 
             configurationListView = view.findViewById(R.id.configuration_list)
-            refreshRenderSnapshot(view.context)
+            syncFrost()
+            refreshRenderSnapshot(view.context)?.let {
+                val card = view.findViewById<MaterialCardView>(R.id.card_subscription_info)
+                if (card != null && it.glass) applySubscriptionSurface(card, it)
+            }
             configurationListView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             configurationListView.setHasFixedSize(true)
             setupLayoutManager()
@@ -5864,11 +5952,22 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
+        private fun applySubscriptionSurface(card: MaterialCardView, snap: ProfileRenderSnapshot?) {
+            if (snap == null) return
+            card.applyWallpaperGlass(snap.surfaceColor, snap.glass)
+            val cloud = card.findViewById<ImageView>(R.id.wallpaper_subscription_icon)
+            if (snap.glass) cloud?.setColorFilter(snap.glassAccent) else cloud?.clearColorFilter()
+            card.findViewById<TextView>(R.id.tv_node_count)?.setTextColor(snap.secondaryTextColor)
+            card.findViewById<TextView>(R.id.tv_last_updated)?.setTextColor(snap.secondaryTextColor)
+            if (!snap.glass) {
+                val dark = Theme.isBlackTheme(card.context) || Theme.usingNightMode(card.context)
+                card.strokeWidth = snap.unselectedStrokeWidthPx
+                card.strokeColor = if (dark) 0x1AFFFFFF else 0x12000000
+            }
+        }
+
         private fun bindNonSubscriptionCard(root: View, card: MaterialCardView, currentGroup: ProxyGroup) {
-            val density = root.resources.displayMetrics.density
-            val isDark = Theme.isBlackTheme(root.context) || Theme.usingNightMode(root.context)
-            card.strokeWidth = (0.7f * density).toInt().coerceAtLeast(1)
-            card.strokeColor = Color.parseColor(if (isDark) "#1AFFFFFF" else "#12000000")
+            applySubscriptionSurface(card, renderSnapshot)
 
             val tvTitle = root.findViewById<TextView>(R.id.tv_subscription_title)
             val tvExpire = root.findViewById<TextView>(R.id.tv_expire_date)
@@ -5903,10 +6002,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 bindNonSubscriptionCard(root, card, currentGroup)
                 return
             }
-            val density = root.resources.displayMetrics.density
-            val isDark = Theme.isBlackTheme(root.context) || Theme.usingNightMode(root.context)
-            card.strokeWidth = (0.7f * density).toInt().coerceAtLeast(1)
-            card.strokeColor = Color.parseColor(if (isDark) "#1AFFFFFF" else "#12000000")
+            applySubscriptionSurface(card, renderSnapshot)
 
             val tvTitle = root.findViewById<TextView>(R.id.tv_subscription_title)
             val tvExpire = root.findViewById<TextView>(R.id.tv_expire_date)
@@ -6121,6 +6217,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 GroupManager.removeListener(it)
             }
             if (::configurationListView.isInitialized) {
+                frost?.let { configurationListView.removeItemDecoration(it) }
+                frost = null
                 configurationListView.clearOnScrollListeners()
                 configurationListView.adapter = null
             }
@@ -7165,6 +7263,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val popup = PopupMenu(ctx, effectiveAnchor, gravity)
                 activeNodePopupMenu = popup
                 popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
+                if (!proxyEntity.canShowNodeJson()) {
+                    popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.removeItem(R.id.action_node_json)
+                }
                 MenuCompat.setGroupDividerEnabled(popup.menu, true)
                 for (i in 0 until popup.menu.size()) {
                     popup.menu.getItem(i).icon = null
@@ -7493,23 +7594,27 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val pf = parentFragment as? ConfigurationFragment
                 val showCheck = pf != null && (pf.multiSelect || pf.isBatchMode)
 
-                if (snapshotChanged) {
-                    card.setCardBackgroundColor(snap.surfaceColor)
-                }
-
                 if (snapshotChanged || lastAppliedSelected != selected || lastAppliedStyle != snap.profileCardStyle) {
-                    if (snap.profileCardStyle == 1) {
-                        selectedIndicator.isVisible = false
+                    val mark = ProfileCardMark.resolve(selected, snap.profileCardStyle)
+                    if (snapshotChanged) {
+                        trafficText.setTextColor(snap.secondaryTextColor)
+                        selectedIndicator.backgroundTintList =
+                            if (snap.glass) ColorStateList.valueOf(snap.glassAccent) else null
+                    }
+                    selectedIndicator.isVisible = mark == ProfileCardMark.SIDE_BAR
+                    if (snapshotChanged || snap.glass) {
+                        card.applyWallpaperGlass(snap.surfaceColor, snap.glass, mark.glassStroke(snap.glassAccent))
+                    }
+                    if (!snap.glass && snap.profileCardStyle == 1) {
                         card.cardElevation = 0f
-                        if (selected) {
+                        if (mark == ProfileCardMark.OUTLINE) {
                             card.strokeWidth = snap.selectedStrokeWidthPx
                             card.strokeColor = snap.primaryColor
                         } else {
                             card.strokeWidth = snap.unselectedStrokeWidthPx
                             card.strokeColor = snap.softStrokeColor
                         }
-                    } else {
-                        selectedIndicator.isVisible = selected
+                    } else if (!snap.glass) {
                         card.strokeWidth = 0
                         card.cardElevation = snap.classicElevationPx
                     }
@@ -7759,7 +7864,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                     typeChipBg.cornerRadius = chipRadius
                     lastTypeChipRadius = chipRadius
                 }
-                val chipColor = ColorUtils.setAlphaComponent(protocolColor, 31)
+                val chipColor = if (snap.glass) {
+                    val neutral = if (snap.glassDark) 0xFF0F1420.toInt() else Color.WHITE
+                    ColorUtils.setAlphaComponent(ColorUtils.blendARGB(neutral, protocolColor, .12f), 104)
+                } else ColorUtils.setAlphaComponent(protocolColor, 31)
                 if (lastTypeChipColor != chipColor) {
                     typeChipBg.setColor(chipColor)
                     lastTypeChipColor = chipColor
@@ -8072,6 +8180,19 @@ class ConfigurationFragment @JvmOverloads constructor(
                             entity.requireBean().toUniversalLink()
                         )
 
+                        R.id.action_node_json -> {
+                            val profile = entity
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                try {
+                                    val json = withContext(Dispatchers.Default) { profile.nodeJson() }
+                                    showNodeJson(requireContext(), profile.displayName().orEmpty(), json)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    safeSnackbar(R.string.node_json_error)
+                                }
+                            }
+                        }
                         R.id.action_config_export_clipboard, R.id.action_config_export_file -> {
                             val profile = entity
                             val toFile = item.itemId == R.id.action_config_export_file

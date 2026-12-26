@@ -230,6 +230,24 @@ const val LOCALHOST = "127.0.0.1"
 // reinterpreted as an endpoint.
 private val ENDPOINT_TYPES = setOf("wireguard", MASQUE_CLIENT)
 
+internal fun nodeOption(bean: AbstractBean, forTest: Boolean, applyGlobalTls: Boolean = true): SingBoxOption = when (bean) {
+    is ConfigBean -> bean.singleNodeOption(forTest)
+    is ShadowTLSBean -> buildSingBoxOutboundShadowTLSBean(bean, applyGlobalTls)
+    is StandardV2RayBean -> buildSingBoxOutboundStandardV2RayBean(bean, applyGlobalTls)
+    is HysteriaBean -> buildSingBoxOutboundHysteriaBean(bean, applyGlobalTls)
+    is MieruBean -> buildSingBoxOutboundMieruBean(bean)
+    is TuicBean -> buildSingBoxOutboundTuicBean(bean, applyGlobalTls)
+    is JuicityBean -> buildSingBoxOutboundJuicityBean(bean, applyGlobalTls)
+    is SOCKSBean -> buildSingBoxOutboundSocksBean(bean)
+    is ShadowsocksBean -> buildSingBoxOutboundShadowsocksBean(bean)
+    is ShadowsocksRBean -> buildSingBoxOutboundShadowsocksRBean(bean)
+    is WireGuardBean -> buildSingBoxEndpointWireGuardBean(bean)
+    is SSHBean -> buildSingBoxOutboundSSHBean(bean)
+    is AnyTLSBean -> buildSingBoxOutboundAnyTLSBean(bean, applyGlobalTls && DataStore.globalAllowInsecure)
+    is SnellBean -> buildSingBoxOutboundSnellBean(bean)
+    else -> throw IllegalStateException("can't reach")
+}
+
 private fun SingBoxOption.isGeneratedEndpoint(): Boolean {
     return this is Endpoint && type in ENDPOINT_TYPES
 }
@@ -902,37 +920,21 @@ internal class ChainGraphContext(
                     server_port = localAdapterPort
                 }
             } else {
-                currentOutbound = when (bean) {
-                    is ConfigBean -> bean.singleNodeOption(forTest)
-                    is ShadowTLSBean -> buildSingBoxOutboundShadowTLSBean(bean)
-                    is StandardV2RayBean -> buildSingBoxOutboundStandardV2RayBean(bean)
-                    is HysteriaBean -> buildSingBoxOutboundHysteriaBean(bean)
-                    is MieruBean -> buildSingBoxOutboundMieruBean(bean)
-                    is TuicBean -> buildSingBoxOutboundTuicBean(bean)
-                    is JuicityBean -> buildSingBoxOutboundJuicityBean(bean)
-                    is SOCKSBean -> buildSingBoxOutboundSocksBean(bean)
-                    is ShadowsocksBean -> buildSingBoxOutboundShadowsocksBean(bean)
-                    is ShadowsocksRBean -> buildSingBoxOutboundShadowsocksRBean(bean)
-                    is WireGuardBean -> {
-                        val endpointMtu = bean.mtu?.takeIf { it > 0 }
-                        val peerAddressFamily = when {
-                            bean.serverAddress?.contains(':') == true -> "ipv6"
-                            bean.serverAddress?.isNotBlank() == true -> "ipv4-or-domain"
-                            else -> "missing"
-                        }
-                        Logs.i(
-                            "WireGuardEndpointTrace profileId=${proxyEntity.id} forTest=$forTest " +
-                                "endpointMtu=${endpointMtu ?: "default(1408)"} " +
-                                "tunMtu=${if (SagerNet.isInitialized()) DataStore.mtu else 9000} peerAddressFamily=$peerAddressFamily " +
-                                "peerPort=${bean.serverPort}"
-                        )
-                        buildSingBoxEndpointWireGuardBean(bean)
+                if (bean is WireGuardBean) {
+                    val endpointMtu = bean.mtu?.takeIf { it > 0 }
+                    val peerAddressFamily = when {
+                        bean.serverAddress?.contains(':') == true -> "ipv6"
+                        bean.serverAddress?.isNotBlank() == true -> "ipv4-or-domain"
+                        else -> "missing"
                     }
-                    is SSHBean -> buildSingBoxOutboundSSHBean(bean)
-                    is AnyTLSBean -> buildSingBoxOutboundAnyTLSBean(bean)
-                    is SnellBean -> buildSingBoxOutboundSnellBean(bean)
-                    else -> throw IllegalStateException("can't reach")
+                    Logs.i(
+                        "WireGuardEndpointTrace profileId=${proxyEntity.id} forTest=$forTest " +
+                            "endpointMtu=${endpointMtu ?: "default(1408)"} " +
+                            "tunMtu=${if (SagerNet.isInitialized()) DataStore.mtu else 9000} peerAddressFamily=$peerAddressFamily " +
+                            "peerPort=${bean.serverPort}"
+                    )
                 }
+                currentOutbound = nodeOption(bean, forTest)
 
                 if (!muxApplied) {
                     val muxObj = proxyEntity.singMux()

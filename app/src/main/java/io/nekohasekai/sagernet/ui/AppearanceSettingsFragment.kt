@@ -65,6 +65,10 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             } catch (_: Throwable) {}
         }
 
+        findPreference<Preference>("homeWallpaper")?.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), WallpaperSettingsActivity::class.java))
+            true
+        }
         val appIconPref = findPreference<Preference>("appIconSettings")
         fun updateAppIconSummary() {
             val current = AppIconManager.current(requireContext())
@@ -294,6 +298,9 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
 
     override fun onResume() {
         super.onResume()
+        findPreference<Preference>("homeWallpaper")?.setSummary(
+            if (HomeWallpaper.read(requireContext()).enabled) R.string.wallpaper_on else R.string.wallpaper_off
+        )
         findPreference<Preference>(Key.MOTION_EFFECT_LEVEL)?.summary =
             MotionIntensityDialog.formatSummary(requireContext(), DataStore.motionEffectLevel)
         findPreference<Preference>("uiScaleSettings")?.summary = UiScaleManager.formatSummary(requireContext())

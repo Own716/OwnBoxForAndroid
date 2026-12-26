@@ -505,6 +505,12 @@
             android:theme="@style/Theme.SagerNet" />
 
         <activity
+            android:name="io.nekohasekai.sagernet.ui.WallpaperSettingsActivity"
+            android:label="@string/wallpaper_title"
+            android:exported="false"
+            android:theme="@style/Theme.SagerNet" />
+
+        <activity
             android:name="io.nekohasekai.sagernet.ui.UiScaleSettingsActivity"
             android:label="@string/ui_scale_settings_title"
             android:configChanges="uiMode"

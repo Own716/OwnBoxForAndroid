@@ -185,6 +185,7 @@ class SagerNet : Application(),
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && isMainProcess) {
             cleanWebview()
             ContributorRepository.trimAvatarCache()
+            io.nekohasekai.sagernet.ui.HomeWallpaper.trim()
             // The UI being hidden is not a memory pressure signal. Avoid
             // forcing two heaps to collect every time the user changes apps.
             if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
