@@ -71,7 +71,11 @@ class SpeedTestAndroidContractTest {
             "snapshot.latencyMs",
         ).forEach { assertTrue("missing snapshot rendering for $it", formatter.contains(it)) }
         assertTrue(source.contains("android.R.attr.textColorSecondary"))
-        assertTrue(source.contains("speedTestResultText(proxyEntity)"))
+        assertTrue(source.contains("liveText ?: speedTestResultText(proxyEntity, isCompact || isDoubleColumn)"))
+        assertTrue(source.contains("liveText ?: speedTestResultText(proxyEntity, true)"))
+        val trafficUpdate = source.substringAfter("fun bindTraffic(proxyEntity: ProxyEntity)").substringBefore("fun export(")
+        assertTrue(trafficUpdate.contains("trafficText.text = traffic"))
+        assertFalse(trafficUpdate.contains("profileStatus.text ="))
         assertTrue(source.contains("SpeedTestDirection.DOWNLOAD -> \"↓\""))
         assertTrue(source.contains("SpeedTestDirection.UPLOAD -> \"↑\""))
         assertFalse(speedTest.contains(".ping ="))
@@ -338,6 +342,19 @@ class SpeedTestAndroidContractTest {
         val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
         assertTrue(store.contains("before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())"))
         assertTrue(entity.contains("SELECT id FROM proxy_entities WHERE status IN (2, 3)"))
+    }
+
+    @Test
+    fun emptyTrafficKeepsTheTitleAndAddressInTheirOwnRows() {
+        val card = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+            .substringAfter("inner class ConfigurationHolder(")
+        val middle = card.substringAfter("(trafficText.parent as LinearLayout).apply {").substringBefore("}")
+        val rows = card.substringAfter("private fun configureDetailRows(").substringBefore("private fun applyCardScale(")
+        assertTrue(card.contains("profileName.minHeight = detailLineHeight"))
+        assertFalse(rows.contains("profileName.minHeight ="))
+        assertTrue(middle.contains("gravity = Gravity.TOP"))
+        assertTrue(card.contains("val hasDetails = !isCompact || hasAddress"))
+        assertTrue(rows.contains("if (stack) detailLineHeight * 2 else detailLineHeight"))
     }
 
     @Test

@@ -49,8 +49,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.size
+import androidx.core.view.updatePaddingRelative
 import androidx.core.view.GravityCompat
 import android.view.Gravity
+import androidx.core.widget.TextViewCompat
 import androidx.core.widget.addTextChangedListener
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.CountryFlagUtils
@@ -6525,9 +6527,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private fun hasMiddleRow(p: ProxyEntity): Boolean {
-                val showTraffic = ((renderSnapshot?.profileViewMode ?: DataStore.profileViewMode) == 0) && (p.rx + p.tx != 0L)
-                val address = resolveProfileMiddleText(p)
-                return !((!showTraffic || p.status <= 0) && address.isBlank())
+                val snap = renderSnapshot
+                if (snap?.compactProfileRows ?: DataStore.compactProfileRows) return false
+                val detailed = (snap?.profileViewMode ?: DataStore.profileViewMode) == 0
+                return detailed || resolveProfileMiddleText(p).isNotBlank()
             }
 
             fun neighbourHasMiddleRow(position: Int): Boolean {
@@ -7376,7 +7379,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             private val typeChipBg = GradientDrawable()
             private var lastTypeChipColor = Int.MIN_VALUE
             private var lastTypeChipRadius = -1f
-            private var lastMiddleVertical: Boolean? = null
+            private val detailLineHeight: Int
             private var lastBottomHPad = -1
             private var lastTypeHPad = -1
             private var lastTypeVPad = -1
@@ -7388,6 +7391,35 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             private fun currentRenderSnapshot(): ProfileRenderSnapshot {
                 return renderSnapshot ?: refreshRenderSnapshot(view.context)!!
+            }
+
+            private fun configureDetailRows(snap: ProfileRenderSnapshot, showTraffic: Boolean, hasAddress: Boolean) {
+                val grid = snap.groupLayoutMode == 1
+                // The middle section owns the empty traffic slot. Never give that space
+                // to the title or center an address across two lines when counters disappear.
+                val stack = grid && snap.profileViewMode == 0 && (hasAddress || alwaysShowAddress || isAllGroupsTab)
+                val shareLine = !grid && showTraffic && hasAddress
+                val middle = trafficText.parent as LinearLayout
+                middle.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                val middleHeight = if (stack) detailLineHeight * 2 else detailLineHeight
+                if (middle.minimumHeight != middleHeight) middle.minimumHeight = middleHeight
+
+                val addressParams = profileAddress.layoutParams as LinearLayout.LayoutParams
+                val addressWidth = if (stack) ViewGroup.LayoutParams.MATCH_PARENT else 0
+                if (addressParams.width != addressWidth) {
+                    addressParams.width = addressWidth
+                    addressParams.weight = if (stack) 0f else 1f
+                    profileAddress.layoutParams = addressParams
+                }
+                // Give the counters a stable width even when their text changes during a connection.
+                val params = trafficText.layoutParams as LinearLayout.LayoutParams
+                val width = if (shareLine) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+                if (params.width != width) {
+                    params.width = width
+                    params.weight = if (shareLine) 1.75f else 0f
+                    params.marginStart = if (shareLine) snap.dp8 else 0
+                    trafficText.layoutParams = params
+                }
             }
 
             private fun applyCardScale() {
@@ -7417,6 +7449,30 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             init {
                 applyCardScale()
+                // Include space for CJK and flags in the line itself instead of padding between rows.
+                detailLineHeight = maxOf(profileName.lineHeight, (profileName.textSize * 1.5f).toInt())
+                if (!currentRenderSnapshot().compactProfileRows) {
+                    profileName.maxLines = 1
+                    profileName.minHeight = detailLineHeight
+                    profileName.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                    profileName.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    profileAddress.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    profileAddress.minHeight = detailLineHeight
+                    (profileName.parent as View).updatePaddingRelative(bottom = 0)
+                    profileBottomRow?.let { it.minimumHeight = detailLineHeight + it.paddingBottom }
+                    (trafficText.parent as LinearLayout).apply {
+                        isBaselineAligned = false
+                        gravity = Gravity.TOP or Gravity.START
+                        updatePaddingRelative(bottom = 0)
+                    }
+                    trafficText.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    trafficText.maxLines = 1
+                    trafficText.minHeight = detailLineHeight
+                    val maximum = trafficText.textSize.toInt().coerceAtLeast(2)
+                    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        trafficText, dp2px(8).coerceIn(1, maximum - 1), maximum, 1, TypedValue.COMPLEX_UNIT_PX,
+                    )
+                }
                 io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
                     card.attachSmoothPress(isCompactButton = false)
                     editButton.attachSmoothPress(isCompactButton = true)
@@ -7666,7 +7722,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 lastAppliedShowCheck = showCheck
             }
 
-            private fun speedTestResultText(proxyEntity: ProxyEntity, isCompactRate: Boolean = false): String? {
+            private fun speedTestResultText(proxyEntity: ProxyEntity, isCompactRate: Boolean): String? {
                 if (proxyEntity.speedTestDownloadBitsPerSecond <= 0L && proxyEntity.speedTestUploadBitsPerSecond <= 0L) return null
                 val outcome = SpeedTestOutcome(
                     mode = proxyEntity.speedTestMode,
@@ -7691,7 +7747,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             private fun bindTestResult(
                 proxyEntity: ProxyEntity,
-                showTraffic: Boolean,
                 speedTestText: String?,
                 snap: ProfileRenderSnapshot = currentRenderSnapshot(),
             ) {
@@ -7788,11 +7843,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                             snap.redColor,
                         )
                     }
-
-                    else -> if (speedTestText == null && showTraffic) {
-                        appendPart(trafficText.text, secondary)
-                        trafficText.text = ""
-                    }
                 }
                 if (speedTestText != null) {
                     appendPart(speedTestText, secondary)
@@ -7811,8 +7861,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileName.text = bean.displayName()
 
                 val isCompactRow = snap.compactProfileRows
-                profileName.ellipsize = if (isCompactRow) android.text.TextUtils.TruncateAt.MIDDLE else android.text.TextUtils.TruncateAt.END
                 if (isCompactRow) {
+                    profileName.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
                     val groupLabel = if (isAllGroupsTab) {
                         pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }
                     } else {
@@ -7857,7 +7907,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     } else null
                     val speedTestText = liveText ?: speedTestResultText(proxyEntity, true)
 
-                    bindTestResult(proxyEntity, false, speedTestText, snap)
+                    bindTestResult(proxyEntity, speedTestText, snap)
 
                     val selected = pf.isSelectedProfile(proxyEntity.id)
                     val started = selected && DataStore.serviceState.started && pf.isCurrentProfile(proxyEntity.id)
@@ -7950,53 +8000,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileAddress.setTextColor(snap.secondaryTextColor)
                 profileAddress.isSelected = true
 
-                val middleRow = trafficText.parent as? LinearLayout
-                if (middleRow != null) {
-                    val wantVertical = isDoubleColumn && showTraffic && address.isNotBlank()
-                    if (lastMiddleVertical != wantVertical) {
-                        lastMiddleVertical = wantVertical
-                        if (wantVertical) {
-                            middleRow.orientation = LinearLayout.VERTICAL
-                            val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
-                            if (addrLp != null) {
-                                addrLp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                                addrLp.weight = 0f
-                                profileAddress.layoutParams = addrLp
-                            }
-                            val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
-                            if (trafLp != null) {
-                                trafLp.topMargin = snap.dp2
-                                trafLp.gravity = Gravity.END
-                                trafficText.layoutParams = trafLp
-                            }
-                        } else {
-                            middleRow.orientation = LinearLayout.HORIZONTAL
-                            val addrLp = profileAddress.layoutParams as? LinearLayout.LayoutParams
-                            if (addrLp != null) {
-                                addrLp.width = 0
-                                addrLp.weight = 1f
-                                profileAddress.layoutParams = addrLp
-                            }
-                            val trafLp = trafficText.layoutParams as? LinearLayout.LayoutParams
-                            if (trafLp != null) {
-                                trafLp.topMargin = 0
-                                trafLp.gravity = Gravity.NO_GRAVITY
-                                trafficText.layoutParams = trafLp
-                            }
-                        }
-                    }
-                }
-
-                val trafficRowEmpty =
-                    (!showTraffic || proxyEntity.status <= 0) && address.isBlank()
-                middleRow?.visibility = when {
-                    !trafficRowEmpty -> View.VISIBLE
+                val middleRow = trafficText.parent as LinearLayout
+                val hasAddress = address.isNotBlank()
+                val hasDetails = !isCompact || hasAddress
+                configureDetailRows(snap, showTraffic, hasAddress)
+                middleRow.visibility = when {
+                    hasDetails -> View.VISIBLE
                     adapter?.neighbourHasMiddleRow(bindingAdapterPosition) == true -> View.INVISIBLE
                     else -> View.GONE
                 }
-                lastSelfHasMiddleRow = !trafficRowEmpty
+                lastSelfHasMiddleRow = hasDetails
 
-                bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
+                bindTestResult(proxyEntity, speedTestText, snap)
 
                 editButton.isGone = true
                 shareLayout.isGone = true
@@ -8054,15 +8069,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         }
                     } else null
                     val speedTestText = liveText ?: speedTestResultText(proxyEntity, isCompact || isDoubleColumn)
-                    val showTraffic = !snap.compactProfileRows && snap.profileViewMode != 1 && (proxyEntity.rx + proxyEntity.tx != 0L)
-                    if (showTraffic && trafficText.text.isNullOrEmpty()) {
-                        trafficText.text = view.context.getString(
-                            R.string.traffic,
-                            Formatter.formatFileSize(view.context, proxyEntity.tx),
-                            Formatter.formatFileSize(view.context, proxyEntity.rx)
-                        )
-                    }
-                    bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
+                    bindTestResult(proxyEntity, speedTestText, snap)
                 }
             }
 
@@ -8080,7 +8087,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 val snap = currentRenderSnapshot()
-                if (snap.profileViewMode == 1) {
+                if (snap.compactProfileRows || snap.profileViewMode == 1) {
                     trafficText.isVisible = false
                     lastBoundTx = proxyEntity.tx
                     lastBoundRx = proxyEntity.rx
@@ -8092,12 +8099,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     Formatter.formatFileSize(view.context, proxyEntity.tx),
                     Formatter.formatFileSize(view.context, proxyEntity.rx)
                 )
-                if (proxyEntity.status <= 0 && speedTestResultText(proxyEntity) == null) {
-                    if (profileStatus.text?.toString() != traffic) {
-                        profileStatus.text = traffic
-                        profileStatus.setTextColor(snap.secondaryTextColor)
-                    }
-                } else if (trafficText.text?.toString() != traffic) {
+                if (trafficText.text?.toString() != traffic) {
                     trafficText.text = traffic
                 }
                 lastBoundTx = proxyEntity.tx
