@@ -61,6 +61,7 @@ object Key {
     const val SHOW_DIRECT_SPEED = "showDirectSpeed"
     const val COLLAPSE_TILE_PANEL = "collapseTilePanel"
     const val SHOW_LANDING_IP = "showLandingIp"
+    const val HIDE_LANDING_IP_ADDRESS = "hide_landing_ip_address"
 
     const val HTTP_PROXY_BYPASS = "httpProxyBypass"
     const val DNS_HOSTS = "dnsHosts"

@@ -1745,7 +1745,7 @@ class MainActivity : ThemedActivity(),
             ProfileManager.postUpdate(old, true)
             ProfileManager.postUpdate(id, true)
         }
-        if (DataStore.showLandingIp) {
+        if (DataStore.showLandingIp || mainControlsVisible) {
             LandingIpManager.clearCache(resetBackoff = true)
             binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = true)
         }
@@ -1777,7 +1777,7 @@ class MainActivity : ThemedActivity(),
                         if (switchPending) {
                             binding.stats.resetForPendingSwitch()
                         } else {
-                            if (DataStore.showLandingIp) {
+                            if (DataStore.showLandingIp || mainControlsVisible) {
                                 binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = false)
                             }
                             binding.stats.testConnection(silent = true)
@@ -1795,7 +1795,7 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
-                Key.SHOW_LANDING_IP -> {
+                Key.HIDE_LANDING_IP_ADDRESS, Key.SHOW_LANDING_IP -> {
                     binding.stats.refreshDisplay()
                 }
                 Key.BOTTOM_BAR_STYLE -> {

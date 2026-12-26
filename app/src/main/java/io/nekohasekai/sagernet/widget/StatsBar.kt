@@ -567,25 +567,11 @@ class StatsBar @JvmOverloads constructor(
         if (currentState != BaseService.State.Connected && DataStore.serviceState.connected) {
             currentState = BaseService.State.Connected
         }
-        // 就地刷新：开启“显示落地 IP”时同步刷新落地 IP 与握手延迟；关闭时仅重新测试握手延迟
         if (DataStore.showLandingIp) {
-            (btnIpDetail as? android.widget.ImageView)?.apply {
-                animate().rotationBy(360f).setDuration(400).start()
-            }
-            (modernBtnRefresh as? android.widget.ImageView)?.apply {
-                animate().rotationBy(360f).setDuration(400).start()
-            }
-            statusIpText.text = context.getString(R.string.landing_ip_querying)
-            statusIpText.visibility = View.VISIBLE
-            modernIpText?.text = context.getString(R.string.landing_ip_querying)
-            refreshLandingIp(forceRefresh = true)
-        } else {
-            (modernBtnRefresh as? android.widget.ImageView)?.apply {
-                animate().rotationBy(360f).setDuration(400).start()
-            }
-            btnIpDetail?.visibility = View.GONE
-            statusIpText.visibility = View.GONE
+            (btnIpDetail as? android.widget.ImageView)?.animate()?.rotationBy(360f)?.setDuration(400)?.start()
         }
+        (modernBtnRefresh as? android.widget.ImageView)?.animate()?.rotationBy(360f)?.setDuration(400)?.start()
+        refreshLandingIp(forceRefresh = true)
         retestLatencyInPlace()
     }
 
@@ -658,8 +644,12 @@ class StatsBar @JvmOverloads constructor(
             val wasShowing =
                 allowShow && !scrollHidden && isLaidOut && alpha > 0f && translationY < hiddenOffset() - 1f
             val alreadyAnimatingHide = isAnimatingVisibility && scrollHidden
+            val becomingVisible = showControls && !allowShow
             currentState = state
             allowShow = showControls
+            if (becomingVisible && state == BaseService.State.Connected && !DataStore.showLandingIp) {
+                refreshLandingIp(isAutoRefresh = true)
+            }
             when {
                 !showControls || state != BaseService.State.Connected -> {
                     if (animate && alreadyAnimatingHide) return@runOnUi
@@ -848,21 +838,31 @@ class StatsBar @JvmOverloads constructor(
         DataStore.serviceState.connected && it == DataStore.selectedProxy && it > 0L
     }?.let { LandingIpManager.getCachedInfo(expectedProfileId = it) }
 
+    private val queryExit get() = DataStore.showLandingIp || allowShow
+    private val detailVisibility get() = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
+
+    @Suppress("DEPRECATION")
+    private fun exitLabel(ip: String, code: String) = homeExitLabel(
+        ip, code, DataStore.showLandingIp, DataStore.hideLandingIpAddress,
+        context.getString(R.string.tile_connected), resources.configuration.locale,
+    )
+
     private fun updateStatusViews(latency: Int = lastMeasuredLatency, customStatus: CharSequence? = null) {
         runOnUi {
             initViews()
             val connected = currentState == BaseService.State.Connected || DataStore.serviceState.connected
-            val showIp = connected && DataStore.showLandingIp
+            val showIp = connected && queryExit
             val cached = if (showIp) cachedActiveLandingIp() else null
             val ipText = when {
                 !connected -> context.getString(R.string.not_connected)
-                !showIp -> context.getString(R.string.vpn_connected)
-                cached != null && cached.ip.isNotBlank() -> "${cached.countryFlag} ${cached.countryCode} ${cached.ip}"
+                !showIp -> context.getString(R.string.tile_connected)
+                cached != null -> exitLabel(cached.ip, cached.countryCode)
+                !DataStore.showLandingIp || DataStore.hideLandingIpAddress -> context.getString(R.string.tile_connected)
                 LandingIpManager.isCurrentlyQuerying() -> context.getString(R.string.landing_ip_querying)
                 else -> context.getString(R.string.egress_ip_unavailable)
             }
             statusIpText.visibility = if (showIp) View.VISIBLE else View.GONE
-            if (showIp) statusIpText.text = ipText
+            statusIpText.text = ipText
             modernIpText?.text = ipText
 
             val isHttps = DataStore.connectionTestURL.startsWith("https://", ignoreCase = true)
@@ -919,9 +919,9 @@ class StatsBar @JvmOverloads constructor(
                 if (currentState != BaseService.State.Connected) {
                     currentState = BaseService.State.Connected
                 }
-                btnIpDetail?.visibility = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
+                btnIpDetail?.visibility = detailVisibility
                 updateStatusViews()
-                if (DataStore.showLandingIp && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
+                if (queryExit && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
                     refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 if (deferredLatencyCheck || lastMeasuredLatency <= 0) {
@@ -947,9 +947,9 @@ class StatsBar @JvmOverloads constructor(
             updateHideOnScroll()
             if (state == BaseService.State.Connected) {
                 pendingDisconnectedReset = false
-                btnIpDetail?.visibility = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
+                btnIpDetail?.visibility = detailVisibility
                 updateStatusViews()
-                if (DataStore.showLandingIp) {
+                if (queryExit) {
                     refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 testConnection(silent = true)
@@ -971,7 +971,7 @@ class StatsBar @JvmOverloads constructor(
     fun refreshLandingIp(forceRefresh: Boolean = false, isAutoRefresh: Boolean = false) {
         runOnUi {
             if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@runOnUi
-            if (!DataStore.showLandingIp) {
+            if (!queryExit) {
                 landingIpJob?.cancel()
                 landingIpJob = null
                 btnIpDetail?.visibility = View.GONE
@@ -982,7 +982,7 @@ class StatsBar @JvmOverloads constructor(
             val currentProfile = DataStore.selectedProxy
             val cached = LandingIpManager.getCachedInfo(expectedProfileId = currentProfile)
             if (!forceRefresh && cached != null) {
-                btnIpDetail?.visibility = View.VISIBLE
+                btnIpDetail?.visibility = detailVisibility
                 updateStatusViews()
                 return@runOnUi
             }
@@ -993,9 +993,11 @@ class StatsBar @JvmOverloads constructor(
             if (forceRefresh) {
                 LandingIpManager.clearCache(resetBackoff = true)
             }
-            btnIpDetail?.visibility = View.VISIBLE
+            btnIpDetail?.visibility = detailVisibility
             if (forceRefresh || cached == null) {
-                val queryingText = context.getString(R.string.landing_ip_querying)
+                val queryingText = if (DataStore.showLandingIp && !DataStore.hideLandingIpAddress) {
+                    context.getString(R.string.landing_ip_querying)
+                } else context.getString(R.string.tile_connected)
                 statusIpText.text = queryingText
                 statusIpText.visibility = View.VISIBLE
                 modernIpText?.text = queryingText
@@ -1009,11 +1011,11 @@ class StatsBar @JvmOverloads constructor(
                     delay(AUTO_LANDING_IP_DEBOUNCE_MS)
                 }
                 if (currentState != BaseService.State.Connected && !DataStore.serviceState.connected) return@launch
-                if (!DataStore.showLandingIp) return@launch
+                if (!queryExit) return@launch
                 val profileForQuery = DataStore.currentProfile
                 if (profileForQuery <= 0L || profileForQuery != DataStore.selectedProxy) return@launch
                 val leaf = DataStore.activeLeafProfileId
-                fun stillCurrent() = DataStore.serviceState.connected && DataStore.showLandingIp &&
+                fun stillCurrent() = DataStore.serviceState.connected && queryExit &&
                     profileForQuery == DataStore.currentProfile && profileForQuery == DataStore.selectedProxy &&
                     leaf == DataStore.activeLeafProfileId
                 var result = LandingIpManager.queryLandingIp(
@@ -1023,7 +1025,7 @@ class StatsBar @JvmOverloads constructor(
                 ) { intermediateInfo ->
                     runOnUi {
                         if (isActive && stillCurrent()) {
-                            val display = "${intermediateInfo.countryFlag} ${intermediateInfo.countryCode} ${intermediateInfo.ip}"
+                            val display = exitLabel(intermediateInfo.ip, intermediateInfo.countryCode)
                             statusIpText.text = display
                             statusIpText.visibility = View.VISIBLE
                             modernIpText?.text = display
@@ -1048,7 +1050,7 @@ class StatsBar @JvmOverloads constructor(
                 if (!DataStore.serviceState.connected || profileForQuery != DataStore.currentProfile ||
                     profileForQuery != DataStore.selectedProxy
                 ) return@launch
-                if (!DataStore.showLandingIp) {
+                if (!queryExit) {
                     btnIpDetail?.visibility = View.GONE
                     statusIpText.visibility = View.GONE
                     updateStatusViews()
@@ -1056,7 +1058,7 @@ class StatsBar @JvmOverloads constructor(
                 }
 
                 result.onSuccess {
-                    btnIpDetail?.visibility = View.VISIBLE
+                    btnIpDetail?.visibility = detailVisibility
                     updateStatusViews()
                 }.onFailure { err ->
                     if (err is CancellationException ||
@@ -1067,7 +1069,7 @@ class StatsBar @JvmOverloads constructor(
                         return@launch
                     }
                     Logs.w(err)
-                    btnIpDetail?.visibility = View.VISIBLE
+                    btnIpDetail?.visibility = detailVisibility
                     updateStatusViews()
                 }
                 if (result.isSuccess && lastMeasuredLatency <= 0 && !isTestingRealLatency) {

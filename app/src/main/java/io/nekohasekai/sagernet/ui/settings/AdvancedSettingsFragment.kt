@@ -11,6 +11,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +40,11 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         super.onCreatePreferences(savedInstanceState, rootKey)
+
+        findPreference<ListPreference>(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE)?.summaryProvider =
+            Preference.SummaryProvider<ListPreference> { pref ->
+                pref.context.getString(R.string.subscription_update_scope, pref.entry ?: "")
+            }
 
         findPreference<SwitchPreferenceCompat>(Key.ENABLE_CLASH_API)?.setOnPreferenceChangeListener { _, newValue ->
             (activity as? MainActivity)?.refreshNavMenu(newValue as Boolean)

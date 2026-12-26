@@ -9,6 +9,8 @@ internal class LatencyBatch(val startedAt: Long = 0L) {
     var finishedAt = 0L
     var success = 0
         private set
+    var tcpUnsupported = 0
+        private set
     var skipped = 0
         private set
 
@@ -42,6 +44,11 @@ internal class LatencyBatch(val startedAt: Long = 0L) {
     }
 
     fun skip() { skipped++ }
+
+    fun skipUnsupportedTcp(count: Int) {
+        tcpUnsupported += count
+        skipped += count
+    }
 
     fun median(): Int? {
         if (times.isEmpty()) return null

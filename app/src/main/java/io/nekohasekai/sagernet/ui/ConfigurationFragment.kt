@@ -91,6 +91,7 @@ import io.nekohasekai.sagernet.bg.proto.AndroidSpeedTestSession
 import io.nekohasekai.sagernet.bg.proto.SpeedTestQueueRunner
 import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.bg.proto.UrlTest
+import io.nekohasekai.sagernet.bg.proto.supportsTcpPing
 import io.nekohasekai.sagernet.bg.proto.completedSpeedTestCount
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
@@ -4677,15 +4678,18 @@ class ConfigurationFragment @JvmOverloads constructor(
             job = runOnMainDispatcher {
                 var error = false
                 try {
-                    val candidates = withContext(Dispatchers.IO) {
+                    val (candidates, total) = withContext(Dispatchers.IO) {
                         val allProfiles = when {
                             all -> ProfileManager.getEnabledProfiles()
                             DataStore.isGroupDisabled(groupId) -> emptyList()
                             else -> SagerDatabase.proxyDao.getByGroup(groupId)
                         }
-                        if (targets == null) allProfiles else allProfiles.filter { it.id in targets }
+                        val selected = if (targets == null) allProfiles else allProfiles.filter { it.id in targets }
+                        val eligible = if (tcp) selected.filter(::supportsTcpPing) else selected
+                        eligible to selected.size
                     }
-                    stats.total = candidates.size
+                    stats.total = total
+                    stats.skipUnsupportedTcp(total - candidates.size)
                     panel?.refresh()
                     val queue = ConcurrentLinkedQueue(candidates)
                     val ping = if (tcp) io.nekohasekai.sagernet.bg.proto.TcpPing() else null
@@ -4829,11 +4833,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profile.error = null
             } catch (e: PluginManager.PluginNotFoundException) {
                 profile.status = 2
+                profile.ping = 0
                 profile.error = e.readableMessage
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 profile.status = 3
+                profile.ping = 0
                 profile.error = e.readableMessage
             }
             try {

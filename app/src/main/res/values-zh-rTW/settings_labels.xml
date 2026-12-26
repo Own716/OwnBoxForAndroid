@@ -12,7 +12,8 @@
     <string name="subscription_update_mode_auto">優先代理，失敗自動直連</string>
     <string name="subscription_update_mode_proxy_only">僅透過代理</string>
     <string name="subscription_update_mode_direct_only">僅直連（繞開代理）</string>
-    <string name="subscription_update_connection_mode">訂閱更新連線方式</string>
+    <string name="subscription_update_connection_mode">訂閱更新方式</string>
+    <string name="subscription_update_scope">%1$s\n適用於手動、啟動時及定時更新</string>
     <string name="update_subscriptions_on_launch">啟動時更新所有訂閱</string>
     <string name="update_subscriptions_on_launch_summary">每次啟動 OwnBox 時靜默更新一次，從背景返回時不重複更新。</string>
     <string name="enable_connections_monitor_summary">開啟後在左側邊欄顯示「分流連線」入口（無需開啟 Clash API，僅查看時按需重新整理，關閉後自動隱藏）</string>
@@ -28,7 +29,7 @@
     <string name="card_view_mode_detailed">詳細</string>
     <string name="card_view_mode_compact">簡潔</string>
     <string name="card_view_mode">顯示模式</string>
-    <string name="show_landing_ip_sum">在主頁狀態欄顯示連線節點的出網落地 IP 及歸屬地</string>
+    <string name="show_landing_ip_sum">關閉後首頁只顯示旗幟和國家或地區，仍會查詢出口所在地。</string>
     <string name="show_landing_ip">顯示落地 IP</string>
     <string name="ui_groups">群組摘要</string>
     <string name="show_subscription_info_card_summary">在訂閱群組頂部展示流量配額、剩餘與到期時間等資產卡片</string>
@@ -258,4 +259,10 @@
         <item>僅 IPv4</item>
         <item>僅 IPv6</item>
     </string-array>
+    <string name="settings_search_hint">搜尋設定</string>
+    <string name="settings_search_clear">清除搜尋</string>
+    <string name="settings_search_results">搜尋結果（%1$d）</string>
+    <string name="settings_search_empty">找不到相關設定</string>
+    <string name="settings_search_retry">請試試其他關鍵字</string>
+    <string name="latency_tcp_skipped_hint">已略過 %1$d 個沒有單一 TCP 入口的節點，並保留原結果。可使用 URL 測試檢查這些節點。</string>
 </resources>

@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.GroupUpdater
+import io.nekohasekai.sagernet.group.SubscriptionMode
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -160,14 +161,14 @@ object SubscriptionUpdater {
             try {
                 runCatching {
                     val connected = isServiceConnectedAcrossProcesses()
-                    val connMode = DataStore.subscriptionUpdateConnectionMode
-                    if (connMode == 1 && !connected) return@runCatching
+                    val mode = SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode)
+                    if (mode == SubscriptionMode.PROXY && !connected) return@runCatching
 
                     val now = System.currentTimeMillis() / 1000L
                     var subscriptions = SagerDatabase.groupDao.subscriptions()
                         .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
 
-                    if (onlyIfConnected) {
+                    if (onlyIfConnected && mode != SubscriptionMode.PROXY) {
                         subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly == true }
                     } else if (!connected) {
                         subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
@@ -200,7 +201,7 @@ object SubscriptionUpdater {
             Logs.d("SubscriptionUpdater: UpdateTask started, serviceState=${DataStore.serviceState}")
             return autoUpdateMutex.withLock {
                 val connected = isServiceConnectedAcrossProcesses()
-                if (DataStore.subscriptionUpdateConnectionMode == 1 && !connected) {
+                if (SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode) == SubscriptionMode.PROXY && !connected) {
                     Logs.d("SubscriptionUpdater: proxy-only mode and not connected, skipping worker run")
                     return@withLock Result.success()
                 }

@@ -39,7 +39,8 @@
     <string name="subscription_update_mode_auto">프록시 우선, 실패 시 직접 연결</string>
     <string name="subscription_update_mode_proxy_only">프록시만 사용</string>
     <string name="subscription_update_mode_direct_only">직접 연결만 사용(프록시 우회)</string>
-    <string name="subscription_update_connection_mode">구독 업데이트 연결 방식</string>
+    <string name="subscription_update_connection_mode">구독 업데이트 방식</string>
+    <string name="subscription_update_scope">%1$s\n수동, 앱 시작 시 및 예약 업데이트에 적용됩니다.</string>
     <string name="update_subscriptions_on_launch">앱 시작 시 모든 구독 업데이트</string>
     <string name="update_subscriptions_on_launch_summary">OwnBox를 시작할 때 알림 없이 한 번만 업데이트합니다. 백그라운드에서 돌아올 때는 다시 업데이트하지 않습니다.</string>
     <string name="enable_connections_monitor_summary">사이드바에 연결 라우팅을 표시합니다. Clash API 없이 작동하며 화면을 볼 때만 정보를 가져옵니다.</string>
@@ -62,7 +63,7 @@
     <string name="card_view_mode">표시 방식</string>
     <string name="compact_profile_rows_sum">한 줄에 이름과 지연 시간만 표시합니다.</string>
     <string name="compact_profile_rows">한 줄로 표시</string>
-    <string name="show_landing_ip_sum">홈 화면 상태 표시줄에 출구 IP와 국기를 표시합니다.</string>
+    <string name="show_landing_ip_sum">끄면 홈 화면에 국기와 국가 또는 지역만 표시됩니다. 출구 위치는 계속 조회합니다.</string>
     <string name="show_landing_ip">출구 IP 표시</string>
     <string name="ui_groups">그룹 요약</string>
     <string name="show_subscription_info_card_summary">구독 그룹 상단에 트래픽과 만료일을 표시합니다.</string>
@@ -389,4 +390,10 @@
         <item>3초</item>
         <item>10초</item>
     </string-array>
+    <string name="settings_search_hint">설정 검색</string>
+    <string name="settings_search_clear">검색어 지우기</string>
+    <string name="settings_search_results">검색 결과 (%1$d)</string>
+    <string name="settings_search_empty">일치하는 설정이 없습니다</string>
+    <string name="settings_search_retry">다른 검색어를 입력해 보세요</string>
+    <string name="latency_tcp_skipped_hint">단일 TCP 접속 지점이 없는 %1$d개 항목을 건너뛰고 이전 결과를 유지했습니다. URL 테스트로 확인하세요.</string>
 </resources>

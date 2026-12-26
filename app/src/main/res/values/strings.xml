@@ -587,10 +587,11 @@
     <string name="default_subscription_user_agent">Default Subscription User-Agent</string>
     <string name="subscription_send_hwid_headers">Send Device &amp; HWID Info</string>
     <string name="subscription_send_hwid_headers_summary">Attach x-hwid, x-device-os, x-ver-os, and x-device-model headers on subscription updates for panels with device limits (e.g. Remnawave, Marzban, 3X-UI)</string>
-    <string name="subscription_update_connection_mode">Subscription Update Connection</string>
+    <string name="subscription_update_connection_mode">Subscription update method</string>
+    <string name="subscription_update_scope">%1$s\nApplies to manual, app launch and scheduled updates.</string>
     <string name="update_subscriptions_on_launch">Update all subscriptions on launch</string>
     <string name="update_subscriptions_on_launch_summary">Update silently once when OwnBox starts. Returning from the background won’t trigger another update.</string>
-    <string name="subscription_update_mode_auto">Proxy first, fallback to direct</string>
+    <string name="subscription_update_mode_auto">Proxy first, direct on connection failure</string>
     <string name="subscription_update_mode_proxy_only">Proxy only</string>
     <string name="subscription_update_mode_direct_only">Direct only (bypass proxy)</string>
     <string name="subscription_proxy_only_not_connected">Subscription update is set to proxy only; please connect first</string>
@@ -1144,7 +1145,7 @@
     <string name="traffic_total_upload">Total Up</string>
     <string name="traffic_total_download">Total Down</string>
     <string name="show_landing_ip">Show Landing IP</string>
-    <string name="show_landing_ip_sum">Display the egress landing IP and country flag on the home status bar</string>
+    <string name="show_landing_ip_sum">Turn off to show only the flag and country on the home screen. The app still checks the exit location.</string>
     <string name="balancer_type_list">List</string>
     <string name="balancer_type_group">Group</string>
     <string name="balancer_type_mixed">Group + Extra Nodes</string>
@@ -2459,4 +2460,10 @@
     <string name="rule_set_delete_failed">Could not delete the local rule set.</string>
     <string name="rule_set_updated">Rule-set updated</string>
     <string name="rule_set_delete_url_confirm_detail">Remove custom rule-set \"%1$s\"?\n\n%2$s</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_results">Results (%1$d)</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_search_retry">Try another keyword</string>
+    <string name="latency_tcp_skipped_hint">Skipped %1$d without a single TCP endpoint. Previous results are unchanged. Use a URL test to check these profiles.</string>
 </resources>

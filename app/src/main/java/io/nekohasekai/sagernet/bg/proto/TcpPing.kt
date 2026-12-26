@@ -31,6 +31,18 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 
+// An unrelated TCP listener on a UDP server says nothing about that tunnel.
+// Leave the last URL test intact for profiles without a TCP endpoint.
+internal fun supportsTcpPing(profile: ProxyEntity): Boolean = when (profile.type) {
+    ProxyEntity.TYPE_CHAIN, ProxyEntity.TYPE_BALANCER, ProxyEntity.TYPE_CONFIG,
+    ProxyEntity.TYPE_WG, ProxyEntity.TYPE_HYSTERIA, ProxyEntity.TYPE_TUIC, ProxyEntity.TYPE_JUICITY -> false
+    ProxyEntity.TYPE_MIERU -> !profile.mieruBean?.protocol.equals("UDP", ignoreCase = true)
+    ProxyEntity.TYPE_NAIVE -> !profile.naiveBean?.proto.equals("quic", ignoreCase = true)
+    ProxyEntity.TYPE_VMESS -> !profile.vmessBean?.type.equals("quic", ignoreCase = true)
+    ProxyEntity.TYPE_TROJAN -> !profile.trojanBean?.type.equals("quic", ignoreCase = true)
+    else -> true
+}
+
 /** One instance per batch. Never reuse resolved addresses across batches or networks. */
 internal class TcpPing {
     private val timeout = DataStore.connectionTestTimeout.coerceAtLeast(1)
@@ -43,9 +55,7 @@ internal class TcpPing {
     private val resolvers = ConcurrentHashMap<Long, String>()
 
     suspend fun doTest(profile: ProxyEntity): Int = withContext(Dispatchers.IO) {
-        // Composite profiles have no single TCP endpoint. Never probe a placeholder loopback port.
-        require(profile.type != ProxyEntity.TYPE_CHAIN && profile.type != ProxyEntity.TYPE_BALANCER &&
-                profile.type != ProxyEntity.TYPE_CONFIG) { "No TCP endpoint" }
+        require(supportsTcpPing(profile)) { "No TCP endpoint" }
         withTimeoutOrNull(timeout + 1500L) { connect(profile).ms }
             ?: throw SocketTimeoutException("TCP timeout")
     }

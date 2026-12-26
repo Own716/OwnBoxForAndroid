@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.ui
 
 import io.nekohasekai.sagernet.ui.settings.enableMultiLineTitles
+import io.nekohasekai.sagernet.ui.settings.revealSearchTarget
 
 import android.content.Intent
 import android.net.Uri
@@ -49,6 +50,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         listView.setPadding(0, dp2px(8), 0, dp2px(120))
         view.setBackgroundColor(TelegramGroupedPreferenceDecoration.resolvedBgColor(view.context))
         TelegramGroupedPreferenceDecoration.applyTo(listView)
+        revealSearchTarget()
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {

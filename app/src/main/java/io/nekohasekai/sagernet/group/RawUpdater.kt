@@ -113,7 +113,8 @@ object RawUpdater : GroupUpdater() {
         proxyGroup: ProxyGroup,
         subscription: SubscriptionBean,
         userInterface: GroupManager.Interface?,
-        byUser: Boolean
+        byUser: Boolean,
+        confirmedDirect: Boolean
     ) {
 
         fun groupSnapshot(group: ProxyGroup) = KryoConverters.serialize(group.copy(order = 0, userOrder = 0))
@@ -168,6 +169,14 @@ object RawUpdater : GroupUpdater() {
             var lastRespHeaderProfileTitle: String? = null
             var lastException: Throwable? = null
 
+            // Re-check at the point of use. A disconnect while queued is not consent to
+            // bypass the per-subscription "only when connected" privacy setting.
+            val mode = SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode)
+            val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
+            val route = mode.route(connected, subscription.updateWhenConnectedOnly == true, confirmedDirect)
+                ?: throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
+            val download = SubscriptionDownload(route)
+
             suspend fun <T> executeRequest(ua: String, useProxy: Boolean, consume: suspend (libcore.HTTPResponse) -> T): T {
                 val client = Libcore.newHttpClient().apply {
                     if (useProxy) {
@@ -195,17 +204,19 @@ object RawUpdater : GroupUpdater() {
                         }
                     }
                     currentCoroutineContext().ensureActive()
-                    val response = request.execute()
+                    val response = try {
+                        request.execute()
+                    } catch (e: Exception) {
+                        if (useProxy && route == SubscriptionRoute.PROXY_FIRST &&
+                            SubscriptionDownload.isTransportFailure(e)
+                        ) throw SubscriptionDownload.TransportFailure(e)
+                        throw e
+                    }
                     currentCoroutineContext().ensureActive()
                     return consume(response)
                 } finally {
                     client.close()
                 }
-            }
-
-            fun isHttpStatusRejection(err: Throwable): Boolean {
-                val msg = err.message.orEmpty()
-                return msg.startsWith("HTTP ") || msg.contains(": HTTP ")
             }
 
             suspend fun processResponse(response: libcore.HTTPResponse): Boolean {
@@ -251,38 +262,12 @@ object RawUpdater : GroupUpdater() {
                 return false
             }
 
-            val connMode = DataStore.subscriptionUpdateConnectionMode
-            val proxyConnected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            // A queued automatic update must not fall back to direct if the connection dropped.
-            if (!proxyConnected && (connMode == 1 || (!byUser && subscription.updateWhenConnectedOnly == true))) {
-                throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
-            }
-
             for (ua in candidateUas) {
                 try {
-                    val found = when (connMode) {
-                        1 -> executeRequest(ua, useProxy = true, consume = ::processResponse)
-                        2 -> executeRequest(ua, useProxy = false, consume = ::processResponse)
-                        else -> if (proxyConnected) {
-                            try {
-                                executeRequest(ua, useProxy = true, consume = ::processResponse)
-                            } catch (proxyError: Throwable) {
-                                if (proxyError is kotlinx.coroutines.CancellationException) throw proxyError
-                                if (proxyError is HwidRejectedException) throw proxyError
-                                detectHwidErrorFromMessage(proxyError.message, DataStore.subscriptionSendHwidHeaders)?.let {
-                                    throw HwidRejectedException(it)
-                                }
-                                if (subscription.updateWhenConnectedOnly == true ||
-                                    proxyError.message != "fail connect socks5"
-                                ) {
-                                    throw proxyError
-                                }
-                                Logs.w("Subscription proxy listener unavailable, retrying in automatic mode")
-                                executeRequest(ua, useProxy = false, consume = ::processResponse)
-                            }
-                        } else {
-                            executeRequest(ua, useProxy = false, consume = ::processResponse)
-                        }
+                    val found = download.fetch(
+                        onFallback = { Logs.w("Subscription proxy transport failed, retrying direct") }
+                    ) { useProxy ->
+                        executeRequest(ua, useProxy, ::processResponse)
                     }
 
                     if (found) {
@@ -297,9 +282,15 @@ object RawUpdater : GroupUpdater() {
                     detectHwidErrorFromMessage(e.message, DataStore.subscriptionSendHwidHeaders)?.let {
                         throw HwidRejectedException(it)
                     }
-                    Logs.w("Subscription download failed")
+                    val category = when {
+                        SubscriptionDownload.isHttpStatus(e) -> "HTTP status"
+                        e.message == "fail connect socks5" -> "proxy listener"
+                        e.message == "HTTP request failed" -> "network"
+                        else -> e.javaClass.simpleName
+                    }
+                    Logs.w("Subscription download failed (mode=$mode, reason=$category)")
                     lastException = e
-                    if (!isHttpStatusRejection(e)) {
+                    if (!SubscriptionDownload.isHttpStatus(e)) {
                         break
                     }
                 }

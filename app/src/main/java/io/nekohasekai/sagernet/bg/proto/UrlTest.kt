@@ -33,12 +33,18 @@ class UrlTest(
         return TestInstance(profile, link, timeout).doTest()
     }
 
-    fun totalTimeoutMillis(profile: ProxyEntity): Long {
-        val requestMillis = timeout.coerceAtLeast(1500).toLong()
-        if (profile.wgBean?.isAwg != true) return timeout * 2L + 2500L
-        // A failed primary request can be followed by fallback warm-up and measurement.
-        return amneziaWGHandshakeTimeoutMillis(timeout) + requestMillis * 3 + 2500L
-    }
+    fun totalTimeoutMillis(profile: ProxyEntity): Long =
+        urlTestBudgetMillis(timeout, profile.wgBean?.isAwg == true)
+}
+
+// libcore/box.go: a failed first GET can be followed by a fallback warm-up and
+// measurement. A live AmneziaWG tunnel can also retry a stale connection per host.
+// Keep the configured per-request timeout and the reported measurement unchanged.
+internal fun urlTestBudgetMillis(timeout: Int, amnezia: Boolean): Long {
+    val requestMillis = if (timeout <= 0) 3000L else timeout.coerceAtLeast(1500).toLong()
+    val handshake = if (amnezia) amneziaWGHandshakeTimeoutMillis(timeout) else 0
+    val requests = if (amnezia) 5 else 3
+    return handshake + requestMillis * requests + 2500L
 }
 
 internal fun amneziaWGHandshakeTimeoutMillis(timeout: Int): Int = timeout.coerceIn(8000, 10000)

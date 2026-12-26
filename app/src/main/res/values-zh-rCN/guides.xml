@@ -115,7 +115,7 @@
     <string name="guide_home_launch_badge">启动更新</string>
     <string name="guide_home_launch_summary">希望每次重新启动都刷新订阅，可以单独打开这个选项。</string>
     <string name="guide_home_launch_desc">到「设置 → 进阶设置 → 网络与出站连接」开启「启动时更新所有订阅」。有链接的订阅会在后台更新，未开启定时更新的订阅也包括在内。\n从后台返回、切换页面或旋转屏幕不会重复触发。成功后，分组定时间隔从这次成功的时间重新计算。</string>
-    <string name="guide_home_launch_notes">默认关闭。仍遵守「订阅更新连接方式」和分组的连接限制。需要代理时，未连接会跳过。</string>
+    <string name="guide_home_launch_notes">默认关闭。仍遵守「订阅更新方式」和分组的连接限制。需要代理时，未连接会跳过。</string>
     <string name="guide_home_launch_recommendation">只想按固定时间更新，就让这个开关保持关闭，在「分组」给对应订阅设置更新间隔。</string>
     <string name="guide_group_subscription_advanced_title">过滤订阅、去重与设备绑定</string>
     <string name="guide_group_subscription_advanced_badge">分组设置</string>
@@ -414,7 +414,7 @@
     <string name="guide_faq_wifi_failed_cellular_ok_title">Wi-Fi 下更新失败，换流量却正常？</string>
     <string name="guide_faq_wifi_failed_cellular_ok_badge">订阅和网络</string>
     <string name="guide_faq_wifi_failed_cellular_ok_summary">连 Wi-Fi 时部分机场更新订阅失败，先分清是网络、连接方式还是订阅本身。</string>
-    <string name="guide_faq_wifi_failed_cellular_ok_desc">1. 在两种网络上更新同一订阅，记下错误提示。检查 Wi-Fi 是否要先登录，其他网页能否打开。\n2. 在「设置 → 进阶设置」看「订阅更新连接方式」。选了「仅通过代理」时先连接可用节点。再看该分组有没有单独限制。\n3. 在「工具 → 网络 → DNS 查询」输入订阅域名，对比不同网络的结果。</string>
+    <string name="guide_faq_wifi_failed_cellular_ok_desc">1. 在两种网络上更新同一订阅，记下错误提示。检查 Wi-Fi 是否要先登录，其他网页能否打开。\n2. 在「设置 → 进阶设置」看「订阅更新方式」。选了「仅通过代理」时先连接可用节点。再看该分组有没有单独限制。\n3. 在「工具 → 网络 → DNS 查询」输入订阅域名，对比不同网络的结果。</string>
     <string name="guide_faq_wifi_failed_cellular_ok_notes">只需输入域名，不要把带有个人令牌的完整订阅链接交给第三方检测。</string>
     <string name="guide_faq_wifi_failed_cellular_ok_recommendation">同一 Wi-Fi 下其他订阅都成功，只有一个失败，再查这一家的有效期、设备绑定上限和服务通知。</string>
     <string name="guide_faq_connected_no_internet_title">已连接但打不开网页？</string>

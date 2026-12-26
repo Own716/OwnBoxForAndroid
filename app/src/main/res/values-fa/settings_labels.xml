@@ -39,7 +39,8 @@
     <string name="subscription_update_mode_auto">ابتدا پروکسی، در صورت خطا اتصال مستقیم</string>
     <string name="subscription_update_mode_proxy_only">فقط پروکسی</string>
     <string name="subscription_update_mode_direct_only">فقط اتصال مستقیم، بدون پروکسی</string>
-    <string name="subscription_update_connection_mode">روش اتصال برای به‌روزرسانی اشتراک</string>
+    <string name="subscription_update_connection_mode">روش به‌روزرسانی اشتراک</string>
+    <string name="subscription_update_scope">%1$s\nبرای به‌روزرسانی دستی، هنگام اجرا و زمان‌بندی‌شده.</string>
     <string name="update_subscriptions_on_launch">به‌روزرسانی همهٔ اشتراک‌ها هنگام راه‌اندازی</string>
     <string name="update_subscriptions_on_launch_summary">با هر بار اجرای OwnBox، اشتراک‌ها یک بار بدون اعلان به‌روز می‌شوند. بازگشت از پس‌زمینه باعث به‌روزرسانی دوباره نمی‌شود.</string>
     <string name="enable_connections_monitor_summary">مسیریابی اتصال‌ها در منوی کناری نمایش داده می‌شود. به Clash API نیازی ندارد و فقط هنگام مشاهده اطلاعات را دریافت می‌کند.</string>
@@ -62,7 +63,7 @@
     <string name="card_view_mode">حالت نمایش</string>
     <string name="compact_profile_rows_sum">در هر ردیف فقط نام و تأخیر نمایش داده شود.</string>
     <string name="compact_profile_rows">نمایش تک‌خطی نمایه‌ها</string>
-    <string name="show_landing_ip_sum">نشانی IP خروجی و پرچم کشور در نوار وضعیت صفحهٔ اصلی نمایش داده شود.</string>
+    <string name="show_landing_ip_sum">با خاموش کردن، فقط پرچم و کشور یا منطقه در خانه دیده می‌شود. مکان خروجی همچنان بررسی می‌شود.</string>
     <string name="show_landing_ip">نمایش IP خروجی</string>
     <string name="ui_groups">خلاصهٔ گروه‌ها</string>
     <string name="show_subscription_info_card_summary">میزان مصرف و تاریخ انقضا بالای گروه‌های اشتراک نمایش داده شود.</string>
@@ -389,4 +390,10 @@
         <item>۳ ثانیه</item>
         <item>۱۰ ثانیه</item>
     </string-array>
+    <string name="settings_search_hint">جستجو در تنظیمات</string>
+    <string name="settings_search_clear">پاک کردن جستجو</string>
+    <string name="settings_search_results">نتایج (%1$d)</string>
+    <string name="settings_search_empty">تنظیماتی پیدا نشد</string>
+    <string name="settings_search_retry">واژه دیگری را امتحان کنید</string>
+    <string name="latency_tcp_skipped_hint">%1$d مورد بدون ورودی TCP مجزا رد شد. نتایج قبلی حفظ شد. از آزمون URL استفاده کنید.</string>
 </resources>

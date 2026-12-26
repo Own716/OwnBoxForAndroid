@@ -87,6 +87,7 @@ internal class LatencyPanel(
     private val actions = LinearLayout(context)
     private val header = line()
     private val caption = label("", 13f, secondary)
+    private val skippedNotice = label("", 13f, secondary).apply { isVisible = false }
     private val toggle = icon(R.drawable.ic_baseline_expand_more_24, R.string.latency_panel_expand)
     private val close = icon(R.drawable.ic_navigation_close, R.string.stop)
     private val progress = View(context)
@@ -143,6 +144,7 @@ internal class LatencyPanel(
         progress.pivotX = 0f
         progressRail.addView(progress, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(progressRail, LinearLayout.LayoutParams(MATCH_PARENT, dp(5)).apply { topMargin = dp(7) })
+        root.addView(skippedNotice, space(9))
         root.addView(actions, space(12))
         root.addView(body)
         body.isVisible = false
@@ -326,6 +328,10 @@ internal class LatencyPanel(
     private fun render() {
         elapsed = batch.elapsedSeconds(SystemClock.elapsedRealtime())
         val first = batch.fastest.firstOrNull()
+        if (batch.complete && batch.tcpUnsupported > 0 && !skippedNotice.isVisible) {
+            skippedNotice.text = str(R.string.latency_tcp_skipped_hint, batch.tcpUnsupported)
+            skippedNotice.isVisible = true
+        }
         caption.text = when {
             !batch.complete && batch.total == 0 -> str(R.string.connection_test_testing)
             batch.total == 0 -> str(R.string.latency_panel_empty)
@@ -367,9 +373,13 @@ internal class LatencyPanel(
         elapsed = batch.elapsedSeconds(SystemClock.elapsedRealtime())
         close.isVisible = true
         close.contentDescription = str(R.string.close)
-        val highlight = if (batch.success > 0) good else bad
+        val highlight = when {
+            batch.success > 0 -> good
+            batch.failures.isNotEmpty() -> bad
+            else -> secondary
+        }
         (header.getChildAt(0) as ImageView).setColorFilter(highlight)
-        progress.background = shape(if (batch.success == 0) bad else primaryFill, 3)
+        progress.background = shape(if (batch.success > 0) primaryFill else highlight, 3)
         showActions()
         render()
         val tested = batch.success + batch.failures.size

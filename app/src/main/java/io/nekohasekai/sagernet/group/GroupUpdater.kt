@@ -29,7 +29,8 @@ abstract class GroupUpdater {
         proxyGroup: ProxyGroup,
         subscription: SubscriptionBean,
         userInterface: GroupManager.Interface?,
-        byUser: Boolean
+        byUser: Boolean,
+        confirmedDirect: Boolean = false
     )
 
     data class Progress(
@@ -153,10 +154,10 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
                 val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-                val connMode = DataStore.subscriptionUpdateConnectionMode
+                val mode = SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode)
                 val userInterface = if (byUser) GroupManager.userInterface else null
 
-                if (connMode == 1 && !connected) {
+                if (mode == SubscriptionMode.PROXY && !connected) {
                     if (byUser) {
                         userInterface?.onUpdateFailure(
                             proxyGroup,
@@ -167,7 +168,9 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
 
-                if (byUser && ((connMode != 2 && subscription.link?.startsWith("http://") == true) || subscription.updateWhenConnectedOnly) && !connected) {
+                val confirmedDirect = byUser && !connected && (subscription.updateWhenConnectedOnly ||
+                    (mode != SubscriptionMode.DIRECT && subscription.link?.startsWith("http://") == true))
+                if (confirmedDirect) {
                     if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
                         finishUpdate(proxyGroup)
                         return@supervisorScope false
@@ -179,7 +182,7 @@ abstract class GroupUpdater {
                     val candidate = checkNotNull(SagerDatabase.groupDao.getById(proxyGroup.id))
                     val source = checkNotNull(candidate.subscription)
                     check(source.link == subscription.link) { "Subscription changed, retry" }
-                    RawUpdater.doUpdate(candidate, source, userInterface, byUser)
+                    RawUpdater.doUpdate(candidate, source, userInterface, byUser, confirmedDirect)
                     true
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) { finishUpdate(proxyGroup) }

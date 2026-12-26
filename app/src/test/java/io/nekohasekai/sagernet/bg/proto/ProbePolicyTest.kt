@@ -1,0 +1,30 @@
+package io.nekohasekai.sagernet.bg.proto
+
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.naive.NaiveBean
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProbePolicyTest {
+    @Test fun allowFailedPrimaryAndBothFallbackRequestsWithinBudget() {
+        assertEquals(11500L, urlTestBudgetMillis(3000, false))
+        assertEquals(11500L, urlTestBudgetMillis(0, false))
+        assertEquals(7000L, urlTestBudgetMillis(500, false))
+        assertEquals(25500L, urlTestBudgetMillis(3000, true))
+    }
+
+    @Test fun onlyProbeRealTcpEndpoints() {
+        for (type in listOf(ProxyEntity.TYPE_BALANCER, ProxyEntity.TYPE_CHAIN, ProxyEntity.TYPE_CONFIG,
+                ProxyEntity.TYPE_WG, ProxyEntity.TYPE_HYSTERIA, ProxyEntity.TYPE_TUIC, ProxyEntity.TYPE_JUICITY)) {
+            assertFalse(supportsTcpPing(ProxyEntity(type = type)))
+        }
+        assertTrue(supportsTcpPing(ProxyEntity(type = ProxyEntity.TYPE_ANYTLS)))
+        val mieru = ProxyEntity(type = ProxyEntity.TYPE_MIERU, mieruBean = MieruBean().apply { protocol = "UDP" })
+        assertFalse(supportsTcpPing(mieru))
+        mieru.mieruBean!!.protocol = "TCP"
+        assertTrue(supportsTcpPing(mieru))
+        val naive = ProxyEntity(type = ProxyEntity.TYPE_NAIVE, naiveBean = NaiveBean().apply { proto = "quic" })
+        assertFalse(supportsTcpPing(naive))
+    }
+}

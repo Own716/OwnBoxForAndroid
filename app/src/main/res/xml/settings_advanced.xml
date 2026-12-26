@@ -22,8 +22,7 @@
             app:entryValues="@array/int_array_3"
             app:icon="@drawable/solar_cloud_download_linear"
             app:key="subscriptionUpdateConnectionMode"
-            app:title="@string/subscription_update_connection_mode"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/subscription_update_connection_mode" />
 
         <SwitchPreferenceCompat
             app:defaultValue="false"

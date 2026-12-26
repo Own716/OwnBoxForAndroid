@@ -39,7 +39,8 @@
     <string name="subscription_update_mode_auto">プロキシ優先、失敗時は直接接続</string>
     <string name="subscription_update_mode_proxy_only">プロキシのみ</string>
     <string name="subscription_update_mode_direct_only">直接接続のみ（プロキシを使わない）</string>
-    <string name="subscription_update_connection_mode">購読更新時の接続方法</string>
+    <string name="subscription_update_connection_mode">購読の更新方法</string>
+    <string name="subscription_update_scope">%1$s\n手動・起動時・定期更新に適用します。</string>
     <string name="update_subscriptions_on_launch">起動時にすべての購読を更新</string>
     <string name="update_subscriptions_on_launch_summary">OwnBox の起動時に通知なしで一度だけ更新します。バックグラウンドから戻ったときは更新しません。</string>
     <string name="enable_connections_monitor_summary">サイドバーに接続の振り分けを表示します。Clash API は不要で、表示中のみデータを取得します。</string>
@@ -62,7 +63,7 @@
     <string name="card_view_mode">表示形式</string>
     <string name="compact_profile_rows_sum">各行に名前と遅延のみを表示します。</string>
     <string name="compact_profile_rows">1 行で表示</string>
-    <string name="show_landing_ip_sum">ホーム画面のステータスバーに出口 IP と国旗を表示します。</string>
+    <string name="show_landing_ip_sum">オフにするとホーム画面には国旗と国・地域のみ表示されます。出口の地域は引き続き照会します。</string>
     <string name="show_landing_ip">出口 IP を表示</string>
     <string name="ui_groups">グループの概要</string>
     <string name="show_subscription_info_card_summary">購読グループの上部に通信量と有効期限を表示します。</string>
@@ -389,4 +390,10 @@
         <item>3 秒</item>
         <item>10 秒</item>
     </string-array>
+    <string name="settings_search_hint">設定を検索</string>
+    <string name="settings_search_clear">検索をクリア</string>
+    <string name="settings_search_results">検索結果（%1$d）</string>
+    <string name="settings_search_empty">該当する設定がありません</string>
+    <string name="settings_search_retry">別のキーワードをお試しください</string>
+    <string name="latency_tcp_skipped_hint">単一の TCP 接続先がない %1$d 件をスキップし、前回の結果を保持しました。URL テストで確認できます。</string>
 </resources>

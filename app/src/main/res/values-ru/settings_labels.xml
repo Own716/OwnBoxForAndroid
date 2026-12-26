@@ -39,7 +39,8 @@
     <string name="subscription_update_mode_auto">Через прокси, при сбое напрямую</string>
     <string name="subscription_update_mode_proxy_only">Только через прокси</string>
     <string name="subscription_update_mode_direct_only">Только напрямую, без прокси</string>
-    <string name="subscription_update_connection_mode">Подключение для обновления подписок</string>
+    <string name="subscription_update_connection_mode">Способ обновления подписок</string>
+    <string name="subscription_update_scope">%1$s\nДля обновлений вручную, при запуске и по расписанию.</string>
     <string name="update_subscriptions_on_launch">Обновлять все подписки при запуске</string>
     <string name="update_subscriptions_on_launch_summary">При запуске OwnBox подписки обновляются один раз без уведомлений. При возврате из фонового режима обновление не повторяется.</string>
     <string name="enable_connections_monitor_summary">Показать маршрутизацию в боковом меню. Работает без Clash API и запрашивает данные только при просмотре.</string>
@@ -62,7 +63,7 @@
     <string name="card_view_mode">Вид карточек</string>
     <string name="compact_profile_rows_sum">Показывать в одной строке только название профиля и задержку</string>
     <string name="compact_profile_rows">Профили в одну строку</string>
-    <string name="show_landing_ip_sum">Показывать выходной IP и флаг страны в строке состояния на главном экране</string>
+    <string name="show_landing_ip_sum">Если выключено, на главном экране видны только флаг и страна или регион. Определение местоположения выхода продолжается.</string>
     <string name="show_landing_ip">Показывать выходной IP</string>
     <string name="ui_groups">Сведения о группах</string>
     <string name="show_subscription_info_card_summary">Показывать расход трафика и срок действия над списком узлов подписки</string>
@@ -389,4 +390,10 @@
         <item>3 с</item>
         <item>10 с</item>
     </string-array>
+    <string name="settings_search_hint">Поиск настроек</string>
+    <string name="settings_search_clear">Очистить поиск</string>
+    <string name="settings_search_results">Результаты (%1$d)</string>
+    <string name="settings_search_empty">Настройки не найдены</string>
+    <string name="settings_search_retry">Попробуйте другой запрос</string>
+    <string name="latency_tcp_skipped_hint">Пропущено узлов без единой точки входа TCP: %1$d. Сохранены прежние результаты. Используйте тест URL.</string>
 </resources>

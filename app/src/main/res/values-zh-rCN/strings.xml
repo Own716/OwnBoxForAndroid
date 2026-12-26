@@ -452,10 +452,11 @@
     <string name="default_subscription_user_agent">默认订阅 User-Agent</string>
     <string name="subscription_send_hwid_headers">发送设备与 HWID 信息</string>
     <string name="subscription_send_hwid_headers_summary">更新订阅时附带 x-hwid、x-device-os、x-ver-os 与 x-device-model 请求头，以适配 Remnawave / Marzban / 3X-UI 等限制设备数的面板</string>
-    <string name="subscription_update_connection_mode">订阅更新连接方式</string>
+    <string name="subscription_update_connection_mode">订阅更新方式</string>
+    <string name="subscription_update_scope">%1$s\n适用于手动、启动时和定时更新</string>
     <string name="update_subscriptions_on_launch">启动时更新所有订阅</string>
     <string name="update_subscriptions_on_launch_summary">每次启动 OwnBox 时静默更新一次，从后台返回时不重复更新。</string>
-    <string name="subscription_update_mode_auto">优先代理，失败自动直连</string>
+    <string name="subscription_update_mode_auto">优先代理，连接失败时直连</string>
     <string name="subscription_update_mode_proxy_only">仅通过代理</string>
     <string name="subscription_update_mode_direct_only">仅直连（绕开代理）</string>
     <string name="subscription_proxy_only_not_connected">当前设置为仅通过代理更新订阅，请先连接代理</string>
@@ -1054,7 +1055,7 @@
     <string name="traffic_total_upload">总上传</string>
     <string name="traffic_total_download">总下载</string>
     <string name="show_landing_ip">显示落地 IP</string>
-    <string name="show_landing_ip_sum">在主页状态栏显示连接节点的出网落地 IP 及归属地</string>
+    <string name="show_landing_ip_sum">关闭后首页只显示国旗和国家或地区，仍会查询出口归属地。</string>
     <string name="balancer_type_list">节点列表</string>
     <string name="balancer_type_group">分组筛选</string>
     <string name="balancer_type_mixed">分组 + 额外节点 (混搭)</string>
@@ -2381,4 +2382,10 @@
     <string name="rule_set_delete_failed">无法删除本地规则集文件。</string>
     <string name="rule_set_updated">已更新规则集</string>
     <string name="rule_set_delete_url_confirm_detail">确定移除自定义规则集“%1$s”？\n\n%2$s</string>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_clear">清空搜索</string>
+    <string name="settings_search_results">搜索结果（%1$d）</string>
+    <string name="settings_search_empty">没有找到相关设置</string>
+    <string name="settings_search_retry">试试其他关键词</string>
+    <string name="latency_tcp_skipped_hint">%1$d 个节点没有可单独测试的 TCP 入口，已跳过并保留原结果。可用 URL 测试检查这些节点。</string>
 </resources>

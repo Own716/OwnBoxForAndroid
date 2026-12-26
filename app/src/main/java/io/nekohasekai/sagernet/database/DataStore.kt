@@ -427,7 +427,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var individual by configurationStore.string(Key.INDIVIDUAL)
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
     var showLandingIp by configurationStore.boolean(Key.SHOW_LANDING_IP) { true }
-    var hideLandingIpAddress by configurationStore.boolean("hide_landing_ip_address") { false }
+    var hideLandingIpAddress by configurationStore.boolean(Key.HIDE_LANDING_IP_ADDRESS) { false }
     var landingIpDetailRiskMode by configurationStore.boolean("landing_ip_detail_risk_mode") { true }
 
     var uiIgnoreSystemFontScale by configurationStore.boolean(Key.UI_IGNORE_SYSTEM_FONT_SCALE) { false }

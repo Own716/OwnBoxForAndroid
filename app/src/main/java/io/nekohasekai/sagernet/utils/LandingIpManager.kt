@@ -190,7 +190,7 @@ object LandingIpManager {
         if (!SagerNet.isInitialized()) return
         // Widgets can consume an existing lookup even when live notifications are off.
         runCatching { WidgetExit.publish(app, profileId, info) }
-        if (!DataStore.liveUpdateEnabled || SagerNet.application.isBgProcess) return
+        if (!DataStore.showLandingIp || !DataStore.liveUpdateEnabled || SagerNet.application.isBgProcess) return
         val country = info.country.ifBlank { localizeCountry(info.countryCode, info.countryCode) }
         if (info.ip.isBlank() && country.isBlank()) return
         runCatching {

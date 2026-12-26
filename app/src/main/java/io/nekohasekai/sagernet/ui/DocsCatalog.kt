@@ -171,7 +171,7 @@ class DocsCatalog(text: (Int) -> String) {
             text(R.string.guide_home_launch_title), text(R.string.guide_home_launch_badge),
             text(R.string.guide_home_launch_summary), text(R.string.guide_home_launch_desc),
             text(R.string.guide_home_launch_notes), text(R.string.guide_home_launch_recommendation),
-            "启动时更新所有订阅 打开自动更新 启动更新 自动更新订阅 仅在连接时更新 订阅更新连接方式 不更新 updateSubscriptionsOnLaunch subscriptionUpdateConnectionMode"),
+            "启动时更新所有订阅 打开自动更新 启动更新 自动更新订阅 仅在连接时更新 订阅更新方式 订阅更新连接方式 不更新 updateSubscriptionsOnLaunch subscriptionUpdateConnectionMode"),
         DocEntry("group_subscription_advanced", "home_subscription",
             text(R.string.guide_group_subscription_advanced_title), text(R.string.guide_group_subscription_advanced_badge),
             text(R.string.guide_group_subscription_advanced_summary), text(R.string.guide_group_subscription_advanced_desc),
