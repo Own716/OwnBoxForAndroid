@@ -12,7 +12,9 @@ import java.net.InetAddress
 object RouteRuleEditor {
     const val DNS_SERVER_FIELD = "dns_server"
     const val DNS_SERVER_LOCAL = "dns-local"
+    const val DNS_SERVER_DIRECT = "dns-direct"
     const val DNS_SERVER_REMOTE = "dns-remote"
+    const val DNS_SERVER_FAKE = "dns-fake"
     val DNS_SCOPED_MATCH_EXCLUDED = setOf(
         "inbound", "ip_version", "ip_is_private", "source_ip_is_private", "invert",
         "port", "port_range", "source_ip_cidr", "source_port", "source_port_range",
@@ -328,7 +330,7 @@ object RouteRuleEditor {
     /** Legacy domain/IP alternatives remain OR; invert applies to the combined predicate once. */
     fun invertedGroup(rules: List<SingBoxOptions.Rule_DefaultOptions>): SingBoxOptions.Rule? {
         if (rules.size < 2 || !rules.any { json(it._hack_custom_config.orEmpty()).optBoolean("invert") }) return null
-        val actionKeys = setOf("action", "outbound", "method", "no_drop", "strategy", "route_only", "sniffer", "timeout", "override_address", "override_port")
+        val actionKeys = setOf("action", "outbound", "method", "no_drop", "strategy", "route_only", "server", "sniffer", "timeout", "override_address", "override_port")
         val first = JSONObject(rules.first().asMap())
         val children = JSONArray()
         rules.forEach { rule ->
@@ -341,7 +343,7 @@ object RouteRuleEditor {
         return SingBoxOptions.Rule().apply { _hack_custom_config = group.toString() }
     }
     /** No socket/TUN is started. Placeholder rule-sets avoid downloads while the real core checks RE2/schema. */
-    fun validationConfig(rule: RuleEntity): String {
+    fun validationConfig(rule: RuleEntity, useFakeDns: Boolean = false): String {
         val r = SingBoxOptions.Rule_DefaultOptions()
         if (rule.domains.isNotBlank()) r.makeSingBoxRule(rule.domains.listByLineOrComma(), false)
         if (rule.ip.isNotBlank()) r.makeSingBoxRule(rule.ip.listByLineOrComma(), true)
@@ -370,7 +372,20 @@ object RouteRuleEditor {
         val sets = JSONArray()
         for (tag in tags) sets.put(JSONObject().put("type", "inline").put("tag", tag)
             .put("rules", JSONArray().put(JSONObject().put("domain", JSONArray().put("validation.invalid")))))
-        return JSONObject().put("inbounds", inbounds).put("outbounds", outbounds)
-            .put("route", JSONObject().put("rules", JSONArray().put(projected)).put("rule_set", sets)).toString()
+        val config = JSONObject().put("inbounds", inbounds).put("outbounds", outbounds)
+            .put("route", JSONObject().put("rules", JSONArray().put(projected)).put("rule_set", sets))
+        if (projected.optString("action") == "resolve" && projected.has("server")) {
+            // Model the runtime tags, never the user's input. The core must reject unknown references.
+            val servers = JSONArray()
+            fun addServer(tag: String) {
+                servers.put(JSONObject().put("type", "local").put("tag", tag))
+            }
+            addServer(DNS_SERVER_LOCAL)
+            addServer(DNS_SERVER_DIRECT)
+            addServer(DNS_SERVER_REMOTE)
+            if (useFakeDns) addServer(DNS_SERVER_FAKE)
+            config.put("dns", JSONObject().put("servers", servers))
+        }
+        return config.toString()
     }
 }

@@ -133,7 +133,9 @@ class MainActivity : ThemedActivity(),
     )
 
     private fun requestConfiguration() {
-        configurationReturn.request { binding.drawerLayout.closeDrawers() }
+        configurationReturn.request(animate = SmoothMotion.isEnabled()) { animate ->
+            binding.drawerLayout.closeDrawer(GravityCompat.START, animate)
+        }
     }
 
     private fun scheduleConfigurationReturn() {

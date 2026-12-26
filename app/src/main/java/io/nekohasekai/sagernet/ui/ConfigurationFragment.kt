@@ -309,6 +309,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     var groupTabContainer: View? = null
     private var groupTabEdgeOverlay: TabCapsuleEdgeOverlayView? = null
     lateinit var tabLayout: TabLayout
+    private var tabMediator: TabLayoutMediator? = null
     private val legacyTabScroll = android.view.ViewTreeObserver.OnScrollChangedListener { onTabScrolled() }
 
     private fun onTabScrolled() {
@@ -2385,7 +2386,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
-        TabLayoutMediator(tabLayout, groupPager) { tab, position ->
+        tabMediator = TabLayoutMediator(tabLayout, groupPager) { tab, position ->
             if (adapter.groupList.size > position) {
                 tab.text = adapter.groupList[position].groupLabel(tabLayout.context)
             }
@@ -2442,7 +2443,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 false
             }
-        }.attach()
+        }.also { it.attach() }
         applyTabMargins()
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
@@ -2564,6 +2565,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         runOnMainDispatcher {
+            if (view == null) return@runOnMainDispatcher
             if (!select && store === DataStore.configurationStore) {
                 when (key) {
                     Key.UI_TAB_BAR_SCALE -> measuredTabWidth = -1
@@ -2641,6 +2643,18 @@ class ConfigurationFragment @JvmOverloads constructor(
         strategyStatusText = null
         strategyStatusDelay = null
         unregisterPageChangeCallbackIfNeeded()
+        // A recreated view gets a new adapter even when the fragment survives.
+        DataStore.profileCacheStore.unregisterChangeListener(this)
+        DataStore.configurationStore.unregisterChangeListener(this)
+        if (::adapter.isInitialized) {
+            GroupManager.removeListener(adapter)
+            ProfileManager.removeListener(adapter)
+            adapter.groupFragments.clear()
+        }
+        tabMediator?.detach()
+        tabMediator = null
+        if (::groupPager.isInitialized) groupPager.adapter = null
+        groupTabContainer = null
         pendingSelectedGroupSaveId = null
         if (::tabLayout.isInitialized) {
             pendingCenterTabRunnable?.let { tabLayout.removeCallbacks(it) }
@@ -2680,14 +2694,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             speedTestJob = null
             DataStore.runningTest = false
         }
-        DataStore.profileCacheStore.unregisterChangeListener(this)
-        DataStore.configurationStore.unregisterChangeListener(this)
-
-        if (::adapter.isInitialized) {
-            GroupManager.removeListener(adapter)
-            ProfileManager.removeListener(adapter)
-        }
-
         super.onDestroy()
     }
 
@@ -6113,6 +6119,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             adapter?.let {
                 ProfileManager.removeListener(it)
                 GroupManager.removeListener(it)
+            }
+            if (::configurationListView.isInitialized) {
+                configurationListView.clearOnScrollListeners()
+                configurationListView.adapter = null
             }
             adapter = null
             super.onDestroyView()

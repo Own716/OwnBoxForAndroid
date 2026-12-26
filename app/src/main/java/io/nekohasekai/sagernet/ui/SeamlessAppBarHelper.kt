@@ -94,7 +94,9 @@ object SeamlessAppBarHelper {
         val rampPx: Float,
     ) {
         private val attachedRecyclers = LinkedHashMap<RecyclerView, RecyclerView.OnScrollListener>()
-        private val attachedScrollViews = LinkedHashMap<View, ViewTreeObserver.OnScrollChangedListener>()
+        private var attachedScrollViews: Set<View> = emptySet()
+        private var scrollObserver: ViewTreeObserver? = null
+        private val scrollListener = ViewTreeObserver.OnScrollChangedListener { updateFadeState() }
         private val attachedAppBars = LinkedHashMap<AppBarLayout, AppBarLayout.OnOffsetChangedListener>()
         private var attachedPager: ViewPager2? = null
         private var pagerCallback: ViewPager2.OnPageChangeCallback? = null
@@ -111,6 +113,13 @@ object SeamlessAppBarHelper {
         var globalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
         var attachListener: View.OnAttachStateChangeListener? = null
         private var cleanedUp = false
+
+        private fun observeScroll(observer: ViewTreeObserver?) {
+            if (observer === scrollObserver) return
+            scrollObserver?.takeIf { it.isAlive }?.removeOnScrollChangedListener(scrollListener)
+            scrollObserver = observer
+            observer?.addOnScrollChangedListener(scrollListener)
+        }
 
         fun syncListeners() {
             if (cleanedUp) return
@@ -141,25 +150,10 @@ object SeamlessAppBarHelper {
                 }
             }
 
-            // Detach removed / detached ScrollViews & NestedScrollViews
-            val svIter = attachedScrollViews.entries.iterator()
-            while (svIter.hasNext()) {
-                val (sv, listener) = svIter.next()
-                if (sv !in found.scrollViews || !sv.isAttachedToWindow) {
-                    val vto = sv.viewTreeObserver
-                    if (vto.isAlive) vto.removeOnScrollChangedListener(listener)
-                    svIter.remove()
-                }
-            }
-            for (sv in found.scrollViews) {
-                if (sv !in attachedScrollViews) {
-                    val listener = ViewTreeObserver.OnScrollChangedListener {
-                        updateFadeState()
-                    }
-                    sv.viewTreeObserver.addOnScrollChangedListener(listener)
-                    attachedScrollViews[sv] = listener
-                }
-            }
+            // Attached children share the window observer. After detach their own
+            // viewTreeObserver may already be a new one, so keep the original.
+            attachedScrollViews = found.scrollViews
+            observeScroll(if (host.isAttachedToWindow && attachedScrollViews.isNotEmpty()) host.viewTreeObserver else null)
 
             // Detach removed / detached AppBarLayouts (collapsing main or nested)
             val abIter = attachedAppBars.entries.iterator()
@@ -280,7 +274,7 @@ object SeamlessAppBarHelper {
 
             val candidates = ArrayList<View>(attachedRecyclers.size + attachedScrollViews.size)
             candidates.addAll(attachedRecyclers.keys)
-            candidates.addAll(attachedScrollViews.keys)
+            candidates.addAll(attachedScrollViews)
 
             for (v in candidates) {
                 if (!isActiveInViewport(v)) continue
@@ -324,7 +318,7 @@ object SeamlessAppBarHelper {
                 val off = computeScrollOffset(rv)
                 if (off > maxOffset) maxOffset = off
             }
-            for (sv in attachedScrollViews.keys) {
+            for (sv in attachedScrollViews) {
                 if (!isActiveInViewport(sv)) continue
                 val off = computeScrollOffset(sv)
                 if (off > maxOffset) maxOffset = off
@@ -351,11 +345,8 @@ object SeamlessAppBarHelper {
             }
             attachedRecyclers.clear()
 
-            for ((sv, listener) in attachedScrollViews) {
-                val vto = sv.viewTreeObserver
-                if (vto.isAlive) vto.removeOnScrollChangedListener(listener)
-            }
-            attachedScrollViews.clear()
+            observeScroll(null)
+            attachedScrollViews = emptySet()
 
             for ((ab, listener) in attachedAppBars) {
                 ab.removeOnOffsetChangedListener(listener)

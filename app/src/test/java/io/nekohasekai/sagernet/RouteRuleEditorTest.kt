@@ -10,6 +10,45 @@ import org.junit.Test
 import java.io.File
 
 class RouteRuleEditorTest {
+    @Test fun resolveValidationProvidesOnlyAvailableBuiltInServers() {
+        val standard = setOf("dns-local", "dns-direct", "dns-remote")
+        for (fake in listOf(false, true)) {
+            val expected = if (fake) standard + "dns-fake" else standard
+            for (tag in standard + setOf("dns-fake", "dns-typo", "local")) {
+                val json = """{"action":"resolve","server":"$tag","route_only":true}"""
+                val rule = RuleEntity(domains = "example.org", config = json)
+                val config = JSONObject(Editor.validationConfig(rule, fake))
+                val servers = config.getJSONObject("dns").getJSONArray("servers")
+                val tags = (0 until servers.length()).map {
+                    val server = servers.getJSONObject(it)
+                    assertEquals("local", server.getString("type"))
+                    server.getString("tag")
+                }
+                assertEquals(expected, tags.toSet())
+                assertEquals(expected.size, tags.size)
+                val projected = config.getJSONObject("route").getJSONArray("rules").getJSONObject(0)
+                assertEquals(tag, projected.getString("server"))
+                assertTrue(projected.getBoolean("route_only"))
+                assertFalse(projected.has("outbound"))
+                assertEquals(json, rule.config)
+            }
+        }
+        val inherited = RuleEntity(domains = "example.org", config = """{"action":"resolve"}""")
+        assertFalse(JSONObject(Editor.validationConfig(inherited, true)).has("dns"))
+    }
+
+    @Test fun resolveServerBelongsToTheOuterInvertedActionOnly() {
+        val children = listOf("a.test", "b.test").map { name ->
+            SingBoxOptions.Rule_DefaultOptions().apply {
+                domain = listOf(name)
+                Editor.applyAction(this, """{"action":"resolve","server":"dns-direct","invert":true}""")
+            }
+        }
+        val group = JSONObject(Editor.invertedGroup(children)!!.asMap())
+        assertEquals("dns-direct", group.getString("server"))
+        for (i in children.indices) assertFalse(group.getJSONArray("rules").getJSONObject(i).has("server"))
+    }
+
     @Test fun routeOnlyStaysOptInAndBelongsToResolveAction() {
         val original = """{"action":"resolve","strategy":"prefer_ipv4","invert":true}"""
         val config = Editor.change(original, "route_only", true)

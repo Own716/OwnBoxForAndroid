@@ -2406,7 +2406,7 @@ fun buildConfig(
 
         dns.servers.add(DNSServerOptions().apply {
             type = "local"
-            tag = "dns-local"
+            tag = RouteRuleEditor.DNS_SERVER_LOCAL
             detour = TAG_DIRECT
         })
 
@@ -2419,7 +2419,7 @@ fun buildConfig(
         dns.servers.add(
             buildDnsServer(
                 address = normalizedDirect,
-                tag = "dns-direct",
+                tag = RouteRuleEditor.DNS_SERVER_DIRECT,
                 detour = TAG_DIRECT,
                 domainResolver = directDomainResolver,
                 domainStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-direct"))
@@ -2435,7 +2435,7 @@ fun buildConfig(
         dns.servers.add(
             buildDnsServer(
                 address = normalizedRemote,
-                tag = "dns-remote",
+                tag = RouteRuleEditor.DNS_SERVER_REMOTE,
                 detour = mainProxyTag,
                 domainResolver = remoteDomainResolver,
                 domainStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"), isProxied = true)
@@ -2793,7 +2793,7 @@ fun buildConfig(
             if (useFakeDns) {
                 dns.servers.add(DNSServerOptions().apply {
                     type = "fakeip"
-                    tag = "dns-fake"
+                    tag = RouteRuleEditor.DNS_SERVER_FAKE
                     inet4_range = "198.18.0.0/15"
                     if (ipv6Mode != IPv6Mode.DISABLE) {
                         inet6_range = "fc00::/18"

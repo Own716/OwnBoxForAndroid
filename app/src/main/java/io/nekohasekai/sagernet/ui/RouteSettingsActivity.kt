@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.fmt.shouldUseFakeDns
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
@@ -376,7 +377,15 @@ class RouteSettingsActivity(
             try {
                 // Constructor + close only: actual pinned core schema/Go RE2 validation, no Start(),
                 // TUN creation, DNS downloads or change to the running proxy instance.
-                libcore.Libcore.newTestSingBoxInstance(RouteRuleEditor.validationConfig(candidate), null).close()
+                val useFakeDns = shouldUseFakeDns(
+                    enableFakeDns = DataStore.enableFakeDns,
+                    forTest = false,
+                    serviceMode = DataStore.serviceMode,
+                    proxyApps = DataStore.proxyApps,
+                    bypass = DataStore.bypass,
+                )
+                val config = RouteRuleEditor.validationConfig(candidate, useFakeDns)
+                libcore.Libcore.newTestSingBoxInstance(config, null).close()
             } catch (e: Exception) {
                 onMainDispatcher { MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.rr_invalid)
                     .setMessage(getString(R.string.rr_core_error, e.message.orEmpty()))

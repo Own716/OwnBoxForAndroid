@@ -10,11 +10,16 @@ internal class ConfigurationReturn(
         private set
     private var nearClosed = false
 
-    fun request(closeDrawer: () -> Unit) {
+    fun request(animate: Boolean = true, closeDrawer: (Boolean) -> Unit) {
         if (pending) return
         pending = true
-        // System back has no drawer animation to wait for.
-        if (drawerVisible()) closeDrawer() else run()
+        if (!drawerVisible()) {
+            run()
+            return
+        }
+        closeDrawer(animate)
+        // Non-animated close is synchronous. A posted close callback is then a no-op.
+        if (!animate) run()
     }
 
     // Let the last 10% of the native settling animation overlap the page transition.

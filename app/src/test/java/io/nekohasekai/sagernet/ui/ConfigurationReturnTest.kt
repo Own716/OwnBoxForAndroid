@@ -15,6 +15,30 @@ class ConfigurationReturnTest {
     private var navigations = 0
     private val target = ConfigurationReturn({ visible }, { ready }, { navigations++ })
 
+    @Test fun disabledMotionReturnsImmediatelyAndIgnoresPostedCloseCallbacks() {
+        target.request(animate = false) { animated ->
+            assertFalse(animated)
+            closed++
+            visible = false
+        }
+        assertEquals(1, closed)
+        assertEquals(1, navigations)
+        assertFalse(target.pending)
+        repeat(2) { target.run() }
+        assertEquals(1, navigations)
+    }
+
+    @Test fun instantCloseStillRespectsSavedStateAndCancellation() {
+        ready = false
+        target.request(animate = false) { visible = false }
+        assertTrue(target.pending)
+        assertEquals(0, navigations)
+        target.cancel()
+        ready = true
+        target.run()
+        assertEquals(0, navigations)
+    }
+
     @Test fun missingSlideCallbacksStillNavigateOnceOnClose() {
         repeat(2) { target.request { closed++ } }
         assertEquals(1, closed)
