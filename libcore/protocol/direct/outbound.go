@@ -59,51 +59,45 @@ func DirectDomainStrategy() string {
 	return v
 }
 
-// ShouldSuppressDirectAAAA reports whether dns-direct should suppress AAAA answers.
-func ShouldSuppressDirectAAAA() bool {
-	mode := policyIPv6Mode.Load()
-	strat := DirectDomainStrategy()
-	if mode == IPv6ModeOnly {
-		return false
-	}
-	if mode == IPv6ModeDisable {
-		return true
-	}
-	if strat == "ipv4_only" {
-		return true
-	}
-	if strat == "ipv6_only" {
-		return false
-	}
-	return !directNetworkHasPublicIPv6.Load()
+// Policy is fixed for each URL test. Normal service instances have no
+// override and follow network changes throughout their lifetime.
+type Policy struct {
+	mode       int32
+	strategy   string
+	publicIPv6 bool
 }
 
-// ShouldSuppressDirectA reports whether dns-direct should suppress A answers.
-func ShouldSuppressDirectA() bool {
-	mode := policyIPv6Mode.Load()
-	strat := DirectDomainStrategy()
-	if mode == IPv6ModeDisable {
-		return false
+func NewPolicy(mode int32, strategy string, publicIPv6 bool) *Policy {
+	return &Policy{mode, strings.ToLower(strings.TrimSpace(strategy)), publicIPv6}
+}
+
+func (p *Policy) Current() Policy {
+	if p != nil {
+		return *p
 	}
-	if mode == IPv6ModeOnly {
+	return Policy{policyIPv6Mode.Load(), DirectDomainStrategy(), directNetworkHasPublicIPv6.Load()}
+}
+
+func (p Policy) SuppressAAAA() bool {
+	switch p.mode {
+	case IPv6ModeOnly:
+		return false
+	case IPv6ModeDisable:
 		return true
 	}
-	return strat == "ipv6_only"
+	return p.strategy == "ipv4_only" || (p.strategy != "ipv6_only" && !p.publicIPv6)
 }
 
-// CanFallbackDirectIPv6 reports whether direct/bypass connections may fall back from public IPv6 to IPv4.
-func CanFallbackDirectIPv6() bool {
-	mode := policyIPv6Mode.Load()
-	strat := DirectDomainStrategy()
-	return (mode == IPv6ModeEnable || mode == IPv6ModePrefer) && strat != "ipv6_only"
+func (p Policy) SuppressA() bool {
+	return p.mode == IPv6ModeOnly || (p.mode != IPv6ModeDisable && p.strategy == "ipv6_only")
 }
 
-// ShouldPreferDirectIPv4Immediately reports whether public IPv6 direct dials should immediately switch to IPv4.
-func ShouldPreferDirectIPv4Immediately() bool {
-	if !CanFallbackDirectIPv6() {
-		return false
-	}
-	return !directNetworkHasPublicIPv6.Load() || DirectDomainStrategy() == "ipv4_only"
+func (p Policy) CanFallback() bool {
+	return (p.mode == IPv6ModeEnable || p.mode == IPv6ModePrefer) && p.strategy != "ipv6_only"
+}
+
+func (p Policy) PreferIPv4Immediately() bool {
+	return p.CanFallback() && (!p.publicIPv6 || p.strategy == "ipv4_only")
 }
 
 // IsPublicIPv6 reports whether addr is a global unicast (2000::/3) non-private IPv6 address.
@@ -132,6 +126,7 @@ func RegisterOutbound(registry *outbound.Registry) {
 type Outbound struct {
 	*sbDirect.Outbound
 	dnsRouter adapter.DNSRouter
+	policy    *Policy
 	logger    logger.ContextLogger
 }
 
@@ -146,6 +141,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	}
 	return &Outbound{
 		Outbound:  base,
+		policy:    service.FromContext[*Policy](ctx),
 		dnsRouter: service.FromContext[adapter.DNSRouter](ctx),
 		logger:    logger,
 	}, nil
@@ -192,15 +188,16 @@ func lookupIPv4(ctx context.Context, dnsRouter adapter.DNSRouter, domain string)
 }
 
 func (h *Outbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+	policy := h.policy.Current()
 	if N.NetworkName(network) == N.NetworkTCP &&
 		!destination.IsFqdn() &&
 		IsPublicIPv6(destination.Addr) &&
-		CanFallbackDirectIPv6() &&
+		policy.CanFallback() &&
 		ctx.Value(directIPv6FallbackKey{}) == nil {
 		domain := sniffedDomainFromContext(ctx)
 		if domain != "" {
 			fallbackCtx := context.WithValue(ctx, directIPv6FallbackKey{}, struct{}{})
-			if ShouldPreferDirectIPv4Immediately() {
+			if policy.PreferIPv4Immediately() {
 				ipv4Addrs := lookupIPv4(fallbackCtx, h.dnsRouter, domain)
 				if len(ipv4Addrs) > 0 {
 					h.logger.InfoContext(ctx, "direct IPv6 fallback -> IPv4 for ", domain, " (", ipv4Addrs[0], ")")

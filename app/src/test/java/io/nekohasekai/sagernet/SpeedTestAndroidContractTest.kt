@@ -348,12 +348,15 @@ class SpeedTestAndroidContractTest {
     fun emptyTrafficKeepsTheTitleAndAddressInTheirOwnRows() {
         val card = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
             .substringAfter("inner class ConfigurationHolder(")
-        val middle = card.substringAfter("(trafficText.parent as LinearLayout).apply {").substringBefore("}")
+        val middle = card.substringAfter("middleRow.apply {").substringBefore("}")
         val rows = card.substringAfter("private fun configureDetailRows(").substringBefore("private fun applyCardScale(")
         assertTrue(card.contains("profileName.minHeight = detailLineHeight"))
         assertFalse(rows.contains("profileName.minHeight ="))
         assertTrue(middle.contains("gravity = Gravity.TOP"))
-        assertTrue(card.contains("val hasDetails = !isCompact || hasAddress"))
+        assertTrue(card.contains("hasAddress || (!isCompact && (isDoubleColumn || alwaysShowAddress || isAllGroupsTab))"))
+        assertTrue(rows.contains("title.addView(profileStatus)"))
+        assertTrue(rows.contains("bottom.addView(trafficText,"))
+        assertFalse(rows.contains("showTraffic"))
         assertTrue(rows.contains("if (stack) detailLineHeight * 2 else detailLineHeight"))
     }
 

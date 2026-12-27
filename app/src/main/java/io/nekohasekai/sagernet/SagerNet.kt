@@ -77,6 +77,7 @@ class SagerNet : Application(),
                     ?.forEach { it.delete() }
             }
             io.nekohasekai.sagernet.database.RestoreGuard.recoverIfNeeded()
+            DataStore.migrateLandingIpMode()
             DataStore.initTilePanelPreference()
             Seq.setContext(this)
             // Write performance mode flag and adaptive Go memory limit so Go's InitCore

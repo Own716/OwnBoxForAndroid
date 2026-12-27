@@ -14,7 +14,6 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.graphics.ColorUtils
@@ -23,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomappbar.BottomAppBar
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
@@ -33,6 +33,7 @@ import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.UiScaleManager
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -116,6 +117,7 @@ class StatsBar @JvmOverloads constructor(
     private var isAnimatingVisibility = false
     private var pendingDisconnectedReset = false
     private var landingIpJob: Job? = null
+    private var landingDetails: WeakReference<BottomSheetDialog>? = null
 
     private var scrollHidden = false
     private var scrollDirection = 0 // 1 = hide (dy>0), -1 = show (dy<0), 0 = none
@@ -368,31 +370,17 @@ class StatsBar @JvmOverloads constructor(
                 if (DataStore.hapticFeedback) {
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 }
-                if (!DataStore.showLandingIp) {
-                    if (DataStore.serviceState.connected || currentState == BaseService.State.Connected) {
-                        retestLatencyInPlace()
-                    }
-                    return@OnLongClickListener true
+                val activity = context as? Activity ?: return@OnLongClickListener false
+                val profile = DataStore.currentProfile
+                if (!DataStore.serviceState.connected || profile <= 0L || profile != DataStore.selectedProxy ||
+                    activity.isFinishing || activity.isDestroyed || landingDetails?.get()?.isShowing == true
+                ) return@OnLongClickListener true
+
+                // A long press requests details explicitly, even when automatic lookups are off.
+                val dialog = LandingIpBottomSheet.show(activity, cachedActiveLandingIp()) {
+                    updateStatusViews()
                 }
-                val cached = cachedActiveLandingIp()
-                val activity = context as? Activity
-                if (activity != null) {
-                    if (cached != null) {
-                        LandingIpBottomSheet.show(activity, cached) {
-                            if (DataStore.showLandingIp) {
-                                if (LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) != null) {
-                                    updateStatusViews()
-                                } else {
-                                    refreshLandingIp(forceRefresh = true)
-                                }
-                            }
-                        }
-                    } else {
-                        Toast.makeText(activity, activity.getString(R.string.landing_ip_querying), Toast.LENGTH_SHORT).show()
-                        refreshLandingIp(forceRefresh = true)
-                        retestLatencyInPlace()
-                    }
-                }
+                landingDetails = WeakReference(dialog)
                 true
             }
 
@@ -555,7 +543,13 @@ class StatsBar @JvmOverloads constructor(
         updateThemeColors()
     }
 
+    private fun dismissLandingDetails() {
+        landingDetails?.get()?.dismiss()
+        landingDetails = null
+    }
+
     override fun onDetachedFromWindow() {
+        dismissLandingDetails()
         landingIpJob?.cancel()
         landingIpJob = null
         resetLatencyState()
@@ -843,7 +837,7 @@ class StatsBar @JvmOverloads constructor(
 
     @Suppress("DEPRECATION")
     private fun exitLabel(ip: String, code: String) = homeExitLabel(
-        ip, code, DataStore.showLandingIp, DataStore.hideLandingIpAddress,
+        ip, code, DataStore.showLandingIp,
         context.getString(R.string.tile_connected), resources.configuration.locale,
     )
 
@@ -857,7 +851,7 @@ class StatsBar @JvmOverloads constructor(
                 !connected -> context.getString(R.string.not_connected)
                 !showIp -> context.getString(R.string.tile_connected)
                 cached != null -> exitLabel(cached.ip, cached.countryCode)
-                !DataStore.showLandingIp || DataStore.hideLandingIpAddress -> context.getString(R.string.tile_connected)
+                !DataStore.showLandingIp -> context.getString(R.string.tile_connected)
                 LandingIpManager.isCurrentlyQuerying() -> context.getString(R.string.landing_ip_querying)
                 else -> context.getString(R.string.egress_ip_unavailable)
             }
@@ -905,6 +899,7 @@ class StatsBar @JvmOverloads constructor(
 
     fun resetForPendingSwitch() {
         runOnUi {
+            dismissLandingDetails()
             resetLatencyState()
             landingIpJob?.cancel()
             landingIpJob = null
@@ -958,6 +953,7 @@ class StatsBar @JvmOverloads constructor(
                 }
                 testConnection(silent = true)
             } else {
+                dismissLandingDetails()
                 resetLatencyState()
                 landingIpJob?.cancel()
                 landingIpJob = null
@@ -999,7 +995,7 @@ class StatsBar @JvmOverloads constructor(
             }
             btnIpDetail?.visibility = detailVisibility
             if (forceRefresh || cached == null) {
-                val queryingText = if (DataStore.showLandingIp && !DataStore.hideLandingIpAddress) {
+                val queryingText = if (DataStore.showLandingIp) {
                     context.getString(R.string.landing_ip_querying)
                 } else context.getString(R.string.tile_connected)
                 statusIpText.text = queryingText

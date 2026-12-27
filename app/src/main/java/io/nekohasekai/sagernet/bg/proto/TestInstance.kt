@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.buildConfig
+import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
@@ -143,7 +144,17 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
         // 测速实例用 NewTestSingBoxInstance：不注册 PlatformLogWriter，
         // 官方内核不再强制创建 CacheFile/ClashServer（见 libcore/box.go 批注）。
         val started = SystemClock.elapsedRealtime()
-        box = Libcore.newTestSingBoxInstance(config.config, LocalResolverImpl)
+        // Generated configs use the same policy that selected the DNS rules. Full
+        // custom JSON has its own resolvers and keeps the original loading path.
+        val policy = config.testDnsPolicy
+        box = if (policy == null) {
+            Libcore.newTestSingBoxInstance(config.config, LocalResolverImpl)
+        } else {
+            val network = NetworkIPv6Detector.inspectDefaultPhysicalNetwork()
+            Libcore.newTestSingBoxInstanceWithPolicy(
+                config.config, LocalResolverImpl, policy.mode, policy.strategy, network.hasPublicIPv6,
+            )
+        }
         trace("create-box", "ok elapsed=${SystemClock.elapsedRealtime() - started}ms")
     }
 

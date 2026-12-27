@@ -39,6 +39,13 @@ import moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration
 import io.nekohasekai.sagernet.ui.motion.MotionIntensityDialog
 import io.nekohasekai.sagernet.ui.motion.SmoothMotion.showSmooth
 
+internal fun android.content.Context.applyLandingIpMode(mode: LandingIpMode) {
+    if (mode == DataStore.landingIpMode) return
+    DataStore.landingIpMode = mode
+    if (!mode.automatic) LandingIpManager.clearCache(resetBackoff = true)
+    runCatching { sendBroadcast(Intent(Action.REFRESH_NOTIFICATION).setPackage(packageName)) }
+}
+
 class AppearanceSettingsFragment : PreferenceFragmentCompat() {
 
     private lateinit var notificationPermission: Preference
@@ -77,11 +84,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             value = DataStore.landingIpMode.value
             setOnPreferenceChangeListener { _, selected ->
                 val mode = LandingIpMode.entries.first { it.value == selected }
-                if (mode != DataStore.landingIpMode) {
-                    DataStore.landingIpMode = mode
-                    if (!mode.automatic) LandingIpManager.clearCache(resetBackoff = true)
-                    notifyNotificationUpdate()
-                }
+                requireContext().applyLandingIpMode(mode)
                 true
             }
         }

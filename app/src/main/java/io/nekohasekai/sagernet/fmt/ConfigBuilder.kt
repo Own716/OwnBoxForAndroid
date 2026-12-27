@@ -1222,7 +1222,10 @@ class ConfigBuildResult(
     val activeStrategyTag: String = "",
     val activeStrategyKind: String = "",
     val activeStrategyId: Long = 0L,
+    val testDnsPolicy: TestDnsPolicy? = null,
 ) {
+    data class TestDnsPolicy(val mode: Int, val strategy: String)
+
     data class IndexEntity(
         var chain: LinkedHashMap<Int, ProxyEntity>,
         val amneziaWG: Map<Int, AmneziaWGAdapter> = emptyMap(),
@@ -2987,6 +2990,7 @@ fun buildConfig(
             activeStrategyTag,
             activeStrategyKind,
             activeStrategyId,
+            if (forTest) ConfigBuildResult.TestDnsPolicy(ipv6Mode, rawDirectDomainStrategy) else null,
         )
     }
 

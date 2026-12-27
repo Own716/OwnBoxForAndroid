@@ -21,7 +21,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -30,7 +29,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.switchmaterial.SwitchMaterial
+import io.nekohasekai.sagernet.database.LandingIpMode
+import io.nekohasekai.sagernet.ui.applyLandingIpMode
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -49,15 +49,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 object LandingIpBottomSheet {
 
     fun show(
         activity: Activity,
-        initialInfo: LandingIpInfo,
+        initialInfo: LandingIpInfo?,
         onRefresh: () -> Unit = {},
-    ) {
+    ): BottomSheetDialog {
+        val profileId = DataStore.currentProfile
+        val leafId = DataStore.activeLeafProfileId
         val dialog = BottomSheetDialog(activity)
         val view = LayoutInflater.from(activity).inflate(R.layout.layout_landing_ip_details, null)
         dialog.setContentView(view)
@@ -93,9 +98,7 @@ object LandingIpBottomSheet {
         val secondaryTextColor = if (isNight) Color.parseColor("#9CA3AF") else Color.parseColor("#6B7280")
         val iconCircleBgColor = if (isNight) Color.parseColor("#262B33") else Color.parseColor("#EDF2F7")
 
-        var anchoredSheet: View? = null
-        var anchorListener: View.OnLayoutChangeListener? = null
-
+        // BottomSheetBehavior anchors both the compact loading state and the expanded content.
         dialog.setOnShowListener {
             val bottomSheet = dialog.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let { sheet ->
@@ -104,23 +107,6 @@ object LandingIpBottomSheet {
                     val r = 24f * density
                     cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
                     setColor(sheetBgColor)
-                }
-                val behavior = runCatching { BottomSheetBehavior.from(sheet) }.getOrNull()
-                val listener = View.OnLayoutChangeListener { v, _, _, _, bottom, _, _, _, _ ->
-                    val parentH = (v.parent as? View)?.height ?: return@OnLayoutChangeListener
-                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && bottom != parentH) {
-                        ViewCompat.offsetTopAndBottom(v, parentH - bottom)
-                    }
-                }
-                anchorListener?.let { prev -> anchoredSheet?.removeOnLayoutChangeListener(prev) }
-                anchoredSheet = sheet
-                anchorListener = listener
-                sheet.addOnLayoutChangeListener(listener)
-                sheet.post {
-                    val parentH = (sheet.parent as? View)?.height ?: return@post
-                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && sheet.bottom != parentH) {
-                        ViewCompat.offsetTopAndBottom(sheet, parentH - sheet.bottom)
-                    }
                 }
             }
         }
@@ -197,7 +183,7 @@ object LandingIpBottomSheet {
         val tvOrg = view.findViewById<TextView>(R.id.tv_org)
         val tvAsn = view.findViewById<TextView>(R.id.tv_asn)
         val tvSource = view.findViewById<TextView>(R.id.tv_source)
-        val switchHideIp = view.findViewById<SwitchMaterial>(R.id.switch_hide_ip)
+        val modeSummary = view.findViewById<TextView>(R.id.landing_mode_summary)
         val btnBasicRefresh = view.findViewById<TextView>(R.id.btn_basic_refresh)
 
         listOf(
@@ -236,13 +222,10 @@ object LandingIpBottomSheet {
             view.findViewById<TextView>(id)?.setTextColor(secondaryTextColor)
         }
 
-        val fallbackScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-        val sheetScope = (activity as? LifecycleOwner)?.lifecycleScope ?: fallbackScope
+        val ownerJob = (activity as? LifecycleOwner)?.lifecycleScope?.coroutineContext?.get(Job)
+        val sheetScope = CoroutineScope(Dispatchers.Main + SupervisorJob(ownerJob))
         dialog.setOnDismissListener {
-            anchorListener?.let { l -> anchoredSheet?.removeOnLayoutChangeListener(l) }
-            anchorListener = null
-            anchoredSheet = null
-            fallbackScope.cancel()
+            sheetScope.cancel()
         }
 
         fun String?.cleanDisplayPart(): String {
@@ -254,9 +237,10 @@ object LandingIpBottomSheet {
             }
         }
 
-        var activeIp = initialInfo.ip
+        var exitInfo = initialInfo
+        var activeIp = initialInfo?.ip.orEmpty()
         var currentBasicInfo: LandingIpInfo? = initialInfo
-        var currentRiskReport: IpRiskReport? = LandingIpManager.getCachedRiskReport(initialInfo.ip, true)
+        var currentRiskReport: IpRiskReport? = initialInfo?.let { LandingIpManager.getCachedRiskReport(it.ip, true) }
         var isCustomIp = false
         var activeRiskJob: Job? = null
         var activeBasicJob: Job? = null
@@ -314,7 +298,7 @@ object LandingIpBottomSheet {
         )
 
         fun renderHeader() {
-            val shouldMask = !isCustomIp && !DataStore.landingIpDetailRiskMode && DataStore.hideLandingIpAddress
+            val shouldMask = !isCustomIp && !DataStore.landingIpDetailRiskMode && !DataStore.showLandingIp
             val basic = currentBasicInfo
             tvIpAddress.text = if (shouldMask && basic != null) basic.getMaskedIp() else activeIp
             btnResetIp.visibility = if (isCustomIp) View.VISIBLE else View.GONE
@@ -592,11 +576,25 @@ object LandingIpBottomSheet {
             }
         }
 
-        // Initial binding
-        switchHideIp.isChecked = DataStore.hideLandingIpAddress
-        switchHideIp.setOnCheckedChangeListener { _, isChecked ->
-            DataStore.hideLandingIpAddress = isChecked
-            renderHeader()
+        val labels = activity.resources.getStringArray(R.array.landing_ip_modes)
+        modeSummary.setTextColor(secondaryTextColor)
+        modeSummary.text = labels[DataStore.landingIpMode.ordinal]
+        val modeCard = view.findViewById<View>(R.id.card_other)
+        modeCard.setOnClickListener {
+            androidx.appcompat.widget.PopupMenu(activity, it).apply {
+                labels.forEachIndexed { i, label -> menu.add(0, i, i, label) }
+                menu.setGroupCheckable(0, true, true)
+                menu.getItem(DataStore.landingIpMode.ordinal).isChecked = true
+                setOnMenuItemClickListener { item ->
+                    val mode = LandingIpMode.entries[item.itemId]
+                    activity.applyLandingIpMode(mode)
+                    modeSummary.text = labels[mode.ordinal]
+                    renderHeader()
+                    onRefresh()
+                    true
+                }
+                show()
+            }
         }
 
         tvIpAddress.setOnClickListener {
@@ -624,7 +622,7 @@ object LandingIpBottomSheet {
             isCustomIp = false
             activeBasicJob?.cancel()
             activeRiskJob?.cancel()
-            val current = LandingIpManager.getCachedInfo(DataStore.selectedProxy) ?: initialInfo
+            val current = LandingIpManager.getCachedInfo(profileId) ?: exitInfo ?: return@setOnClickListener
             activeIp = current.ip
             currentBasicInfo = current
             currentRiskReport = LandingIpManager.getCachedRiskReport(activeIp, true)
@@ -648,7 +646,63 @@ object LandingIpBottomSheet {
                 .showSmooth()
         }
 
-        btnRiskRetry.setOnClickListener { loadRiskForActiveIp(forceRefresh = true) }
+        // Use the existing sheet for cold starts too, so a failed lookup can be retried
+        // without a second long press. No request runs until the user opens the sheet.
+        fun loadExit() {
+            if (activeBasicJob?.isActive == true) return
+            fun stillCurrent() = DataStore.serviceState.connected && profileId > 0L &&
+                profileId == DataStore.currentProfile && profileId == DataStore.selectedProxy &&
+                leafId == DataStore.activeLeafProfileId
+
+            val details = listOf(
+                R.id.card_ip_header, R.id.card_fraud_score, R.id.card_risk_checks,
+                R.id.card_geo_operator, R.id.risk_footer,
+            )
+            details.forEach { view.findViewById<View>(it).visibility = View.GONE }
+            containerBasicMode.visibility = View.GONE
+            containerRiskMode.visibility = View.VISIBLE
+            val loadingText = view.findViewById<TextView>(R.id.tv_risk_loading)
+            val errorText = view.findViewById<TextView>(R.id.tv_risk_error)
+            loadingText.setText(R.string.landing_ip_querying)
+            errorText.setText(R.string.landing_ip_failed)
+            layoutRiskLoading.visibility = View.VISIBLE
+            cardRiskError.visibility = View.GONE
+            activeBasicJob = sheetScope.launch {
+                // Share a pending homepage lookup instead of aborting and restarting it.
+                withTimeoutOrNull(10_000L) {
+                    while (LandingIpManager.isCurrentlyQuerying() && stillCurrent()) delay(100)
+                }
+                if (!isActive || !dialog.isShowing) return@launch
+                if (!stillCurrent()) {
+                    dialog.dismiss()
+                    return@launch
+                }
+                val info = LandingIpManager.queryLandingIp(profileId, manual = true).getOrNull()
+                if (!isActive || !dialog.isShowing) return@launch
+                if (!stillCurrent()) {
+                    dialog.dismiss()
+                    return@launch
+                }
+                layoutRiskLoading.visibility = View.GONE
+                if (info == null) {
+                    cardRiskError.visibility = View.VISIBLE
+                    return@launch
+                }
+                loadingText.setText(R.string.landing_ip_risk_loading)
+                errorText.setText(R.string.landing_ip_risk_failed)
+                details.forEach { view.findViewById<View>(it).visibility = View.VISIBLE }
+                exitInfo = info
+                activeIp = info.ip
+                currentBasicInfo = info
+                currentRiskReport = LandingIpManager.getCachedRiskReport(info.ip, true)
+                applyViewMode()
+                onRefresh()
+            }
+        }
+
+        btnRiskRetry.setOnClickListener {
+            if (exitInfo == null) loadExit() else loadRiskForActiveIp(forceRefresh = true)
+        }
         btnRiskRefresh.setOnClickListener {
             if (isCustomIp) {
                 loadRiskForActiveIp(forceRefresh = true)
@@ -660,12 +714,12 @@ object LandingIpBottomSheet {
             loadBasicForActiveIp(forceRefresh = true)
         }
 
-        applyViewMode()
+        if (initialInfo == null) loadExit() else applyViewMode()
         dialog.showSmooth()
 
-        if (!isCustomIp && DataStore.serviceState.connected) {
+        if (initialInfo != null && DataStore.landingIpMode.automatic && DataStore.serviceState.connected) {
             sheetScope.launch {
-                val liveResult = LandingIpManager.reverifyLiveEgress(DataStore.selectedProxy)
+                val liveResult = LandingIpManager.reverifyLiveEgress(profileId)
                 if (!dialog.isShowing || isCustomIp) return@launch
                 liveResult.onSuccess { freshInfo ->
                     currentBasicInfo = freshInfo
@@ -683,5 +737,6 @@ object LandingIpBottomSheet {
                 }
             }
         }
+        return dialog
     }
 }

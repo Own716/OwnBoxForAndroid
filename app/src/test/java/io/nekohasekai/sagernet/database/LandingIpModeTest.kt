@@ -21,4 +21,12 @@ class LandingIpModeTest {
             assertTrue(LandingIpMode.ADDRESS.shouldQueryHome(visible))
         }
     }
+
+    @Test fun oldDetailMaskCanOnlyReduceVisibility() {
+        assertEquals(LandingIpMode.COUNTRY, LandingIpMode.read(null, true) { true })
+        assertEquals(LandingIpMode.COUNTRY, LandingIpMode.read("0", true) { true })
+        assertEquals(LandingIpMode.COUNTRY, LandingIpMode.read("1", false) { true })
+        assertEquals(LandingIpMode.OFF, LandingIpMode.read("2", true) { true })
+        assertEquals(LandingIpMode.OFF, LandingIpMode.read("bad", true) { true })
+    }
 }

@@ -10,9 +10,9 @@ enum class LandingIpMode(val value: String) {
 
     companion object {
         // Never coerce the old Boolean key into a String. Old backups may only have that key.
-        fun read(value: String?, legacy: () -> Boolean): LandingIpMode = when (value) {
+        fun read(value: String?, legacyHidden: Boolean = false, legacy: () -> Boolean): LandingIpMode = when (value) {
             null -> if (legacy()) ADDRESS else COUNTRY
             else -> entries.firstOrNull { it.value == value } ?: OFF
-        }
+        }.let { mode -> if (legacyHidden && mode == ADDRESS) COUNTRY else mode }
     }
 }

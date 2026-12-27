@@ -59,7 +59,7 @@ object OwnBoxWidgetHelper {
         val address = WidgetExit.resolve(
             exit, profile?.id ?: 0L, ActiveOutboundTracker.activeLeafProfileId,
             hasExitWidgets && service?.state == BaseService.State.Connected && profile?.id == DataStore.selectedProxy,
-            DataStore.showLandingIp, DataStore.hideLandingIpAddress
+            enabled = DataStore.showLandingIp, hide = false
         )
         if (ids.values.all { it.isEmpty() }) return
         val data = getCommonData(context, address)

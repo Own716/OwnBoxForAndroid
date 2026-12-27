@@ -426,13 +426,21 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var bypass by configurationStore.boolean(Key.BYPASS_MODE) { true }
     var individual by configurationStore.string(Key.INDIVIDUAL)
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
+    // Fold the old detail switch into the home preference before anything renders.
+    fun migrateLandingIpMode() {
+        val hidden = configurationStore.getBoolean(Key.HIDE_LANDING_IP_ADDRESS) ?: return
+        landingIpMode = LandingIpMode.read(configurationStore.getString(Key.LANDING_IP_MODE), hidden) {
+            configurationStore.getBoolean(Key.SHOW_LANDING_IP, true)
+        }
+        configurationStore.remove(Key.HIDE_LANDING_IP_ADDRESS)
+    }
+
     var landingIpMode: LandingIpMode
         get() = LandingIpMode.read(configurationStore.getString(Key.LANDING_IP_MODE)) {
             configurationStore.getBoolean(Key.SHOW_LANDING_IP, true)
         }
         set(value) = configurationStore.putString(Key.LANDING_IP_MODE, value.value)
     val showLandingIp get() = landingIpMode == LandingIpMode.ADDRESS
-    var hideLandingIpAddress by configurationStore.boolean(Key.HIDE_LANDING_IP_ADDRESS) { false }
     var landingIpDetailRiskMode by configurationStore.boolean("landing_ip_detail_risk_mode") { true }
 
     var uiIgnoreSystemFontScale by configurationStore.boolean(Key.UI_IGNORE_SYSTEM_FONT_SCALE) { false }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"libcore/device"
 	"libcore/protocol/autoselect"
+	customDirect "libcore/protocol/direct"
 	"libcore/protocol/juicity"
 	"libcore/protocol/loadbalance"
 	"libcore/protocol/mieru"
@@ -647,7 +648,7 @@ func (b *BoxInstance) lifecycleTrace(stage string, format string, args ...any) {
 
 func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *BoxInstance, err error) {
 	if !isBgProcess {
-		return newSingBoxInstance(config, localTransport, true)
+		return newSingBoxInstance(config, localTransport, true, nil)
 	}
 	lock, err := lockRuleCache(true)
 	if err != nil {
@@ -659,7 +660,7 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 			intfNB4A.RuleSetUnavailable("")
 		}
 	}
-	b, err = newSingBoxInstance(config, localTransport, true)
+	b, err = newSingBoxInstance(config, localTransport, true, nil)
 	if err != nil {
 		lock.Close()
 	} else {
@@ -676,10 +677,16 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 // 测速实例根本不需要 cache 与 Clash API。置 nil 后两者均不再创建，
 // box 日志回落到 stderr（logcat 仍可见）。
 func NewTestSingBoxInstance(config string, localTransport LocalDNSTransport) (b *BoxInstance, err error) {
-	return newSingBoxInstance(config, localTransport, false)
+	return newSingBoxInstance(config, localTransport, false, nil)
 }
 
-func newSingBoxInstance(config string, localTransport LocalDNSTransport, platformLog bool) (b *BoxInstance, err error) {
+// NewTestSingBoxInstanceWithPolicy isolates URL Test from the service's
+// process-wide DNS filters, even before the first connection.
+func NewTestSingBoxInstanceWithPolicy(config string, localTransport LocalDNSTransport, mode int32, strategy string, publicIPv6 bool) (*BoxInstance, error) {
+	return newSingBoxInstance(config, localTransport, false, customDirect.NewPolicy(mode, strategy, publicIPv6))
+}
+
+func newSingBoxInstance(config string, localTransport LocalDNSTransport, platformLog bool, policy *customDirect.Policy) (b *BoxInstance, err error) {
 	defer device.DeferPanicToError("NewSingBoxInstance", func(err_ error) { err = err_ })
 	diagnosticID := boxInstanceSequence.Add(1)
 	createStarted := time.Now()
@@ -702,6 +709,9 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		isURLTest:    !platformLog,
 	}
 	service.MustRegister[adapter.PlatformInterface](ctx, platformWrapper)
+	if policy != nil {
+		service.MustRegister(ctx, policy)
+	}
 
 	// 自动降级与清洗：如果外部配置（如机场 sing-box 订阅或用户自定义 JSON）指定了 stack: "gvisor" 或 "mixed"，
 	// 鉴于 Android 环境未编入 -tags with_gvisor（避免超额常驻内存与系统兼容性隐患），

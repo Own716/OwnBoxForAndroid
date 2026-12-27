@@ -6530,7 +6530,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val snap = renderSnapshot
                 if (snap?.compactProfileRows ?: DataStore.compactProfileRows) return false
                 val detailed = (snap?.profileViewMode ?: DataStore.profileViewMode) == 0
-                return detailed || resolveProfileMiddleText(p).isNotBlank()
+                val grid = (snap?.groupLayoutMode ?: DataStore.groupLayoutMode) == 1
+                return (detailed && (grid || alwaysShowAddress || isAllGroupsTab)) ||
+                    resolveProfileMiddleText(p).isNotBlank()
             }
 
             fun neighbourHasMiddleRow(position: Int): Boolean {
@@ -7393,17 +7395,50 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return renderSnapshot ?: refreshRenderSnapshot(view.context)!!
             }
 
-            private fun configureDetailRows(snap: ProfileRenderSnapshot, showTraffic: Boolean, hasAddress: Boolean) {
-                val grid = snap.groupLayoutMode == 1
-                // The middle section owns the empty traffic slot. Never give that space
-                // to the title or center an address across two lines when counters disappear.
-                val stack = grid && snap.profileViewMode == 0 && (hasAddress || alwaysShowAddress || isAllGroupsTab)
-                val shareLine = !grid && showTraffic && hasAddress
-                val middle = trafficText.parent as LinearLayout
-                middle.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                val middleHeight = if (stack) detailLineHeight * 2 else detailLineHeight
-                if (middle.minimumHeight != middleHeight) middle.minimumHeight = middleHeight
+            private val middleRow = view.findViewById<LinearLayout>(R.id.profile_middle_row)
 
+            private fun configureDetailRows(snap: ProfileRenderSnapshot, hasAddress: Boolean) {
+                val grid = snap.groupLayoutMode == 1
+                val detailed = snap.profileViewMode == 0
+                val single = detailed && !grid
+                val title = profileName.parent as LinearLayout
+                val bottom = profileBottomRow ?: return
+                // Move views only on a layout change. Traffic updates never move a label.
+                if (single != (profileStatus.parent === title)) {
+                    (profileStatus.parent as LinearLayout).removeView(profileStatus)
+                    (trafficText.parent as LinearLayout).removeView(trafficText)
+                    val nameParams = profileName.layoutParams as LinearLayout.LayoutParams
+                    nameParams.width = if (single) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+                    nameParams.weight = if (single) 1f else 0f
+                    profileName.layoutParams = nameParams
+                    title.isBaselineAligned = false
+                    title.updatePaddingRelative(end = if (single) snap.dp12 else snap.dp8)
+                    if (single) {
+                        title.addView(profileStatus)
+                        profileStatus.maxWidth = (configurationListView.width.takeIf { it > 0 }
+                            ?: view.resources.displayMetrics.widthPixels) / 2
+                        profileStatus.setHorizontallyScrolling(false)
+                        val maximum = profileStatus.textSize.toInt().coerceAtLeast(2)
+                        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                            profileStatus, dp2px(10).coerceIn(1, maximum - 1), maximum, 1, TypedValue.COMPLEX_UNIT_PX,
+                        )
+                        bottom.addView(trafficText, LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f,
+                        ).apply { marginStart = snap.dp4 })
+                    } else {
+                        profileStatus.maxWidth = Int.MAX_VALUE
+                        TextViewCompat.setAutoSizeTextTypeWithDefaults(profileStatus, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+                        profileStatus.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseStatusTextSizePx * snap.profileCardFactor)
+                        bottom.addView(profileStatus)
+                        middleRow.addView(trafficText)
+                    }
+                }
+
+                // In the grid, reserve the traffic line even when only one node has data.
+                val stack = grid && detailed && (hasAddress || alwaysShowAddress || isAllGroupsTab)
+                middleRow.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                val middleHeight = if (stack) detailLineHeight * 2 else detailLineHeight
+                if (middleRow.minimumHeight != middleHeight) middleRow.minimumHeight = middleHeight
                 val addressParams = profileAddress.layoutParams as LinearLayout.LayoutParams
                 val addressWidth = if (stack) ViewGroup.LayoutParams.MATCH_PARENT else 0
                 if (addressParams.width != addressWidth) {
@@ -7411,14 +7446,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                     addressParams.weight = if (stack) 0f else 1f
                     profileAddress.layoutParams = addressParams
                 }
-                // Give the counters a stable width even when their text changes during a connection.
-                val params = trafficText.layoutParams as LinearLayout.LayoutParams
-                val width = if (shareLine) 0 else ViewGroup.LayoutParams.MATCH_PARENT
-                if (params.width != width) {
-                    params.width = width
-                    params.weight = if (shareLine) 1.75f else 0f
-                    params.marginStart = if (shareLine) snap.dp8 else 0
-                    trafficText.layoutParams = params
+                if (!single) {
+                    val params = trafficText.layoutParams as LinearLayout.LayoutParams
+                    if (params.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                        params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        params.weight = 0f
+                        params.marginStart = 0
+                        trafficText.layoutParams = params
+                    }
                 }
             }
 
@@ -7460,7 +7495,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     profileAddress.minHeight = detailLineHeight
                     (profileName.parent as View).updatePaddingRelative(bottom = 0)
                     profileBottomRow?.let { it.minimumHeight = detailLineHeight + it.paddingBottom }
-                    (trafficText.parent as LinearLayout).apply {
+                    middleRow.apply {
                         isBaselineAligned = false
                         gravity = Gravity.TOP or Gravity.START
                         updatePaddingRelative(bottom = 0)
@@ -7737,7 +7772,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         SpeedTestDirection.UPLOAD -> "↑"
                     }
                     val mbps = rate.bitsPerSecond / 1_000_000.0
-                    if (isCompactRate) {
+                    if (isCompactRate || proxyEntity.status != 0 || rates.size > 1) {
                         String.format(Locale.ROOT, "%s%.1fM", direction, mbps)
                     } else {
                         "$direction ${getString(R.string.speed_test_rate_mbps, mbps)}"
@@ -7808,7 +7843,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val text = SpannableStringBuilder()
                 fun appendPart(value: CharSequence?, color: Int) {
                     if (value.isNullOrEmpty()) return
-                    if (text.isNotEmpty()) text.append('\n')
+                    if (text.isNotEmpty()) text.append(' ')
                     val start = text.length
                     text.append(value)
                     text.setSpan(ForegroundColorSpan(color), start, text.length, SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -7882,8 +7917,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     profileType.isGone = true
                     profileAddress.isGone = true
                     trafficText.isGone = true
-                    val middleRow = trafficText.parent as? LinearLayout
-                    middleRow?.isGone = true
+                    middleRow.isGone = true
                     lastSelfHasMiddleRow = false
                     editButton.isGone = true
                     shareLayout.isGone = true
@@ -8000,10 +8034,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileAddress.setTextColor(snap.secondaryTextColor)
                 profileAddress.isSelected = true
 
-                val middleRow = trafficText.parent as LinearLayout
                 val hasAddress = address.isNotBlank()
-                val hasDetails = !isCompact || hasAddress
-                configureDetailRows(snap, showTraffic, hasAddress)
+                val hasDetails = hasAddress || (!isCompact && (isDoubleColumn || alwaysShowAddress || isAllGroupsTab))
+                configureDetailRows(snap, hasAddress)
                 middleRow.visibility = when {
                     hasDetails -> View.VISIBLE
                     adapter?.neighbourHasMiddleRow(bindingAdapterPosition) == true -> View.INVISIBLE
@@ -8047,6 +8080,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (proxyEntity.type == ProxyEntity.TYPE_BALANCER || proxyEntity.type == ProxyEntity.TYPE_CHAIN) {
                     val newAddress = adapter?.resolveProfileMiddleText(proxyEntity) ?: ""
                     if (profileAddress.text?.toString() != newAddress) {
+                        if (profileAddress.text.isBlank() != newAddress.isBlank()) {
+                            bind(proxyEntity)
+                            return
+                        }
                         profileAddress.text = newAddress
                     }
                     val snap = currentRenderSnapshot()
@@ -8082,6 +8119,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (proxyEntity.type == ProxyEntity.TYPE_BALANCER || proxyEntity.type == ProxyEntity.TYPE_CHAIN) {
                     val newAddress = adapter?.resolveProfileMiddleText(proxyEntity) ?: ""
                     if (profileAddress.text?.toString() != newAddress) {
+                        if (profileAddress.text.isBlank() != newAddress.isBlank()) {
+                            bind(proxyEntity)
+                            return
+                        }
                         profileAddress.text = newAddress
                     }
                 }
