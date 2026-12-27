@@ -647,7 +647,7 @@ class StatsBar @JvmOverloads constructor(
             val becomingVisible = showControls && !allowShow
             currentState = state
             allowShow = showControls
-            if (becomingVisible && state == BaseService.State.Connected && !DataStore.showLandingIp) {
+            if (becomingVisible && state == BaseService.State.Connected && DataStore.landingIpMode == io.nekohasekai.sagernet.database.LandingIpMode.COUNTRY) {
                 refreshLandingIp(isAutoRefresh = true)
             }
             when {
@@ -838,7 +838,7 @@ class StatsBar @JvmOverloads constructor(
         DataStore.serviceState.connected && it == DataStore.selectedProxy && it > 0L
     }?.let { LandingIpManager.getCachedInfo(expectedProfileId = it) }
 
-    private val queryExit get() = DataStore.showLandingIp || allowShow
+    private val queryExit get() = DataStore.landingIpMode.shouldQueryHome(allowShow)
     private val detailVisibility get() = if (DataStore.showLandingIp) View.VISIBLE else View.GONE
 
     @Suppress("DEPRECATION")
@@ -914,6 +914,10 @@ class StatsBar @JvmOverloads constructor(
 
     fun refreshDisplay() {
         runOnUi {
+            if (!queryExit) {
+                landingIpJob?.cancel()
+                landingIpJob = null
+            }
             updateThemeColors()
             if (currentState == BaseService.State.Connected || DataStore.serviceState.connected) {
                 if (currentState != BaseService.State.Connected) {

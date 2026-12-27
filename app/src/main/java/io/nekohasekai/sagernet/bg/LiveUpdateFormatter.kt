@@ -311,6 +311,7 @@ object LiveUpdateFormatter {
     ): LiveUpdateInfo {
         var profileName = ""
         var groupName = ""
+        val exitMode = DataStore.landingIpMode
         var ip = currentEgressIp.orEmpty()
         var country = currentEgressCountry.orEmpty()
         var rawCountryCode = IpRiskParser.normalizeCountryCode(currentEgressCountryCode)
@@ -329,7 +330,7 @@ object LiveUpdateFormatter {
         val isStrategy = profile?.type == ProxyEntity.TYPE_BALANCER
         val effectiveProfileId = resolveEffectiveProfileId(profile, isStrategy = isStrategy)
 
-        if (country.isEmpty() || ip.isEmpty() || rawCountryCode.isEmpty()) {
+        if (exitMode.automatic && (country.isEmpty() || ip.isEmpty() || rawCountryCode.isEmpty())) {
             val cachedLanding = if (effectiveProfileId > 0L) {
                 LandingIpManager.getCachedInfo(expectedProfileId = effectiveProfileId)
             } else {
@@ -449,12 +450,12 @@ object LiveUpdateFormatter {
             latency = latency,
             directDownSpeed = directDownSpeed,
             directUpSpeed = directUpSpeed,
-            ip = ip,
+            ip = if (exitMode == io.nekohasekai.sagernet.database.LandingIpMode.ADDRESS) ip else "",
             server = server,
-            country = country,
-            countryCode = countryCode,
-            countryEn = countryEn,
-            countryFlag = countryFlag,
+            country = if (exitMode.automatic) country else "",
+            countryCode = if (exitMode.automatic) countryCode else "",
+            countryEn = if (exitMode.automatic) countryEn else "",
+            countryFlag = if (exitMode.automatic) countryFlag else "",
         )
     }
 

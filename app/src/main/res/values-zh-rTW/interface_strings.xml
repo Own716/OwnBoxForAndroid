@@ -108,7 +108,7 @@
     <string name="landing_ip_asn">ASN 歸屬</string>
     <string name="landing_ip_query_time">查詢耗時</string>
     <string name="landing_ip_querying">正在查詢落地 IP...</string>
-    <string name="landing_ip_failed">查詢失敗: 節點不可達</string>
+    <string name="landing_ip_failed">落地 IP 查詢失敗，請另行測試節點連線</string>
     <string name="copy">複製</string>
     <string name="retest">重新檢測</string>
     <string name="done">完成</string>

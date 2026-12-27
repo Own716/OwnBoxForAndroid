@@ -25,6 +25,8 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.LiveUpdateFormatter
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.LandingIpMode
+import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.needReload
@@ -70,6 +72,18 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("homeWallpaper")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), WallpaperSettingsActivity::class.java))
             true
+        }
+        findPreference<SimpleMenuPreference>(Key.LANDING_IP_MODE)?.apply {
+            value = DataStore.landingIpMode.value
+            setOnPreferenceChangeListener { _, selected ->
+                val mode = LandingIpMode.entries.first { it.value == selected }
+                if (mode != DataStore.landingIpMode) {
+                    DataStore.landingIpMode = mode
+                    if (!mode.automatic) LandingIpManager.clearCache(resetBackoff = true)
+                    notifyNotificationUpdate()
+                }
+                true
+            }
         }
         val appIconPref = findPreference<Preference>("appIconSettings")
         fun updateAppIconSummary() {

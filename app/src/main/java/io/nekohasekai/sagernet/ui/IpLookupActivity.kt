@@ -152,7 +152,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             if (showingResults) {
                 startSearch(binding.queryInput.text?.toString().orEmpty())
             } else {
-                loadMyNetwork()
+                loadMyNetwork(manual = true)
             }
             return true
         }
@@ -274,8 +274,15 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         binding.sectionTitle.text = getString(R.string.toolbox_ip_lookup_mine)
     }
 
-    private fun loadMyNetwork() {
+    private fun loadMyNetwork(manual: Boolean = false) {
         mineJob?.cancel()
+        if (!manual && !DataStore.landingIpMode.automatic) {
+            val hint = getString(R.string.landing_auto_off)
+            proxyExitEntry = IpCardEntry(getString(R.string.toolbox_ip_lookup_proxy_exit), error = hint)
+            directExitEntry = IpCardEntry(getString(R.string.toolbox_ip_lookup_direct_exit), error = hint)
+            renderMyNetwork()
+            return
+        }
         proxyExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_proxy_exit), loading = true)
         directExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_direct_exit), loading = true)
         renderMyNetwork()
@@ -289,7 +296,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                         error = getString(R.string.toolbox_not_connected_hint),
                     )
                 } else {
-                    val res = LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true)
+                    val res = LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true, manual = manual)
                     val info = res.getOrNull()
                     if (info != null) {
                         IpCardEntry(
@@ -338,7 +345,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             buildIpCardView(
                 entry = proxyExitEntry,
                 isProxyEntry = true,
-                onRetry = { loadMyNetwork() },
+                onRetry = { loadMyNetwork(manual = true) },
                 onRiskToggle = { toggleRiskForMine(isProxy = true) },
             )
         )
@@ -346,7 +353,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             buildIpCardView(
                 entry = directExitEntry,
                 isProxyEntry = false,
-                onRetry = { loadMyNetwork() },
+                onRetry = { loadMyNetwork(manual = true) },
                 onRiskToggle = { toggleRiskForMine(isProxy = false) },
             )
         )
@@ -651,7 +658,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 titleCol.addView(TextView(this).apply {
                     text = entry.error.ifBlank { getString(R.string.toolbox_ip_lookup_fetch_failed) }
                     textSize = 14f
-                    setTextColor(if (entry.error == getString(R.string.toolbox_not_connected_hint)) secondary
+                    setTextColor(if (entry.error == getString(R.string.toolbox_not_connected_hint) || entry.error == getString(R.string.landing_auto_off)) secondary
                         else io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, Color.parseColor("#EF4444")))
                     setPadding(0, dp2px(4), 0, 0)
                 })
@@ -721,7 +728,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             })
         } else if (entry.error.isNotBlank() && entry.error != getString(R.string.toolbox_not_connected_hint) && onRetry != null) {
             topRow.addView(TextView(this).apply {
-                text = getString(R.string.retry)
+                text = getString(if (entry.error == getString(R.string.landing_auto_off)) R.string.landing_check else R.string.retry)
                 textSize = 12f
                 setTextColor(primary)
                 background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 24), dp2px(12).toFloat())

@@ -28,6 +28,9 @@ func (g *geosite) Rules(code string) ([]option.HeadlessRule, error) {
 		return nil, fmt.Errorf("failed to read geosite code %s :%w", code, err)
 	}
 
+	if len(sourceSet) == 0 {
+		return nil, fmt.Errorf("empty geosite code %s", code)
+	}
 	var headlessRule option.DefaultHeadlessRule
 
 	defaultRule := geosites.Compile(sourceSet)
@@ -85,7 +88,7 @@ func resolveGeositeDbPath() string {
 	return ""
 }
 
-// HasGeositeCode checks whether the given category code exists in the local offline geosite.db.
+// HasGeositeCode checks whether the given category code has entries in the local offline geosite.db.
 func HasGeositeCode(code string) bool {
 	trimmed := strings.ToLower(strings.TrimSpace(code))
 	if trimmed == "" {
@@ -106,6 +109,6 @@ func HasGeositeCode(code string) bool {
 			}
 		}()
 	}
-	_, err := g.geositeReader.Read(trimmed)
-	return err == nil
+	items, err := g.geositeReader.Read(trimmed)
+	return err == nil && len(items) > 0
 }

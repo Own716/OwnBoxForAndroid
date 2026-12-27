@@ -1349,8 +1349,13 @@ object LandingIpManager {
         profileId: Long,
         forceRefresh: Boolean = false,
         isAutoRefresh: Boolean = false,
+        manual: Boolean = false,
         onUpdate: ((LandingIpInfo) -> Unit)? = null,
     ): Result<LandingIpInfo> = withContext(Dispatchers.IO) {
+        // forceRefresh and isAutoRefresh control cache/backoff, not user consent.
+        if (!manual && !DataStore.landingIpMode.automatic) {
+            return@withContext Result.failure(CancellationException("Automatic exit lookup disabled"))
+        }
         if (!DataStore.serviceState.connected) {
             return@withContext Result.failure(IllegalStateException("VPN not connected"))
         }

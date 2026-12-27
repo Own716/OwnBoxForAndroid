@@ -601,7 +601,7 @@ object SmartRouteRules {
         return Pair(resolvedDomestic, resolvedForeign)
     }
 
-    private fun hasLocalDb(fileName: String): Boolean = runCatching {
+    internal fun hasLocalDb(fileName: String): Boolean = runCatching {
         val extDir = SagerNet.application.getExternalFilesDir(null) ?: SagerNet.application.filesDir
         val filesDir = SagerNet.application.filesDir
         if (File(extDir, fileName).isFile || File(filesDir, fileName).isFile) {
@@ -610,14 +610,6 @@ object SmartRouteRules {
         runCatching { Libcore.ensureGeoAssets() }
         File(extDir, fileName).isFile || File(filesDir, fileName).isFile
     }.getOrDefault(false)
-
-    private fun hasGeositeCategory(code: String, catalog: RuleSetCatalog?): Boolean {
-        if (hasLocalDb("geosite.db")) {
-            val supported = runCatching { Libcore.hasGeositeCode(code) }.getOrNull()
-            if (supported != null) return supported
-        }
-        return catalog?.urlOf("geosite:$code") != null
-    }
 
     /**
      * 构建当前国家/地区的完整四层精准智能分流规则列表：
@@ -630,10 +622,11 @@ object SmartRouteRules {
     fun buildSmartRules(rawCountry: String = "cn"): List<RuleEntity> {
         val country = rawCountry.trim().lowercase().ifBlank { "cn" }
         val rules = ArrayList<RuleEntity>()
+        val geosite = GeositeResolver.current()
         val catalog = runCatching { RuleSetCatalog.current() }.getOrNull()
 
         // 1. 私有内网域名优先直连（防止局域网/公司内网域名泄漏或走远程 DNS）
-        if (hasGeositeCategory("private", catalog)) {
+        if (geosite.has("private")) {
             rules.add(
                 RuleEntity(
                     name = "Smart-Private",
@@ -646,7 +639,7 @@ object SmartRouteRules {
 
         // 2. Google Play 商店专线保护（防止被 .cn 等后缀直连规则误伤）
         val playDomains = buildList {
-            if (hasGeositeCategory("google-play", catalog)) {
+            if (geosite.has("google-play")) {
                 add("geosite:google-play")
             }
             addAll(
@@ -686,7 +679,7 @@ object SmartRouteRules {
                 )
             )
         }
-        if (country == "cn" && hasGeositeCategory("geolocation-!cn", catalog)) {
+        if (country == "cn" && geosite.has("geolocation-!cn")) {
             rules.add(
                 RuleEntity(
                     name = "Smart-Foreign-Domains",
@@ -709,10 +702,7 @@ object SmartRouteRules {
 
         // 4. 本国域名级智能分流：仅在当前离线库/目录实际支持该国家代码时附加 geosite:<country>
         val domainEntries = LinkedHashSet<String>()
-        val geositeTag = "geosite:$country"
-        if (hasGeositeCategory(country, catalog)) {
-            domainEntries.add(geositeTag)
-        }
+        geosite.resolve(country)?.let { domainEntries.add("geosite:$it") }
         domesticCoreDomainSuffixes(country).forEach { suffix ->
             domainEntries.add("domain:$suffix")
         }

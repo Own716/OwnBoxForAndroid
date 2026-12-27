@@ -27,6 +27,8 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutEmptyRouteBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteItemBinding
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.route.GeositeResolver
+import moe.matsuri.nb4a.utils.listByLineOrComma
 import io.nekohasekai.sagernet.route.GoogleRoutePreset
 import io.nekohasekai.sagernet.route.GoogleRoutePreset.Result as PresetResult
 import io.nekohasekai.sagernet.route.RuleSets
@@ -122,20 +124,58 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
     }
 
+    private var categoryCheck: Job? = null
+    private var categoryHints = emptyMap<String, Pair<Int, String>>()
+
+    // The rule database can be replaced while this screen is in the back stack.
+    // Resolve on a worker, once per unique code, never during scrolling.
     private fun updateModeBanner() {
-        val banner = modeBanner ?: return
+        if (view == null) return
         val text = modeBannerText ?: return
-        when {
-            DataStore.globalMode -> {
-                banner.visibility = View.VISIBLE
-                text.setText(R.string.route_banner_global_mode)
+        val global = DataStore.globalMode
+        val smart = !global && DataStore.smartMode
+        val country = DataStore.smartRouteCountry.lowercase().ifBlank { "cn" }
+        val region = java.util.Locale("", country.uppercase()).getDisplayCountry(androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: java.util.Locale.getDefault())
+        val title = getString(R.string.route_smart_country, region)
+        modeBanner?.isVisible = true
+        modeBannerAction?.isVisible = global || smart
+        text.text = when {
+            global -> getString(R.string.route_banner_global_mode)
+            smart -> title + "\n" + getString(R.string.route_inactive)
+            else -> getString(R.string.route_custom_active)
+        }
+        categoryCheck?.cancel()
+        if (!::ruleAdapter.isInitialized) return
+        val domains = ruleAdapter.ruleList.map { it.domains }.distinct()
+        categoryCheck = viewLifecycleOwner.lifecycleScope.launch {
+            val (available, hints) = withContext(Dispatchers.IO) {
+                val geosite = GeositeResolver.current()
+                val covered = !smart || geosite.resolve(country) != null
+                val notes = buildMap<String, Pair<Int, String>> {
+                    for (domain in domains) {
+                        ensureActive()
+                        val codes = domain.listByLineOrComma().filter { it.startsWith("geosite:") }
+                            .map { it.substringAfter(':') }.distinct()
+                        val missing = codes.filter { geosite.resolve(it) == null }
+                        if (missing.isNotEmpty()) {
+                            put(domain, R.string.route_geosite_missing to missing.joinToString(", ") { "geosite:$it" })
+                        } else {
+                            val aliases = codes.map { "geosite:$it" }.mapNotNull { entry ->
+                                geosite.resolveLegacy(entry).takeIf { it != entry }
+                            }
+                            if (aliases.isNotEmpty()) put(domain, R.string.route_geosite_alias to aliases.joinToString(", "))
+                        }
+                    }
+                }
+                covered to notes
             }
-            DataStore.smartMode -> {
-                banner.visibility = View.VISIBLE
-                text.setText(R.string.route_banner_smart_mode)
-            }
-            else -> {
-                banner.visibility = View.GONE
+            if (!available) text.append("\n" + getString(R.string.route_country_missing))
+            if (hints != categoryHints) {
+                val previous = categoryHints
+                categoryHints = hints
+                ruleAdapter.ruleList.forEachIndexed { index, rule ->
+                    if (previous[rule.domains] != hints[rule.domains]) ruleAdapter.notifyItemChanged(index + 1)
+                }
             }
         }
     }
@@ -431,13 +471,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             rule.protocol == "quic" && rule.network == "udp" -> R.string.route_opt_block_quic
             rule.ruleset == "geosite-category-ads-all" -> R.string.route_opt_block_ads
             "com.android.vending" in rule.packages && "domain:googleapis.cn" in rule.domains -> R.string.route_play_store
-            rule.domains in setOf("geosite:cn", "geosite:ir", "geosite:ru") -> R.string.route_bypass_domain
+            rule.domains in setOf("geosite:cn", "geosite:ir", "geosite:ru", "geosite:category-ir", "geosite:category-ru") -> R.string.route_bypass_domain
             rule.ip in setOf("geoip:cn", "geoip:ir", "geoip:ru") -> R.string.route_bypass_ip
             else -> return title
         }
         val code = when (key) {
             R.string.route_play_store -> "CN"
-            R.string.route_bypass_domain -> rule.domains.substringAfter(':').uppercase()
+            R.string.route_bypass_domain -> rule.domains.substringAfter(':').removePrefix("category-").uppercase()
             R.string.route_bypass_ip -> rule.ip.substringAfter(':').uppercase()
             else -> return if (title == app.getString(key)) getString(key) else title
         }
@@ -447,7 +487,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             else -> "Russia"
         }
         if (title != app.getString(key, original)) return title
-        val country = java.util.Locale("", code).getDisplayCountry(resources.configuration.locales[0])
+        val country = java.util.Locale("", code).getDisplayCountry(androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: java.util.Locale.getDefault())
         return getString(key, country)
     }
 
@@ -472,6 +512,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 targets.putAll(resolved)
                 ruleList.clear()
                 ruleList.addAll(rules)
+                updateModeBanner()
                 ruleAdapter.notifyDataSetChanged()
             }
         }
@@ -559,6 +600,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             ruleListView.post {
                 if (rule.referencesProfile()) targets[rule.outbound] = target
                 ruleList.add(rule)
+                updateModeBanner()
                 ruleAdapter.notifyItemInserted(ruleList.size)
                 autoReloadServiceIfStarted()
             }
@@ -571,6 +613,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 if (index == -1) return@post
                 if (rule.referencesProfile()) targets[rule.outbound] = target
                 ruleList[index] = rule
+                updateModeBanner()
                 ruleAdapter.notifyItemChanged(index + 1)
                 autoReloadServiceIfStarted()
             }
@@ -657,6 +700,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 resize?.cancel()
                 rule = ruleEntity
                 summary = RuleSummary(rule)
+                val hint = categoryHints[rule.domains]
+                categoryHint.isVisible = hint != null
+                categoryHint.text = hint?.let { getString(it.first, it.second) }
+                categoryHint.setTextColor(if (hint?.first == R.string.route_geosite_missing)
+                    root.context.getColorAttr(com.google.android.material.R.attr.colorError) else secondary)
                 val target = targets[rule.outbound]
                 val invalid = rule.outbound > 0 && (summary.action == "route" || summary.action == "bypass") &&
                     (target == null || target.emptyGroup)

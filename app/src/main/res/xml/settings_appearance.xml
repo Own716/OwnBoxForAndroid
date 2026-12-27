@@ -77,12 +77,13 @@
             app:key="compactProfileRows"
             app:summary="@string/compact_profile_rows_sum"
             app:title="@string/compact_profile_rows" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:persistent="false"
+            app:entries="@array/landing_ip_modes"
+            app:entryValues="@array/int_array_3"
             app:icon="@drawable/solar_earth_linear"
-            app:key="showLandingIp"
-            app:summary="@string/show_landing_ip_sum"
-            app:title="@string/show_landing_ip"
+            app:key="landingIpMode"
+            app:title="@string/landing_ip_display"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

@@ -180,6 +180,13 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
     } ?: 0L
 
     private fun loadIpOverview() {
+        if (!DataStore.landingIpMode.automatic) {
+            ipOverviewJob?.cancel()
+            location.isVisible = false
+            tvOverviewFlag.text = "🌐"
+            tvOverviewSummary.setText(if (activeProfileId() > 0L) R.string.landing_tap_query else R.string.diagnostics_not_connected)
+            return
+        }
         val cached = LandingIpManager.getCachedInfo(expectedProfileId = activeProfileId())
         if (cached != null) {
             bindIpInfo(cached)
@@ -203,7 +210,7 @@ class DiagnosticsFragment : ToolbarFragment(R.layout.layout_diagnostics) {
 
         ipOverviewJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val result = LandingIpManager.queryLandingIp(profileId, forceRefresh = force)
+                val result = LandingIpManager.queryLandingIp(profileId, forceRefresh = force, manual = force)
                 if (activeProfileId() != profileId) return@launch
                 result.onSuccess { info ->
                     bindIpInfo(info)

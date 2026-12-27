@@ -1013,7 +1013,7 @@
     <string name="landing_ip_asn">ASN 归属</string>
     <string name="landing_ip_query_time">查询耗时</string>
     <string name="landing_ip_querying">正在查询落地 IP...</string>
-    <string name="landing_ip_failed">查询失败: 节点不可达</string>
+    <string name="landing_ip_failed">落地 IP 查询失败，请单独测试节点连通性</string>
     <string name="copy">复制</string>
     <string name="retest">重新检测</string>
     <string name="done">完成</string>
@@ -1055,7 +1055,17 @@
     <string name="traffic_total_upload">总上传</string>
     <string name="traffic_total_download">总下载</string>
     <string name="show_landing_ip">显示落地 IP</string>
-    <string name="show_landing_ip_sum">关闭后首页只显示国旗和国家或地区，仍会查询出口归属地。</string>
+    <string name="landing_ip_display">落地 IP 显示方式</string>
+    <string name="landing_country_only">仅显示国旗和归属地</string>
+    <string name="landing_auto_off">不显示，关闭自动查询</string>
+    <string name="landing_tap_query">点此查询落地 IP</string>
+    <string name="route_smart_country">智能分流 · %1$s</string>
+    <string name="route_inactive">下方自定义规则暂不生效。</string>
+    <string name="route_custom_active">自定义分流 · 已启用的规则按列表顺序匹配</string>
+    <string name="route_country_missing">未找到有效的地区域名库，仍按内置后缀和 IP 规则分流。</string>
+    <string name="route_geosite_missing">域名分类 %1$s 不存在或为空，请检查规则库。</string>
+    <string name="route_geosite_alias">当前规则库使用 %1$s</string>
+    <string name="landing_check">查询</string>
     <string name="balancer_type_list">节点列表</string>
     <string name="balancer_type_group">分组筛选</string>
     <string name="balancer_type_mixed">分组 + 额外节点 (混搭)</string>

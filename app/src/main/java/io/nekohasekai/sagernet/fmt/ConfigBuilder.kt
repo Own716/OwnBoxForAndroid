@@ -63,6 +63,7 @@ import io.nekohasekai.sagernet.route.RouteRuleEditor
 import io.nekohasekai.sagernet.route.RouteTargetException
 import io.nekohasekai.sagernet.route.referencesProfile
 import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.route.GeositeResolver
 import java.util.UUID
 
 private class EmptyUnselectedBalancerException(val balancerName: String) : RuntimeException()
@@ -1978,6 +1979,7 @@ fun buildConfig(
             route.final_ = mainProxyTag
         } else {
             // 应用用户规则
+            val geosite = GeositeResolver.current()
             for (rule in extraRules) {
                 if (rule.packages.isNotEmpty()) {
                     PackageCache.awaitLoadSync()
@@ -2010,7 +2012,9 @@ fun buildConfig(
                 val domainList = if (rule.domains.isNotBlank()) rule.domains.listByLineOrComma() else null
                 val ipList = if (rule.ip.isNotBlank()) rule.ip.listByLineOrComma() else null
                 val inlineDomainList = domainList?.filterNot { it.startsWith("geosite:") || it.startsWith("geosite-") }
+                // Resolve old country templates at runtime without rewriting user rules or remote SRS tags.
                 val legacyGeositeList = domainList?.filter { it.startsWith("geosite:") || it.startsWith("geosite-") }
+                    ?.map { if (isSmartRouting) it else geosite.resolveLegacy(it) }
                 val inlineIpList = ipList?.filter {
                     it == "geoip:private" || it == "geoip-private" || (!it.startsWith("geoip:") && !it.startsWith("geoip-"))
                 }

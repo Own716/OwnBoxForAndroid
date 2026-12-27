@@ -293,7 +293,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">지연 시간</string>
     <string name="landing_ip_querying">접근 IP를 쿼리하는 중...</string>
-    <string name="landing_ip_failed">쿼리 실패: 노드에 도달할 수 없음</string>
+    <string name="landing_ip_failed">출구 IP 조회 실패. 연결 상태를 별도로 확인하세요.</string>
     <string name="copy">복사</string>
     <string name="retest">다시 테스트</string>
     <string name="done">완료</string>

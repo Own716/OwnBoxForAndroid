@@ -1103,7 +1103,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">Latency</string>
     <string name="landing_ip_querying">Querying landing IP...</string>
-    <string name="landing_ip_failed">Query failed: node unreachable</string>
+    <string name="landing_ip_failed">Exit IP lookup failed. Check connectivity separately.</string>
     <string name="copy">Copy</string>
     <string name="retest">Re-test</string>
     <string name="done">Done</string>
@@ -1145,7 +1145,17 @@
     <string name="traffic_total_upload">Total Up</string>
     <string name="traffic_total_download">Total Down</string>
     <string name="show_landing_ip">Show Landing IP</string>
-    <string name="show_landing_ip_sum">Turn off to show only the flag and country on the home screen. The app still checks the exit location.</string>
+    <string name="landing_ip_display">Exit IP display</string>
+    <string name="landing_country_only">Show country and flag only</string>
+    <string name="landing_auto_off">Off · No automatic lookup</string>
+    <string name="landing_tap_query">Tap to check the exit IP</string>
+    <string name="route_smart_country">Smart routing · %1$s</string>
+    <string name="route_inactive">Custom rules below are inactive.</string>
+    <string name="route_custom_active">Custom routing · Enabled rules apply in order.</string>
+    <string name="route_country_missing">Domain list unavailable. Using built-in suffixes and IP rules.</string>
+    <string name="route_geosite_missing">Missing or empty domain list: %1$s. Check your rule database.</string>
+    <string name="route_geosite_alias">Using %1$s from this database.</string>
+    <string name="landing_check">Look up</string>
     <string name="balancer_type_list">List</string>
     <string name="balancer_type_group">Group</string>
     <string name="balancer_type_mixed">Group + Extra Nodes</string>

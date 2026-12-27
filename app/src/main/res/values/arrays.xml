@@ -61,6 +61,12 @@
         <item>1</item>
     </string-array>
 
+    <string-array name="landing_ip_modes" translatable="false">
+        <item>@string/show_landing_ip</item>
+        <item>@string/landing_country_only</item>
+        <item>@string/landing_auto_off</item>
+    </string-array>
+
     <string-array name="int_array_3">
         <item>0</item>
         <item>1</item>

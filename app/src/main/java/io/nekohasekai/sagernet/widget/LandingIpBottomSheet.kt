@@ -512,7 +512,7 @@ object LandingIpBottomSheet {
             if (forceRefresh) activeRiskJob?.cancel()
             activeBasicJob = sheetScope.launch {
                 val res = if (!custom && forceRefresh) {
-                    LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true)
+                    LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true, manual = true)
                 } else {
                     LandingIpManager.queryIpBasicDetail(targetIp, forceRefresh = forceRefresh)
                 }

@@ -293,7 +293,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">Задержка</string>
     <string name="landing_ip_querying">Запрос на посадку IP...</string>
-    <string name="landing_ip_failed">Запрос провалился: узел недостижим</string>
+    <string name="landing_ip_failed">Не удалось узнать IP выхода. Проверьте связь отдельно.</string>
     <string name="retest">Повторить</string>
     <string name="done">Готово</string>
     <string name="unknown">Неизвестно</string>

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.database
 
 import android.database.sqlite.SQLiteCantOpenDatabaseException
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.route.GeositeResolver
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.Logs
@@ -258,13 +259,14 @@ object ProfileManager {
                 countries += "ir:Iran"
                 countries += "ru:Russia"
             }
+            val geosite = GeositeResolver.current()
             for (c in countries) {
                 val country = c.substringBefore(":")
                 val displayCountry = c.substringAfter(":")
                 createRule(
                     RuleEntity(
                         name = app.getString(R.string.route_bypass_domain, displayCountry),
-                        domains = "geosite:$country",
+                        domains = geosite.resolveLegacy("geosite:$country"),
                         outbound = -1
                     ), false
                 )

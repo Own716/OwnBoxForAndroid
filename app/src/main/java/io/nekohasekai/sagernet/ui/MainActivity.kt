@@ -1745,7 +1745,7 @@ class MainActivity : ThemedActivity(),
             ProfileManager.postUpdate(old, true)
             ProfileManager.postUpdate(id, true)
         }
-        if (DataStore.showLandingIp || mainControlsVisible) {
+        if (DataStore.landingIpMode.shouldQueryHome(mainControlsVisible)) {
             LandingIpManager.clearCache(resetBackoff = true)
             binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = true)
         }
@@ -1755,7 +1755,7 @@ class MainActivity : ThemedActivity(),
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         runOnMainDispatcher {
             if (isDestroyed || isFinishing) return@runOnMainDispatcher
-            if (key == Key.SHOW_LANDING_IP || key == "hide_landing_ip_address") {
+            if (key == Key.LANDING_IP_MODE || key == Key.SHOW_LANDING_IP || key == Key.HIDE_LANDING_IP_ADDRESS) {
                 runOnDefaultDispatcher {
                     io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
                 }
@@ -1777,7 +1777,7 @@ class MainActivity : ThemedActivity(),
                         if (switchPending) {
                             binding.stats.resetForPendingSwitch()
                         } else {
-                            if (DataStore.showLandingIp || mainControlsVisible) {
+                            if (DataStore.landingIpMode.shouldQueryHome(mainControlsVisible)) {
                                 binding.stats.refreshLandingIp(forceRefresh = true, isAutoRefresh = false)
                             }
                             binding.stats.testConnection(silent = true)
@@ -1795,7 +1795,7 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
-                Key.HIDE_LANDING_IP_ADDRESS, Key.SHOW_LANDING_IP -> {
+                Key.LANDING_IP_MODE, Key.HIDE_LANDING_IP_ADDRESS, Key.SHOW_LANDING_IP -> {
                     binding.stats.refreshDisplay()
                 }
                 Key.BOTTOM_BAR_STYLE -> {

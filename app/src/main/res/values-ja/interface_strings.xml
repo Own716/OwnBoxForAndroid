@@ -293,7 +293,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">遅延</string>
     <string name="landing_ip_querying">着陸IPのクエリ...</string>
-    <string name="landing_ip_failed">クエリが失敗しました: ノードは到達できません</string>
+    <string name="landing_ip_failed">出口 IP の照会に失敗しました。接続状況は別途確認してください。</string>
     <string name="copy">コピー</string>
     <string name="retest">再テスト</string>
     <string name="done">完了</string>

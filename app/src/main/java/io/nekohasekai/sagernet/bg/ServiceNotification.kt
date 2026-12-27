@@ -422,6 +422,14 @@ class ServiceNotification(
     }
 
     suspend fun refreshLiveUpdate() {
+        if (!DataStore.landingIpMode.automatic) {
+            egressProbeGeneration.incrementAndGet()
+            egressProbeJob?.cancel()
+            currentEgressIp = null
+            currentEgressCountry = null
+            currentEgressCountryCode = null
+            LandingIpManager.clearCache(resetBackoff = true)
+        }
         lastCollapsedText = null
         lastShowCapsule = null
         buildLock.withLock {
@@ -437,7 +445,7 @@ class ServiceNotification(
         profileId: Long = -1L,
         countryCode: String? = null,
     ) {
-        if (!DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
+        if (!DataStore.landingIpMode.automatic || !DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
         if (profileId > 0L) {
             val activeProfile = service.data.proxy?.profile
                 ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
@@ -497,7 +505,7 @@ class ServiceNotification(
     }
 
     private fun applyProbeResult(info: LandingIpInfo, generation: Long, effectiveProfileId: Long): Boolean {
-        if (egressProbeGeneration.get() != generation) return false
+        if (egressProbeGeneration.get() != generation || !DataStore.landingIpMode.automatic) return false
         val latestProfile = service.data.proxy?.profile
             ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
         if (LiveUpdateFormatter.resolveEffectiveProfileId(latestProfile, DataStore.selectedProxy) != effectiveProfileId) {
@@ -533,7 +541,7 @@ class ServiceNotification(
         debounceMs: Long = 0L,
         isAutoRefresh: Boolean = true,
     ) {
-        if (!DataStore.liveUpdateEnabled || service.data.state == BaseService.State.Suspended || service.data.isSmartStopped) return
+        if (!DataStore.landingIpMode.automatic || !DataStore.liveUpdateEnabled || service.data.state == BaseService.State.Suspended || service.data.isSmartStopped) return
         val templates = LiveUpdateFormatter.getTemplates()
         if (!LiveUpdateFormatter.requiresEgressProbe(templates)) return
         val generation = egressProbeGeneration.incrementAndGet()
@@ -565,6 +573,7 @@ class ServiceNotification(
                         if (service.data.state != BaseService.State.Connected || service.data.isSmartStopped) return@runOnDefaultDispatcher
                         if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
                     }
+                    if (!DataStore.landingIpMode.automatic) return@runOnDefaultDispatcher
                     val result = LandingIpManager.queryLandingIp(
                         profileId = effectiveProfileId,
                         forceRefresh = forceRefresh && attempt == 0,

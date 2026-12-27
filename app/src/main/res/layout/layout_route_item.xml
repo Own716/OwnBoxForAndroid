@@ -51,6 +51,15 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/category_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="4dp"
+            android:textAppearance="?attr/textAppearanceBody2"
+            android:textColor="?attr/primaryOrTextPrimary"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/profile_type"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

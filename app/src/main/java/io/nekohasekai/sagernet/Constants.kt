@@ -60,7 +60,8 @@ object Key {
     const val SPEED_INTERVAL = "speedInterval"
     const val SHOW_DIRECT_SPEED = "showDirectSpeed"
     const val COLLAPSE_TILE_PANEL = "collapseTilePanel"
-    const val SHOW_LANDING_IP = "showLandingIp"
+    const val SHOW_LANDING_IP = "showLandingIp" // Boolean in older installations and backups
+    const val LANDING_IP_MODE = "landingIpMode"
     const val HIDE_LANDING_IP_ADDRESS = "hide_landing_ip_address"
 
     const val HTTP_PROXY_BYPASS = "httpProxyBypass"

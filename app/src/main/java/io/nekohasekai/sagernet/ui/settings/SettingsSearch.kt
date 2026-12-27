@@ -64,7 +64,7 @@ internal class SettingsIndex(private val res: Resources) {
         "homeWallpaper" -> "背景 背景图 背景圖片 桌布 壁纸 模糊 透明度 wallpaper background blur opacity"
         "appTheme" -> "颜色 主色 配色 顏色 theme color"
         "nightTheme" -> "深色 浅色 黑色 夜间 暗色 暗黑 深色模式 夜間 dark light amoled"
-        "showLandingIp" -> "隐藏IP 隱藏IP 出口IP 国旗 国家 归属地 國旗 落地IP exit IP flag country"
+        "landingIpMode" -> "显示落地IP 隐藏IP 隱藏IP 出口IP 国旗 国家 归属地 國旗 关闭自动查询 落地IP exit IP flag country automatic lookup"
         "subscriptionUpdateConnectionMode" -> "更新订阅 更新訂閱 订阅更新连接方式 自动直连 定时更新 手动更新 update subscription proxy direct"
         "updateSubscriptionsOnLaunch" -> "打开自动更新 啟動更新 开机更新 startup subscription"
         "connectionTestURL" -> "延迟 延遲 测速 测试地址 ping urltest latency"

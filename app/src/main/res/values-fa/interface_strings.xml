@@ -293,7 +293,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">تأخیر</string>
     <string name="landing_ip_querying">در حال پرس و جو آدرس IP فرود...</string>
-    <string name="landing_ip_failed">پرسش شکست خورد: گره قابل دسترسی نیست</string>
+    <string name="landing_ip_failed">بررسی IP خروجی ناموفق بود. اتصال را جداگانه بررسی کنید.</string>
     <string name="copy">کپی</string>
     <string name="retest">آزمون مجدد</string>
     <string name="done">انجام شد</string>
