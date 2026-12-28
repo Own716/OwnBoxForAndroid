@@ -33,4 +33,10 @@
     <string name="latency_panel_range_mid">101–300 ms</string>
     <string name="latency_panel_range_high">>300 ms</string>
     <string name="latency_panel_under_second">&lt;1 s</string>
+    <string name="strategy_manual_test_title">Strategy groups are skipped</string>
+    <string name="strategy_latency_test_hint">Latency depends on the active node. Test the node in its own group.</string>
+    <string name="strategy_speed_test_hint">Speed depends on the active node. Test the node in its own group.</string>
+    <string name="strategy_test_skipped">Strategy groups skipped: %1$d</string>
+    <string name="strategy_group_count">Strategy groups · %1$d</string>
+    <string name="strategy_mixed_count">Items · %1$d</string>
 </resources>

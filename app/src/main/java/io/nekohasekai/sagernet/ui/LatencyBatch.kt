@@ -9,6 +9,8 @@ internal class LatencyBatch(val startedAt: Long = 0L) {
     var finishedAt = 0L
     var success = 0
         private set
+    // Strategy groups never enter the test queue or its progress denominator.
+    var strategySkipped = 0
     var tcpUnsupported = 0
         private set
     var skipped = 0

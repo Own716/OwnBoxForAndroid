@@ -94,7 +94,6 @@ import io.nekohasekai.sagernet.bg.proto.AndroidSpeedTestSession
 import io.nekohasekai.sagernet.bg.proto.SpeedTestQueueRunner
 import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.bg.proto.UrlTest
-import io.nekohasekai.sagernet.bg.proto.supportsTcpPing
 import io.nekohasekai.sagernet.bg.proto.completedSpeedTestCount
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
@@ -635,6 +634,8 @@ class ConfigurationFragment @JvmOverloads constructor(
     private val profileStateRequests = Channel<Long>(Channel.CONFLATED)
     private val profileStateGeneration = AtomicLong()
     private val profileStateInitialized = CompletableDeferred<Unit>()
+    private var pendingManualTest: Job? = null
+    private var strategyNotice: com.google.android.material.snackbar.Snackbar? = null
     private var speedTestJob: Job? = null
     private var speedTestRunner: SpeedTestQueueRunner<ProxyEntity>? = null
     private var speedTestDialog: AlertDialog? = null
@@ -860,6 +861,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         override fun onPageSelected(position: Int) {
+            strategyNotice?.dismiss()
             if (isBatchMode) {
                 exitBatchMode()
             }
@@ -2697,6 +2699,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (android.os.Build.VERSION.SDK_INT < 23 && ::tabLayout.isInitialized) {
             tabLayout.viewTreeObserver.takeIf { it.isAlive }?.removeOnScrollChangedListener(legacyTabScroll)
         }
+        pendingManualTest?.cancel()
+        pendingManualTest = null
+        strategyNotice?.dismiss()
+        strategyNotice = null
         val preserveCompleted = activity?.isChangingConfigurations == true
         activeLatencyTest?.detach(this, preserveCompleted = preserveCompleted)
         switchProfileDebounceJob?.cancel()
@@ -3507,7 +3513,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val profiles = if (allGroups) {
                     ProfileManager.getEnabledProfiles()
                 } else SagerDatabase.proxyDao.getByGroup(groupId)
-                profiles.filter { it.status == 2 || it.status == 3 }.associate { it.id to it.groupId }
+                profiles.filter { it.supportsManualTest && (it.status == 2 || it.status == 3) }
+                    .associate { it.id to it.groupId }
             }
             if (failed.isEmpty()) {
                 safeSnackbar(R.string.cleanup_none)
@@ -4111,25 +4118,72 @@ class ConfigurationFragment @JvmOverloads constructor(
         return true
     }
 
-    fun confirmSpeedTest(targetProfileIds: Set<Long>? = null) {
-        if (DataStore.runningTest) return
-        val count = targetProfileIds?.size
-        val title = if (count != null) getString(R.string.batch_speed_test_confirm_title, count) else getString(R.string.speed_test_confirm_title)
-        val msg = if (count != null) getString(R.string.batch_speed_test_confirm_message, count) else getString(R.string.speed_test_confirm_message)
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(title)
-            .setMessage(msg)
-            .setPositiveButton(R.string.speed_test_group) { _, _ -> speedTest(targetProfileIds) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+    private fun showStrategyNotice(speed: Boolean) {
+        val main = activity as? MainActivity ?: return
+        if (runningLatency == null) displayedLatency?.dismiss(animated = false)
+        strategyNotice?.dismiss()
+        strategyNotice = main.strategyTestNotice(speed).also { it.show() }
     }
 
-    fun speedTest(targetProfileIds: Set<Long>? = null) {
-        if (DataStore.runningTest) return else DataStore.runningTest = true
-        val isAll = isCurrentAllGroups()
-        val group = DataStore.currentGroup()
+    // Decide from the full scope before replacing a running test or asking to consume data.
+    private fun prepareManualTest(
+        groupId: Long,
+        ids: Set<Long>?,
+        tcp: Boolean = false,
+        speed: Boolean = false,
+        onReady: (ManualTestTargets) -> Unit,
+    ) {
+        pendingManualTest?.cancel()
+        strategyNotice?.dismiss()
+        pendingManualTest = viewLifecycleOwner.lifecycleScope.launch {
+            val selection = try {
+                withContext(Dispatchers.IO) { LatencyTest.loadTargets(groupId, ids, tcp) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                safeSnackbar(R.string.latency_panel_failed)
+                return@launch
+            }
+            if (!isAdded || view == null) return@launch
+            if (selection.onlyStrategies) {
+                showStrategyNotice(speed)
+            } else {
+                onReady(selection)
+            }
+        }
+    }
+
+    fun confirmSpeedTest(targetProfileIds: Set<Long>? = null) {
+        if (DataStore.runningTest || !isAdded || view == null) return
+        val group = adapter.groupList.getOrNull(groupPager.currentItem) ?: DataStore.currentGroup()
+        prepareManualTest(group.id, targetProfileIds, speed = true) { selection ->
+            if (DataStore.runningTest) return@prepareManualTest
+            if (selection.profiles.isEmpty()) {
+                safeSnackbar(R.string.latency_panel_empty)
+                return@prepareManualTest
+            }
+            val count = targetProfileIds?.let { selection.profiles.size }
+            val title = if (count != null) getString(R.string.batch_speed_test_confirm_title, count) else getString(R.string.speed_test_confirm_title)
+            val msg = if (count != null) getString(R.string.batch_speed_test_confirm_message, count) else getString(R.string.speed_test_confirm_message)
+            val notice = if (selection.strategies > 0) {
+                "\n\n" + getString(R.string.strategy_test_skipped, selection.strategies)
+            } else ""
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setMessage(msg + notice)
+                .setPositiveButton(R.string.speed_test_group) { _, _ -> speedTest(targetProfileIds, group) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun speedTest(targetProfileIds: Set<Long>?, group: ProxyGroup) {
+        if (DataStore.runningTest || !isAdded || view == null) return
+        DataStore.runningTest = true
+        val isAll = group.id == ALL_GROUPS_SENTINEL_ID
         val baseName = if (isAll) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
-        val displayName = if (targetProfileIds != null) "$baseName (${targetProfileIds.size})" else baseName
+        var displayName = baseName
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
         binding.progressCircular.isGone = true
         binding.progressLinear.isVisible = true
@@ -4179,23 +4233,18 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         speedTestJob = runOnDefaultDispatcher {
             try {
-                val allList = if (isAll) {
-                    ProfileManager.getEnabledProfiles()
-                } else {
-                    if (DataStore.isGroupDisabled(group.id)) emptyList() else SagerDatabase.proxyDao.getByGroup(group.id)
-                }
-                val profiles = if (targetProfileIds != null) {
-                    allList.filter { it.id in targetProfileIds }
-                } else {
-                    allList
-                }
+                // Recheck after confirmation in case a subscription changed with the dialog open.
+                val selection = LatencyTest.loadTargets(group.id, targetProfileIds)
+                val profiles = selection.profiles
                 if (profiles.isEmpty()) {
                     onMainDispatcher {
                         dialog.dismiss()
+                        if (selection.onlyStrategies && isAdded && view != null) showStrategyNotice(speed = true)
                     }
                     return@runOnDefaultDispatcher
                 }
                 onMainDispatcher {
+                    if (targetProfileIds != null) displayName = "$baseName (${profiles.size})"
                     binding.progressLinear.max = profiles.size
                     binding.progressLinear.setProgressCompat(0, false)
                     binding.progress.text = "0 / ${profiles.size}"
@@ -4299,6 +4348,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     fun speedTestSingle(profile: ProxyEntity) {
+        if (!profile.supportsManualTest) return showStrategyNotice(speed = true)
         if (DataStore.runningTest) return else DataStore.runningTest = true
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
         binding.progressCircular.isGone = true
@@ -4523,6 +4573,17 @@ class ConfigurationFragment @JvmOverloads constructor(
         private val retry: Boolean,
         initiallyExpanded: Boolean,
     ) {
+        companion object {
+            fun loadTargets(groupId: Long, ids: Set<Long>?, tcp: Boolean = false): ManualTestTargets {
+                val candidates = when {
+                    groupId == ALL_GROUPS_SENTINEL_ID -> ProfileManager.getEnabledProfiles()
+                    DataStore.isGroupDisabled(groupId) -> emptyList()
+                    else -> SagerDatabase.proxyDao.getByGroup(groupId)
+                }
+                return manualTestTargets(candidates, ids, tcp)
+            }
+        }
+
         private val order = LiveLatencyOrder()
         private var host: ConfigurationFragment? = null
         private var pendingSort: Job? = null
@@ -4689,7 +4750,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
-        fun start(fragment: ConfigurationFragment) {
+        fun start(fragment: ConfigurationFragment, selection: ManualTestTargets) {
+            stats.total = selection.total
+            stats.strategySkipped = selection.strategies
+            stats.skipUnsupportedTcp(selection.unsupportedTcp)
             host = fragment
             fragment.activeLatencyTest = this
             showPanel(animateEnter = true)
@@ -4699,19 +4763,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             job = runOnMainDispatcher {
                 var error = false
                 try {
-                    val (candidates, total) = withContext(Dispatchers.IO) {
-                        val allProfiles = when {
-                            all -> ProfileManager.getEnabledProfiles()
-                            DataStore.isGroupDisabled(groupId) -> emptyList()
-                            else -> SagerDatabase.proxyDao.getByGroup(groupId)
-                        }
-                        val selected = if (targets == null) allProfiles else allProfiles.filter { it.id in targets }
-                        val eligible = if (tcp) selected.filter(::supportsTcpPing) else selected
-                        eligible to selected.size
-                    }
-                    stats.total = total
-                    stats.skipUnsupportedTcp(total - candidates.size)
-                    panel?.refresh()
+                    val candidates = selection.profiles
                     val queue = ConcurrentLinkedQueue(candidates)
                     val ping = if (tcp) io.nekohasekai.sagernet.bg.proto.TcpPing() else null
                     val concurrency = DataStore.connectionTestConcurrent.coerceAtLeast(1)
@@ -4840,6 +4892,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     fun urlTestSingle(profile: ProxyEntity) {
+        if (!profile.supportsManualTest) return showStrategyNotice(speed = false)
         val targetUrl = DataStore.groupUrlTestUrl(profile.groupId).takeIf { it.isNotBlank() } ?: DataStore.connectionTestURL
         val urlTest = UrlTest(targetUrl, (activity as? MainActivity)?.connection?.service)
         runOnDefaultDispatcher {
@@ -4915,6 +4968,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         val group = adapter.groupList.getOrNull(groupPager.currentItem) ?: DataStore.currentGroup()
         val groupId = retryGroup ?: group.id
         if (previous != null && previous.matches(groupId, tcp, ids)) {
+            pendingManualTest?.cancel()
+            strategyNotice?.dismiss()
             if (activeLatencyTest !== previous) {
                 previous.attach(this)
                 if (previous.isPanelShown) return
@@ -4924,19 +4979,25 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         val all = groupId == ALL_GROUPS_SENTINEL_ID
         val name = if (all) getString(R.string.group_tab_all) else group.groupLabel(requireContext())
-        val scope = retryScope ?: if (ids == null) name else "$name (${ids.size})"
         val url = when {
             tcp -> null
             retryUrl != null -> retryUrl
             all -> DataStore.connectionTestURL
             else -> DataStore.groupUrlTestUrl(groupId)
         }
-        previous?.stop(animated = false)
-        displayedLatency?.dismiss(animated = false)
-        val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
-        displayedLatency = test
-        activeLatencyTest = test
-        test.start(this)
+        prepareManualTest(groupId, ids, tcp) { selection ->
+            if (DataStore.runningTest && runningLatency == null) {
+                safeSnackbar(R.string.latency_panel_speed_running)
+                return@prepareManualTest
+            }
+            val scope = retryScope ?: if (ids == null) name else "$name (${selection.total})"
+            runningLatency?.stop(animated = false)
+            displayedLatency?.dismiss(animated = false)
+            val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
+            displayedLatency = test
+            activeLatencyTest = test
+            test.start(this, selection)
+        }
     }
 
     private val profileAccess = Mutex()
@@ -6001,7 +6062,17 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         private fun bindNodeCount(root: View, count: Int = adapter?.configurationIdList?.size ?: 0) {
-            root.findViewById<TextView>(R.id.tv_node_count)?.text = getString(R.string.msg_total_nodes, count)
+            val list = adapter
+            val hasStrategy = list != null && list.configurationIdList.any {
+                list.configurationList[it]?.type == ProxyEntity.TYPE_BALANCER
+            }
+            val label = when {
+                !hasStrategy || list == null -> R.string.msg_total_nodes
+                list.configurationIdList.all { list.configurationList[it]?.type == ProxyEntity.TYPE_BALANCER } ->
+                    R.string.strategy_group_count
+                else -> R.string.strategy_mixed_count
+            }
+            root.findViewById<TextView>(R.id.tv_node_count)?.text = getString(label, count)
         }
 
         private fun bindNonSubscriptionCard(root: View, card: MaterialCardView, currentGroup: ProxyGroup) {
@@ -7160,8 +7231,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                         GroupOrder.BY_DELAY -> {
                             newProfiles = newProfiles.sortedWith(
                                 compareBy(
-                                    { if (it.status == 1 && it.ping > 0) 0 else 1 },
-                                    { if (it.status == 1 && it.ping > 0) it.ping else Int.MAX_VALUE },
+                                    { if (it.supportsManualTest && it.status == 1 && it.ping > 0) 0 else 1 },
+                                    { if (it.supportsManualTest && it.status == 1 && it.ping > 0) it.ping else Int.MAX_VALUE },
                                     { it.displayName() }
                                 )
                             )
@@ -7173,7 +7244,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         val automatic = DataStore.hideUnavailableProfiles
                         val manual = if (automatic) emptySet() else DataStore.manuallyHiddenIds()
                         newProfiles = newProfiles.filterNot {
-                            (it.status == 2 || it.status == 3) && (automatic || it.id in manual)
+                            it.supportsManualTest && (it.status == 2 || it.status == 3) && (automatic || it.id in manual)
                         }
                     }
                     val hiddenCount = totalBeforeHiding - newProfiles.size
@@ -7309,6 +7380,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val popup = PopupMenu(ctx, effectiveAnchor, gravity)
                 activeNodePopupMenu = popup
                 popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
+                if (!proxyEntity.supportsManualTest) {
+                    popup.menu.findItem(R.id.action_urltest)?.isVisible = false
+                    popup.menu.findItem(R.id.action_test_profile_speed)?.isVisible = false
+                }
                 if (!proxyEntity.canShowNodeJson()) {
                     popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.removeItem(R.id.action_node_json)
                 }
@@ -7596,7 +7671,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 profileStatus.setOnClickListener {
                     val proxyEntity = entity
-                    if (proxyEntity.status == 3) {
+                    if (proxyEntity.supportsManualTest && proxyEntity.status == 3) {
                         val error = proxyEntity.error ?: "<?>"
                         val hint = proxyEntity.vmessBean?.encryptionHint(error)
                         alert(if (hint == null) error else "${getString(hint.message)}\n\n$error").tryToShow()
@@ -7813,6 +7888,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private fun speedTestResultText(profile: ProxyEntity): String? {
+                if (!profile.supportsManualTest) return null
                 val live = adapter?.liveSpeedTests?.get(profile.id)
                 if (live != null && !live.done) {
                     return when (live.stage) {
@@ -7855,6 +7931,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                 rateText?.apply {
                     text = speedTestText
                     isVisible = !speedTestText.isNullOrEmpty()
+                }
+                // A connected member has live telemetry. Never fall back to a saved group probe.
+                if (!proxyEntity.supportsManualTest && liveStrategyDelay == null) {
+                    profileStatus.text = ""
+                    profileStatus.isVisible = false
+                    return
                 }
                 if (isCompact) {
                     val text = SpannableStringBuilder()

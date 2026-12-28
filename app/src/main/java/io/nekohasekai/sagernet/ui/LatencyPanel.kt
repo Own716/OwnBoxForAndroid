@@ -328,8 +328,18 @@ internal class LatencyPanel(
     private fun render() {
         elapsed = batch.elapsedSeconds(SystemClock.elapsedRealtime())
         val first = batch.fastest.firstOrNull()
-        if (batch.complete && batch.tcpUnsupported > 0 && !skippedNotice.isVisible) {
-            skippedNotice.text = str(R.string.latency_tcp_skipped_hint, batch.tcpUnsupported)
+        if (batch.complete && !skippedNotice.isVisible && (batch.strategySkipped > 0 || batch.tcpUnsupported > 0)) {
+            skippedNotice.text = buildList {
+                if (batch.strategySkipped > 0) add(str(R.string.strategy_test_skipped, batch.strategySkipped))
+                if (batch.tcpUnsupported > 0) add(str(R.string.latency_tcp_skipped_hint, batch.tcpUnsupported))
+            }.joinToString("\n")
+            if (batch.strategySkipped > 0) {
+                val info = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_baseline_info_24)?.mutate()
+                info?.setTint(secondary)
+                info?.setBounds(0, 0, dp(17), dp(17))
+                skippedNotice.setCompoundDrawablesRelative(info, null, null, null)
+                skippedNotice.compoundDrawablePadding = dp(6)
+            }
             skippedNotice.isVisible = true
         }
         caption.text = when {
@@ -338,7 +348,7 @@ internal class LatencyPanel(
             !batch.complete -> str(R.string.latency_panel_progress, batch.finished, batch.total, batch.success)
             else -> buildString {
                 append(str(R.string.latency_panel_done, batch.success, batch.failures.size))
-                if (batch.skipped > 0) append(" · ").append(str(R.string.latency_panel_skipped)).append(' ').append(batch.skipped)
+                if (batch.skipped > 0) append(" · ").append(str(R.string.latency_panel_skipped)).append(' ').append(batch.skipped + batch.strategySkipped)
                 append('\n')
                 append(if (elapsed == 0L) str(R.string.latency_panel_under_second) else str(R.string.latency_panel_seconds, elapsed))
                 if (first != null) append(" · ").append(str(R.string.latency_panel_quickest, first.ms))
@@ -353,7 +363,7 @@ internal class LatencyPanel(
         if (!expanded) return
         counts[0].text = batch.success.toString()
         counts[1].text = batch.failures.size.toString()
-        counts[2].text = (if (batch.complete) batch.skipped else batch.total - batch.finished).toString()
+        counts[2].text = (if (batch.complete) batch.skipped + batch.strategySkipped else batch.total - batch.finished).toString()
         third.setText(if (batch.complete) R.string.latency_panel_skipped else R.string.latency_panel_remaining)
         details.isVisible = batch.success > 0
         if (batch.success > 0) {

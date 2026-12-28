@@ -33,4 +33,10 @@
     <string name="latency_panel_range_mid">101–300 ms</string>
     <string name="latency_panel_range_high">>300 ms</string>
     <string name="latency_panel_under_second">不到 1 秒</string>
+    <string name="strategy_manual_test_title">策略组不参与测速</string>
+    <string name="strategy_latency_test_hint">延迟取决于实际使用的节点。\n请到节点所在的分组测速。</string>
+    <string name="strategy_speed_test_hint">速度取决于实际使用的节点。\n请到节点所在的分组测速。</string>
+    <string name="strategy_test_skipped">已跳过 %1$d 个策略组</string>
+    <string name="strategy_group_count">%1$d 个策略组</string>
+    <string name="strategy_mixed_count">%1$d 项</string>
 </resources>
