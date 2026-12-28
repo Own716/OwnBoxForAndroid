@@ -869,10 +869,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                 adapter.selectedGroupIndex = position
                 activeLatencyTest?.scheduleSort()
                 updateToolbarMenuTitles()
-                getCurrentGroupFragment()?.checkOrderMenu()
-                if (currentSearchQuery.isNotEmpty() || (select && hideUnavailableInSelect)) {
-                    getCurrentGroupFragment()?.adapter?.filter(currentSearchQuery)
-                } else if (select) {
+                val page = getCurrentGroupFragment()
+                page?.checkOrderMenu()
+                if (!select) {
+                    page?.adapter?.syncHomeSearch(currentSearchQuery)
+                } else if (currentSearchQuery.isNotEmpty() || hideUnavailableInSelect) {
+                    page?.adapter?.filter(currentSearchQuery)
+                } else {
                     refreshSelectUiState()
                 }
                 if (select || group.id == ALL_GROUPS_SENTINEL_ID) {
@@ -908,13 +911,28 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     private var searchJob: Job? = null
 
+    private fun clearHomeSearch() {
+        searchJob?.cancel()
+        searchJob = null
+        currentSearchQuery = ""
+        // A neighbouring page can have been filtered by a reload without ever being selected.
+        if (::adapter.isInitialized) {
+            adapter.groupFragments.values.toList().forEach { it.adapter?.syncHomeSearch("") }
+        }
+    }
+
     private fun runHomeSearch(query: String, delayMs: Long) {
+        if (isCancelingSearch) return
+        if (query.isBlank()) {
+            clearHomeSearch()
+            updateToolbarMenuTitles()
+            return
+        }
+        val owner = viewLifecycleOwnerLiveData.value ?: return
         currentSearchQuery = query
         searchJob?.cancel()
-        searchJob = lifecycleScope.launch {
-            if (delayMs > 0L && query.isNotBlank()) {
-                delay(delayMs)
-            }
+        searchJob = owner.lifecycleScope.launch {
+            if (delayMs > 0L) delay(delayMs)
             getCurrentGroupFragment()?.adapter?.search(query)
             updateToolbarMenuTitles()
         }
@@ -2115,11 +2133,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         closeBtn?.setOnClickListener {
             val text = editText?.text?.toString().orEmpty()
             if (text.isNotEmpty()) {
-                editText?.setText("")
-                currentSearchQuery = ""
-                searchJob?.cancel()
-                getCurrentGroupFragment()?.adapter?.filter("")
-                updateToolbarMenuTitles()
+                // Use the same query-change callback as deleting the final character.
+                searchView.setQuery("", false)
                 closeBtn.post {
                     if (!searchView.isIconified) {
                         closeBtn.isVisible = !editText?.text.isNullOrEmpty()
@@ -2676,6 +2691,9 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onDestroyView() {
+        searchJob?.cancel()
+        searchJob = null
+        if (!select) currentSearchQuery = ""
         if (android.os.Build.VERSION.SDK_INT < 23 && ::tabLayout.isInitialized) {
             tabLayout.viewTreeObserver.takeIf { it.isAlive }?.removeOnScrollChangedListener(legacyTabScroll)
         }
@@ -5610,9 +5628,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
                 adapter?.reloadProfiles()
             }
+            val pf = parentFragment as? ConfigurationFragment
+            if (pf != null && !select) adapter?.syncHomeSearch(pf.currentSearchQuery)
             checkOrderMenu()
             updateSubscriptionInfoCard()
-            val pf = parentFragment as? ConfigurationFragment
             if (pf == null || (!pf.isSearchActive && pf.currentSearchQuery.isBlank())) {
                 configurationListView.requestFocus()
             }
@@ -5806,7 +5825,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return
             }
             val pf = parentFragment as? ConfigurationFragment ?: return
-            val query = pf.currentSearchQuery.trim()
+            val query = if (select) pf.currentSearchQuery.trim() else ad.appliedSearchQuery.trim()
             val allHidden = !select && ad.hiddenProfileCount > 0 && ad.allConfigurationIdList.isEmpty() && query.isEmpty()
             val showSearchEmpty = allHidden || (ad.configurationIdList.isEmpty() && (query.isNotEmpty() || (select && pf.hideUnavailableInSelect)))
             val showProfileEmpty = !select && !showSearchEmpty && ad.configurationIdList.isEmpty()
@@ -5981,13 +6000,16 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
+        private fun bindNodeCount(root: View, count: Int = adapter?.configurationIdList?.size ?: 0) {
+            root.findViewById<TextView>(R.id.tv_node_count)?.text = getString(R.string.msg_total_nodes, count)
+        }
+
         private fun bindNonSubscriptionCard(root: View, card: MaterialCardView, currentGroup: ProxyGroup) {
             applySubscriptionSurface(card, renderSnapshot)
 
             val tvTitle = root.findViewById<TextView>(R.id.tv_subscription_title)
             val tvExpire = root.findViewById<TextView>(R.id.tv_expire_date)
             val layoutTraffic = root.findViewById<View>(R.id.layout_traffic_details)
-            val tvNodeCount = root.findViewById<TextView>(R.id.tv_node_count)
             val tvLastUpdated = root.findViewById<TextView>(R.id.tv_last_updated)
             val btnUpdate = root.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_card_update)
 
@@ -6001,8 +6023,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             layoutTraffic?.isGone = true
             tvLastUpdated?.isGone = true
             btnUpdate?.isGone = true
-            val count = adapter?.configurationIdList?.size ?: 0
-            tvNodeCount?.text = getString(R.string.msg_total_nodes, count)
+            bindNodeCount(root)
             card.isVisible = true
         }
 
@@ -6026,7 +6047,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             val tvTrafficStat = root.findViewById<TextView>(R.id.tv_traffic_stat)
             val tvTrafficRemaining = root.findViewById<TextView>(R.id.tv_traffic_remaining)
             val progressTraffic = root.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.progress_traffic)
-            val tvNodeCount = root.findViewById<TextView>(R.id.tv_node_count)
             val tvLastUpdated = root.findViewById<TextView>(R.id.tv_last_updated)
             val btnUpdate = root.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_card_update)
 
@@ -6155,8 +6175,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 tvExpire?.isVisible = true
             }
 
-            val count = adapter?.configurationIdList?.size ?: 0
-            tvNodeCount?.text = getString(R.string.msg_total_nodes, count)
+            bindNodeCount(root)
 
             if (sub.lastUpdated != null && sub.lastUpdated > 0) {
                 val seconds = sub.lastUpdated.toLong()
@@ -6274,8 +6293,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 setHasStableIds(true)
             }
 
-            var configurationIdList: MutableList<Long> = mutableListOf()
-            val allConfigurationIdList: MutableList<Long> = mutableListOf()
+            private var beforeSearchAnchor: HomeGroupState.Anchor? = null
+            private val searchResults = GroupSearchResults(::onFilterChanged)
+            val appliedSearchQuery get() = searchResults.appliedQuery
+            var configurationIdList by searchResults::visibleIds
+            val allConfigurationIdList = searchResults.availableIds
             val configurationList = HashMap<Long, ProxyEntity>()
             private val chainSnapshotCache = ConcurrentHashMap<Long, ChainDisplayHelper.ChainSnapshot>()
             private val chainDepsByChainId = ConcurrentHashMap<Long, Set<Long>>()
@@ -6728,33 +6750,57 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
 
+            fun syncHomeSearch(query: String) {
+                if (select || !hasLoadedOnce || query == appliedSearchQuery) return
+                if (configurationListView.isComputingLayout) {
+                    configurationListView.post {
+                        val host = parentFragment as? ConfigurationFragment ?: return@post
+                        if (adapter === this) syncHomeSearch(host.currentSearchQuery)
+                    }
+                    return
+                }
+                searchResults.syncHomeQuery(query, ::filter)
+            }
+
             suspend fun search(query: String) {
                 val pf = parentFragment as? ConfigurationFragment ?: return
                 val hideUnavailable = select && pf.hideUnavailableInSelect
                 val tokens = NodeSearchMatcher.tokenizeQuery(query)
                 if (tokens.isEmpty() && !hideUnavailable) {
-                    applyFilterResult(allConfigurationIdList)
+                    searchResults.show(query, allConfigurationIdList)
                     return
                 }
                 // Snapshot on the main thread before matching. The adapter's map mutates on reload.
                 val profiles = allConfigurationIdList.mapNotNull(configurationList::get)
                 val generation = reloadGeneration.get()
+                val snapshot = searchResults.revision
                 val matched = withContext(Dispatchers.Default) {
                     profiles.mapNotNull {
                         if (NodeSearchMatcher.matchesProfileSearch(it, tokens, select, hideUnavailable)) it.id else null
                     }
                 }
-                if (generation == reloadGeneration.get() && pf.currentSearchQuery == query) applyFilterResult(matched)
+                if (adapter === this && generation == reloadGeneration.get() && pf.currentSearchQuery == query) {
+                    searchResults.showIfUnchanged(snapshot, query, matched)
+                }
             }
 
-            private fun applyFilterResult(matched: List<Long>) {
-                configurationIdList.clear()
-                configurationIdList.addAll(matched)
+            private fun onFilterChanged(previousQuery: String, count: Int) {
+                if (adapter !== this || view == null) return
+                if (!select && hasLoadedOnce && previousQuery.isBlank() && appliedSearchQuery.isNotBlank()) {
+                    // The attached rows still have their pre-search stable IDs until notifyDataSetChanged.
+                    beforeSearchAnchor = visibleAnchor() ?: homeState.anchor
+                }
                 (parentFragment as? ConfigurationFragment)?.activeLatencyTest?.scheduleSort()
                 notifyDataSetChanged()
                 updateEmptySearchState()
                 if (select) {
                     (parentFragment as? ConfigurationFragment)?.refreshSelectUiState()
+                } else {
+                    view?.let { bindNodeCount(it, count) }
+                    if (previousQuery.isNotBlank() && appliedSearchQuery.isBlank()) {
+                        if (pendingLocateProfileId == null) restoreAnchor(beforeSearchAnchor)
+                        beforeSearchAnchor = null
+                    }
                 }
             }
 
@@ -6768,7 +6814,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         pf?.matchesActiveFilter(entity, tokens) ?: true
                     }
                 }
-                applyFilterResult(matched)
+                searchResults.show(name, matched)
             }
 
             fun move(from: Int, to: Int) {
@@ -7193,25 +7239,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             allConfigurationIdList.addAll(newProfileIds)
 
                             val pfRef = parentFragment as? ConfigurationFragment
-                            val activeQuery = NodeSearchMatcher.tokenizeQuery(pfRef?.currentSearchQuery.orEmpty())
-                            val hideUnavailable = select && pfRef?.hideUnavailableInSelect == true
-                            configurationIdList.clear()
-                            if (activeQuery.isNotEmpty() || hideUnavailable) {
-                                configurationIdList.addAll(
-                                    newProfileIds.filter { id ->
-                                        val entity = newProfileMap[id] ?: return@filter false
-                                        pfRef?.matchesActiveFilter(entity, activeQuery) ?: true
-                                    }
-                                )
-                            } else {
-                                configurationIdList.addAll(newProfileIds)
-                            }
-                            pfRef?.activeLatencyTest?.scheduleSort()
-                            notifyDataSetChanged()
-                            updateEmptySearchState()
-                            if (select) {
-                                pfRef?.refreshSelectUiState()
-                            }
+                            filter(pfRef?.currentSearchQuery.orEmpty())
 
                             val pendingId = pendingLocateProfileId
                             if (pendingId != null && pendingId > 0L) {
@@ -8319,9 +8347,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (isCancelingSearch) return
         isCancelingSearch = true
         try {
-            currentSearchQuery = ""
-            searchJob?.cancel()
-            getCurrentGroupFragment()?.adapter?.filter("")
+            clearHomeSearch()
 
             searchView.setQuery("", false)
             searchView.onActionViewCollapsed()
