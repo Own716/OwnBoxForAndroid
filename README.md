@@ -34,7 +34,7 @@
     <td width="50%" valign="top">
       <strong>花海云</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
-      <a href="https://huahaiyun.online/app#/register?code=dRjMxEhb">注册入口</a>　|　<a href="https://t.me/KarenOwn/266">套餐详情</a>
+      <a href="https://hhy666.cc/i/OwnBox">注册入口</a>　|　<a href="https://t.me/KarenOwn/266">套餐详情</a>
     </td>
     <td width="50%" valign="top">
       <strong>Kitty Network</strong><br />
