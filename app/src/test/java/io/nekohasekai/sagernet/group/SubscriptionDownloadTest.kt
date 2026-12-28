@@ -16,13 +16,12 @@ class SubscriptionDownloadTest {
         val auto = SubscriptionMode.fromSetting(0)
         val proxy = SubscriptionMode.fromSetting(1)
         val direct = SubscriptionMode.fromSetting(2)
-        assertEquals(SubscriptionRoute.PROXY_FIRST, auto.route(true, false))
-        assertEquals(SubscriptionRoute.DIRECT, auto.route(false, false))
-        assertEquals(SubscriptionRoute.PROXY, proxy.route(true, false))
-        assertNull(proxy.route(false, false))
-        assertNull(proxy.route(false, true, confirmedDirect = true))
-        assertEquals(SubscriptionRoute.DIRECT, direct.route(true, false))
-        assertEquals(SubscriptionRoute.DIRECT, direct.route(false, false))
+        assertEquals(SubscriptionRoute.PROXY_FIRST, auto.route(true))
+        assertEquals(SubscriptionRoute.DIRECT, auto.route(false))
+        assertEquals(SubscriptionRoute.PROXY, proxy.route(true))
+        assertNull(proxy.route(false))
+        assertEquals(SubscriptionRoute.DIRECT, direct.route(true))
+        assertEquals(SubscriptionRoute.DIRECT, direct.route(false))
     }
 
     @Test fun followGlobalTracksChangesAndOverridesAreLocal() {
@@ -44,7 +43,7 @@ class SubscriptionDownloadTest {
         val attempts = mutableListOf<Pair<Int, Boolean>>()
         for ((index, setting) in listOf(0, 2, 2, 2, 1, 0).withIndex()) {
             val sub = SubscriptionBean().apply { updateModeOverride = setting }
-            val route = requireNotNull(sub.updateMode(0).route(true, false))
+            val route = requireNotNull(sub.updateMode(0).route(true))
             SubscriptionDownload(route).fetch({ assertEquals(0, index) }) { proxy ->
                 attempts.add(index to proxy)
                 if (index == 0 && proxy) throw SubscriptionDownload.TransportFailure(SocketTimeoutException())
@@ -54,12 +53,11 @@ class SubscriptionDownloadTest {
     }
 
     @Test fun autoUpdatesAndReconnectRespectRestrictionsForEveryMode() {
-        for (global in 0..2) for (local in 0..2) for (restricted in listOf(false, true)) {
+        for (global in 0..2) for (local in 0..2) {
             val sub = SubscriptionBean().apply {
                 updateModeOverride = local
-                updateWhenConnectedOnly = restricted
             }
-            val needsConnection = restricted || local == 1 || (local == 0 && global == 1)
+            val needsConnection = local == 1 || (local == 0 && global == 1)
             assertEquals(!needsConnection, sub.canUpdateAutomatically(global, connected = false))
             assertTrue(sub.canUpdateAutomatically(global, connected = true))
             assertEquals(needsConnection, sub.canUpdateAutomatically(global, connected = true, onReconnect = true))
@@ -74,7 +72,6 @@ class SubscriptionDownloadTest {
                 filterCountries = regions
                 updateModeOverride = local
                 link = "https://example.invalid/sub"
-                updateWhenConnectedOnly = true
                 retainValidNodes = true
             }
             val output = ByteBufferOutput(2048)
@@ -88,7 +85,6 @@ class SubscriptionDownloadTest {
             assertEquals(local, saved.updateModeOverride)
             assertEquals(regions, saved.filterCountries)
             assertTrue(saved.retainValidNodes)
-            assertTrue(saved.updateWhenConnectedOnly)
             assertEquals(1234, input.readInt())
 
             val share = ByteBufferOutput(2048)
@@ -102,10 +98,81 @@ class SubscriptionDownloadTest {
         }
     }
 
-    @Test fun restrictedGroupsCannotSilentlyFallBackAfterADisconnect() {
-        for (mode in SubscriptionMode.entries) assertNull(mode.route(false, true))
-        assertEquals(SubscriptionRoute.PROXY, SubscriptionMode.AUTO.route(true, true))
-        assertEquals(SubscriptionRoute.DIRECT, SubscriptionMode.AUTO.route(false, true, confirmedDirect = true))
+    @Test fun onlyAllPlainProxy403sRetryOnceWithPreferredUa() = runBlocking {
+        val agents = linkedSetOf("custom", "alternate", "custom")
+        val attempts = mutableListOf<Pair<String, Boolean>>()
+        val download = SubscriptionDownload(SubscriptionRoute.PROXY_FIRST)
+        for (ua in agents) {
+            val failure = runCatching {
+                download.fetch<Unit>({ fail("must finish trying proxy UAs") }) { proxy ->
+                    attempts.add(ua to proxy)
+                    download.execute<Unit>(proxy) { throw Exception("HTTP 403") }
+                }
+            }.exceptionOrNull()
+            assertEquals("HTTP 403", failure?.message)
+        }
+        download.retryIfAllForbidden(agents) { ua ->
+            download.execute<Unit>(false) { attempts.add(ua to false) }
+        }
+        download.retryIfAllForbidden(agents) { fail("second direct attempt") }
+        assertEquals(listOf("custom" to true, "alternate" to true, "custom" to false), attempts)
+
+        // The next update and the other subscription both still start on the proxy.
+        repeat(2) {
+            val next = SubscriptionDownload(SubscriptionRoute.PROXY_FIRST)
+            next.fetch({ fail("unexpected fallback") }) { proxy -> assertTrue(proxy) }
+            next.retryIfAllForbidden(agents) { fail("leaked 403 state") }
+        }
+    }
+
+    @Test fun noForbiddenRetryForMixedResponsesStrictRoutesOrDeviceRestrictions() = runBlocking {
+        val agents = linkedSetOf("first", "second")
+        for (route in SubscriptionRoute.entries) {
+            val proxy = route != SubscriptionRoute.DIRECT
+            val errors = mutableListOf<Exception?>(
+                null, Exception("HTTP 401"), Exception("HTTP 429"), Exception("HTTP 404"),
+                Exception("HTTP 403 [x-hwid-max-devices-reached]"), Exception("HTTP 403 [x-hwid-not-supported]"),
+                CancellationException("HTTP 403"), SSLHandshakeException("HTTP 403")
+            )
+            if (route != SubscriptionRoute.PROXY_FIRST) errors.add(Exception("HTTP 403"))
+            for (error in errors) {
+                val download = SubscriptionDownload(route)
+                runCatching { download.execute<Unit>(proxy) { throw IOException("HTTP 403") } }
+                runCatching { download.execute<Unit>(proxy) { if (error != null) throw error } }
+                download.retryIfAllForbidden(agents) { fail("unexpected direct retry for $route / $error") }
+            }
+        }
+    }
+
+    @Test fun directFailureDoesNotRepeatOrReenterUserAgentLoop() = runBlocking {
+        val agents = linkedSetOf("preferred")
+        val download = SubscriptionDownload(SubscriptionRoute.PROXY_FIRST)
+        runCatching { download.execute<Unit>(true) { throw IOException("HTTP 403") } }
+        val directError = IOException("HTTP 403")
+        val result = runCatching {
+            download.retryIfAllForbidden(agents) {
+                download.execute<Unit>(false) { throw directError }
+            }
+        }
+        assertSame(directError, result.exceptionOrNull())
+        download.retryIfAllForbidden(agents) { fail("must not loop") }
+    }
+
+    @Test fun transportFallbackCannotTriggerAnExtra403Retry() = runBlocking {
+        val download = SubscriptionDownload(SubscriptionRoute.PROXY_FIRST)
+        val attempts = mutableListOf<Boolean>()
+        val failure = runCatching {
+            download.fetch<Unit>({}) { proxy ->
+                attempts.add(proxy)
+                download.execute<Unit>(proxy) {
+                    if (proxy) throw SocketTimeoutException()
+                    throw IOException("HTTP 403")
+                }
+            }
+        }
+        assertEquals("HTTP 403", failure.exceptionOrNull()?.message)
+        download.retryIfAllForbidden(setOf("preferred")) { fail("already tried direct") }
+        assertEquals(listOf(true, false), attempts)
     }
 
     @Test fun genericTransportErrorsDoNotCauseRepeatedUserAgentRetries() {
@@ -114,7 +181,7 @@ class SubscriptionDownloadTest {
         assertTrue(SubscriptionDownload.isHttpStatus(Exception("HTTP 403 [x-hwid-limit]")))
     }
 
-    @Test fun onlyNetworkFailuresAllowFallback() {
+    @Test fun onlyNetworkFailuresAllowImmediateFallback() {
         for (msg in listOf("HTTP request failed", "fail connect socks5", "proxy handshake rejected",
                 "HTTP 408", "HTTP 502", "HTTP 503", "HTTP 504")) {
             assertTrue(msg, SubscriptionDownload.isTransportFailure(Exception(msg)))

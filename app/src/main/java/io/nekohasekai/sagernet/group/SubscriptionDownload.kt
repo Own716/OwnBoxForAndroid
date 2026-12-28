@@ -19,10 +19,10 @@ internal enum class SubscriptionMode {
         }
     }
 
-    fun route(connected: Boolean, connectedOnly: Boolean, confirmedDirect: Boolean = false): SubscriptionRoute? {
-        if (!connected && (this == PROXY || (connectedOnly && !confirmedDirect))) return null
-        if (this == DIRECT || !connected) return SubscriptionRoute.DIRECT
-        return if (this == PROXY || connectedOnly) SubscriptionRoute.PROXY else SubscriptionRoute.PROXY_FIRST
+    fun route(connected: Boolean): SubscriptionRoute? = when (this) {
+        AUTO -> if (connected) SubscriptionRoute.PROXY_FIRST else SubscriptionRoute.DIRECT
+        PROXY -> if (connected) SubscriptionRoute.PROXY else null
+        DIRECT -> SubscriptionRoute.DIRECT
     }
 }
 
@@ -36,10 +36,9 @@ internal fun SubscriptionBean.canUpdateAutomatically(
     onReconnect: Boolean = false,
 ): Boolean {
     val mode = updateMode(globalSetting)
-    val connectedOnly = updateWhenConnectedOnly == true
-    // On reconnect, only catch up subscriptions that needed the connection.
-    if (onReconnect && mode != SubscriptionMode.PROXY && !connectedOnly) return false
-    return mode.route(connected, connectedOnly) != null
+    // On reconnect, catch up subscriptions that require the proxy.
+    if (onReconnect && mode != SubscriptionMode.PROXY) return false
+    return mode.route(connected) != null
 }
 
 internal enum class SubscriptionRoute { DIRECT, PROXY, PROXY_FIRST }
@@ -48,6 +47,33 @@ internal enum class SubscriptionRoute { DIRECT, PROXY, PROXY_FIRST }
  * the same failing dial for every User-Agent. A new update always starts from its settings.
  */
 internal class SubscriptionDownload(private var route: SubscriptionRoute) {
+    private var plainProxyRefusals = 0
+
+    // Only count actual HTTP responses from the proxy route, never parser or setup errors.
+    fun <T> execute(useProxy: Boolean, request: () -> T): T {
+        try {
+            return request()
+        } catch (e: Exception) {
+            if (useProxy && route == SubscriptionRoute.PROXY_FIRST) {
+                if (e is CancellationException || e is SSLException) throw e
+                if (isTransportFailure(e)) throw TransportFailure(e)
+                // libcore appends HWID details to device rejections. Match the plain status only.
+                if (e.message == "HTTP 403") plainProxyRefusals++
+            }
+            throw e
+        }
+    }
+
+    // Finish proxy UA negotiation before allowing one direct attempt with the preferred UA.
+    suspend fun retryIfAllForbidden(userAgents: Set<String>, direct: suspend (String) -> Unit) {
+        if (route != SubscriptionRoute.PROXY_FIRST || userAgents.isEmpty() ||
+            plainProxyRefusals != userAgents.size
+        ) return
+        currentCoroutineContext().ensureActive()
+        route = SubscriptionRoute.DIRECT
+        direct(userAgents.first())
+    }
+
     suspend fun <T> fetch(onFallback: () -> Unit, request: suspend (useProxy: Boolean) -> T): T {
         currentCoroutineContext().ensureActive()
         if (route != SubscriptionRoute.PROXY_FIRST) return request(route == SubscriptionRoute.PROXY)

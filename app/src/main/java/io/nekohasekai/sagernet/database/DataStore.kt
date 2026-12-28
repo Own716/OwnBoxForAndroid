@@ -727,7 +727,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionForceResolve by profileCacheStore.boolean(Key.SUBSCRIPTION_FORCE_RESOLVE)
     var subscriptionDeduplication by profileCacheStore.boolean(Key.SUBSCRIPTION_DEDUPLICATION)
     var subscriptionUpdateModeOverride by profileCacheStore.stringToInt(Key.SUBSCRIPTION_UPDATE_MODE_OVERRIDE) { 0 }
-    var subscriptionUpdateWhenConnectedOnly by profileCacheStore.boolean(Key.SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY)
     var subscriptionUserAgent by profileCacheStore.string(Key.SUBSCRIPTION_USER_AGENT)
     var subscriptionLockUserAgent by profileCacheStore.boolean(Key.SUBSCRIPTION_LOCK_USER_AGENT) { false }
     var subscriptionRetainValidNodes by profileCacheStore.boolean(Key.SUBSCRIPTION_RETAIN_VALID_NODES) { false }

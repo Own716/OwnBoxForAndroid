@@ -92,11 +92,6 @@
             app:icon="@drawable/solar_cloud_download_linear"
             app:key="subscriptionUpdateModeOverride"
             app:title="@string/subscription_update_connection_mode" />
-        <SwitchPreferenceCompat
-            app:icon="@drawable/ic_baseline_security_24"
-            app:key="subscriptionUpdateWhenConnectedOnly"
-            app:summary="@string/update_when_connected_only_sum"
-            app:title="@string/update_when_connected_only" />
         <io.nekohasekai.sagernet.widget.UserAgentPreference
             app:icon="@drawable/ic_baseline_grid_3x3_24"
             app:key="subscriptionUserAgent"

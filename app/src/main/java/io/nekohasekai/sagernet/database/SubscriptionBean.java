@@ -17,7 +17,6 @@ public class SubscriptionBean extends Serializable {
     public String token;
     public Boolean forceResolve;
     public Boolean deduplication;
-    public Boolean updateWhenConnectedOnly;
     // 0 inherits the current global setting, 1 is proxy only, 2 is direct only.
     public int updateModeOverride;
     public String customUserAgent;
@@ -62,7 +61,7 @@ public class SubscriptionBean extends Serializable {
 
         output.writeBoolean(forceResolve);
         output.writeBoolean(deduplication);
-        output.writeBoolean(updateWhenConnectedOnly);
+        output.writeBoolean(false); // Reserved legacy connected-only flag.
         output.writeString(customUserAgent);
         output.writeBoolean(autoUpdate);
         output.writeInt(autoUpdateDelay);
@@ -95,7 +94,7 @@ public class SubscriptionBean extends Serializable {
 
         output.writeBoolean(forceResolve);
         output.writeBoolean(deduplication);
-        output.writeBoolean(updateWhenConnectedOnly);
+        output.writeBoolean(false); // Reserved legacy connected-only flag.
         output.writeString(customUserAgent);
     }
 
@@ -107,7 +106,7 @@ public class SubscriptionBean extends Serializable {
         link = input.readString();
         forceResolve = input.readBoolean();
         deduplication = input.readBoolean();
-        updateWhenConnectedOnly = input.readBoolean();
+        input.readBoolean(); // Consume the retired connected-only flag without applying it.
         customUserAgent = input.readString();
         autoUpdate = input.readBoolean();
         autoUpdateDelay = input.readInt();
@@ -149,7 +148,7 @@ public class SubscriptionBean extends Serializable {
         link = input.readString();
         forceResolve = input.readBoolean();
         deduplication = input.readBoolean();
-        updateWhenConnectedOnly = input.readBoolean();
+        input.readBoolean(); // Consume the retired connected-only flag without applying it.
         customUserAgent = input.readString();
     }
 
@@ -160,7 +159,6 @@ public class SubscriptionBean extends Serializable {
         if (token == null) token = "";
         if (forceResolve == null) forceResolve = false;
         if (deduplication == null) deduplication = false;
-        if (updateWhenConnectedOnly == null) updateWhenConnectedOnly = false;
         if (customUserAgent == null) customUserAgent = "";
         if (lockUserAgent == null) lockUserAgent = false;
         if (retainValidNodes == null) retainValidNodes = false;

@@ -113,8 +113,7 @@ object RawUpdater : GroupUpdater() {
         proxyGroup: ProxyGroup,
         subscription: SubscriptionBean,
         userInterface: GroupManager.Interface?,
-        byUser: Boolean,
-        confirmedDirect: Boolean
+        byUser: Boolean
     ) {
 
         fun groupSnapshot(group: ProxyGroup) = KryoConverters.serialize(group.copy(order = 0, userOrder = 0))
@@ -169,11 +168,10 @@ object RawUpdater : GroupUpdater() {
             var lastRespHeaderProfileTitle: String? = null
             var lastException: Throwable? = null
 
-            // Re-check at the point of use. A disconnect while queued is not consent to
-            // bypass the per-subscription "only when connected" privacy setting.
+            // A queued proxy-only update must not dial directly after a disconnect.
             val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
             val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            val route = mode.route(connected, subscription.updateWhenConnectedOnly == true, confirmedDirect)
+            val route = mode.route(connected)
                 ?: throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
             val download = SubscriptionDownload(route)
 
@@ -204,14 +202,7 @@ object RawUpdater : GroupUpdater() {
                         }
                     }
                     currentCoroutineContext().ensureActive()
-                    val response = try {
-                        request.execute()
-                    } catch (e: Exception) {
-                        if (useProxy && route == SubscriptionRoute.PROXY_FIRST &&
-                            SubscriptionDownload.isTransportFailure(e)
-                        ) throw SubscriptionDownload.TransportFailure(e)
-                        throw e
-                    }
+                    val response = download.execute(useProxy) { request.execute() }
                     currentCoroutineContext().ensureActive()
                     return consume(response)
                 } finally {
@@ -296,6 +287,27 @@ object RawUpdater : GroupUpdater() {
                 }
             }
 
+            if (fetchedProxies.isNullOrEmpty()) {
+                download.retryIfAllForbidden(candidateUas) { ua ->
+                    // A subscription may have been edited or removed while trying the proxy.
+                    val latest = SagerDatabase.groupDao.getById(proxyGroup.id)?.subscription
+                    check(latest != null && latest.link == link &&
+                        latest.updateMode(DataStore.subscriptionUpdateConnectionMode) == SubscriptionMode.AUTO
+                    ) { "Subscription changed, retry" }
+                    Logs.w("Subscription proxy returned HTTP 403 for all user agents, retrying direct once")
+                    try {
+                        if (!executeRequest(ua, false, ::processResponse)) {
+                            error(app.getString(R.string.no_proxies_found))
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        detectHwidErrorFromMessage(e.message, DataStore.subscriptionSendHwidHeaders)?.let {
+                            throw HwidRejectedException(it)
+                        }
+                        throw e
+                    }
+                }
+            }
             if (fetchedProxies.isNullOrEmpty()) {
                 throw lastException ?: IllegalStateException(app.getString(R.string.no_proxies_found))
             }

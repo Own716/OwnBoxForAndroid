@@ -13,11 +13,11 @@ import org.junit.Test
 import java.io.File
 
 class SubscriptionLaunchTest {
-    private fun group(id: Long, scheduled: Boolean = false, restricted: Boolean = false) =
+    private fun group(id: Long, scheduled: Boolean = false, proxyOnly: Boolean = false) =
         ProxyGroup(id = id, type = GroupType.SUBSCRIPTION, subscription = SubscriptionBean().apply {
             link = "https://example.invalid/$id"
             autoUpdate = scheduled
-            updateWhenConnectedOnly = restricted
+            updateModeOverride = if (proxyOnly) 1 else 0
             lastUpdated = 100
             autoUpdateDelay = 1440
         })
@@ -36,7 +36,7 @@ class SubscriptionLaunchTest {
     @Test
     fun coversUnscheduledAndScheduledGroupsAndContinuesAfterFailure() = runBlocking {
         val groups = listOf(
-            group(1), group(2, scheduled = true), group(3, restricted = true),
+            group(1), group(2, scheduled = true), group(3, proxyOnly = true),
             group(4).apply { subscription!!.link = "  " }, ProxyGroup(id = 5),
             group(6).apply { subscription!!.link = "content://test/file" }
         )
@@ -59,7 +59,7 @@ class SubscriptionLaunchTest {
             group(1),
             group(2).apply { subscription!!.updateModeOverride = 2 },
             group(3).apply { subscription!!.updateModeOverride = 1 },
-            group(4, restricted = true).apply { subscription!!.updateModeOverride = 2 },
+            group(4, scheduled = true).apply { subscription!!.updateModeOverride = 2 },
             group(5)
         ).associateBy { it.id }
         suspend fun runBatch(setting: Int, online: Boolean): List<Long> {
@@ -70,14 +70,14 @@ class SubscriptionLaunchTest {
             )
             return calls
         }
-        assertEquals(listOf(2L), runBatch(1, false))
-        assertEquals(listOf(1L, 2L, 5L), runBatch(2, false))
+        assertEquals(listOf(2L, 4L), runBatch(1, false))
+        assertEquals(listOf(1L, 2L, 4L, 5L), runBatch(2, false))
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), runBatch(0, true))
     }
 
     @Test
     fun respectsDisconnectAndSwitchOffWhileRunning() = runBlocking {
-        val groups = (1L..4L).map { group(it, restricted = it <= 2) }
+        val groups = (1L..4L).map { group(it, proxyOnly = it <= 2) }
         val calls = mutableListOf<Long>()
         SubscriptionUpdater.updateLaunchBatch(
             enabled = { calls.size < 2 }, subscriptions = { groups },

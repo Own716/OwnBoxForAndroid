@@ -75,7 +75,6 @@ class GroupSettingsActivity(
         val subForceResolve: Boolean,
         val subDeduplication: Boolean,
         val subUpdateModeOverride: Int,
-        val subUpdateWhenConnectedOnly: Boolean,
         val subCustomUserAgent: String,
         val subLockUserAgent: Boolean,
         val subRetainValidNodes: Boolean,
@@ -102,7 +101,6 @@ class GroupSettingsActivity(
             subForceResolve = sub?.forceResolve ?: false,
             subDeduplication = sub?.deduplication ?: false,
             subUpdateModeOverride = sub?.updateModeOverride ?: 0,
-            subUpdateWhenConnectedOnly = sub?.updateWhenConnectedOnly ?: false,
             subCustomUserAgent = sub?.customUserAgent.orEmpty(),
             subLockUserAgent = sub?.lockUserAgent ?: false,
             subRetainValidNodes = sub?.retainValidNodes ?: false,
@@ -134,7 +132,6 @@ class GroupSettingsActivity(
         DataStore.subscriptionForceResolve = subscription.forceResolve
         DataStore.subscriptionDeduplication = subscription.deduplication
         DataStore.subscriptionUpdateModeOverride = subscription.updateModeOverride
-        DataStore.subscriptionUpdateWhenConnectedOnly = subscription.updateWhenConnectedOnly
         DataStore.subscriptionUserAgent = subscription.customUserAgent
         DataStore.subscriptionLockUserAgent = subscription.lockUserAgent ?: false
         DataStore.subscriptionRetainValidNodes = subscription.retainValidNodes ?: false
@@ -185,7 +182,6 @@ class GroupSettingsActivity(
                 forceResolve = DataStore.subscriptionForceResolve
                 deduplication = DataStore.subscriptionDeduplication
                 updateModeOverride = DataStore.subscriptionUpdateModeOverride
-                updateWhenConnectedOnly = DataStore.subscriptionUpdateWhenConnectedOnly
                 customUserAgent = DataStore.subscriptionUserAgent
                 lockUserAgent = DataStore.subscriptionLockUserAgent
                 retainValidNodes = DataStore.subscriptionRetainValidNodes
@@ -288,26 +284,12 @@ class GroupSettingsActivity(
 
 
         val updateMethod = requireNotNull(findPreference<ListPreference>(Key.SUBSCRIPTION_UPDATE_MODE_OVERRIDE))
-        val connectedOnly = requireNotNull(
-            findPreference<SwitchPreferenceCompat>(Key.SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY)
-        )
         val globalMethods = resources.getStringArray(R.array.subscription_update_connection_modes)
         updateMethod.summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
             if (pref.value == "0") {
                 val current = globalMethods.getOrNull(DataStore.subscriptionUpdateConnectionMode) ?: globalMethods.first()
                 "${pref.entry}\n$current"
             } else pref.entry ?: ""
-        }
-        fun showConnectionHint(value: String?) {
-            val direct = value == "2" || (value == "0" && DataStore.subscriptionUpdateConnectionMode == 2)
-            connectedOnly.setSummary(
-                if (direct) R.string.subscription_direct_connection_hint else R.string.update_when_connected_only_sum
-            )
-        }
-        showConnectionHint(updateMethod.value)
-        updateMethod.setOnPreferenceChangeListener { _, value ->
-            showConnectionHint(value as String)
-            true
         }
 
         val subscriptionAutoUpdate =
