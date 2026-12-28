@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.group
 
+import io.nekohasekai.sagernet.database.SubscriptionBean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,6 +24,22 @@ internal enum class SubscriptionMode {
         if (this == DIRECT || !connected) return SubscriptionRoute.DIRECT
         return if (this == PROXY || connectedOnly) SubscriptionRoute.PROXY else SubscriptionRoute.PROXY_FIRST
     }
+}
+
+// Store the override, never a snapshot of the global choice.
+internal fun SubscriptionBean.updateMode(globalSetting: Int): SubscriptionMode =
+    SubscriptionMode.fromSetting(if (updateModeOverride in 1..2) updateModeOverride else globalSetting)
+
+internal fun SubscriptionBean.canUpdateAutomatically(
+    globalSetting: Int,
+    connected: Boolean,
+    onReconnect: Boolean = false,
+): Boolean {
+    val mode = updateMode(globalSetting)
+    val connectedOnly = updateWhenConnectedOnly == true
+    // On reconnect, only catch up subscriptions that needed the connection.
+    if (onReconnect && mode != SubscriptionMode.PROXY && !connectedOnly) return false
+    return mode.route(connected, connectedOnly) != null
 }
 
 internal enum class SubscriptionRoute { DIRECT, PROXY, PROXY_FIRST }

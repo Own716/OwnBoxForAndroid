@@ -21,4 +21,6 @@
     <string name="dns_360_preset">360 Secure DNS DoH</string>
     <string name="dns_114_preset">114 Public DNS (UDP)</string>
     <string name="dns_ali_udp_preset">Alibaba Public DNS (UDP)</string>
+    <string name="subscription_update_mode_follow_global">Follow global settings</string>
+    <string name="subscription_direct_connection_hint">When enabled, automatic updates require a proxy connection. Direct requests still reveal your public IP to the subscription server.</string>
 </resources>

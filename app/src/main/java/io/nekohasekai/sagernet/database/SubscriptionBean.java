@@ -18,6 +18,8 @@ public class SubscriptionBean extends Serializable {
     public Boolean forceResolve;
     public Boolean deduplication;
     public Boolean updateWhenConnectedOnly;
+    // 0 inherits the current global setting, 1 is proxy only, 2 is direct only.
+    public int updateModeOverride;
     public String customUserAgent;
     public Boolean lockUserAgent;
     public Boolean retainValidNodes;
@@ -51,7 +53,8 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
         boolean hasCountries = filterCountries != null && !filterCountries.isEmpty();
-        output.writeInt(hasCountries ? 6 : 5);
+        boolean hasOverride = updateModeOverride == 1 || updateModeOverride == 2;
+        output.writeInt(hasOverride ? 7 : (hasCountries ? 6 : 5));
 
         output.writeInt(type);
 
@@ -79,7 +82,8 @@ public class SubscriptionBean extends Serializable {
 
         // v5
         output.writeBoolean(retainValidNodes != null && retainValidNodes);
-        if (hasCountries) output.writeString(filterCountries);
+        if (hasCountries || hasOverride) output.writeString(filterCountries == null ? "" : filterCountries);
+        if (hasOverride) output.writeInt(updateModeOverride);
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -132,9 +136,13 @@ public class SubscriptionBean extends Serializable {
             retainValidNodes = false;
         }
         filterCountries = version >= 6 ? input.readString() : "";
+        int mode = version >= 7 ? input.readInt() : 0;
+        updateModeOverride = mode == 1 || mode == 2 ? mode : 0;
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
+        // A shared link must not override the recipient's network preferences.
+        updateModeOverride = 0;
         int version = input.readInt();
 
         type = input.readInt();

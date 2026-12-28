@@ -406,4 +406,6 @@
     <string name="settings_search_empty">Настройки не найдены</string>
     <string name="settings_search_retry">Попробуйте другой запрос</string>
     <string name="latency_tcp_skipped_hint">Пропущено узлов без единой точки входа TCP: %1$d. Сохранены прежние результаты. Используйте тест URL.</string>
+    <string name="subscription_update_mode_follow_global">Как в общих настройках</string>
+    <string name="subscription_direct_connection_hint">Если включено, автообновление выполняется только при подключённом прокси. При прямом запросе сервер подписки видит ваш внешний IP.</string>
 </resources>

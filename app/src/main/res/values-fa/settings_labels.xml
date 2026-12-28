@@ -406,4 +406,6 @@
     <string name="settings_search_empty">تنظیماتی پیدا نشد</string>
     <string name="settings_search_retry">واژه دیگری را امتحان کنید</string>
     <string name="latency_tcp_skipped_hint">%1$d مورد بدون ورودی TCP مجزا رد شد. نتایج قبلی حفظ شد. از آزمون URL استفاده کنید.</string>
+    <string name="subscription_update_mode_follow_global">پیروی از تنظیمات سراسری</string>
+    <string name="subscription_direct_connection_hint">با فعال کردن این گزینه، به‌روزرسانی خودکار فقط هنگام اتصال به پروکسی انجام می‌شود. در اتصال مستقیم، سرور اشتراک همچنان IP عمومی شما را می‌بیند.</string>
 </resources>

@@ -28,7 +28,7 @@ class SubscriptionLaunchTest {
             enabled = { false },
             subscriptions = { error("unexpected query") },
             current = { error("unexpected lookup") },
-            connected = { error("unexpected connection check") },
+            globalSetting = { 0 }, connected = { error("unexpected connection check") },
             update = { error("unexpected update") }
         )
     }
@@ -43,7 +43,7 @@ class SubscriptionLaunchTest {
         val calls = mutableListOf<Long>()
         SubscriptionUpdater.updateLaunchBatch(
             enabled = { true }, subscriptions = { groups }, current = groups.associateBy { it.id }::get,
-            connected = { false },
+            globalSetting = { 0 }, connected = { false },
             update = {
                 calls.add(it.id)
                 it.id != 1L
@@ -53,13 +53,36 @@ class SubscriptionLaunchTest {
     }
 
     @Test
+    fun mixedLaunchUsesEachCurrentOverrideEvenWhenGlobalRequiresProxy() = runBlocking {
+        val queued = (1L..5L).map { group(it) }
+        val current = listOf(
+            group(1),
+            group(2).apply { subscription!!.updateModeOverride = 2 },
+            group(3).apply { subscription!!.updateModeOverride = 1 },
+            group(4, restricted = true).apply { subscription!!.updateModeOverride = 2 },
+            group(5)
+        ).associateBy { it.id }
+        suspend fun runBatch(setting: Int, online: Boolean): List<Long> {
+            val calls = mutableListOf<Long>()
+            SubscriptionUpdater.updateLaunchBatch(
+                enabled = { true }, subscriptions = { queued }, current = current::get,
+                globalSetting = { setting }, connected = { online }, update = { calls.add(it.id) }
+            )
+            return calls
+        }
+        assertEquals(listOf(2L), runBatch(1, false))
+        assertEquals(listOf(1L, 2L, 5L), runBatch(2, false))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), runBatch(0, true))
+    }
+
+    @Test
     fun respectsDisconnectAndSwitchOffWhileRunning() = runBlocking {
         val groups = (1L..4L).map { group(it, restricted = it <= 2) }
         val calls = mutableListOf<Long>()
         SubscriptionUpdater.updateLaunchBatch(
             enabled = { calls.size < 2 }, subscriptions = { groups },
             current = groups.associateBy { it.id }::get,
-            connected = { calls.isEmpty() }, update = { calls.add(it.id) }
+            globalSetting = { 0 }, connected = { calls.isEmpty() }, update = { calls.add(it.id) }
         )
         assertEquals(listOf(1L, 3L), calls)
     }
@@ -75,7 +98,7 @@ class SubscriptionLaunchTest {
         val links = mutableListOf<String>()
         SubscriptionUpdater.updateLaunchBatch(
             enabled = { true }, subscriptions = { groups }, current = current.associateBy { it.id }::get,
-            connected = { true }, update = { links.add(it.subscription!!.link) }
+            globalSetting = { 0 }, connected = { true }, update = { links.add(it.subscription!!.link) }
         )
         assertEquals(listOf("https://example.invalid/new"), links)
     }
@@ -88,7 +111,7 @@ class SubscriptionLaunchTest {
         val group = group(1)
         suspend fun open() = SubscriptionUpdater.updateLaunchBatch(
             enabled = { true }, subscriptions = { listOf(group) }, current = { group },
-            connected = { true }, update = {
+            globalSetting = { 0 }, connected = { true }, update = {
                 calls.add(it.id)
                 started.complete(Unit)
                 finish.await()

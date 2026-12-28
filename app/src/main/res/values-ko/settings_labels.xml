@@ -406,4 +406,6 @@
     <string name="settings_search_empty">일치하는 설정이 없습니다</string>
     <string name="settings_search_retry">다른 검색어를 입력해 보세요</string>
     <string name="latency_tcp_skipped_hint">단일 TCP 접속 지점이 없는 %1$d개 항목을 건너뛰고 이전 결과를 유지했습니다. URL 테스트로 확인하세요.</string>
+    <string name="subscription_update_mode_follow_global">전역 설정 따르기</string>
+    <string name="subscription_direct_connection_hint">켜면 프록시에 연결된 동안에만 자동으로 업데이트합니다. 직접 연결 시 구독 서버에 공인 IP가 표시됩니다.</string>
 </resources>

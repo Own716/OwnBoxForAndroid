@@ -85,6 +85,13 @@
     <PreferenceCategory
         app:key="subscriptionUpdate"
         app:title="@string/update_settings">
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="0"
+            app:entries="@array/subscription_update_mode_overrides"
+            app:entryValues="@array/int_array_3"
+            app:icon="@drawable/solar_cloud_download_linear"
+            app:key="subscriptionUpdateModeOverride"
+            app:title="@string/subscription_update_connection_mode" />
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_security_24"
             app:key="subscriptionUpdateWhenConnectedOnly"

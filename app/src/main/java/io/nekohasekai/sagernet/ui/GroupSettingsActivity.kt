@@ -74,6 +74,7 @@ class GroupSettingsActivity(
         val subLink: String,
         val subForceResolve: Boolean,
         val subDeduplication: Boolean,
+        val subUpdateModeOverride: Int,
         val subUpdateWhenConnectedOnly: Boolean,
         val subCustomUserAgent: String,
         val subLockUserAgent: Boolean,
@@ -100,6 +101,7 @@ class GroupSettingsActivity(
             subLink = sub?.link.orEmpty(),
             subForceResolve = sub?.forceResolve ?: false,
             subDeduplication = sub?.deduplication ?: false,
+            subUpdateModeOverride = sub?.updateModeOverride ?: 0,
             subUpdateWhenConnectedOnly = sub?.updateWhenConnectedOnly ?: false,
             subCustomUserAgent = sub?.customUserAgent.orEmpty(),
             subLockUserAgent = sub?.lockUserAgent ?: false,
@@ -131,6 +133,7 @@ class GroupSettingsActivity(
         DataStore.subscriptionLink = subscription.link
         DataStore.subscriptionForceResolve = subscription.forceResolve
         DataStore.subscriptionDeduplication = subscription.deduplication
+        DataStore.subscriptionUpdateModeOverride = subscription.updateModeOverride
         DataStore.subscriptionUpdateWhenConnectedOnly = subscription.updateWhenConnectedOnly
         DataStore.subscriptionUserAgent = subscription.customUserAgent
         DataStore.subscriptionLockUserAgent = subscription.lockUserAgent ?: false
@@ -181,6 +184,7 @@ class GroupSettingsActivity(
                 link = DataStore.subscriptionLink
                 forceResolve = DataStore.subscriptionForceResolve
                 deduplication = DataStore.subscriptionDeduplication
+                updateModeOverride = DataStore.subscriptionUpdateModeOverride
                 updateWhenConnectedOnly = DataStore.subscriptionUpdateWhenConnectedOnly
                 customUserAgent = DataStore.subscriptionUserAgent
                 lockUserAgent = DataStore.subscriptionLockUserAgent
@@ -282,6 +286,29 @@ class GroupSettingsActivity(
             true
         }
 
+
+        val updateMethod = requireNotNull(findPreference<ListPreference>(Key.SUBSCRIPTION_UPDATE_MODE_OVERRIDE))
+        val connectedOnly = requireNotNull(
+            findPreference<SwitchPreferenceCompat>(Key.SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY)
+        )
+        val globalMethods = resources.getStringArray(R.array.subscription_update_connection_modes)
+        updateMethod.summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
+            if (pref.value == "0") {
+                val current = globalMethods.getOrNull(DataStore.subscriptionUpdateConnectionMode) ?: globalMethods.first()
+                "${pref.entry}\n$current"
+            } else pref.entry ?: ""
+        }
+        fun showConnectionHint(value: String?) {
+            val direct = value == "2" || (value == "0" && DataStore.subscriptionUpdateConnectionMode == 2)
+            connectedOnly.setSummary(
+                if (direct) R.string.subscription_direct_connection_hint else R.string.update_when_connected_only_sum
+            )
+        }
+        showConnectionHint(updateMethod.value)
+        updateMethod.setOnPreferenceChangeListener { _, value ->
+            showConnectionHint(value as String)
+            true
+        }
 
         val subscriptionAutoUpdate =
             findPreference<SwitchPreferenceCompat>(Key.SUBSCRIPTION_AUTO_UPDATE)!!
@@ -586,7 +613,9 @@ class GroupSettingsActivity(
             val after = snapshotEditableState(entity, DataStore.rawGroupUrlTestUrl(entity.id))
             if (before != after) {
                 GroupManager.updateGroup(entity)
-                if (DataStore.serviceState.canStop) {
+                // Changing only the subscription download route never needs a VPN restart.
+                val routeOnly = before.copy(subUpdateModeOverride = after.subUpdateModeOverride) == after
+                if (!routeOnly && DataStore.serviceState.canStop) {
                     SagerNet.reloadService()
                 }
             }

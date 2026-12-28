@@ -171,7 +171,7 @@ object RawUpdater : GroupUpdater() {
 
             // Re-check at the point of use. A disconnect while queued is not consent to
             // bypass the per-subscription "only when connected" privacy setting.
-            val mode = SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode)
+            val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
             val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
             val route = mode.route(connected, subscription.updateWhenConnectedOnly == true, confirmedDirect)
                 ?: throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))

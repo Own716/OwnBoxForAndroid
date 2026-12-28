@@ -23,4 +23,6 @@
     <string name="dns_360_preset">360 安全 DNS DoH</string>
     <string name="dns_114_preset">114 公共 DNS (UDP)</string>
     <string name="dns_ali_udp_preset">阿里公共 DNS (UDP)</string>
+    <string name="subscription_update_mode_follow_global">跟随全局设置</string>
+    <string name="subscription_direct_connection_hint">开启后，仅在代理已连接时自动更新。直连请求仍会向订阅服务器显示你的公网 IP。</string>
 </resources>

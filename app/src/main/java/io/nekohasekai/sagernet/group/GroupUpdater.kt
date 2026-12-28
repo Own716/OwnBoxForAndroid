@@ -154,7 +154,7 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
                 val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-                val mode = SubscriptionMode.fromSetting(DataStore.subscriptionUpdateConnectionMode)
+                val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
                 val userInterface = if (byUser) GroupManager.userInterface else null
 
                 if (mode == SubscriptionMode.PROXY && !connected) {
@@ -181,7 +181,10 @@ abstract class GroupUpdater {
                     // Work on a detached Room object. Failed downloads must not mutate the UI model.
                     val candidate = checkNotNull(SagerDatabase.groupDao.getById(proxyGroup.id))
                     val source = checkNotNull(candidate.subscription)
-                    check(source.link == subscription.link) { "Subscription changed, retry" }
+                    check(source.link == subscription.link &&
+                        source.updateModeOverride == subscription.updateModeOverride &&
+                        source.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly
+                    ) { "Subscription changed, retry" }
                     RawUpdater.doUpdate(candidate, source, userInterface, byUser, confirmedDirect)
                     true
                 } catch (e: CancellationException) {
