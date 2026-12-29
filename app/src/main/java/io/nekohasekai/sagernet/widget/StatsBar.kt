@@ -1169,7 +1169,7 @@ class StatsBar @JvmOverloads constructor(
             if (silent) {
                 // Only the status bar consumes this check. MainActivity refreshes
                 // it on resume. User requests and service probes are independent.
-                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                if (!activity.isActivityStarted && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     deferredLatencyCheck = true
                     return@runOnUi
                 }

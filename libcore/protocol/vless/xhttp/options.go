@@ -196,6 +196,19 @@ func (c *V2RayXHTTPBaseOptions) GetNormalizedQuery() string {
 	return query
 }
 
+func (c *V2RayXHTTPBaseOptions) ApplyRequestHeadersAndPadding(req *http.Request) {
+	if req == nil {
+		return
+	}
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	for k, v := range c.Headers {
+		req.Header.Add(k, v)
+	}
+	c.ApplyPadding(req)
+}
+
 func (c *V2RayXHTTPBaseOptions) GetRequestHeader(rawURL string) http.Header {
 	header := http.Header{}
 	for k, v := range c.Headers {

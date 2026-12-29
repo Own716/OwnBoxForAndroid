@@ -186,6 +186,12 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                 checkDefaultInterfaceUpdate(state, listener, network)
             }
         }
+        val hasInterface = synchronized(state) { !state.closed && state.name != null }
+        if (!hasInterface) {
+            SagerNet.resolveActivePhysicalNetwork()?.let {
+                checkDefaultInterfaceUpdate(state, listener, it)
+            }
+        }
     }
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
@@ -367,7 +373,8 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         }
         DataStore.baseService?.apply {
             runOnDefaultDispatcher {
-                val id = data.proxy!!.config.profileTagMap
+                val activeProxy = data.proxy ?: return@runOnDefaultDispatcher
+                val id = activeProxy.config.profileTagMap
                     .filterValues { it == tag }.keys.firstOrNull() ?: -1
                 if (id <= 0L) return@runOnDefaultDispatcher
                 val ent = SagerDatabase.proxyDao.getById(id) ?: return@runOnDefaultDispatcher
@@ -397,7 +404,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     return@runOnDefaultDispatcher
                 }
 
-                if (data.proxy?.profile?.id == id && DataStore.currentProfile == id) {
+                if (data.proxy?.profile?.id == id && DataStore.currentProfile == id && DataStore.selectedProxy == id) {
                     return@runOnDefaultDispatcher
                 }
                 // traffic & title
@@ -410,6 +417,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     data.notification?.refresh(displayProfileName)
                 }
                 DataStore.currentProfile = id
+                DataStore.selectedProxy = id
                 // post binder
                 data.binder.broadcastSelectorUpdate(id)
             }

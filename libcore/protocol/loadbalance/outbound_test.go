@@ -2,6 +2,7 @@ package loadbalance
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"sync"
@@ -671,11 +672,11 @@ func TestLoadBalanceUnansweredWritesDegradeLazyNodeAndFlushPool(t *testing.T) {
 		stickySessions: make(map[string]stickyEntry),
 		history:        singUrltest.NewHistoryStorage(),
 		router:         router,
-		started:        true,
 		close:          make(chan struct{}),
 		nowFn:          func() time.Time { return now },
 		stallTimeout:   5 * time.Second,
 	}
+	lb.started.Store(true)
 	lb.checkFn = func(ctx context.Context) {
 		urgentCalls.Add(1)
 		select {
@@ -754,11 +755,11 @@ func TestLoadBalanceFirstByteStallWatchdogTriggersUrgentCheck(t *testing.T) {
 		activeConns:    []*atomic.Int64{new(atomic.Int64)},
 		interruptGroup: interrupt.NewGroup(),
 		strategy:       "round_robin",
-		started:        true,
 		close:          make(chan struct{}),
 		nowFn:          time.Now,
 		stallTimeout:   50 * time.Millisecond,
 	}
+	lb.started.Store(true)
 	lb.checkFn = func(ctx context.Context) {
 		select {
 		case triggered <- struct{}{}:
@@ -808,11 +809,11 @@ func TestLoadBalanceInterfaceUpdatedAndDeviceWakeTriggerChecks(t *testing.T) {
 		interruptGroup: interrupt.NewGroup(),
 		strategy:       "consistentHash",
 		pause:          pm,
-		started:        true,
 		close:          make(chan struct{}),
 		nowFn:          getNow,
 		lastInterfaceAt: cur,
 	}
+	lb.started.Store(true)
 	lb.checkFn = func(ctx context.Context) {
 		checks.Add(1)
 		select {
@@ -883,11 +884,11 @@ func TestLoadBalanceLiveDataAndUdpExemptFromPassiveBlackholeDegradation(t *testi
 		activeConns:    []*atomic.Int64{new(atomic.Int64)},
 		interruptGroup: interrupt.NewGroup(),
 		strategy:       "consistentHash",
-		started:        true,
 		close:          make(chan struct{}),
 		nowFn:          func() time.Time { return now },
 		stallTimeout:   5 * time.Second,
 	}
+	lb.started.Store(true)
 	lb.checkFn = func(ctx context.Context) {
 		urgentCalls.Add(1)
 	}
@@ -921,4 +922,72 @@ func TestLoadBalanceLiveDataAndUdpExemptFromPassiveBlackholeDegradation(t *testi
 		t.Fatalf("expected recent live data to exempt lb-0 from degradation/urgent check, degraded=%v urgent=%d", lb.isNodeDegraded(0, now.UnixMilli()), urgentCalls.Load())
 	}
 }
+
+func TestLoadBalanceClosePreventsTickerResurrectionAndCancelDoesNotPoisonNode(t *testing.T) {
+	// 1. Close() prevents Touch() from recreating ticker.
+	lbClose := &LoadBalance{
+		tags:           []string{"lb-0"},
+		outbounds:      []adapter.Outbound{newLBMockOutbound("lb-0")},
+		stats:          []*nodeStats{new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "leastPing",
+		close:          make(chan struct{}),
+		nowFn:          time.Now,
+	}
+	lbClose.started.Store(true)
+	if err := lbClose.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := lbClose.Close(); err != nil {
+		t.Fatalf("second Close failed: %v", err)
+	}
+	lbClose.Touch()
+	lbClose.access.Lock()
+	ticker := lbClose.ticker
+	lbClose.access.Unlock()
+	if ticker != nil || !lbClose.closed.Load() || lbClose.started.Load() {
+		t.Fatalf("expected ticker nil and closed=true started=false after Close+Touch, ticker=%v closed=%v started=%v",
+			ticker, lbClose.closed.Load(), lbClose.started.Load())
+	}
+
+	// 2. Caller cancellation during DialContext must not increment consecutiveFails or fail over.
+	m0 := newLBMockOutbound("lb-0")
+	m1 := newLBMockOutbound("lb-1")
+	m0.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	var m1Calls atomic.Int32
+	m1.dialFn = func(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+		m1Calls.Add(1)
+		return nil, errors.New("should not dial backup")
+	}
+	lb := &LoadBalance{
+		tags:           []string{"lb-0", "lb-1"},
+		outbounds:      []adapter.Outbound{m0, m1},
+		stats:          []*nodeStats{new(nodeStats), new(nodeStats)},
+		activeConns:    []*atomic.Int64{new(atomic.Int64), new(atomic.Int64)},
+		interruptGroup: interrupt.NewGroup(),
+		strategy:       "failover",
+		close:          make(chan struct{}),
+		nowFn:          time.Now,
+	}
+	lb.started.Store(true)
+	defer lb.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(40*time.Millisecond, cancel)
+	_, err := lb.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddrHostPort("example.com", 443))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if lb.stats[0].consecutiveFails.Load() != 0 {
+		t.Fatalf("expected caller cancel not to poison lb-0, got consecutiveFails=%d", lb.stats[0].consecutiveFails.Load())
+	}
+	if m1Calls.Load() != 0 {
+		t.Fatalf("expected backup lb-1 not dialed on caller cancel, got %d", m1Calls.Load())
+	}
+}
+
 

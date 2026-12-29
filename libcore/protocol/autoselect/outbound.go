@@ -148,6 +148,7 @@ type AutoSelect struct {
 	initialDelays      map[string]uint16
 	deferredScorerInit bool
 	started            atomic.Bool
+	closed             atomic.Bool
 }
 
 func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options AutoSelectOptions) (*AutoSelect, error) {
@@ -413,7 +414,7 @@ func needsResolvedIP(ob adapter.Outbound, metadata *adapter.InboundContext, dept
 	return false
 }
 
-func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {
+func (g *AutoSelect) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	switch stage {
 	case adapter.StartStateStart:
 		seen := make(map[string]bool, len(g.tags))
@@ -438,8 +439,14 @@ func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {
 			g.deferredScorerInit = false
 		}
 	case adapter.StartStateStarted:
+		if g.closed.Load() {
+			return nil
+		}
 		g.started.Store(true)
 		g.prober.Start(g.ctx)
+		if scope != nil {
+			scope.Add(g.Close)
+		}
 	}
 	return nil
 }
@@ -474,6 +481,10 @@ func (g *AutoSelect) saveStateWithMode(force bool) {
 }
 
 func (g *AutoSelect) Close() error {
+	if g.closed.Swap(true) {
+		return nil
+	}
+	g.started.Store(false)
 	g.saveStateWithMode(true)
 	if g.prober != nil {
 		g.prober.Close()

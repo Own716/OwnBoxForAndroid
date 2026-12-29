@@ -488,6 +488,7 @@ type URLTestGroup struct {
 	ticker                       *time.Ticker
 	close                        chan struct{}
 	started                      atomic.Bool
+	closed                       atomic.Bool
 	lastActive                   common.TypedValue[time.Time]
 }
 
@@ -525,17 +526,23 @@ func NewURLTestGroup(ctx context.Context, outboundManager adapter.OutboundManage
 func (g *URLTestGroup) PostStart() {
 	g.access.Lock()
 	defer g.access.Unlock()
+	if g.closed.Load() {
+		return
+	}
 	g.started.Store(true)
 	g.lastActive.Store(time.Now())
 	go g.CheckOutbounds(g.ctx, false)
 }
 
 func (g *URLTestGroup) Touch() {
-	if !g.started.Load() {
+	if !g.started.Load() || g.closed.Load() {
 		return
 	}
 	g.access.Lock()
 	defer g.access.Unlock()
+	if g.closed.Load() {
+		return
+	}
 	if g.ticker != nil {
 		g.lastActive.Store(time.Now())
 		return
@@ -549,14 +556,23 @@ func (g *URLTestGroup) Touch() {
 func (g *URLTestGroup) Close() error {
 	g.access.Lock()
 	defer g.access.Unlock()
-	if g.ticker == nil {
-		return nil
+	g.closed.Store(true)
+	g.started.Store(false)
+	if g.ticker != nil {
+		g.ticker.Stop()
+		g.ticker = nil
+		if g.pause != nil && g.pauseCallback != nil {
+			g.pause.UnregisterCallback(g.pauseCallback)
+			g.pauseCallback = nil
+		}
 	}
-	g.ticker.Stop()
-	g.ticker = nil
-	g.pause.UnregisterCallback(g.pauseCallback)
-	g.pauseCallback = nil
-	close(g.close)
+	if g.close != nil {
+		select {
+		case <-g.close:
+		default:
+			close(g.close)
+		}
+	}
 	return nil
 }
 

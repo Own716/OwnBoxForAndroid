@@ -66,7 +66,7 @@ internal class TcpPing {
             ?.trim()?.removeSurrounding("[", "]").orEmpty()
         val port = if (bean.finalPort != 0) bean.finalPort else bean.serverPort ?: 0
         require(host.isNotBlank() && port in 1..65535)
-        val network = SagerNet.underlyingNetwork
+        val network = SagerNet.resolveActivePhysicalNetwork()
         val addresses = when {
             host.isIpAddress() -> listOf(InetAddress.getByName(host))
             hosts.containsKey(host) -> hosts.getValue(host).map { InetAddress.getByName(it) }

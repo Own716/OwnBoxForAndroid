@@ -167,8 +167,8 @@ object TrafficStatsDb {
         override fun onConfigure(db: SQLiteDatabase) {
             super.onConfigure(db)
             runCatching {
-                db.rawQuery("PRAGMA busy_timeout=3000", null)?.close()
-                db.rawQuery("PRAGMA synchronous=NORMAL", null)?.close()
+                db.rawQuery("PRAGMA busy_timeout=3000", null)?.use { it.moveToFirst() }
+                db.rawQuery("PRAGMA synchronous=NORMAL", null)?.use { it.moveToFirst() }
             }
         }
 

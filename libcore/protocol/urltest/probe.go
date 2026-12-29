@@ -115,8 +115,6 @@ func doSingleProbeRequest(parentCtx context.Context, client *http.Client, link s
 	return lat, connReused.Load(), nil
 }
 
-var probeTLSSessionCache = tls.NewLRUClientSessionCache(64)
-
 func probeSingleURL(parentCtx context.Context, detour adapter.Outbound, link string, timeout time.Duration) (uint16, error) {
 	linkURL, err := url.Parse(link)
 	if err != nil {
@@ -129,9 +127,8 @@ func probeSingleURL(parentCtx context.Context, detour adapter.Outbound, link str
 			return detour.DialContext(dialCtx, network, M.ParseSocksaddr(addr))
 		},
 		TLSClientConfig: &tls.Config{
-			ServerName:         hostname,
-			NextProtos:         []string{"h2", "http/1.1"},
-			ClientSessionCache: probeTLSSessionCache,
+			ServerName: hostname,
+			NextProtos: []string{"h2", "http/1.1"},
 		},
 		ForceAttemptHTTP2: true,
 		DisableKeepAlives: false,

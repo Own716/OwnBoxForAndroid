@@ -362,3 +362,54 @@ func TestShouldSkipPersistedWriteAndCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected cache invalidation on external file update, got ok=%v state=%+v", ok, loaded)
 	}
 }
+
+func TestAutoSelectScopeClosesProberAndPersists(t *testing.T) {
+	cachePath := filepath.Join(t.TempDir(), "scope_close_cache.json")
+	persistCacheFileOverride = cachePath
+	t.Cleanup(func() { persistCacheFileOverride = "" })
+
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"hk-1": newMockMember("hk-1"),
+			"hk-2": newMockMember("hk-2"),
+		},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	defer func() { _ = mgr.Close() }()
+
+	g, err := NewAutoSelect(ctx, nil, nil, "group-scope", AutoSelectOptions{
+		Outbounds:     outboundRefs("hk-1", "hk-2"),
+		CacheKey:      "scope_test",
+		SelectionMode: SelectionModeLatency,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect failed: %v", err)
+	}
+	scope := adapter.NewScope(ctx, nil)
+	if err := g.Start(adapter.StartStateStart, scope); err != nil {
+		t.Fatalf("Start(StartStateStart) failed: %v", err)
+	}
+	if err := g.Start(adapter.StartStateStarted, scope); err != nil {
+		t.Fatalf("Start(StartStateStarted) failed: %v", err)
+	}
+	now := time.Now()
+	g.nowFn = func() time.Time { return now }
+	g.scorer.recordSample("hk-1", 42, nil, now)
+	g.scorer.recordSample("hk-2", 95, nil, now)
+	g.scorer.evaluate(now, g.passive)
+
+	if err := scope.Close(); err != nil {
+		t.Fatalf("scope.Close() failed: %v", err)
+	}
+	if !g.closed.Load() {
+		t.Fatalf("expected AutoSelect closed after scope.Close()")
+	}
+	if !g.prober.isClosed() {
+		t.Fatalf("expected AutoSelect prober closed after scope.Close()")
+	}
+	loaded, ok := loadPersistedGroupState("scope_test", now)
+	if !ok || loaded.ActiveTag != "hk-1" || loaded.Delays["hk-1"] != 42 {
+		t.Fatalf("expected scope.Close() to persist latest state, got ok=%v state=%+v", ok, loaded)
+	}
+}
+

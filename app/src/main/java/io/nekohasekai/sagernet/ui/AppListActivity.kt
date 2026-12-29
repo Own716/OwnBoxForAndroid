@@ -245,8 +245,9 @@ class AppListActivity : ThemedActivity() {
             R.id.action_invert_selections -> {
                 runOnDefaultDispatcher {
                     hasSelectionChanged = true
+                    val proxiedUidsOld = proxiedUids.clone()
                     for (app in apps) {
-                        if (proxiedUids.contains(app.uid)) {
+                        if (proxiedUidsOld.contains(app.uid)) {
                             proxiedUids.delete(app.uid)
                         } else {
                             proxiedUids[app.uid] = true

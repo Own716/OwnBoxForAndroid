@@ -9,6 +9,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -163,10 +164,14 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 	if mode != "stream-one" {
 		httpClient2, xmuxClient2 = c.getHTTPClient2()
 	}
-	if xmuxClient != nil {
-		xmuxClient.OpenUsage.Add(1)
+	var xmuxMu sync.Mutex
+	activeXmux := xmuxClient
+	var connClosed bool
+	decXmux2 := xmuxClient2 != nil && xmuxClient2 != xmuxClient
+	if activeXmux != nil {
+		activeXmux.OpenUsage.Add(1)
 	}
-	if xmuxClient2 != nil && xmuxClient2 != xmuxClient {
+	if decXmux2 {
 		xmuxClient2.OpenUsage.Add(1)
 	}
 	var closed atomic.Int32
@@ -180,10 +185,15 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 				return
 			}
 			cancelUpload()
-			if xmuxClient != nil {
-				xmuxClient.OpenUsage.Add(-1)
+			xmuxMu.Lock()
+			connClosed = true
+			cur := activeXmux
+			activeXmux = nil
+			xmuxMu.Unlock()
+			if cur != nil {
+				cur.OpenUsage.Add(-1)
 			}
-			if xmuxClient2 != nil && xmuxClient2 != xmuxClient {
+			if decXmux2 {
 				xmuxClient2.OpenUsage.Add(-1)
 			}
 		},
@@ -237,6 +247,8 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 		uploadPipeWriter,
 		maxUploadSize,
 	}
+	uploadClient := httpClient
+	uploadXmux := xmuxClient
 	go func() {
 		defer uploadPipeReader.Interrupt()
 		var seq int64
@@ -271,15 +283,29 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 			default:
 			}
 			lastWrite = time.Now()
-			if xmuxClient != nil && (xmuxClient.LeftRequests.Add(-1) <= 0 ||
-				(xmuxClient.UnreusableAt != time.Time{} && lastWrite.After(xmuxClient.UnreusableAt))) {
-				httpClient, xmuxClient = c.getHTTPClient()
+			if uploadXmux != nil && (uploadXmux.LeftRequests.Add(-1) <= 0 ||
+				(uploadXmux.UnreusableAt != time.Time{} && lastWrite.After(uploadXmux.UnreusableAt))) {
+				nextClient, nextXmux := c.getHTTPClient()
+				xmuxMu.Lock()
+				if !connClosed {
+					if activeXmux != nil {
+						activeXmux.OpenUsage.Add(-1)
+					}
+					activeXmux = nextXmux
+					if activeXmux != nil {
+						activeXmux.OpenUsage.Add(1)
+					}
+				}
+				xmuxMu.Unlock()
+				uploadClient = nextClient
+				uploadXmux = nextXmux
 			}
-			go func(chunk buf.MultiBuffer, currentSeq int64, baseCtx context.Context) {
+			postClient := uploadClient
+			go func(chunk buf.MultiBuffer, currentSeq int64, baseCtx context.Context, client DialerClient) {
 				postCtx, cancelPost := context.WithCancel(baseCtx)
 				defer cancelPost()
 				defer wroteRequest.Close()
-				err := httpClient.PostPacket(
+				err := client.PostPacket(
 					postCtx,
 					c.rawURL,
 					sessionId,
@@ -290,8 +316,8 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 				if err != nil {
 					uploadPipeReader.Interrupt()
 				}
-			}(chunk, curSeq, reqCtx)
-			if _, ok := httpClient.(*DefaultDialerClient); ok {
+			}(chunk, curSeq, reqCtx, postClient)
+			if _, ok := postClient.(*DefaultDialerClient); ok {
 				select {
 				case <-wroteRequest.Wait():
 				case <-uploadCtx.Done():
@@ -301,6 +327,15 @@ func (c *Client) DialContext(ctx context.Context) (net.Conn, error) {
 		}
 	}()
 	return &conn, nil
+}
+
+func (c *Client) Reset() {
+	if c.xmuxManager != nil {
+		c.xmuxManager.Reset()
+	}
+	if c.xmuxManager2 != nil {
+		c.xmuxManager2.Reset()
+	}
 }
 
 func (c *Client) Close() error {

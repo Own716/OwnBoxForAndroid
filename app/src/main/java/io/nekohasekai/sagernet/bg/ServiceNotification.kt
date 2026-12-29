@@ -113,6 +113,7 @@ class ServiceNotification(
         val title: String,
         val card: LiveUpdateCard,
         val showCapsule: Boolean,
+        val focusAllowed: Boolean = false,
     )
 
     @Volatile var listenPostSpeed = true
@@ -400,7 +401,12 @@ class ServiceNotification(
             val showCapsule = cachedLiveUpdateShowCapsule
             val info = buildLiveUpdateInfo(stats)
             val card = cachedLiveTemplates.render(info, currentTitle)
-            val rendered = LiveNotificationRender(title = currentTitle, card = card, showCapsule = showCapsule)
+            val rendered = LiveNotificationRender(
+                title = currentTitle,
+                card = card,
+                showCapsule = showCapsule,
+                focusAllowed = liveUpdates.isFocusAllowed,
+            )
             if (!shouldNotifyLive(lastLiveRender, rendered)) return
             val target = if (card.collapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
                 rebuildBuilderLocked(currentTitle)
@@ -461,9 +467,15 @@ class ServiceNotification(
                 val showCapsule = cachedLiveUpdateShowCapsule
                 val info = buildLiveUpdateInfo(lastStats)
                 val card = cachedLiveTemplates.render(info, newTitle)
+                val rendered = LiveNotificationRender(
+                    title = newTitle,
+                    card = card,
+                    showCapsule = showCapsule,
+                    focusAllowed = liveUpdates.isFocusAllowed,
+                )
                 applyFormattedLiveUpdate(target, card, showCapsule)
                 notifyLocked(target, clearRenderCache = false)
-                lastLiveRender = LiveNotificationRender(title = newTitle, card = card, showCapsule = showCapsule)
+                lastLiveRender = rendered
             } else {
                 liveUpdates.reset()
                 target.setContentTitle(newTitle)
@@ -714,7 +726,12 @@ class ServiceNotification(
                     val info = buildLiveUpdateInfo(lastStats)
                     val card = cachedLiveTemplates.render(info, currentTitle)
                     applyFormattedLiveUpdate(builder, card, showCapsule)
-                    lastLiveRender = LiveNotificationRender(title = currentTitle, card = card, showCapsule = showCapsule)
+                    lastLiveRender = LiveNotificationRender(
+                        title = currentTitle,
+                        card = card,
+                        showCapsule = showCapsule,
+                        focusAllowed = liveUpdates.isFocusAllowed,
+                    )
                 }
             }
             show()
@@ -835,7 +852,7 @@ class ServiceNotification(
                 } else {
                     (service as Service).startForeground(notificationId, notification)
                 }
-                liveUpdates.posted(notificationId)
+                liveUpdates.posted(notificationId, ::onFocusReady)
             } catch (e: Exception) {
                 Toast.makeText(
                     SagerNet.application,
@@ -845,6 +862,16 @@ class ServiceNotification(
             }
         }
 
+    private fun onFocusReady() {
+        runOnDefaultDispatcher {
+            buildLock.withLock {
+                if (cachedLiveUpdateEnabled && canRenderToolboxSpeed() && listenPostSpeed) {
+                    renderSpeedLocked(lastStats)
+                }
+            }
+        }
+    }
+
     private fun notifyLocked(target: NotificationCompat.Builder, clearRenderCache: Boolean = true) {
         if (clearRenderCache) {
             lastStandardRender = null
@@ -852,7 +879,7 @@ class ServiceNotification(
         }
         val notification = liveUpdates.build(target) { resolveLiveUpdateIconRes(service as Context) }
         NotificationManagerCompat.from(service as Service).notify(notificationId, notification)
-        liveUpdates.posted(notificationId)
+        liveUpdates.posted(notificationId, ::onFocusReady)
     }
 
     private suspend fun update() = useBuilder { notifyLocked(it) }

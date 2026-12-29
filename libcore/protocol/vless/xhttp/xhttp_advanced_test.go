@@ -532,3 +532,85 @@ func TestDialerClientSafeClose(t *testing.T) {
 		t.Fatalf("expected h1Conns to be cleared, got %d", remConns)
 	}
 }
+
+type stubXmuxConn struct {
+	closed bool
+}
+
+func (s *stubXmuxConn) IsClosed() bool { return s.closed }
+func (s *stubXmuxConn) Close() error {
+	s.closed = true
+	return nil
+}
+
+func TestXmuxManagerResetAllowsReuseAndRequestHeaderOrdering(t *testing.T) {
+	created := 0
+	var conns []*stubXmuxConn
+	m := NewXmuxManager(V2RayXHTTPXmuxOptions{
+		MaxConnections: Xbadoption.Range{From: 1, To: 1},
+	}, func() XmuxConn {
+		created++
+		c := &stubXmuxConn{}
+		conns = append(conns, c)
+		return c
+	})
+
+	c1 := m.GetXmuxClient(context.Background())
+	m.Reset()
+	if m.closed {
+		t.Fatalf("expected XmuxManager.Reset() to keep closed=false")
+	}
+	if !conns[0].IsClosed() {
+		t.Fatalf("expected Reset() to close existing pooled connection")
+	}
+	c2 := m.GetXmuxClient(context.Background())
+	if c2 == c1 || c2.XmuxConn.IsClosed() || len(m.xmuxClients) != 1 || created != 2 {
+		t.Fatalf("expected fresh reusable client after Reset, created=%d len=%d closed=%v", created, len(m.xmuxClients), c2.XmuxConn.IsClosed())
+	}
+	c3 := m.GetXmuxClient(context.Background())
+	if c3 != c2 || created != 2 {
+		t.Fatalf("expected subsequent GetXmuxClient to reuse pooled client after Reset, created=%d", created)
+	}
+
+	opts := &V2RayXHTTPBaseOptions{
+		Host:                "example.com",
+		Path:                "/xhttp",
+		Headers:             map[string]string{"X-Custom": "keep-me"},
+		XPaddingPlacement:   PlacementQuery,
+		XPaddingBytes:       Xbadoption.Range{From: 16, To: 16},
+		SessionPlacement:    PlacementHeader,
+		SessionKey:          "X-Sess",
+		SeqPlacement:        PlacementCookie,
+		SeqKey:              "seq_id",
+		UplinkDataPlacement: PlacementHeader,
+		UplinkDataKey:       "X-Up",
+	}
+	req, err := http.NewRequest("POST", "https://example.com/xhttp", nil)
+	if err != nil {
+		t.Fatalf("NewRequest failed: %v", err)
+	}
+	opts.ApplyRequestHeadersAndPadding(req)
+	opts.ApplySessionAndSeq(req, "sess-1", 7)
+	inBody := opts.ApplyUplinkPayload(req, []byte("hi"))
+	if inBody {
+		t.Fatalf("expected header uplink payload to return inBody=false")
+	}
+	if req.Header.Get("X-Custom") != "keep-me" {
+		t.Fatalf("custom header lost: %v", req.Header)
+	}
+	if req.Header.Get("X-Sess") != "sess-1" {
+		t.Fatalf("session header lost: %v", req.Header)
+	}
+	cookie, err := req.Cookie("seq_id")
+	if err != nil || cookie.Value != "7" {
+		t.Fatalf("seq cookie lost: cookie=%v err=%v", cookie, err)
+	}
+	wantPayload := base64.RawURLEncoding.EncodeToString([]byte("hi"))
+	if req.Header.Get("X-Up-0") != wantPayload {
+		t.Fatalf("uplink header mismatch: got %q want %q", req.Header.Get("X-Up-0"), wantPayload)
+	}
+	if req.URL.Query().Get("x_padding") == "" {
+		t.Fatalf("x_padding query parameter lost: %s", req.URL.RawQuery)
+	}
+}
+

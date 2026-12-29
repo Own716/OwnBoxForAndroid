@@ -57,7 +57,7 @@ class LiveSeries(val capacity: Int, val fields: Int) {
 /** Keep speed peaks and the first zero after traffic stops, even without a chart reader. */
 internal class ChartSampling {
     @Volatile private var lastRead = -2_000L
-    private var lastSample = -15_000L
+    private var lastSample = -30_000L
     private var wasActive = false
 
     fun onRead(now: Long) {
@@ -88,7 +88,7 @@ object LiveStatsRecorder {
     const val CAPACITY = 600
 
     /** A tick later than this follows a background/doze pause: restart baseline instead of plotting an average. */
-    private const val GAP_MS = 20_000L
+    private const val GAP_MS = 40_000L
 
     /** A start within this of an in-place restart is recorded as a switch marker. */
     private const val SWITCH_MS = 30_000L

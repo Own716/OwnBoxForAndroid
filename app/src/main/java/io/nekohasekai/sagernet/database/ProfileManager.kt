@@ -236,7 +236,9 @@ object ProfileManager {
 
     suspend fun getRules(): List<RuleEntity> {
         var rules = SagerDatabase.rulesDao.allRules()
-        if (rules.isEmpty() && !DataStore.rulesFirstCreate) {
+        if (rules.isNotEmpty()) {
+            if (!DataStore.rulesFirstCreate) DataStore.rulesFirstCreate = true
+        } else if (!DataStore.rulesFirstCreate) {
             DataStore.rulesFirstCreate = true
             createRule(
                 RuleEntity(

@@ -59,3 +59,41 @@ func TestFileLogWriterTracksSizeAndTruncates(t *testing.T) {
 		t.Fatalf("expected empty file after Truncate, got %q", string(got))
 	}
 }
+
+func TestFileLogWriterExternalTruncateDoesNotWipeNewLogs(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "dual.log")
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		t.Fatalf("open temp log: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	w := &fileLogWriter{
+		file:    f,
+		path:    logPath,
+		maxSize: 16,
+	}
+
+	if _, err := w.Write([]byte("12345678901234")); err != nil {
+		t.Fatalf("initial write: %v", err)
+	}
+	// Simulate another process (e.g. NekoLogClear) truncating the shared file.
+	if err := os.Truncate(logPath, 0); err != nil {
+		t.Fatalf("external truncate: %v", err)
+	}
+	// Write "fresh" (5 bytes): stale currentSize (14+5 > 16) must trigger Stat() first and keep "fresh".
+	if _, err := w.Write([]byte("fresh")); err != nil {
+		t.Fatalf("post-clear write: %v", err)
+	}
+	if w.currentSize != 5 {
+		t.Fatalf("expected currentSize=5 after Stat sync, got %d", w.currentSize)
+	}
+	got, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read log: %v", err)
+	}
+	if string(got) != "fresh" {
+		t.Fatalf("expected 'fresh' after external truncate, got %q", string(got))
+	}
+}
+

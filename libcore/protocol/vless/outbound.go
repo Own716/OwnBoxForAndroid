@@ -272,10 +272,18 @@ func (h *Outbound) MultiplexEnabled() bool {
 
 func (h *Outbound) InterfaceUpdated(ctx context.Context) {
 	if h.transport != nil {
-		h.transport.Close()
+		if resetter, ok := h.transport.(interface{ Reset() }); ok {
+			resetter.Reset()
+		} else {
+			h.transport.Close()
+		}
 	}
 	if h.altTransport != nil {
-		h.altTransport.Close()
+		if resetter, ok := h.altTransport.(interface{ Reset() }); ok {
+			resetter.Reset()
+		} else {
+			h.altTransport.Close()
+		}
 	}
 	if h.multiplexDialer != nil {
 		h.multiplexDialer.Reset()

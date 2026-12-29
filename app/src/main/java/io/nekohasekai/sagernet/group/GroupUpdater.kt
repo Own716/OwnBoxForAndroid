@@ -61,14 +61,18 @@ abstract class GroupUpdater {
 
             lookupJobs.add(launch(lookupPool) {
                 try {
-                    val results = if (
-                        SagerNet.underlyingNetwork != null &&
+                    val physicalNet = if (
                         DataStore.enableFakeDns &&
                         DataStore.serviceState.started &&
                         DataStore.serviceMode == Key.MODE_VPN
                     ) {
+                        SagerNet.resolveActivePhysicalNetwork()
+                    } else {
+                        null
+                    }
+                    val results = if (physicalNet != null) {
                         // FakeDNS
-                        SagerNet.underlyingNetwork!!
+                        physicalNet
                             .getAllByName(profile.serverAddress)
                             .filterNotNull()
                     } else {
@@ -101,18 +105,27 @@ abstract class GroupUpdater {
                 is HttpBean -> {
                     if (isTLS() && sni.isBlank()) sni = bean.serverAddress
                 }
+                is TrojanBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
                 is StandardV2RayBean -> {
                     if (security == "tls" || security == "reality" || realityPubKey.isNotBlank()) {
                         if (sni.isBlank()) sni = bean.serverAddress
                     }
                 }
-                is TrojanBean -> {
-                    if (sni.isBlank()) sni = bean.serverAddress
-                }
                 is TrojanGoBean -> {
                     if (sni.isBlank()) sni = bean.serverAddress
                 }
                 is HysteriaBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
+                is io.nekohasekai.sagernet.fmt.tuic.TuicBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
+                is moe.matsuri.nb4a.proxy.anytls.AnyTLSBean -> {
+                    if (sni.isNullOrBlank()) sni = bean.serverAddress
+                }
+                is io.nekohasekai.sagernet.fmt.juicity.JuicityBean -> {
                     if (sni.isBlank()) sni = bean.serverAddress
                 }
             }

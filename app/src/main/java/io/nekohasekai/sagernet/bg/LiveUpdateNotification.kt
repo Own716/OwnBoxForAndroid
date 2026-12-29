@@ -98,6 +98,7 @@ internal class LiveUpdateNotification(private val context: Context) {
     private var allowed: Boolean? = null
     private var legacyPromotion: Boolean? = null
     @Volatile private var focusAllowed = false
+    val isFocusAllowed: Boolean get() = focusAllowed
 
     fun reset() {
         audit?.cancel()
@@ -211,13 +212,15 @@ internal class LiveUpdateNotification(private val context: Context) {
     }.getOrDefault(false)
 
     /** One check per session. Never poll or repost a demoted notification. */
-    fun posted(id: Int) {
+    fun posted(id: Int, onFocusReady: (() -> Unit)? = null) {
         if (current == null || audit != null || (Build.VERSION.SDK_INT < 36 && !xiaomi)) return
         val permission = allowed
         audit = runOnIoDispatcher {
             if (xiaomi && permission != false) {
                 val enabled = canShowFocus()
+                val becameAllowed = isActive && enabled && !focusAllowed
                 if (isActive) focusAllowed = enabled
+                if (becameAllowed) onFocusReady?.invoke()
             }
             if (Build.VERSION.SDK_INT < 36) return@runOnIoDispatcher
             delay(500)

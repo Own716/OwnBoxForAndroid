@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import android.os.StrictMode
@@ -100,6 +101,7 @@ class SagerNet : Application(),
                     }
                     if (shouldStop) {
                         DefaultNetworkListener.stop(mainProcessNetworkKey)
+                        underlyingNetwork = null
                     }
                 } finally {
                     mainNetworkToggleMutex.unlock()
@@ -405,6 +407,38 @@ class SagerNet : Application(),
         }
 
         var underlyingNetwork: Network? = null
+
+        fun resolveActivePhysicalNetwork(): Network? {
+            if (!isInitialized()) return null
+            val cm = runCatching { connectivity }.getOrNull() ?: return null
+            fun isPhysicalInternet(net: Network): Boolean {
+                val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: return false
+                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+            underlyingNetwork?.let { cached ->
+                if (isPhysicalInternet(cached)) return cached
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                runCatching { cm.activeNetwork }.getOrNull()?.let { active ->
+                    if (isPhysicalInternet(active)) return active
+                }
+            }
+            var fallbackCandidate: Network? = null
+            val networks = runCatching { cm.allNetworks }.getOrNull().orEmpty()
+            for (net in networks) {
+                val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    return net
+                }
+                if (fallbackCandidate == null) {
+                    fallbackCandidate = net
+                }
+            }
+            return fallbackCandidate
+        }
 
         var appVersionNameForDisplay = {
             var n = if (isPreview && BuildConfig.PRE_VERSION_NAME.isNotBlank()) {

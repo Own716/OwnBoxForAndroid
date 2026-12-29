@@ -32,12 +32,14 @@ object Protocols {
                 else -> (bean.serverPort ?: 443).toString()
             }
             val extra = when (bean) {
+                is io.nekohasekai.sagernet.fmt.trojan.TrojanBean ->
+                    "${bean.password}/${bean.sni}"
+                is moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean ->
+                    "${bean.password}/${bean.version}/${bean.sni}"
                 is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean ->
                     "${bean.uuid}/${bean.path}/${bean.sni}/${bean.realityPubKey}/${bean.security}"
                 is io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean ->
                     "${bean.password}/${bean.method}/${bean.plugin}"
-                is io.nekohasekai.sagernet.fmt.trojan.TrojanBean ->
-                    "${bean.password}/${bean.sni}"
                 is io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean ->
                     "${bean.authPayload}/${bean.sni}/${bean.protocolVersion}"
                 is io.nekohasekai.sagernet.fmt.tuic.TuicBean ->

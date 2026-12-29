@@ -263,9 +263,10 @@ class BaseService {
             }
             val token = cb.asBinder()
             synchronized(callbackLock) {
-                val isNew = callbackIdMap.put(token, id) == null
-                if (isNew) {
-                    callbacks.register(cb)
+                if (callbackIdMap.containsKey(token)) {
+                    callbackIdMap[token] = id
+                } else if (callbacks.register(cb)) {
+                    callbackIdMap[token] = id
                 }
             }
             if (id == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
@@ -716,8 +717,10 @@ class BaseService {
         }
 
         override fun close() {
-            callbacks.kill()
-            callbackIdMap.clear()
+            synchronized(callbackLock) {
+                callbacks.kill()
+                callbackIdMap.clear()
+            }
             cancel()
             data = null
         }
