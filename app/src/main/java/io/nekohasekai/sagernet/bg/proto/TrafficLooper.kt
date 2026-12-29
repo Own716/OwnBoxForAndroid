@@ -32,12 +32,19 @@ class TrafficLooper
 
     // Keep one set of options for the entire session, including its final flush.
     private val baseDelayMs = DataStore.speedInterval.toLong()
+    private val wakeLockEnabled = DataStore.acquireWakeLock
+    @Volatile
+    private var performanceModeCached = DataStore.performancePriorityMode
     val recordHistory = baseDelayMs > 0 && DataStore.trafficHistoryEnabled
     private var job: Job? = null
     private val wakeupSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     fun triggerWakeup() {
         wakeupSignal.trySend(Unit)
+    }
+
+    fun updatePerformanceMode(enabled: Boolean) {
+        performanceModeCached = enabled
     }
 
     private val idMap = mutableMapOf<Long, TrafficUpdater.TrafficLooperData>() // id to 1 data
@@ -279,7 +286,7 @@ class TrafficLooper
                 TrafficDataBatch(ArrayList(it))
             }
             data.binder.broadcast { callback ->
-                if (data.binder.callbackIdMap[callback] ==
+                if (data.binder.callbackIdOf(callback) ==
                     SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
                 ) {
                     batches.forEach { callback.cbTrafficUpdate(it) }
@@ -296,10 +303,18 @@ class TrafficLooper
         val itemBypass = TrafficUpdater.TrafficLooperData(tag = TAG_BYPASS)
         var lastForegroundUI = false
         var lastFlushTime = android.os.SystemClock.elapsedRealtime()
+        val appDrainIntervalMs = if (wakeLockEnabled) 5_000L else 15_000L
+        val statsFlushIntervalMs = if (wakeLockEnabled) 30_000L else 60_000L
+        val profileFlushIntervalMs = if (wakeLockEnabled) 10_000L else 30_000L
         var prevMainRx = 0L
         var prevMainTx = 0L
         var prevBypassRx = 0L
         var prevBypassTx = 0L
+        var lastSeenMainRx = 0L
+        var lastSeenMainTx = 0L
+        var lastSeenBypassRx = 0L
+        var lastSeenBypassTx = 0L
+        var lastActiveTraffic = true
         val profileMetaCache = HashMap<Long, Pair<String, String>>()
         var lastAppDrainMs = 0L
         val memberParentName = HashMap<Long, String>()
@@ -309,9 +324,7 @@ class TrafficLooper
         var lastSpeedSnapshot: SpeedDisplayData? = null
 
         while (currentCoroutineContext().isActive) {
-            val isForegroundUI = data.binder.callbackIdMap.containsValue(
-                SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
-            )
+            val isForegroundUI = data.binder.hasForegroundCallback()
             val becameForeground = isForegroundUI && !lastForegroundUI
             lastForegroundUI = isForegroundUI
             val isInteractive = SagerNet.power.isInteractive
@@ -332,7 +345,9 @@ class TrafficLooper
                 data.notification?.listenPostSpeed == true &&
                     data.state.started && !data.isSmartStopped,
                 woke,
-            ) { DataStore.performancePriorityMode }
+                wakeLock = wakeLockEnabled,
+                activeTraffic = lastActiveTraffic,
+            ) { performanceModeCached }
             val snapshot = withStateLock {
                 val currentConfig = proxy.safeConfig ?: return@withStateLock null
                 val balancerMemberMap = currentConfig.balancerMemberMap
@@ -342,6 +357,11 @@ class TrafficLooper
                     prevMainTx = 0L
                     prevBypassRx = 0L
                     prevBypassTx = 0L
+                    lastSeenMainRx = 0L
+                    lastSeenMainTx = 0L
+                    lastSeenBypassRx = 0L
+                    lastSeenBypassTx = 0L
+                    lastActiveTraffic = true
                     profileMetaCache.clear()
                     balancerMemberIds.clear()
                     balancerMemberMap.forEach { (id, members) ->
@@ -451,15 +471,31 @@ class TrafficLooper
                     }
                 }
 
+                val curBypassRx = itemBypass.rx
+                val curBypassTx = itemBypass.tx
+                val hasAnyByteDelta = mainRx > lastSeenMainRx || mainTx > lastSeenMainTx ||
+                    curBypassRx > lastSeenBypassRx || curBypassTx > lastSeenBypassTx
+                lastSeenMainRx = mainRx
+                lastSeenMainTx = mainTx
+                lastSeenBypassRx = curBypassRx
+                lastSeenBypassTx = curBypassTx
+                val hasActiveRate = mainRxRate > 0L || mainTxRate > 0L ||
+                    itemBypass.rxRate > 0L || itemBypass.txRate > 0L
+                lastActiveTraffic = hasActiveRate || hasAnyByteDelta
+
                 val now = android.os.SystemClock.elapsedRealtime()
-                // Keep connection scans, chart samples and disk writes on the original cadence.
+                // Keep connection scans, chart samples and disk writes on the tiered cadence.
                 // Apply byte deltas in memory on every tick so a stop or switch loses nothing.
-                val countConnections = tick.full && LiveStatsRecorder.sampling.shouldSample(
-                    now, mainRxRate > 0 || mainTxRate > 0 || itemBypass.rxRate > 0 || itemBypass.txRate > 0,
-                    isForegroundUI,
-                )
-                val activeCount = if (tick.full && (recordHistory || countConnections)) {
-                    runCatching { proxy.box.sampleConnections(recordHistory, countConnections) }.getOrDefault(-1)
+                val countConnections = tick.full && (isInteractive || isForegroundUI) &&
+                    LiveStatsRecorder.sampling.shouldSample(
+                        now,
+                        hasActiveRate,
+                        isForegroundUI,
+                        wakeLock = wakeLockEnabled,
+                    )
+                val shouldSampleAppHistory = recordHistory && (isInteractive || isForegroundUI || hasAnyByteDelta)
+                val activeCount = if (tick.full && (shouldSampleAppHistory || countConnections)) {
+                    runCatching { proxy.box.sampleConnections(shouldSampleAppHistory, countConnections) }.getOrDefault(-1)
                 } else -1
                 if (countConnections) LiveStatsRecorder.record(
                     proxyDown = mainRxRate,
@@ -476,8 +512,6 @@ class TrafficLooper
                     prevMainRx = mainRx
                     prevMainTx = mainTx
 
-                    val curBypassRx = itemBypass.rx
-                    val curBypassTx = itemBypass.tx
                     val dDirectRx = if (curBypassRx >= prevBypassRx) curBypassRx - prevBypassRx else 0L
                     val dDirectTx = if (curBypassTx >= prevBypassTx) curBypassTx - prevBypassTx else 0L
                     prevBypassRx = curBypassRx
@@ -532,7 +566,7 @@ class TrafficLooper
                         }
                     }
 
-                    if (tick.full && now - lastAppDrainMs >= 5_000L) {
+                    if (tick.full && now - lastAppDrainMs >= appDrainIntervalMs) {
                         lastAppDrainMs = now
                         runCatching {
                             proxy.box.drainAppTrafficDeltaJSON(false)
@@ -540,10 +574,10 @@ class TrafficLooper
                             TrafficStatsRecorder.recordAppDeltasJson(json)
                         }
                     }
-                    if (tick.full) TrafficStatsRecorder.flushToDb(force = false)
+                    if (tick.full) TrafficStatsRecorder.flushToDb(force = false, intervalMs = statsFlushIntervalMs)
                 }
 
-                if (tick.full && now - lastFlushTime >= 10_000L) {
+                if (tick.full && now - lastFlushTime >= profileFlushIntervalMs) {
                     persistChangedProfiles()
                     lastFlushTime = now
                 }
@@ -567,13 +601,9 @@ class TrafficLooper
                     ),
                     trafficUpdates = trafficUpdates,
                 )
-                if (data.state == BaseService.State.Connected
-                    && data.binder.callbackIdMap.containsValue(
-                        SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
-                    )
-                ) {
+                if (data.state == BaseService.State.Connected && data.binder.hasForegroundCallback()) {
                     data.binder.broadcast { callback ->
-                        if (data.binder.callbackIdMap[callback] ==
+                        if (data.binder.callbackIdOf(callback) ==
                             SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
                         ) {
                             callback.cbSpeedUpdate(loopSnapshot.speed)
@@ -599,9 +629,7 @@ class TrafficLooper
                     val newTitle = ActiveOutboundTracker.formatNotificationTitle(proxy.profile)
                     proxy.displayProfileName = newTitle
                     data.notification?.refresh(newTitle)
-                    data.binder.broadcast { cb ->
-                        cb.cbSelectorUpdate(proxy.profile.id)
-                    }
+                    data.binder.broadcastSelectorUpdate(proxy.profile.id)
                 }
                 loopSnapshot
             }
@@ -623,7 +651,7 @@ class TrafficLooper
 
             // Time spent sampling/rendering must not be added to every notification interval.
             val workMs = android.os.SystemClock.elapsedRealtime() - startedAt
-            val waitMs = if (isInteractive && !isForegroundUI && tick.delayMs == baseDelayMs) {
+            val waitMs = if (isInteractive && !isForegroundUI && (tick.delayMs == baseDelayMs || tick.delayMs == maxOf(baseDelayMs, 2_000L))) {
                 (tick.delayMs - workMs).coerceAtLeast(100L)
             } else tick.delayMs
             woke = withTimeoutOrNull(waitMs) { wakeupSignal.receive() } != null

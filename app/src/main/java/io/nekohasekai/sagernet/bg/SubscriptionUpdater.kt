@@ -3,8 +3,10 @@ package io.nekohasekai.sagernet.bg
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -90,6 +92,11 @@ object SubscriptionUpdater {
                 minDelay,
                 TimeUnit.MINUTES
             ).apply {
+                setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
                 if (initialDelaySec > 0) {
                     setInitialDelay(initialDelaySec, TimeUnit.SECONDS)
                 }

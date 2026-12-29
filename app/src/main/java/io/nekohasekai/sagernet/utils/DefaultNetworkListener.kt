@@ -21,6 +21,28 @@ import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.runBlocking
 import java.net.UnknownHostException
 
+internal fun buildNetworkCapabilitySignature(
+    hasWifi: Boolean,
+    hasCellular: Boolean,
+    hasEthernet: Boolean,
+    hasVpn: Boolean,
+    hasInternet: Boolean,
+    isValidated: Boolean,
+    isNotMetered: Boolean,
+    hasCaptivePortal: Boolean,
+): Int {
+    var mask = 0
+    if (hasWifi) mask = mask or (1 shl 0)
+    if (hasCellular) mask = mask or (1 shl 1)
+    if (hasEthernet) mask = mask or (1 shl 2)
+    if (hasVpn) mask = mask or (1 shl 3)
+    if (hasInternet) mask = mask or (1 shl 4)
+    if (isValidated) mask = mask or (1 shl 5)
+    if (isNotMetered) mask = mask or (1 shl 6)
+    if (hasCaptivePortal) mask = mask or (1 shl 7)
+    return mask
+}
+
 object DefaultNetworkListener {
     private sealed class NetworkMessage {
         class Start(val key: Any, val listener: (Network?) -> Unit) : NetworkMessage() {
@@ -124,6 +146,37 @@ object DefaultNetworkListener {
 
     suspend fun stop(key: Any) = networkActor.send(NetworkMessage.Stop(key))
 
+    internal fun buildCapabilitySignature(
+        hasWifi: Boolean,
+        hasCellular: Boolean,
+        hasEthernet: Boolean,
+        hasVpn: Boolean,
+        hasInternet: Boolean,
+        isValidated: Boolean,
+        isNotMetered: Boolean,
+        hasCaptivePortal: Boolean,
+    ): Int = buildNetworkCapabilitySignature(
+        hasWifi = hasWifi,
+        hasCellular = hasCellular,
+        hasEthernet = hasEthernet,
+        hasVpn = hasVpn,
+        hasInternet = hasInternet,
+        isValidated = isValidated,
+        isNotMetered = isNotMetered,
+        hasCaptivePortal = hasCaptivePortal,
+    )
+
+    private fun capabilitySignature(caps: NetworkCapabilities): Int = buildCapabilitySignature(
+        hasWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+        hasCellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+        hasEthernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+        hasVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+        hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+        isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        isNotMetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+        hasCaptivePortal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+    )
+
     // NB: API 26 以下跑在 ConnectivityThread；26+ 经 register 传 callbackHandler
     // 派发到专用 worker 线程（曾用 mainHandler 派发到进程主线程，
     // 测速多监听器 + onCapabilitiesChanged 风暴时主线程被秒级阻塞 → 界面卡死）
@@ -131,6 +184,12 @@ object DefaultNetworkListener {
         private var pendingUpdateRunnable: Runnable? = null
         private var lastUpdateNetwork: Network? = null
         private var lastUpdateTime = 0L
+
+        @Volatile
+        private var lastCapabilityNetwork: Network? = null
+
+        @Volatile
+        private var lastCapabilitySignature: Int? = null
 
         @Volatile
         private var lastKnownPublicIPv6: Boolean? = null
@@ -152,6 +211,10 @@ object DefaultNetworkListener {
             cancelPendingUpdate()
             lastUpdateNetwork = network
             lastUpdateTime = SystemClock.elapsedRealtime()
+            lastCapabilityNetwork = network
+            lastCapabilitySignature = runCatching {
+                SagerNet.connectivity.getNetworkCapabilities(network)?.let(::capabilitySignature)
+            }.getOrNull()
             val lp = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull()
             lastKnownPublicIPv6 = lp?.let { NetworkIPv6Detector.inspectLinkProperties(it).hasPublicIPv6 }
             lastKnownInterfaceName = lp?.interfaceName
@@ -186,9 +249,15 @@ object DefaultNetworkListener {
 
         override fun onCapabilitiesChanged(
             network: Network, networkCapabilities: NetworkCapabilities
-        ) { // it's a good idea to refresh capabilities
+        ) {
+            val sig = capabilitySignature(networkCapabilities)
+            if (lastCapabilityNetwork == network && lastCapabilitySignature == sig) {
+                return
+            }
+            lastCapabilityNetwork = network
+            lastCapabilitySignature = sig
             val now = SystemClock.elapsedRealtime()
-            // 500ms 防抖：若短时间内针对同一网络连续触发网络属性变化（如信号抖动、速率协商），进行合并防抖
+            // 500ms 防抖：若短时间内针对同一网络连续触发网络属性变化，进行合并防抖
             if (lastUpdateNetwork == network && now - lastUpdateTime < 500L) {
                 cancelPendingUpdate()
                 val runnable = Runnable {
@@ -211,6 +280,8 @@ object DefaultNetworkListener {
             cancelPendingUpdate()
             lastUpdateNetwork = null
             lastUpdateTime = 0L
+            lastCapabilityNetwork = null
+            lastCapabilitySignature = null
             lastKnownPublicIPv6 = null
             lastKnownInterfaceName = null
             lastKnownAddressSignature = null

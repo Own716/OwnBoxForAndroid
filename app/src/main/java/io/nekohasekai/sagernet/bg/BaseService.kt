@@ -162,6 +162,7 @@ class BaseService {
                 Action.SWITCH_PERFORMANCE_MODE -> {
                     val enabled = DataStore.performancePriorityMode
                     Logs.i("BaseService: SWITCH_PERFORMANCE_MODE received, enabled=$enabled")
+                    proxy?.looper?.updatePerformanceMode(enabled)
                     if (!enabled) {
                         Libcore.forceGc()
                         System.gc()
@@ -229,31 +230,44 @@ class BaseService {
 
     class Binder(private var data: Data? = null) : ISagerNetService.Stub(), CoroutineScope,
         AutoCloseable {
+        private val callbackLock = Any()
+
         private val callbacks = object : RemoteCallbackList<ISagerNetServiceCallback>() {
             override fun onCallbackDied(callback: ISagerNetServiceCallback?, cookie: Any?) {
                 super.onCallbackDied(callback, cookie)
                 if (callback != null) {
-                    callbackIdMap.remove(callback)
+                    synchronized(callbackLock) {
+                        callbackIdMap.remove(callback.asBinder())
+                    }
                 }
             }
         }
 
-        val callbackIdMap = ConcurrentHashMap<ISagerNetServiceCallback, Int>()
+        val callbackIdMap = ConcurrentHashMap<IBinder, Int>()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
         override fun getState(): Int = (data?.state ?: State.Idle).ordinal
         override fun getProfileName(): String = data?.proxy?.displayProfileName ?: "Idle"
 
+        fun hasForegroundCallback(): Boolean =
+            callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
+
+        fun callbackIdOf(cb: ISagerNetServiceCallback): Int? =
+            callbackIdMap[cb.asBinder()]
+
         override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
             if (id == SagerConnection.CONNECTION_ID_RESTART_BG) {
                 Runtime.getRuntime().exit(0)
                 return
             }
-            if (!callbackIdMap.contains(cb)) {
-                callbacks.register(cb)
+            val token = cb.asBinder()
+            synchronized(callbackLock) {
+                val isNew = callbackIdMap.put(token, id) == null
+                if (isNew) {
+                    callbacks.register(cb)
+                }
             }
-            callbackIdMap[cb] = id
             if (id == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                 data?.proxy?.looper?.triggerWakeup()
             }
@@ -278,9 +292,23 @@ class BaseService {
             }
         }
 
+        suspend fun broadcastSelectorUpdate(id: Long) {
+            broadcast { cb ->
+                when (callbackIdOf(cb)) {
+                    SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND,
+                    SagerConnection.CONNECTION_ID_TILE,
+                    SagerConnection.CONNECTION_ID_STRATEGY_FOREGROUND,
+                    -> cb.cbSelectorUpdate(id)
+                }
+            }
+        }
+
         override fun unregisterCallback(cb: ISagerNetServiceCallback) {
-            callbackIdMap.remove(cb)
-            callbacks.unregister(cb)
+            val token = cb.asBinder()
+            synchronized(callbackLock) {
+                callbackIdMap.remove(token)
+                callbacks.unregister(cb)
+            }
         }
 
         override fun resetTraffic(profileIds: LongArray) {
@@ -754,9 +782,7 @@ class BaseService {
                                     proxy.looper?.triggerWakeup()
                                     data.notification?.refresh(newTitle)
                                     runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application) }
-                                    data.binder.broadcast { cb ->
-                                        cb.cbSelectorUpdate(newProfileId)
-                                    }
+                                    data.binder.broadcastSelectorUpdate(newProfileId)
                                 }
                             }
                             return

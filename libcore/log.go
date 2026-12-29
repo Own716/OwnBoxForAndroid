@@ -10,11 +10,12 @@ import (
 )
 
 type fileLogWriter struct {
-	access   sync.Mutex
-	file     *os.File
-	path     string
-	maxSize  int64
-	disabled bool
+	access      sync.Mutex
+	file        *os.File
+	path        string
+	maxSize     int64
+	currentSize int64
+	disabled    bool
 }
 
 var platformLog = new(fileLogWriter)
@@ -39,7 +40,14 @@ func setupLog(maxSizeBytes int, path string, truncateOnStart bool, disabled bool
 		log.Println("open log file failed:", err)
 		return
 	}
+	var size int64
+	if !truncateOnStart {
+		if info, statErr := file.Stat(); statErr == nil {
+			size = info.Size()
+		}
+	}
 	platformLog.file = file
+	platformLog.currentSize = size
 
 	// 标准库 log 也写入同一文件
 	log.SetOutput(platformLog)
@@ -53,11 +61,16 @@ func (w *fileLogWriter) Write(p []byte) (n int, err error) {
 		return len(p), nil
 	}
 	// 超过上限时截断文件（保留新内容，简单环形策略）
-	if info, statErr := w.file.Stat(); statErr == nil && info.Size()+int64(len(p)) > w.maxSize {
+	if w.maxSize > 0 && w.currentSize+int64(len(p)) > w.maxSize {
 		_ = w.file.Truncate(0)
 		_, _ = w.file.Seek(0, 0)
+		w.currentSize = 0
 	}
-	return w.file.Write(p)
+	n, err = w.file.Write(p)
+	if n > 0 {
+		w.currentSize += int64(n)
+	}
+	return n, err
 }
 
 // Truncate 清空日志文件（对应原 neko_log.LogWriter.Truncate，供 NekoLogClear 调用）。
@@ -69,4 +82,5 @@ func (w *fileLogWriter) Truncate() {
 	}
 	_ = w.file.Truncate(0)
 	_, _ = w.file.Seek(0, 0)
+	w.currentSize = 0
 }

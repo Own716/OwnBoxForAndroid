@@ -23,7 +23,6 @@ abstract class PublicDatabase : RoomDatabase() {
                     .openHelperFactory(PreservingOpenHelper)
                     .setJournalMode(JournalMode.AUTOMATIC)
                     .allowMainThreadQueries()
-                    .enableMultiInstanceInvalidation()
                     .setQueryExecutor(Dispatchers.IO.asExecutor())
                     .build()
             }

@@ -35,7 +35,7 @@ class ServiceStartupAndToggleResilienceContractTest {
     @Test
     fun baseServiceBoundsStopAndCloseAndTracksStuckStopping() {
         val src = source("src/main/java/io/nekohasekai/sagernet/bg/BaseService.kt")
-        assertTrue(src.contains("ConcurrentHashMap<ISagerNetServiceCallback, Int>()"))
+        assertTrue(src.contains("ConcurrentHashMap<IBinder, Int>()"))
         assertTrue(src.contains("stoppingSinceElapsedMs"))
         assertTrue(src.contains("forced-recovery-stuck-stopping"))
         assertTrue(src.contains("withTimeoutOrNull(5000L)"))

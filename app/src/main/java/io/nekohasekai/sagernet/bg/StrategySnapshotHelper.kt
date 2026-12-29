@@ -202,9 +202,7 @@ object StrategySnapshotHelper {
             if (newTitle != null) {
                 runCatching { data.notification?.refresh(newTitle) }
             }
-            data.binder.broadcast { cb ->
-                cb.cbSelectorUpdate(mainId)
-            }
+            data.binder.broadcastSelectorUpdate(mainId)
         }
         return getOrCheckSnapshotJson(proxy, forceCheck = false)
     }

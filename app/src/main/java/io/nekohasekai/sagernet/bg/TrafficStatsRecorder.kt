@@ -192,7 +192,7 @@ object TrafficStatsRecorder {
         }
     }
 
-    fun flushToDb(force: Boolean = false) {
+    fun flushToDb(force: Boolean = false, intervalMs: Long = FLUSH_INTERVAL_MS) {
         val snapshotDay: String
         val daily: TrafficStatsDb.DailyDelta
         val profiles: List<TrafficStatsDb.ProfileDelta>
@@ -204,7 +204,7 @@ object TrafficStatsRecorder {
 
         synchronized(this) {
             val now = System.currentTimeMillis()
-            if (!force && now - lastFlushMs < FLUSH_INTERVAL_MS) return
+            if (!force && now - lastFlushMs < intervalMs) return
             lastFlushMs = now
             if (pendingDaily.isEmpty && pendingProfiles.isEmpty() && pendingApps.isEmpty() &&
                 pendingHosts.isEmpty() && pendingRules.isEmpty() && pendingHours.isEmpty() &&

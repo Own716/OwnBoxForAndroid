@@ -105,3 +105,20 @@ func TestProbeOutboundRetriesPass3WhenPass2NotReused(t *testing.T) {
 		t.Fatalf("expected pass3 reused 1-RTT latency (<80ms), got %dms", delay)
 	}
 }
+
+func TestProbeOutboundSkipsFallbackWhenContextCanceled(t *testing.T) {
+	ob := &probeTestOutbound{
+		Adapter:    outbound.NewAdapter("mock", "m-cancel", []string{N.NetworkTCP}, nil),
+		targetAddr: "127.0.0.1:1",
+		dialDelay:  50 * time.Millisecond,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := ProbeOutbound(ctx, ob, DefaultCFURL, 3*time.Second); err == nil {
+		t.Fatalf("expected error on canceled context")
+	}
+	if dials := ob.dials.Load(); dials > 1 {
+		t.Fatalf("expected canceled ProbeOutbound not to dial fallback URL, got %d dials", dials)
+	}
+}

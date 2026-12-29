@@ -249,10 +249,18 @@ class VpnService : BaseVpnService(),
             OwnBoxVpnLease.release()
             throw e
         }
+        hasAppliedUnderlyingNetwork = false
+        lastAppliedUnderlyingNetwork = null
         updateUnderlyingNetwork()
 
         return conn!!.fd
     }
+
+    @Volatile
+    private var hasAppliedUnderlyingNetwork = false
+
+    @Volatile
+    private var lastAppliedUnderlyingNetwork: android.net.Network? = null
 
     fun notifyUnderlyingNetworkReady() {
         updateUnderlyingNetwork()
@@ -267,14 +275,25 @@ class VpnService : BaseVpnService(),
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            val networks = SagerNet.underlyingNetwork?.let { arrayOf(it) }
-            builder?.setUnderlyingNetworks(networks) ?: setUnderlyingNetworks(networks)
+            val current = SagerNet.underlyingNetwork
+            if (builder == null) {
+                if (hasAppliedUnderlyingNetwork && lastAppliedUnderlyingNetwork == current) {
+                    return
+                }
+                setUnderlyingNetworks(current?.let { arrayOf(it) })
+                lastAppliedUnderlyingNetwork = current
+                hasAppliedUnderlyingNetwork = true
+            } else {
+                builder.setUnderlyingNetworks(current?.let { arrayOf(it) })
+            }
         }
     }
 
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
+        hasAppliedUnderlyingNetwork = false
+        lastAppliedUnderlyingNetwork = null
         detachService()
         releaseWakeLock()
         DataStore.vpnService = null

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -233,5 +234,131 @@ func TestAutoSelectPersistModeChangeIgnoresStaleActiveTag(t *testing.T) {
 	}
 	if pref := g2.passive.PreferredSiteNode("web.telegram.org", baseNow); pref != "" {
 		t.Fatalf("expected stale site memory from old selection mode to be ignored, got %q", pref)
+	}
+}
+
+func TestShouldSkipPersistedWriteAndCacheInvalidation(t *testing.T) {
+	baseMs := int64(1_700_000_000_000)
+	prev := persistedGroupState{
+		FastestTag:    "hk-1",
+		LastGoodTag:   "hk-1",
+		ActiveTag:     "hk-1",
+		SelectionMode: SelectionModeLatency,
+		Delays:        map[string]uint16{"hk-1": 40, "hk-2": 80},
+		Sites:         []persistedSiteRecord{{SiteKey: "example.com", NodeTag: "hk-1", UpdatedAtMs: baseMs}},
+		SavedAtMs:     baseMs,
+	}
+
+	// Small delay jitter (<15ms) and age (<15m) skips write.
+	same := clonePersistedGroupState(prev)
+	same.Delays["hk-1"] = 54
+	same.SavedAtMs = baseMs + int64(10*time.Minute/time.Millisecond)
+	same.Sites[0].UpdatedAtMs = same.SavedAtMs
+	if !shouldSkipPersistedWrite(prev, same, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected small jitter within maxAge to skip write")
+	}
+
+	// Missing previous state, delay diff >=15ms, active/fastest/mode/site/member changes, or age >=15m must write.
+	if shouldSkipPersistedWrite(prev, same, false, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when hasPrev is false")
+	}
+	bigDiff := clonePersistedGroupState(prev)
+	bigDiff.Delays["hk-1"] = 55
+	if shouldSkipPersistedWrite(prev, bigDiff, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when delay diff >= 15ms")
+	}
+	aged := clonePersistedGroupState(prev)
+	aged.SavedAtMs = baseMs + persistedSkipMaxAge.Milliseconds()
+	if shouldSkipPersistedWrite(prev, aged, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when age >= 15m")
+	}
+	activeChanged := clonePersistedGroupState(prev)
+	activeChanged.ActiveTag = "hk-2"
+	if shouldSkipPersistedWrite(prev, activeChanged, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when ActiveTag changed")
+	}
+	memberChanged := clonePersistedGroupState(prev)
+	memberChanged.Delays["hk-3"] = 90
+	if shouldSkipPersistedWrite(prev, memberChanged, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when member set changed")
+	}
+	siteChanged := clonePersistedGroupState(prev)
+	siteChanged.Sites[0].NodeTag = "hk-2"
+	if shouldSkipPersistedWrite(prev, siteChanged, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when site mapping changed")
+	}
+	modeChanged := clonePersistedGroupState(prev)
+	modeChanged.SelectionMode = SelectionModeFallback
+	if shouldSkipPersistedWrite(prev, modeChanged, true, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		t.Fatalf("expected write when SelectionMode changed")
+	}
+
+	// Verify AutoSelect.saveState() skips identical writes while Close()/PinOutbound() force-write.
+	cachePath := filepath.Join(t.TempDir(), "skip_write_cache.json")
+	persistCacheFileOverride = cachePath
+	t.Cleanup(func() { persistCacheFileOverride = "" })
+
+	mgr := &mockOutboundManager{
+		items: map[string]adapter.Outbound{
+			"hk-1": newMockMember("hk-1"),
+			"hk-2": newMockMember("hk-2"),
+		},
+	}
+	ctx := newAutoSelectTestContext(mgr)
+	defer func() { _ = mgr.Close() }()
+
+	g, err := NewAutoSelect(ctx, nil, nil, "group-skip", AutoSelectOptions{
+		Outbounds:     outboundRefs("hk-1", "hk-2"),
+		CacheKey:      "skip_test",
+		SelectionMode: SelectionModeLatency,
+	})
+	if err != nil {
+		t.Fatalf("NewAutoSelect failed: %v", err)
+	}
+	t0 := time.UnixMilli(baseMs)
+	g.nowFn = func() time.Time { return t0 }
+	g.scorer.recordSample("hk-1", 40, nil, t0)
+	g.scorer.recordSample("hk-2", 80, nil, t0)
+	g.scorer.evaluate(t0, g.passive)
+	g.saveState()
+
+	oldTime := time.Now().Add(-5 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(cachePath, oldTime, oldTime); err != nil {
+		t.Fatalf("chtimes failed: %v", err)
+	}
+	// Identical saveState() call 1 minute later must NOT rewrite the file.
+	t1 := t0.Add(1 * time.Minute)
+	g.nowFn = func() time.Time { return t1 }
+	g.saveState()
+	infoAfterSkip, err := os.Stat(cachePath)
+	if err != nil {
+		t.Fatalf("stat after skip failed: %v", err)
+	}
+	if !infoAfterSkip.ModTime().Equal(oldTime) {
+		t.Fatalf("expected saveState() to skip rewriting unchanged state, mtime changed from %v to %v", oldTime, infoAfterSkip.ModTime())
+	}
+
+	// Close() calls saveStateWithMode(true), which must rewrite the file.
+	_ = g.Close()
+	infoAfterClose, err := os.Stat(cachePath)
+	if err != nil {
+		t.Fatalf("stat after close failed: %v", err)
+	}
+	if infoAfterClose.ModTime().Equal(oldTime) {
+		t.Fatalf("expected Close() to force-write state file")
+	}
+
+	// External overwrite with bumped mtime invalidates in-memory root cache.
+	extData := []byte(`{"groups":{"skip_test":{"active_tag":"hk-2","fastest_tag":"hk-2","selection_mode":"latency","delays":{"hk-1":90,"hk-2":20}}}}`)
+	if err := os.WriteFile(cachePath, extData, 0600); err != nil {
+		t.Fatalf("external write failed: %v", err)
+	}
+	futureTime := infoAfterClose.ModTime().Add(2 * time.Second)
+	if err := os.Chtimes(cachePath, futureTime, futureTime); err != nil {
+		t.Fatalf("chtimes future failed: %v", err)
+	}
+	loaded, ok := loadPersistedGroupState("skip_test", t1)
+	if !ok || loaded.ActiveTag != "hk-2" || loaded.Delays["hk-2"] != 20 {
+		t.Fatalf("expected cache invalidation on external file update, got ok=%v state=%+v", ok, loaded)
 	}
 }

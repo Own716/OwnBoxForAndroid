@@ -118,7 +118,11 @@ class MainActivity : ThemedActivity(),
     private var stateSyncJob: Job? = null
     private var mainControlsVisible: Boolean = true
     private var isMainResumed: Boolean = false
+    internal var isActivityStarted: Boolean = false
     private var pendingReloadSnackbar: Boolean = false
+    private var pendingBackgroundProfileSync: Boolean = false
+    private var lastKnownProfileOnStop: Long = 0L
+    private var lastKnownLeafOnStop: Long = 0L
 
     private val configurationReturn = ConfigurationReturn(
         drawerVisible = { binding.drawerLayout.isDrawerVisible(GravityCompat.START) },
@@ -1764,7 +1768,37 @@ class MainActivity : ThemedActivity(),
         ProfileManager.postUpdate(data.items)
     }
 
+    private fun isUiStarted(): Boolean =
+        isActivityStarted || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+
+    private fun syncBackgroundProfileChangeIfNeeded() {
+        val prevProfile = lastKnownProfileOnStop
+        val prevLeaf = lastKnownLeafOnStop
+        val curProfile = DataStore.currentProfile
+        val curLeaf = DataStore.activeLeafProfileId
+        val changed = (prevProfile > 0L && prevProfile != curProfile) ||
+            (prevLeaf != curLeaf && (prevLeaf > 0L || curLeaf > 0L))
+        if (!pendingBackgroundProfileSync && !changed) return
+        pendingBackgroundProfileSync = false
+        lastKnownProfileOnStop = 0L
+        lastKnownLeafOnStop = 0L
+        if (changed) {
+            LandingIpManager.clearCache(resetBackoff = true)
+            binding.stats.resetForPendingSwitch()
+            runOnDefaultDispatcher {
+                if (prevProfile > 0L) ProfileManager.postUpdate(prevProfile, true)
+                if (curProfile > 0L && curProfile != prevProfile) ProfileManager.postUpdate(curProfile, true)
+            }
+        }
+        refreshConfigurationProfileState()
+        binding.stats.refreshDisplay()
+    }
+
     override fun cbSelectorUpdate(id: Long) {
+        if (!isUiStarted()) {
+            pendingBackgroundProfileSync = true
+            return
+        }
         val old = DataStore.selectedProxy
         if (old != id) {
             DataStore.selectedProxy = id
@@ -1796,6 +1830,10 @@ class MainActivity : ThemedActivity(),
                     refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
                 }
                 Key.PROFILE_ID -> {
+                    if (!isUiStarted()) {
+                        pendingBackgroundProfileSync = true
+                        return@runOnMainDispatcher
+                    }
                     refreshConfigurationProfileState()
                     runOnDefaultDispatcher {
                         io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(applicationContext)
@@ -1815,6 +1853,10 @@ class MainActivity : ThemedActivity(),
                     }
                 }
                 "activeLeafProfileId" -> {
+                    if (!isUiStarted()) {
+                        pendingBackgroundProfileSync = true
+                        return@runOnMainDispatcher
+                    }
                     if (DataStore.serviceState.connected && DataStore.activeBalancerId > 0L &&
                         DataStore.activeLeafProfileId > 0L && DataStore.currentProfile == DataStore.selectedProxy
                     ) {
@@ -1864,12 +1906,18 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onStart() {
+        isActivityStarted = true
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        syncBackgroundProfileChangeIfNeeded()
     }
 
     override fun onStop() {
+        isActivityStarted = false
+        lastKnownProfileOnStop = DataStore.currentProfile
+        lastKnownLeafOnStop = DataStore.activeLeafProfileId
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+        binding.stats.pauseBackgroundChecks()
         super.onStop()
     }
 

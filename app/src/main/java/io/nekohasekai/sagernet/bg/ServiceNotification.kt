@@ -88,14 +88,39 @@ class ServiceNotification(
                 profileName
             }
         }
+
+        internal fun shouldNotifyStandard(
+            last: StandardNotificationRender?,
+            next: StandardNotificationRender,
+            elapsedMs: Long,
+            refreshIntervalMs: Long = 30_000L,
+        ): Boolean = last == null || last != next || elapsedMs >= refreshIntervalMs
+
+        internal fun shouldNotifyLive(
+            last: LiveNotificationRender?,
+            next: LiveNotificationRender,
+        ): Boolean = last == null || last != next
     }
+
+    internal data class StandardNotificationRender(
+        val title: String,
+        val contentText: String,
+        val subText: String,
+        val showDirect: Boolean,
+    )
+
+    internal data class LiveNotificationRender(
+        val title: String,
+        val card: LiveUpdateCard,
+        val showCapsule: Boolean,
+    )
 
     @Volatile var listenPostSpeed = true
 
     private val connectStartTime = System.currentTimeMillis()
     private var lastStats: SpeedDisplayData = SpeedDisplayData()
-    @Volatile private var lastStandardSpeed: SpeedDisplayData? = null
-    private var lastStandardDirect = false
+    @Volatile private var lastStandardRender: StandardNotificationRender? = null
+    @Volatile private var lastLiveRender: LiveNotificationRender? = null
     private var lastStandardAt = 0L
     private data class ToolboxSpeed(val requestId: String, val direct: Boolean, val tx: Long, val rx: Long)
     private var toolboxSpeed: ToolboxSpeed? = null
@@ -116,8 +141,27 @@ class ServiceNotification(
     @Volatile
     private var egressProbeJob: Job? = null
 
+    @Volatile private var cachedLiveUpdateEnabled = DataStore.liveUpdateEnabled
+    @Volatile private var cachedLiveUpdateShowCapsule = DataStore.liveUpdateShowCapsule
+    @Volatile private var cachedShowDirectSpeed = DataStore.showDirectSpeed
+    @Volatile private var cachedSelectedAppIcon = DataStore.selectedAppIcon
+    @Volatile private var cachedLiveTemplates = LiveUpdateFormatter.getTemplates()
+    @Volatile private var cachedSpeedInterval = DataStore.speedInterval
+    @Volatile private var cachedLandingIpAuto = DataStore.landingIpMode.automatic
+
+    private fun reloadPreferences() {
+        cachedLiveUpdateEnabled = DataStore.liveUpdateEnabled
+        cachedLiveUpdateShowCapsule = DataStore.liveUpdateShowCapsule
+        cachedShowDirectSpeed = DataStore.showDirectSpeed
+        cachedSelectedAppIcon = DataStore.selectedAppIcon
+        cachedLiveTemplates = LiveUpdateFormatter.getTemplates()
+        cachedSpeedInterval = DataStore.speedInterval
+        cachedLandingIpAuto = DataStore.landingIpMode.automatic
+        OwnBoxWidgetHelper.refreshPreferences()
+    }
+
     private fun resolveActiveAppIcon(ctx: Context): AppIcon =
-        AppIcon.fromName(DataStore.selectedAppIcon) ?: AppIconManager.current(ctx)
+        AppIcon.fromName(cachedSelectedAppIcon) ?: AppIconManager.current(ctx)
 
     private fun resolveLiveUpdateDarkMode(ctx: Context): Boolean {
         return when (resolveActiveAppIcon(ctx)) {
@@ -163,7 +207,7 @@ class ServiceNotification(
 
     suspend fun postStateUpdate(state: BaseService.State) {
         if (state == BaseService.State.Suspended || service.data.isSmartStopped) return
-        if (DataStore.liveUpdateEnabled) {
+        if (cachedLiveUpdateEnabled) {
             postNotificationSpeedUpdate(lastStats)
             if (state == BaseService.State.Connected) {
                 probeEgress()
@@ -232,54 +276,58 @@ class ServiceNotification(
         lastShowCapsule = showCapsule
     }
 
-    private fun applyStandardSpeedContent(target: NotificationCompat.Builder, stats: SpeedDisplayData) {
-        if (showDirectSpeed) {
-            val speedDetail = (service as Context).getString(
-                R.string.speed_detail, service.getString(
-                    R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
-                ), service.getString(
-                    R.string.speed, Formatter.formatFileSize(service, stats.rxRateProxy)
-                ), service.getString(
+    private fun formatStandardSpeedContent(stats: SpeedDisplayData, direct: Boolean): StandardNotificationRender {
+        val ctx = service as Context
+        val subText = ctx.getString(
+            R.string.traffic,
+            Formatter.formatFileSize(ctx, stats.txTotal),
+            Formatter.formatFileSize(ctx, stats.rxTotal),
+        )
+        val contentText = if (direct) {
+            ctx.getString(
+                R.string.speed_detail, ctx.getString(
+                    R.string.speed, Formatter.formatFileSize(ctx, stats.txRateProxy)
+                ), ctx.getString(
+                    R.string.speed, Formatter.formatFileSize(ctx, stats.rxRateProxy)
+                ), ctx.getString(
                     R.string.speed,
-                    Formatter.formatFileSize(service, stats.txRateDirect)
-                ), service.getString(
+                    Formatter.formatFileSize(ctx, stats.txRateDirect)
+                ), ctx.getString(
                     R.string.speed,
-                    Formatter.formatFileSize(service, stats.rxRateDirect)
-                )
-            )
-            target.setStyle(NotificationCompat.BigTextStyle().bigText(speedDetail))
-            target.setContentText(speedDetail)
-            target.setSubText(
-                service.getString(
-                    R.string.traffic,
-                    Formatter.formatFileSize(service, stats.txTotal),
-                    Formatter.formatFileSize(service, stats.rxTotal)
+                    Formatter.formatFileSize(ctx, stats.rxRateDirect)
                 )
             )
         } else {
-            val speedSimple = (service as Context).getString(
-                R.string.traffic, service.getString(
-                    R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
-                ), service.getString(
-                    R.string.speed, Formatter.formatFileSize(service, stats.rxRateProxy)
-                )
-            )
-            target.setStyle(null)
-            target.setContentText(speedSimple)
-            target.setSubText(
-                service.getString(
-                    R.string.traffic,
-                    Formatter.formatFileSize(service, stats.txTotal),
-                    Formatter.formatFileSize(service, stats.rxTotal)
+            ctx.getString(
+                R.string.traffic, ctx.getString(
+                    R.string.speed, Formatter.formatFileSize(ctx, stats.txRateProxy)
+                ), ctx.getString(
+                    R.string.speed, Formatter.formatFileSize(ctx, stats.rxRateProxy)
                 )
             )
         }
+        return StandardNotificationRender(
+            title = currentTitle,
+            contentText = contentText,
+            subText = subText,
+            showDirect = direct,
+        )
+    }
+
+    private fun applyStandardSpeedContent(target: NotificationCompat.Builder, rendered: StandardNotificationRender) {
+        if (rendered.showDirect) {
+            target.setStyle(NotificationCompat.BigTextStyle().bigText(rendered.contentText))
+        } else {
+            target.setStyle(null)
+        }
+        target.setContentText(rendered.contentText)
+        target.setSubText(rendered.subText)
     }
 
     // Toolbox dials do not pass through the router's counters. Add their rate for display only.
     private fun withToolboxSpeed(stats: SpeedDisplayData): SpeedDisplayData {
         val sample = toolboxSpeed ?: return stats
-        if (DataStore.speedInterval <= 0) return stats
+        if (cachedSpeedInterval <= 0) return stats
         return if (sample.direct) stats.copy(
             txRateDirect = stats.txRateDirect + sample.tx,
             rxRateDirect = stats.rxRateDirect + sample.rx,
@@ -291,7 +339,7 @@ class ServiceNotification(
 
     internal suspend fun updateToolboxSpeed(requestId: String, direct: Boolean, txRate: Long, rxRate: Long) {
         buildLock.withLock {
-            val interval = DataStore.speedInterval
+            val interval = cachedSpeedInterval
             if (interval <= 0 || !canRenderToolboxSpeed()) return
             val sample = ToolboxSpeed(requestId, direct, txRate, rxRate)
             toolboxSpeed = sample
@@ -348,17 +396,21 @@ class ServiceNotification(
                 widgetSamples.trySend(id to withToolboxSpeed(stats).copy())
             }
         }
-        if (DataStore.liveUpdateEnabled) {
-            val showCapsule = DataStore.liveUpdateShowCapsule
+        if (cachedLiveUpdateEnabled) {
+            val showCapsule = cachedLiveUpdateShowCapsule
             val info = buildLiveUpdateInfo(stats)
-            val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+            val card = cachedLiveTemplates.render(info, currentTitle)
+            val rendered = LiveNotificationRender(title = currentTitle, card = card, showCapsule = showCapsule)
+            if (!shouldNotifyLive(lastLiveRender, rendered)) return
             val target = if (card.collapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
                 rebuildBuilderLocked(currentTitle)
             } else {
                 builder
             }
             applyFormattedLiveUpdate(target, card, showCapsule)
-            notifyLocked(builder)
+            notifyLocked(builder, clearRenderCache = false)
+            lastLiveRender = rendered
+            lastStandardRender = null
         } else {
             if (lastShowCapsule != null) {
                 liveUpdates.reset()
@@ -369,18 +421,18 @@ class ServiceNotification(
             val display = withToolboxSpeed(stats)
             val now = android.os.SystemClock.elapsedRealtime()
             val direct = showDirectSpeed
-            // Skip identical notifications only. Widgets and live updates have separate refresh rules.
-            if (display == lastStandardSpeed && direct == lastStandardDirect && now - lastStandardAt < 30_000L) return
-            applyStandardSpeedContent(builder, display)
-            notifyLocked(builder)
+            val rendered = formatStandardSpeedContent(display, direct)
+            if (!shouldNotifyStandard(lastStandardRender, rendered, now - lastStandardAt)) return
+            applyStandardSpeedContent(builder, rendered)
+            notifyLocked(builder, clearRenderCache = false)
             lastStandardAt = now
-            lastStandardDirect = direct
-            lastStandardSpeed = display.copy()
+            lastStandardRender = rendered
+            lastLiveRender = null
         }
     }
 
     suspend fun postNotificationTitle(newTitle: String) {
-        if (DataStore.liveUpdateEnabled) {
+        if (cachedLiveUpdateEnabled) {
             refresh(newTitle)
             return
         }
@@ -392,37 +444,43 @@ class ServiceNotification(
     }
 
     suspend fun refresh(newTitle: String) {
+        reloadPreferences()
         currentTitle = newTitle
         currentEgressIp = null
         currentEgressCountry = null
         currentEgressCountryCode = null
         lastCollapsedText = null
         lastShowCapsule = null
+        lastLiveRender = null
+        lastStandardRender = null
         egressProbeGeneration.incrementAndGet()
         LandingIpManager.clearCache()
         buildLock.withLock {
             val target = rebuildBuilderLocked(newTitle)
-            if (DataStore.liveUpdateEnabled) {
-                val showCapsule = DataStore.liveUpdateShowCapsule
+            if (cachedLiveUpdateEnabled) {
+                val showCapsule = cachedLiveUpdateShowCapsule
                 val info = buildLiveUpdateInfo(lastStats)
-                val card = LiveUpdateFormatter.getTemplates().render(info, newTitle)
+                val card = cachedLiveTemplates.render(info, newTitle)
                 applyFormattedLiveUpdate(target, card, showCapsule)
+                notifyLocked(target, clearRenderCache = false)
+                lastLiveRender = LiveNotificationRender(title = newTitle, card = card, showCapsule = showCapsule)
             } else {
                 liveUpdates.reset()
                 target.setContentTitle(newTitle)
                 target.setContentText(null)
                 target.setSubText(null)
                 target.setStyle(null)
+                notifyLocked(target)
             }
-            notifyLocked(target)
         }
-        if (DataStore.liveUpdateEnabled) {
+        if (cachedLiveUpdateEnabled) {
             probeEgress(forceRefresh = true, debounceMs = 350L, isAutoRefresh = true)
         }
     }
 
     suspend fun refreshLiveUpdate() {
-        if (!DataStore.landingIpMode.automatic) {
+        reloadPreferences()
+        if (!cachedLandingIpAuto) {
             egressProbeGeneration.incrementAndGet()
             egressProbeJob?.cancel()
             currentEgressIp = null
@@ -432,6 +490,8 @@ class ServiceNotification(
         }
         lastCollapsedText = null
         lastShowCapsule = null
+        lastLiveRender = null
+        lastStandardRender = null
         buildLock.withLock {
             liveUpdates.reset()
             rebuildBuilderLocked(currentTitle)
@@ -445,7 +505,7 @@ class ServiceNotification(
         profileId: Long = -1L,
         countryCode: String? = null,
     ) {
-        if (!DataStore.landingIpMode.automatic || !DataStore.liveUpdateEnabled || service.data.state != BaseService.State.Connected) return
+        if (!cachedLandingIpAuto || !cachedLiveUpdateEnabled || service.data.state != BaseService.State.Connected) return
         if (profileId > 0L) {
             val activeProfile = service.data.proxy?.profile
                 ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
@@ -487,10 +547,11 @@ class ServiceNotification(
     }
 
     suspend fun postConnected() {
+        reloadPreferences()
         updateActions()
         useBuilder { it.priority = NotificationCompat.PRIORITY_LOW }
         update()
-        if (DataStore.liveUpdateEnabled) {
+        if (cachedLiveUpdateEnabled) {
             probeEgress(forceRefresh = false, debounceMs = 0L, isAutoRefresh = true)
         }
     }
@@ -597,7 +658,7 @@ class ServiceNotification(
         }
     }
 
-    private val showDirectSpeed get() = DataStore.showDirectSpeed
+    private val showDirectSpeed get() = cachedShowDirectSpeed
 
     private fun createBaseBuilder(baseTitle: String): NotificationCompat.Builder {
         return NotificationCompat.Builder(service as Context, channelId)
@@ -614,7 +675,8 @@ class ServiceNotification(
     }
 
     private fun rebuildBuilderLocked(baseTitle: String): NotificationCompat.Builder {
-        lastStandardSpeed = null
+        lastStandardRender = null
+        lastLiveRender = null
         val fresh = createBaseBuilder(baseTitle)
         applyActionsLocked(fresh)
         builder = fresh
@@ -634,6 +696,7 @@ class ServiceNotification(
     init {
         service as Context
 
+        reloadPreferences()
         Theme.apply(app)
         Theme.apply(service)
 
@@ -646,11 +709,12 @@ class ServiceNotification(
         runOnMainDispatcher {
             buildLock.withLock {
                 applyActionsLocked(builder)
-                if (DataStore.liveUpdateEnabled) {
-                    val showCapsule = DataStore.liveUpdateShowCapsule
+                if (cachedLiveUpdateEnabled) {
+                    val showCapsule = cachedLiveUpdateShowCapsule
                     val info = buildLiveUpdateInfo(lastStats)
-                    val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+                    val card = cachedLiveTemplates.render(info, currentTitle)
                     applyFormattedLiveUpdate(builder, card, showCapsule)
+                    lastLiveRender = LiveNotificationRender(title = currentTitle, card = card, showCapsule = showCapsule)
                 }
             }
             show()
@@ -666,7 +730,7 @@ class ServiceNotification(
     private fun applyActionsLocked(target: NotificationCompat.Builder) {
         service as Context
         val actions = notificationActions()
-        val compact = liveUpdates.xiaomi && DataStore.liveUpdateEnabled && DataStore.liveUpdateShowCapsule
+        val compact = liveUpdates.xiaomi && cachedLiveUpdateEnabled && cachedLiveUpdateShowCapsule
         val profileId = service.data.proxy?.profile?.id ?: DataStore.selectedProxy
         val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
 
@@ -722,14 +786,15 @@ class ServiceNotification(
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_SCREEN_ON -> {
-                lastStandardSpeed = null
+                lastStandardRender = null
+                lastLiveRender = null
                 listenPostSpeed = true
                 // Signal after enabling delivery, even on two screen wakes within five seconds.
                 if (service.data.state.started && !service.data.isSmartStopped) {
                     service.data.proxy?.looper?.triggerWakeup()
                 }
-                if (DataStore.liveUpdateEnabled &&
-                    LiveUpdateFormatter.requiresEgressProbe(LiveUpdateFormatter.getTemplates()) &&
+                if (cachedLiveUpdateEnabled &&
+                    LiveUpdateFormatter.requiresEgressProbe(cachedLiveTemplates) &&
                     (currentEgressIp.isNullOrEmpty() || currentEgressCountry.isNullOrEmpty())
                 ) {
                     probeEgress()
@@ -740,9 +805,10 @@ class ServiceNotification(
             }
             Intent.ACTION_CONFIGURATION_CHANGED -> {
                 runOnMainDispatcher {
+                    reloadPreferences()
                     Theme.apply(app)
                     Theme.apply(service as Context)
-                    if (DataStore.liveUpdateEnabled) {
+                    if (cachedLiveUpdateEnabled) {
                         refreshLiveUpdate()
                     } else {
                         updateActions()
@@ -779,8 +845,11 @@ class ServiceNotification(
             }
         }
 
-    private fun notifyLocked(target: NotificationCompat.Builder) {
-        lastStandardSpeed = null
+    private fun notifyLocked(target: NotificationCompat.Builder, clearRenderCache: Boolean = true) {
+        if (clearRenderCache) {
+            lastStandardRender = null
+            lastLiveRender = null
+        }
         val notification = liveUpdates.build(target) { resolveLiveUpdateIconRes(service as Context) }
         NotificationManagerCompat.from(service as Service).notify(notificationId, notification)
         liveUpdates.posted(notificationId)

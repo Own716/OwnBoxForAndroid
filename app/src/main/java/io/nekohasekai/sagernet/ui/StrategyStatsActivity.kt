@@ -222,6 +222,11 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
     }
 
+    override fun onStart() {
+        connection.updateConnectionId(SagerConnection.CONNECTION_ID_STRATEGY_FOREGROUND)
+        super.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         activityVisible = true
@@ -235,6 +240,11 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         tickerJob?.cancel()
         tickerJob = null
         super.onPause()
+    }
+
+    override fun onStop() {
+        connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+        super.onStop()
     }
 
     override fun onDestroy() {

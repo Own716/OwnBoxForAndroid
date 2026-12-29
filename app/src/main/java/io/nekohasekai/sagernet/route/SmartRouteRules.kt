@@ -492,7 +492,7 @@ object SmartRouteRules {
         return runCatching {
             var pkgs = runCatching { PackageCache.installedPackages }.getOrNull()
             var apps = runCatching { PackageCache.installedApps }.getOrNull()
-            if (pkgs.isNullOrEmpty() && apps.isNullOrEmpty()) {
+            if (PackageCache.isStale() || (pkgs.isNullOrEmpty() && apps.isNullOrEmpty())) {
                 runCatching { PackageCache.awaitLoadSync() }
                 pkgs = runCatching { PackageCache.installedPackages }.getOrNull()
                 apps = runCatching { PackageCache.installedApps }.getOrNull()

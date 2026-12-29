@@ -29,10 +29,24 @@ object OwnBoxWidgetHelper {
         OwnBoxWidget4x2::class.java, OwnBoxWidgetProvider::class.java
     )
     private var lastSpeed: SpeedDisplayData? = null
+    private var lastSpeedText: String? = null
+    private var lastTotalText: String? = null
     private var lastProfileId: Long? = null
     private var lastNotification: ServiceNotification? = null
+    @Volatile private var cachedShowDirectSpeed: Boolean = true
     @Volatile var hasSpeedWidgets = false
         private set
+
+    internal fun shouldUpdateWidgetText(
+        lastText: String?,
+        lastExtra: String?,
+        nextText: String,
+        nextExtra: String?,
+    ): Boolean = lastText != nextText || lastExtra != nextExtra
+
+    internal fun refreshPreferences() {
+        cachedShowDirectSpeed = DataStore.showDirectSpeed
+    }
 
     fun hasWidgets(context: Context): Boolean {
         val manager = AppWidgetManager.getInstance(context)
@@ -42,6 +56,7 @@ object OwnBoxWidgetHelper {
     // Full state changes and partial speed updates must be applied in order.
     @Synchronized
     internal fun updateAllWidgets(context: Context, exit: WidgetExit? = null) {
+        cachedShowDirectSpeed = DataStore.showDirectSpeed
         val manager = AppWidgetManager.getInstance(context)
         val ids = providers.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }
         hasSpeedWidgets = ids.getValue(OwnBoxWidget2x2::class.java).isNotEmpty() ||
@@ -52,6 +67,8 @@ object OwnBoxWidgetHelper {
             lastProfileId != profile?.id || lastNotification !== service.notification
         ) {
             lastSpeed = null
+            lastSpeedText = null
+            lastTotalText = null
             lastNotification = null
             lastProfileId = null
         }
@@ -76,26 +93,36 @@ object OwnBoxWidgetHelper {
         if (!hasSpeedWidgets || service.notification !== owner || service.proxy?.profile?.id != profileId ||
             service.state != BaseService.State.Connected || service.isSmartStopped
         ) return
-        if (lastNotification === owner && lastProfileId == profileId && lastSpeed == speed) return
         val context = SagerNet.application
-        val manager = AppWidgetManager.getInstance(context)
-        fun update(provider: Class<*>, layout: Int, showTotal: Boolean) {
-            val ids = manager.getAppWidgetIds(ComponentName(context, provider))
-            if (ids.isEmpty()) return
-            val views = RemoteViews(context.packageName, layout)
-            views.setTextViewText(R.id.widget_speed, speedText(context, speed))
-            if (showTotal) views.setTextViewText(R.id.widget_traffic_total, totalText(context, speed))
-            manager.partiallyUpdateAppWidget(ids, views)
-        }
-        update(OwnBoxWidget2x2::class.java, R.layout.widget_proxy_2x2, false)
-        update(OwnBoxWidget4x2::class.java, R.layout.widget_proxy_4x2, true)
+        val nextSpeedText = speedText(context, speed)
+        val nextTotalText = totalText(context, speed)
+        val sameOwner = lastNotification === owner && lastProfileId == profileId
         lastSpeed = speed
+        if (sameOwner && !shouldUpdateWidgetText(lastSpeedText, lastTotalText, nextSpeedText, nextTotalText)) return
+        val manager = AppWidgetManager.getInstance(context)
+        val updateSpeedOnly = !sameOwner || lastSpeedText != nextSpeedText
+        val updateTotalOnly = !sameOwner || lastTotalText != nextTotalText
+        val ids2x2 = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget2x2::class.java))
+        if (ids2x2.isNotEmpty() && updateSpeedOnly) {
+            val views = RemoteViews(context.packageName, R.layout.widget_proxy_2x2)
+            views.setTextViewText(R.id.widget_speed, nextSpeedText)
+            manager.partiallyUpdateAppWidget(ids2x2, views)
+        }
+        val ids4x2 = manager.getAppWidgetIds(ComponentName(context, OwnBoxWidget4x2::class.java))
+        if (ids4x2.isNotEmpty() && (updateSpeedOnly || updateTotalOnly)) {
+            val views = RemoteViews(context.packageName, R.layout.widget_proxy_4x2)
+            if (updateSpeedOnly) views.setTextViewText(R.id.widget_speed, nextSpeedText)
+            if (updateTotalOnly) views.setTextViewText(R.id.widget_traffic_total, nextTotalText)
+            manager.partiallyUpdateAppWidget(ids4x2, views)
+        }
+        lastSpeedText = nextSpeedText
+        lastTotalText = nextTotalText
         lastProfileId = profileId
         lastNotification = owner
     }
 
     private fun speedText(context: Context, stats: SpeedDisplayData): String {
-        val direct = DataStore.showDirectSpeed
+        val direct = cachedShowDirectSpeed
         val tx = stats.txRateProxy + if (direct) stats.txRateDirect else 0L
         val rx = stats.rxRateProxy + if (direct) stats.rxRateDirect else 0L
         return "↑ ${Formatter.formatShortFileSize(context, tx)}/s  ↓ ${Formatter.formatShortFileSize(context, rx)}/s"

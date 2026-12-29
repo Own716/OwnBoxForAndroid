@@ -168,6 +168,7 @@ object TrafficStatsDb {
             super.onConfigure(db)
             runCatching {
                 db.rawQuery("PRAGMA busy_timeout=3000", null)?.close()
+                db.rawQuery("PRAGMA synchronous=NORMAL", null)?.close()
             }
         }
 

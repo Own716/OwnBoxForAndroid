@@ -319,6 +319,9 @@ internal fun buildSelectorOutbound(defaultTag: String?, memberTags: List<String>
         interrupt_exist_connections = false
     }
 
+internal fun resolveOutboundTcpKeepAlive(acquireWakeLock: Boolean): Pair<String, String> =
+    if (acquireWakeLock) "45s" to "30s" else "180s" to "60s"
+
 internal fun buildLoadBalanceOutbound(
     memberTags: List<String>,
     strategy: String? = null,
@@ -1064,8 +1067,14 @@ internal class ChainGraphContext(
                 }
                 _hack_config_map["domain_strategy"] = defaultServerDomainStrategy
                 _hack_config_map["fallback_delay"] = "100ms"
-                _hack_config_map["tcp_keep_alive"] = "45s"
-                _hack_config_map["tcp_keep_alive_interval"] = "30s"
+                val wakeLockEnabled = if (!forTest && SagerNet.isInitialized()) {
+                    runCatching { DataStore.acquireWakeLock }.getOrDefault(false)
+                } else {
+                    false
+                }
+                val (keepAlive, keepAliveInterval) = resolveOutboundTcpKeepAlive(wakeLockEnabled)
+                _hack_config_map["tcp_keep_alive"] = keepAlive
+                _hack_config_map["tcp_keep_alive_interval"] = keepAliveInterval
                 _hack_config_map["connect_timeout"] = "5s"
 
                 val outboundResolver = if (perGroupResolver.containsKey(proxyEntity.groupId)) {

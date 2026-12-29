@@ -65,8 +65,12 @@ internal class ChartSampling {
     }
 
     @Synchronized
-    fun shouldSample(now: Long, active: Boolean, foreground: Boolean): Boolean {
-        val idleInterval = if (foreground) 2_000L else 15_000L
+    fun shouldSample(now: Long, active: Boolean, foreground: Boolean, wakeLock: Boolean = true): Boolean {
+        val idleInterval = when {
+            foreground -> 2_000L
+            wakeLock -> 15_000L
+            else -> 30_000L
+        }
         val take = active || wasActive || now - lastRead < 2_000L || now - lastSample >= idleInterval
         wasActive = active
         if (take) lastSample = now

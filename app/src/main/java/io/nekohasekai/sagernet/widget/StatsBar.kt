@@ -801,6 +801,9 @@ class StatsBar @JvmOverloads constructor(
     private var lastSilentTestStartTime: Long = 0L
     private var lastSilentTestFailTime: Long = 0L
     private var deferredLatencyCheck = false
+    private var deferredLandingIpRefresh = false
+    private var activeLandingIpIsAuto = false
+    private var activeLatencyIsSilent = false
     private var isTestingRealLatency = false
     private var activeLatencyJob: Job? = null
     private var latencyTestSeq: Int = 0
@@ -817,6 +820,7 @@ class StatsBar @JvmOverloads constructor(
         lastSilentTestStartTime = 0L
         lastSilentTestFailTime = 0L
         isTestingRealLatency = false
+        activeLatencyIsSilent = false
         latencyTestSeq++
         activeLatencyJob?.cancel()
         activeLatencyJob = null
@@ -897,12 +901,33 @@ class StatsBar @JvmOverloads constructor(
         }
     }
 
+    fun pauseBackgroundChecks() {
+        runOnUi {
+            if (activeLandingIpIsAuto && landingIpJob?.isActive == true) {
+                landingIpJob?.cancel()
+                landingIpJob = null
+                activeLandingIpIsAuto = false
+                deferredLandingIpRefresh = true
+            }
+            if (activeLatencyIsSilent && activeLatencyJob?.isActive == true) {
+                activeLatencyJob?.cancel()
+                activeLatencyJob = null
+                activeLatencyIsSilent = false
+                isTestingRealLatency = false
+                latencyTestSeq++
+                deferredLatencyCheck = true
+            }
+        }
+    }
+
     fun resetForPendingSwitch() {
         runOnUi {
             dismissLandingDetails()
             resetLatencyState()
             landingIpJob?.cancel()
             landingIpJob = null
+            activeLandingIpIsAuto = false
+            deferredLandingIpRefresh = false
             updateStatusViews()
         }
     }
@@ -912,6 +937,8 @@ class StatsBar @JvmOverloads constructor(
             if (!queryExit) {
                 landingIpJob?.cancel()
                 landingIpJob = null
+                activeLandingIpIsAuto = false
+                deferredLandingIpRefresh = false
             }
             updateThemeColors()
             if (currentState == BaseService.State.Connected || DataStore.serviceState.connected) {
@@ -920,7 +947,18 @@ class StatsBar @JvmOverloads constructor(
                 }
                 btnIpDetail?.visibility = detailVisibility
                 updateStatusViews()
-                if (queryExit && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
+                val activity = context as? MainActivity
+                val isStarted = activity == null || activity.isActivityStarted || activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (!isStarted) {
+                    if (queryExit && LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null) {
+                        deferredLandingIpRefresh = true
+                    }
+                    if (lastMeasuredLatency <= 0) {
+                        deferredLatencyCheck = true
+                    }
+                    return@runOnUi
+                }
+                if (queryExit && (deferredLandingIpRefresh || LandingIpManager.getCachedInfo(expectedProfileId = DataStore.selectedProxy) == null)) {
                     refreshLandingIp(forceRefresh = false, isAutoRefresh = true)
                 }
                 if (deferredLatencyCheck || lastMeasuredLatency <= 0) {
@@ -957,6 +995,8 @@ class StatsBar @JvmOverloads constructor(
                 resetLatencyState()
                 landingIpJob?.cancel()
                 landingIpJob = null
+                activeLandingIpIsAuto = false
+                deferredLandingIpRefresh = false
                 LandingIpManager.clearCache(resetBackoff = true)
                 pendingDisconnectedReset = true
                 val isVisiblyOnScreen =
@@ -974,14 +1014,27 @@ class StatsBar @JvmOverloads constructor(
             if (!queryExit) {
                 landingIpJob?.cancel()
                 landingIpJob = null
+                activeLandingIpIsAuto = false
+                deferredLandingIpRefresh = false
                 btnIpDetail?.visibility = View.GONE
                 statusIpText.visibility = View.GONE
                 updateStatusViews()
                 return@runOnUi
             }
+            val activity = context as? MainActivity
+            if (isAutoRefresh && activity != null && !activity.isActivityStarted && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                deferredLandingIpRefresh = true
+                if (activeLandingIpIsAuto) {
+                    landingIpJob?.cancel()
+                    landingIpJob = null
+                    activeLandingIpIsAuto = false
+                }
+                return@runOnUi
+            }
             val currentProfile = DataStore.selectedProxy
             val cached = LandingIpManager.getCachedInfo(expectedProfileId = currentProfile)
             if (!forceRefresh && cached != null) {
+                deferredLandingIpRefresh = false
                 btnIpDetail?.visibility = detailVisibility
                 updateStatusViews()
                 return@runOnUi
@@ -990,6 +1043,7 @@ class StatsBar @JvmOverloads constructor(
                 return@runOnUi
             }
 
+            deferredLandingIpRefresh = false
             if (forceRefresh) {
                 LandingIpManager.clearCache(resetBackoff = true)
             }
@@ -1004,7 +1058,7 @@ class StatsBar @JvmOverloads constructor(
             }
 
             landingIpJob?.cancel()
-            val activity = context as? MainActivity
+            activeLandingIpIsAuto = isAutoRefresh
             val scope = activity?.lifecycleScope ?: CoroutineScope(Dispatchers.Main)
             landingIpJob = scope.launch {
                 if (forceRefresh && isAutoRefresh) {
@@ -1140,6 +1194,7 @@ class StatsBar @JvmOverloads constructor(
             val measuredLeaf = DataStore.activeLeafProfileId
             val seq = ++latencyTestSeq
             isTestingRealLatency = true
+            activeLatencyIsSilent = silent
             if (!silent || lastMeasuredLatency <= 0) {
                 updateStatusViews(customStatus = context.getText(R.string.connection_test_testing))
             }

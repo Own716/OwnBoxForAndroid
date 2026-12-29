@@ -60,7 +60,6 @@ abstract class SagerDatabase : RoomDatabase() {
                     .openHelperFactory(PreservingOpenHelper)
                     .setJournalMode(JournalMode.AUTOMATIC)
                     .allowMainThreadQueries()
-                    .enableMultiInstanceInvalidation()
                     .addMigrations(MIGRATION_9_10)
                     .setQueryExecutor(kotlinx.coroutines.Dispatchers.IO.asExecutor())
                     .build()

@@ -100,19 +100,41 @@ class SmartAutoStopController(
     private fun registerCallbackLocked() {
         if (callback != null) return
         val cb = object : ConnectivityManager.NetworkCallback() {
+            private val capSignatures = java.util.concurrent.ConcurrentHashMap<Network, Int>()
+            private val linkSignatures = java.util.concurrent.ConcurrentHashMap<Network, String>()
+
             override fun onAvailable(network: Network) {
+                capSignatures.remove(network)
+                linkSignatures.remove(network)
                 scheduleEvaluation(1500L)
             }
 
             override fun onLost(network: Network) {
+                capSignatures.remove(network)
+                linkSignatures.remove(network)
                 scheduleEvaluation(1500L)
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val sig = io.nekohasekai.sagernet.utils.DefaultNetworkListener.buildCapabilitySignature(
+                    hasWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                    hasCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+                    hasEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+                    hasVpn = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+                    hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                    isValidated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    isNotMetered = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+                    hasCaptivePortal = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+                )
+                if (capSignatures.put(network, sig) == sig) return
                 scheduleEvaluation(1500L)
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                val gateways = linkProperties.routes.mapNotNull { it.gateway?.hostAddress }.distinct().sorted().joinToString(",")
+                val addrs = linkProperties.linkAddresses.mapNotNull { it.address?.hostAddress }.distinct().sorted().joinToString(",")
+                val sig = "${linkProperties.interfaceName.orEmpty()}|$gateways|$addrs"
+                if (linkSignatures.put(network, sig) == sig) return
                 scheduleEvaluation(1500L)
             }
         }

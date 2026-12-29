@@ -135,6 +135,8 @@ type AutoSelect struct {
 	interruptGroup     *interrupt.Group
 	dialFailMu         sync.Mutex
 	saveMu             sync.Mutex
+	lastSavedState     persistedGroupState
+	hasLastSavedState  bool
 	dialFails          map[string]dialFailState
 	noRespFails        map[string]dialFailState
 	lastTrafficMu      sync.RWMutex
@@ -301,6 +303,10 @@ func (g *AutoSelect) initScorerState() {
 		} else if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
 			g.passive.ImportSites(persisted.Sites, validMembers, now)
 		}
+		g.saveMu.Lock()
+		g.lastSavedState = clonePersistedGroupState(persisted)
+		g.hasLastSavedState = true
+		g.saveMu.Unlock()
 	}
 
 	if len(g.initialDelays) > 0 {
@@ -438,7 +444,16 @@ func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {
 	return nil
 }
 
+const (
+	persistedSkipMaxDelayDiff uint16 = 15
+	persistedSkipMaxAge              = 15 * time.Minute
+)
+
 func (g *AutoSelect) saveState() {
+	g.saveStateWithMode(false)
+}
+
+func (g *AutoSelect) saveStateWithMode(force bool) {
 	if g == nil || g.cfg.cacheKey == "" || g.scorer == nil {
 		return
 	}
@@ -450,11 +465,16 @@ func (g *AutoSelect) saveState() {
 		state.Sites = g.passive.ExportSites(now)
 	}
 	state.SavedAtMs = now.UnixMilli()
+	if !force && shouldSkipPersistedWrite(g.lastSavedState, state, g.hasLastSavedState, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
+		return
+	}
 	savePersistedGroupState(g.cfg.cacheKey, state)
+	g.lastSavedState = clonePersistedGroupState(state)
+	g.hasLastSavedState = true
 }
 
 func (g *AutoSelect) Close() error {
-	g.saveState()
+	g.saveStateWithMode(true)
 	if g.prober != nil {
 		g.prober.Close()
 	}
@@ -620,7 +640,7 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		if g.passive != nil {
 			g.passive.ClearLearned()
 		}
-		g.saveState()
+		g.saveStateWithMode(true)
 		if g.history != nil {
 			g.history.NotifyUpdated()
 		}
@@ -646,7 +666,7 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 	if tag != "" && g.started.Load() && g.prober != nil {
 		g.prober.ProbePinnedMemberAsync(tag)
 	}
-	go g.saveState()
+	go g.saveStateWithMode(true)
 	if g.history != nil {
 		g.history.NotifyUpdated()
 	}
