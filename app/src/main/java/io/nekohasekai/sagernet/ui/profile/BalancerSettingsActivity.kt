@@ -49,6 +49,7 @@ import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.BalancerCountries
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
 import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
+import io.nekohasekai.sagernet.fmt.wouldCreateChainCycle
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.widget.OutboundPreference
@@ -94,13 +95,34 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         super.onDestroy()
     }
 
+    private val selectedFrontId: Long
+        get() = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt())
+            DataStore.balancerFrontProxy else -1L
+    private val selectedLandingId: Long
+        get() = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt())
+            DataStore.balancerLandingProxy else -1L
+
+    private suspend fun selectedChainHop(id: Long): ProxyEntity? {
+        val profile = ProfileManager.getProfile(id)
+        val error = when {
+            profile == null -> R.string.rl_missing
+            wouldCreateChainCycle(DataStore.editingId, profile) -> R.string.circular_reference
+            else -> return profile
+        }
+        onMainDispatcher {
+            Toast.makeText(this@BalancerSettingsActivity, error, Toast.LENGTH_LONG).show()
+        }
+        return null
+    }
+
     val selectProfileForAddFront = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
             val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0L
-            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
+            val profile = selectedChainHop(profileId) ?: return@runOnDefaultDispatcher
             DataStore.balancerFrontProxy = profile.id
+            DataStore.balancerFrontProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
             DataStore.dirty = true
             onMainDispatcher {
                 if (::frontProxyPreference.isInitialized) {
@@ -116,8 +138,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
             val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0L
-            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
+            val profile = selectedChainHop(profileId) ?: return@runOnDefaultDispatcher
             DataStore.balancerLandingProxy = profile.id
+            DataStore.balancerLandingProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
             DataStore.dirty = true
             onMainDispatcher {
                 if (::landingProxyPreference.isInitialized) {
@@ -233,16 +256,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         fallbackMaxFails = DataStore.balancerFallbackMaxFails.coerceIn(1, 20)
 
         testUrl = DataStore.balancerTestUrl.trim()
-        frontProxy = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-            DataStore.balancerFrontProxy
-        } else {
-            -1L
-        }
-        landingProxy = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-            DataStore.balancerLandingProxy
-        } else {
-            -1L
-        }
+        frontProxy = selectedFrontId
+        landingProxy = selectedLandingId
         nameExclude = DataStore.balancerNameExclude
         nameInclude = DataStore.balancerNameInclude
         tiers = BalancerBean.parseTiersJson(DataStore.balancerTiers)
@@ -305,13 +320,17 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 if (newValue.toString() == OutboundPreference.VALUE_SELECT_PROFILE) {
                     selectProfileForAddFront.launch(
                         Intent(this@BalancerSettingsActivity, ProfileSelectActivity::class.java).apply {
-                            ProfileManager.getProfile(DataStore.balancerFrontProxy)?.let {
+                            putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, longArrayOf(DataStore.editingId))
+                            ProfileManager.getProfile(selectedFrontId)?.let {
                                 putExtra(ProfileSelectActivity.EXTRA_SELECTED, it)
                             }
                         }
                     )
                     false
                 } else {
+                    DataStore.balancerFrontProxy = -1L
+                    DataStore.balancerFrontProxyTmp = 0
+                    DataStore.dirty = true
                     runOnMainDispatcher { refreshMatchSummaryFn?.invoke(PreviewOverrides()) }
                     true
                 }
@@ -328,13 +347,17 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 if (newValue.toString() == OutboundPreference.VALUE_SELECT_PROFILE) {
                     selectProfileForAddLanding.launch(
                         Intent(this@BalancerSettingsActivity, ProfileSelectActivity::class.java).apply {
-                            ProfileManager.getProfile(DataStore.balancerLandingProxy)?.let {
+                            putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, longArrayOf(DataStore.editingId))
+                            ProfileManager.getProfile(selectedLandingId)?.let {
                                 putExtra(ProfileSelectActivity.EXTRA_SELECTED, it)
                             }
                         }
                     )
                     false
                 } else {
+                    DataStore.balancerLandingProxy = -1L
+                    DataStore.balancerLandingProxyTmp = 0
+                    DataStore.dirty = true
                     runOnMainDispatcher { refreshMatchSummaryFn?.invoke(PreviewOverrides()) }
                     true
                 }
@@ -673,16 +696,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             exclusionsPref?.isEnabled = false
             val tiersSnapshot = tiersList.map { it.copy() }
             val selfId = DataStore.editingId
-            val frontId = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-                DataStore.balancerFrontProxy
-            } else {
-                0L
-            }
-            val landingId = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-                DataStore.balancerLandingProxy
-            } else {
-                0L
-            }
+            val frontId = selectedFrontId
+            val landingId = selectedLandingId
 
             previewSummaryJob?.cancel()
             previewSummaryJob = runOnDefaultDispatcher {
@@ -988,8 +1003,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     private fun buildExcludeIds(): LongArray {
         val excludeList = mutableListOf<Long>()
         if (DataStore.editingId > 0L) excludeList.add(DataStore.editingId)
-        if (DataStore.balancerFrontProxy > 0L) excludeList.add(DataStore.balancerFrontProxy)
-        if (DataStore.balancerLandingProxy > 0L) excludeList.add(DataStore.balancerLandingProxy)
+        selectedFrontId.takeIf { it > 0L }?.let { excludeList.add(it) }
+        selectedLandingId.takeIf { it > 0L }?.let { excludeList.add(it) }
         return excludeList.toLongArray()
     }
 
@@ -1373,7 +1388,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
     fun testProfileAllowed(profile: ProxyEntity): Boolean {
         if (profile.id == DataStore.editingId) return false
-        if (profile.id == DataStore.balancerFrontProxy || profile.id == DataStore.balancerLandingProxy) return false
+        if (profile.id == selectedFrontId || profile.id == selectedLandingId) return false
+        if (profile.type == ProxyEntity.TYPE_CHAIN && wouldCreateChainCycle(DataStore.editingId, profile)) return false
         if (profile.type == ProxyEntity.TYPE_BALANCER) {
             val bean = profile.balancerBean ?: return true
             if (bean.proxies.contains(DataStore.editingId)) return false

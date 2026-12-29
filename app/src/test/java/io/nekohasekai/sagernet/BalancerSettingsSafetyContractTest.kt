@@ -66,6 +66,19 @@ class BalancerSettingsSafetyContractTest {
     }
 
     @Test
+    fun clearedChainHopsAreNotExcludedFromMemberSelection() {
+        val text = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/profile/BalancerSettingsActivity.kt").readText()
+        val exclusions = text.substringAfter("private fun buildExcludeIds()").substringBefore("return excludeList")
+        for (role in listOf("Front", "Landing")) {
+            val key = "DataStore.balancer" + role + "Proxy"
+            assertTrue(text.contains(key + " = -1L"))
+            assertTrue(text.contains(key + "Tmp = 0"))
+            assertTrue(exclusions.contains("selected" + role + "Id"))
+            assertFalse(exclusions.contains(key))
+        }
+    }
+
+    @Test
     fun balancerPreferencesExposeOnlyUnifiedAutoSelectControlsAndCollapsibleAdvanced() {
         val prefXml = sourceFile("src/main/res/xml/balancer_preferences.xml").readText()
         val arraysXml = sourceFile("src/main/res/values/arrays.xml").readText()

@@ -26,10 +26,20 @@ class NodeTopologyTest {
         assertEquals(listOf(1L, 2L), resolve(chain).map { it.id })
     }
 
-    @Test fun nestedChainsMatchTheCoresPerChainReversal() {
+    @Test fun nestedChainsFollowEditorDialOrder() {
         val nested = Node(9, Kind.CHAIN, listOf(1, 2))
         val chain = Node(10, Kind.CHAIN, listOf(3, 9, 4))
-        assertEquals(listOf(3L, 2L, 1L, 4L), resolve(chain, 0, 0, nested).map { it.id })
+        assertEquals(listOf(3L, 1L, 2L, 4L), resolve(chain, 0, 0, nested).map { it.id })
+    }
+
+    @Test fun wholeGroupChainsAndRepeatedChildrenKeepOrderAndRoles() {
+        val nested = Node(9, Kind.CHAIN, listOf(1, 2))
+        val root = Node(10, Kind.CHAIN, listOf(9, 9))
+        assertEquals(listOf(1L, 2L, 1L, 2L), resolve(root, 0, 0, nested).map { it.id })
+        val hops = resolve(front, 9, 4, nested)
+        assertEquals(listOf(1L, 2L, 3L, 4L), hops.map { it.id })
+        assertEquals(listOf(Origin.GROUP_FRONT, Origin.GROUP_FRONT, Origin.CONFIGURED, Origin.GROUP_LANDING),
+            hops.map { it.origin })
     }
 
     @Test fun inheritedFrontAndLandingAreExplicitAndDoNotDuplicateNodes() {

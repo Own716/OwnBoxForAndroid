@@ -467,7 +467,6 @@ internal fun assembleChainGraphForTest(
         inbounds = mutableListOf(),
         route = RouteOptions().apply { rules = mutableListOf() },
         trafficMap = HashMap(),
-        tagMap = HashMap(),
         customChainTagMap = HashMap(),
         balancerMemberMap = HashMap(),
         balancerTagMap = HashMap(),
@@ -505,6 +504,51 @@ internal fun assembleChainGraphForTest(
     )
 }
 
+private class InvalidChainException(message: String) : IllegalArgumentException(message)
+
+private fun invalidChain(id: Long, reason: Int, fallback: String, role: Int = R.string.proxy_chain): Nothing {
+    val message = if (SagerNet.isInitialized()) {
+        app.getString(role) + " · " + app.getString(reason) + " #" + id
+    } else fallback
+    throw InvalidChainException(message)
+}
+
+private fun chainCycle(id: Long): Nothing =
+    invalidChain(id, R.string.circular_reference, "Chain cycle or excessive nesting at profile $id")
+
+// Validate proposed links in the editors before the owning profile is saved.
+// Group inheritance is only applied to a root, never to a nested hop.
+internal fun wouldCreateChainCycle(
+    ownerId: Long,
+    candidate: ProxyEntity,
+    lookup: (List<Long>) -> List<ProxyEntity> = { ids -> SagerDatabase.proxyDao.getEntities(ids) },
+    members: (ProxyEntity) -> List<ProxyEntity> = { profile ->
+        profile.balancerBean?.let { BalancerMemberResolver.resolve(it, selfId = profile.id).members }.orEmpty()
+    },
+): Boolean {
+    val path = hashSetOf<Long>()
+    val checked = hashSetOf<Long>()
+    fun visit(node: ProxyEntity): Boolean {
+        if (ownerId > 0L && node.id == ownerId) return true
+        if (node.type != ProxyEntity.TYPE_CHAIN && node.type != ProxyEntity.TYPE_BALANCER) return false
+        if (node.id in checked) return false
+        if (path.size >= 64 || !path.add(node.id)) return true
+        val refs = if (node.type == ProxyEntity.TYPE_CHAIN) {
+            node.chainBean?.proxies.orEmpty()
+        } else {
+            val bean = node.balancerBean
+            listOfNotNull(bean?.frontProxy, bean?.landingProxy).filter { it > 0L }
+        }
+        if (ownerId > 0L && ownerId in refs) return true
+        if (refs.isNotEmpty() && lookup(refs).any { visit(it) }) return true
+        if (node.type == ProxyEntity.TYPE_BALANCER && members(node).any { visit(it) }) return true
+        path.remove(node.id)
+        checked.add(node.id)
+        return false
+    }
+    return visit(candidate)
+}
+
 // Only the current path participates in cycle detection. Reusing the same
 // subchain in another part of the graph must not drop its hops.
 internal fun resolveChainMembers(
@@ -513,16 +557,23 @@ internal fun resolveChainMembers(
     path: MutableSet<Long> = hashSetOf(),
 ): MutableList<ProxyEntity> {
     val chain = entity.requireBean() as? ChainBean ?: return mutableListOf(entity)
-    require(path.size < 64 && path.add(entity.id)) { "Chain cycle or excessive nesting at profile "+entity.id }
+    if (path.size >= 64 || !path.add(entity.id)) chainCycle(entity.id)
     try {
-        require(!chain.proxies.isNullOrEmpty()) { "Empty chain "+entity.id }
+        if (chain.proxies.isNullOrEmpty()) {
+            invalidChain(entity.id, R.string.chain_detail_empty, "Empty chain " + entity.id)
+        }
         val byId = lookup(chain.proxies).associateBy { it.id }
         val members = ArrayList<ProxyEntity>()
-        for ((position, id) in chain.proxies.withIndex()) {
-            val child = requireNotNull(byId[id]) { "Missing chain hop "+(position+1)+" in profile "+entity.id }
+        // The editor stores dial order. Build detours from exit to entry, keeping
+        // the internal order of each already-expanded child intact.
+        for (position in chain.proxies.indices.reversed()) {
+            val id = chain.proxies[position]
+            val child = byId[id] ?: invalidChain(
+                id, R.string.rl_missing, "Missing chain hop " + (position + 1) + " in profile " + entity.id,
+            )
             members.addAll(resolveChainMembers(child, lookup, path))
         }
-        return members.asReversed()
+        return members
     } finally {
         path.remove(entity.id)
     }
@@ -536,7 +587,6 @@ internal class ChainGraphContext(
     val inbounds: MutableList<Inbound>,
     val route: RouteOptions,
     val trafficMap: HashMap<String, List<ProxyEntity>>,
-    val tagMap: HashMap<Long, String>,
     val customChainTagMap: HashMap<BalancerMemberChainKey, String>,
     val balancerMemberMap: HashMap<Long, List<Long>>,
     val balancerTagMap: HashMap<Long, String>,
@@ -580,19 +630,35 @@ internal class ChainGraphContext(
         return name
     }
 
-    private fun resolveChainInternal(entity: ProxyEntity): MutableList<ProxyEntity> =
-        resolveChainMembers(entity, getEntities)
+    private fun requiredHop(id: Long, role: Int): ProxyEntity? {
+        if (id <= 0L) return null
+        return getById(id) ?: invalidChain(id, R.string.rl_missing, "Missing chain proxy #$id", role)
+    }
 
     fun resolveChain(
         entity: ProxyEntity,
         useGroupFront: Boolean = true,
         useGroupLanding: Boolean = true,
     ): MutableList<ProxyEntity> {
-        val thisGroup = getGroup(entity.groupId)
-        val frontProxy = if (useGroupFront) thisGroup?.frontProxy?.takeIf { it > 0L }?.let { requireNotNull(getById(it)) { "Missing group front proxy" } } else null
-        val landingProxy = if (useGroupLanding) thisGroup?.landingProxy?.takeIf { it > 0L }?.let { requireNotNull(getById(it)) { "Missing group landing proxy" } } else null
-        val list = resolveChainInternal(entity)
-        return appendGroupFrontAndLandingHops(list, frontProxy, landingProxy)
+        val list = resolveChainMembers(entity, getEntities)
+        if (!useGroupFront && !useGroupLanding) return list
+        val group = getGroup(entity.groupId) ?: return list
+        val front = if (useGroupFront) requiredHop(group.frontProxy, R.string.front_proxy) else null
+        val landing = if (useGroupLanding) requiredHop(group.landingProxy, R.string.landing_proxy) else null
+        if (front == null && landing == null) return list
+
+        // Deduplicate inherited references before expansion. A group hop may
+        // itself be a manual chain, but never inherits another group's settings.
+        appendGroupFrontAndLandingHops(
+            list, front?.takeUnless { it.id == entity.id }, landing?.takeUnless { it.id == entity.id },
+        )
+        if (list.none { it.type == ProxyEntity.TYPE_CHAIN }) return list
+        return list.flatMapTo(ArrayList<ProxyEntity>()) { hop ->
+            if (hop.type != ProxyEntity.TYPE_CHAIN) listOf(hop)
+            else resolveChainMembers(hop, getEntities, hashSetOf(entity.id)).also { children ->
+                if (children.any { it.id == entity.id }) chainCycle(entity.id)
+            }
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -606,21 +672,18 @@ internal class ChainGraphContext(
         isMainChain: Boolean = (chainId == 0L),
     ): String {
         if (entity.type == ProxyEntity.TYPE_BALANCER) {
-            if (entity.id > 0L && entity.id in visitedBalancerIds) {
-                return TAG_DIRECT
-            }
-            val nextVisited = if (entity.id > 0L) visitedBalancerIds + entity.id else visitedBalancerIds
+            if (visitedBalancerIds.size >= 64 || entity.id in visitedBalancerIds) chainCycle(entity.id)
+            val nextVisited = visitedBalancerIds + entity.id
             if (isMainChain && mainChainBalancerId == 0L) {
                 mainChainBalancerId = entity.id
             }
 
             val balancerBean = entity.balancerBean ?: (entity.requireBean() as? BalancerBean) ?: BalancerBean()
-            val balancerFrontEntity = if (balancerBean.frontProxy > 0L && balancerBean.frontProxy != entity.id) {
-                getById(balancerBean.frontProxy)
-            } else null
-            val balancerLandingEntity = if (balancerBean.landingProxy > 0L && balancerBean.landingProxy != entity.id) {
-                getById(balancerBean.landingProxy)
-            } else null
+            if (entity.id > 0L && (balancerBean.frontProxy == entity.id || balancerBean.landingProxy == entity.id)) {
+                chainCycle(entity.id)
+            }
+            val balancerFrontEntity = requiredHop(balancerBean.frontProxy, R.string.front_proxy)
+            val balancerLandingEntity = requiredHop(balancerBean.landingProxy, R.string.landing_proxy)
 
             val resolvedResult = BalancerMemberResolver.resolve(
                 balancer = balancerBean,
@@ -636,6 +699,10 @@ internal class ChainGraphContext(
             } else {
                 BalancerMemberResolver.sortForColdStart(resolvedResult.members)
             }
+            val inChain = chainId < 0L || balancerFrontEntity != null || balancerLandingEntity != null
+            if (memberEntities.isEmpty() && inChain) {
+                invalidChain(entity.id, R.string.balancer_match_summary_empty, "Empty strategy in chain #" + entity.id)
+            }
             if (memberEntities.isEmpty() && (!forExport || resolvedResult.excludedCount > 0 || resolvedResult.filteredByInclusion)) {
                 if (forExport || isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
                     if (resolvedResult.excludedCount > 0) {
@@ -650,24 +717,15 @@ internal class ChainGraphContext(
             }
 
             val balancerFrontTag = balancerFrontEntity?.let { front ->
-                if (!externalDetour.isNullOrBlank()) {
-                    buildChain(
-                        chainId = nextCustomChainId--,
-                        entity = front,
-                        useGroupFront = false,
-                        useGroupLanding = false,
-                        externalDetour = externalDetour,
-                        visitedBalancerIds = nextVisited,
-                        isMainChain = false,
-                    )
-                } else {
-                    tagMap[front.id] ?: buildChain(
-                        chainId = front.id,
-                        entity = front,
-                        visitedBalancerIds = nextVisited,
-                        isMainChain = false,
-                    ).also { tagMap[front.id] = it }
-                }
+                buildChain(
+                    chainId = nextCustomChainId--,
+                    entity = front,
+                    useGroupFront = false,
+                    useGroupLanding = false,
+                    externalDetour = externalDetour,
+                    visitedBalancerIds = nextVisited,
+                    isMainChain = false,
+                )
             }
 
             val memberEffectiveDetour = balancerFrontTag ?: externalDetour
@@ -693,6 +751,7 @@ internal class ChainGraphContext(
                 outboundTagProfileMap[memberTag] = member.id
                 memberTag
             }.ifEmpty {
+                // Only the legacy export of an empty, standalone strategy can reach this fallback.
                 listOf(TAG_DIRECT)
             }
 
@@ -748,7 +807,9 @@ internal class ChainGraphContext(
         visitedBalancerIds: Set<Long>,
         isMainChain: Boolean,
     ): String {
-        if (profileList.isEmpty()) return TAG_DIRECT
+        if (profileList.isEmpty()) {
+            invalidChain(rootEntity.id, R.string.chain_detail_empty, "Empty chain " + rootEntity.id)
+        }
         if (forExport && profileList.any { it.wgBean?.isAwg == true }) {
             throw IllegalArgumentException(app.getString(R.string.amneziawg_config_export))
         }
@@ -888,6 +949,9 @@ internal class ChainGraphContext(
 
             if (index == 0) {
                 tagOut = readableTag(bean.displayName())
+            } else if (!needGlobal) {
+                // A shared subchain can legitimately occur twice in this path.
+                tagOut = readableTag(tagOut)
             }
 
             val resolvedTag = resolveChainHopTag(
@@ -1439,6 +1503,10 @@ fun sanitizeSingBoxConfig(rawConfig: String): String {
 
 fun buildConfig(
     proxy: ProxyEntity, forTest: Boolean = false, forExport: Boolean = false
+): ConfigBuildResult = buildConfigInternal(proxy, forTest, forExport, emptySet())
+
+private fun buildConfigInternal(
+    proxy: ProxyEntity, forTest: Boolean, forExport: Boolean, excludedChains: Set<Long>,
 ): ConfigBuildResult {
 
     if (proxy.type == TYPE_CONFIG) {
@@ -1842,7 +1910,6 @@ fun buildConfig(
             inbounds = inbounds,
             route = route,
             trafficMap = trafficMap,
-            tagMap = tagMap,
             customChainTagMap = customChainTagMap,
             balancerMemberMap = balancerMemberMap,
             balancerTagMap = balancerTagMap,
@@ -1895,9 +1962,15 @@ fun buildConfig(
                 !DataStore.isGroupDisabled(entity.groupId)
             }.ifEmpty { listOf(proxy) }
 
+            val invalidChains = mutableSetOf<Long>()
             list.forEach {
+                if (it.id in excludedChains) return@forEach
                 val builtTag = try {
                     buildChain(it.id, it, isMainChain = (it.id == proxy.id))
+                } catch (error: InvalidChainException) {
+                    if (it.id == proxy.id || it.id in extraProxies || excludedChains.isNotEmpty()) throw error
+                    invalidChains.add(it.id)
+                    return@forEach
                 } catch (empty: EmptyUnselectedBalancerException) {
                     emptyBalancers[it.id] = empty.balancerName
                     return@forEach
@@ -1906,6 +1979,11 @@ fun buildConfig(
                 if (it.type != ProxyEntity.TYPE_BALANCER) {
                     outboundTagProfileMap[builtTag] = it.id
                 }
+            }
+            // A broken, unselected chain may have already emitted partial outbounds.
+            // Rebuild once from clean state, keeping fast switching for all valid peers.
+            if (invalidChains.isNotEmpty()) {
+                return buildConfigInternal(proxy, forTest, forExport, invalidChains)
             }
             if (tagMap.isEmpty()) {
                 val mainTag = buildChain(0, proxy)
