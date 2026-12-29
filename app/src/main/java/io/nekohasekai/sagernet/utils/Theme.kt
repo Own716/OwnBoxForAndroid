@@ -212,8 +212,10 @@ object Theme {
     fun isBlackTheme(context: Context = app): Boolean =
         resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context)) == BLACK
 
-    fun getPrimaryColor(context: Context): Int {
-        val effective = resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context))
+    fun getPrimaryColor(context: Context): Int =
+        primaryColorForTheme(context, resolveEffectiveThemeId(DataStore.appTheme, usingNightMode(context)))
+
+    internal fun primaryColorForTheme(context: Context, effective: Int): Int {
         when (effective) {
             BLACK -> return Color.WHITE
             WHITE -> return Color.parseColor("#212121")

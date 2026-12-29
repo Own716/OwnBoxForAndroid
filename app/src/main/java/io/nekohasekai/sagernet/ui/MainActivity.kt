@@ -113,6 +113,7 @@ class MainActivity : ThemedActivity(),
     private lateinit var drawerMenuScroll: ScrollView
     private lateinit var drawerColors: DrawerColors
     private var currentMainFragment: ToolbarFragment? = null
+    internal var lastHomeOrder: HomeProfileOrder? = null
     private var lastFabClickElapsedMs = 0L
     private var stateSyncJob: Job? = null
     private var mainControlsVisible: Boolean = true
@@ -1287,16 +1288,34 @@ class MainActivity : ThemedActivity(),
         if (animate) {
             tx.setCustomAnimations(R.anim.smooth_page_enter, R.anim.smooth_page_exit)
         }
+        // Reveal hidden controls with the incoming view. Service state callbacks
+        // can still update them immediately while the transaction is pending.
+        val returningHome = hadPrevious && fragment is ConfigurationFragment && !mainControlsVisible
+        fun syncDestination() {
+            if (currentMainFragment !== fragment || isFinishing || isDestroyed) return
+            syncMainControls(
+                fragment,
+                showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
+                animate = true,
+            )
+        }
         tx.replace(R.id.fragment_holder, fragment)
-            .commitAllowingStateLoss()
+        if (returningHome) {
+            tx.runOnCommit {
+                if (currentMainFragment === fragment) {
+                    val target = fragment.view
+                    if (target == null) syncDestination()
+                    else target.doOnPreDraw {
+                        if (fragment.view === target && !mainControlsVisible) syncDestination()
+                    }
+                }
+            }
+        }
+        tx.commitAllowingStateLoss()
         if (closeDrawer && binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
             closeDrawerForNavigation(animate)
         }
-        syncMainControls(
-            fragment,
-            showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
-            animate = true,
-        )
+        if (!returningHome) syncDestination()
     }
 
     private var lastFabScrollTransY: Float = 0f

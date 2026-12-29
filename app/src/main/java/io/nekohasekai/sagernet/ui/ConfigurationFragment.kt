@@ -46,6 +46,7 @@ import androidx.core.net.toUri
 import androidx.core.view.MenuCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.size
@@ -418,7 +419,9 @@ class ConfigurationFragment @JvmOverloads constructor(
     var hideUnavailableInSelect: Boolean = false
         private set
 
-    val groupNameMap = ConcurrentHashMap<Long, String>()
+    @Volatile
+    var groupNameMap: Map<Long, String> = emptyMap()
+        private set
 
     private var selectSearchPanel: View? = null
     private var selectSearchCard: MaterialCardView? = null
@@ -767,6 +770,19 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (::adapter.isInitialized) adapter.groupFragments[groupId] = page
     }
 
+    private fun shouldStartGroupPage(id: Long): Boolean =
+        !::adapter.isInitialized || adapter.shouldStartPage(id)
+
+    private fun onGroupListReady(page: GroupFragment) {
+        if (::adapter.isInitialized) adapter.onListReady(page)
+    }
+
+    private fun unregisterGroupPage(id: Long, page: GroupFragment) {
+        if (::adapter.isInitialized && adapter.groupFragments[id] === page) {
+            adapter.groupFragments.remove(id)
+        }
+    }
+
     fun getCurrentGroupFragment(): GroupFragment? {
         return try {
             if (!::adapter.isInitialized) return null
@@ -860,6 +876,13 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            if (select || adapter.neighboursEnabled || positionOffset <= 0f) return
+            // The target enters the viewport before onPageSelected on a drag.
+            adapter.startPage(position)
+            adapter.startPage(position + 1)
+        }
+
         override fun onPageSelected(position: Int) {
             strategyNotice?.dismiss()
             if (isBatchMode) {
@@ -869,6 +892,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val group = adapter.groupList[position]
                 if (isReorderMode && reorderTarget?.proxyGroup?.id != group.id) cancelReorder()
                 adapter.selectedGroupIndex = position
+                if (!select && !adapter.neighboursEnabled) adapter.startPage(position)
                 activeLatencyTest?.scheduleSort()
                 updateToolbarMenuTitles()
                 val page = getCurrentGroupFragment()
@@ -1864,8 +1888,8 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     private fun resolveTopBarIconTint(ctx: Context): Int {
-        val isBlack = Theme.isBlackTheme(ctx)
         val isNight = Theme.usingNightMode(ctx)
+        val isBlack = Theme.resolveEffectiveThemeId(DataStore.appTheme, isNight) == Theme.BLACK
         return when {
             wallpaper != null && (isBlack || isNight) -> Color.WHITE
             wallpaper != null -> 0xFF253145.toInt()
@@ -1902,11 +1926,12 @@ class ConfigurationFragment @JvmOverloads constructor(
     private fun styleCapsuleTabLayout() {
         if (!::tabLayout.isInitialized) return
         val ctx = context ?: return
-        val isBlack = Theme.isBlackTheme(ctx)
         val isNight = Theme.usingNightMode(ctx)
-        val isWhite = Theme.isWhiteTheme(ctx)
-        val isLightGray = Theme.isLightGrayTheme(ctx)
-        val themeColor = Theme.getPrimaryColor(ctx)
+        val effective = Theme.resolveEffectiveThemeId(DataStore.appTheme, isNight)
+        val isBlack = effective == Theme.BLACK
+        val isWhite = effective == Theme.WHITE
+        val isLightGray = effective == Theme.LIGHT_GRAY
+        val themeColor = Theme.primaryColorForTheme(ctx, effective)
         val tabFactor = UiScaleManager.tabBarFactor()
         val density = resources.displayMetrics.density
         val styleKey = "$isBlack|$isNight|$isWhite|$isLightGray|$themeColor|$tabFactor|$density"
@@ -2088,16 +2113,16 @@ class ConfigurationFragment @JvmOverloads constructor(
         val ctx = context ?: return
         val textColor: Int
         val hintColor: Int
-        when {
-            Theme.isBlackTheme(ctx) -> {
+        when (Theme.resolveEffectiveThemeId(DataStore.appTheme, Theme.usingNightMode(ctx))) {
+            Theme.BLACK -> {
                 textColor = Color.WHITE
                 hintColor = Color.parseColor("#CAC4D0")
             }
-            Theme.isWhiteTheme(ctx) -> {
+            Theme.WHITE -> {
                 textColor = Color.parseColor("#212121")
                 hintColor = Color.parseColor("#8A000000")
             }
-            Theme.isLightGrayTheme(ctx) -> {
+            Theme.LIGHT_GRAY -> {
                 textColor = Color.parseColor("#1F2937")
                 hintColor = Color.parseColor("#6B7280")
             }
@@ -2294,8 +2319,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         val ctx = requireContext()
         val resolvedTitle = getToolbarTitleText()
-        when {
-            Theme.isBlackTheme(ctx) -> {
+        when (Theme.resolveEffectiveThemeId(DataStore.appTheme, Theme.usingNightMode(ctx))) {
+            Theme.BLACK -> {
                 val bg = Color.BLACK
                 view.findViewById<View>(R.id.appbar)?.setBackgroundColor(bg)
                 view.findViewById<View>(R.id.toolbar_container)?.setBackgroundColor(bg)
@@ -2317,7 +2342,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 tintMenuIcons(toolbar.menu, Color.WHITE)
             }
-            Theme.isWhiteTheme(ctx) -> {
+            Theme.WHITE -> {
                 view.findViewById<View>(R.id.appbar)?.setBackgroundColor(Color.WHITE)
                 view.findViewById<View>(R.id.toolbar_container)?.setBackgroundColor(Color.WHITE)
                 toolbar.setBackgroundColor(Color.TRANSPARENT)
@@ -2338,7 +2363,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 tintMenuIcons(toolbar.menu, Color.parseColor("#212121"))
             }
-            Theme.isLightGrayTheme(ctx) -> {
+            Theme.LIGHT_GRAY -> {
                 val bg = Color.parseColor("#F5F5F7")
                 val textPrimary = Color.parseColor("#1F2937")
                 val textSecondary = Color.parseColor("#6B7280")
@@ -5027,15 +5052,40 @@ class ConfigurationFragment @JvmOverloads constructor(
         var groupFragments: HashMap<Long, GroupFragment> = HashMap()
         private val reloadGeneration = AtomicLong()
         private var hasInitializedTabs = false
+        private val pageScope = this@ConfigurationFragment.viewLifecycleOwner.lifecycleScope
+        private val firstPage = ConfigurationFirstPage(select)
+        val neighboursEnabled get() = firstPage.neighboursEnabled
+
+        fun shouldStartPage(id: Long): Boolean = firstPage.startImmediately(
+            id, groupList.getOrNull(groupPager.currentItem)?.id, isUserInteractingWithPager,
+        )
+
+        fun startPage(position: Int) {
+            val group = groupList.getOrNull(position) ?: return
+            groupFragments[group.id]?.ensureInitialLoad()
+        }
+
+        fun onListReady(page: GroupFragment) {
+            if (neighboursEnabled || getCurrentGroupFragment() !== page) return
+            val pager = groupPager
+            pager.doOnPreDraw {
+                // Run after this frame, including when the result is an empty group.
+                pager.post {
+                    if (!isCurrentGroupPagerAdapter(this@GroupPagerAdapter) || view == null) return@post
+                    if (!firstPage.afterDraw(getCurrentGroupFragment()?.adapter?.hasLoadedOnce == true)) return@post
+                    groupFragments.values.toList().forEach { it.ensureInitialLoad() }
+                }
+            }
+        }
 
         fun reload(now: Boolean = false) {
             val generation = reloadGeneration.incrementAndGet()
             val isSwitchPopup = select && (activity is SwitchActivity)
 
-            runOnDefaultDispatcher {
+            pageScope.launch(Dispatchers.Default) loadGroups@{
                 val allInDb = SagerDatabase.groupDao.allGroups()
-                groupNameMap.clear()
-                allInDb.filter { !it.ungrouped }.forEach { groupNameMap[it.id] = it.displayName() }
+                if (!isActive || generation != reloadGeneration.get()) return@loadGroups
+                val names = allInDb.filter { !it.ungrouped }.associate { it.id to it.displayName() }
                 var newGroupList = ArrayList(allInDb)
                 // 彻底过滤已禁用的分组，绝不在主界面顶部 Tab 栏与轮播列表中展示
                 newGroupList.removeAll { !it.ungrouped && DataStore.isGroupDisabled(it.id) }
@@ -5044,7 +5094,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     newGroupList.removeAll { it.ungrouped && SagerDatabase.proxyDao.countByGroup(it.id) == 0L }
                 }
 
-                if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
+                if (!isActive || generation != reloadGeneration.get()) return@loadGroups
 
                 val activeSelectedGroupId = when {
                     selectedItem != null -> selectedItem.groupId
@@ -5123,6 +5173,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
 
+                if (!isActive || generation != reloadGeneration.get()) return@loadGroups
                 val runFunc = if (now) activity?.let { it::runOnUiThread } else groupPager::post
                 if (runFunc != null) {
                     val reloadAdapter = this@GroupPagerAdapter
@@ -5139,6 +5190,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 ) {
                                     return@launch
                                 }
+                                groupNameMap = names
                                 refreshProfileState()
 
                                 val oldList = groupList
@@ -5254,7 +5306,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             if (!group.ungrouped && DataStore.isGroupDisabled(group.id)) return
             tabLayout.post {
                 if (!isAdded || view == null || !::tabLayout.isInitialized || !::groupPager.isInitialized) return@post
-                if (groupList.any { it.id == group.id }) return@post
+                if (!isCurrentGroupPagerAdapter(this@GroupPagerAdapter) || groupList.any { it.id == group.id }) return@post
                 groupList.add(group)
                 val newIndex = groupList.size - 1
                 val realGroupCount = groupList.count { it.id != ALL_GROUPS_SENTINEL_ID }
@@ -5587,15 +5639,16 @@ class ConfigurationFragment @JvmOverloads constructor(
             val contrastSurface = if (dark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
             fun readable(color: Int) = if (wallpaper == null) color
                 else Theme.resolveReadableThemeColor(safeCtx, color, contrastSurface)
-            val neutral = wallpaper != null && (Theme.isBlackTheme(safeCtx) ||
-                Theme.isLightGrayTheme(safeCtx) || Theme.isWhiteTheme(safeCtx))
+            val night = Theme.usingNightMode(safeCtx)
+            val effective = Theme.resolveEffectiveThemeId(DataStore.appTheme, night)
+            val neutral = effective == Theme.BLACK || effective == Theme.LIGHT_GRAY || effective == Theme.WHITE
             return ProfileRenderSnapshot(
                 glass = wallpaper != null,
                 glassDark = dark,
                 glassAccent = when {
                     wallpaper == null -> primary
                     neutral -> if (dark) 0xFFA5CFFF.toInt() else 0xFF475E94.toInt()
-                    else -> Theme.resolveReadableThemeColor(safeCtx, Theme.getPrimaryColor(safeCtx), contrastSurface, 3.0)
+                    else -> Theme.resolveReadableThemeColor(safeCtx, Theme.primaryColorForTheme(safeCtx, effective), contrastSurface, 3.0)
                 },
                 compactProfileRows = DataStore.compactProfileRows,
                 profileViewMode = DataStore.profileViewMode,
@@ -5611,8 +5664,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 redColor = readable(safeCtx.getColour(R.color.material_red_500)),
                 amberColor = readable(Color.parseColor("#FFA000")),
                 softStrokeColor = when {
-                    Theme.isBlackTheme(safeCtx) || Theme.usingNightMode(safeCtx) -> Color.parseColor("#18FFFFFF")
-                    Theme.isWhiteTheme(safeCtx) -> Color.parseColor("#14000000")
+                    effective == Theme.BLACK || night -> Color.parseColor("#18FFFFFF")
+                    effective == Theme.WHITE -> Color.parseColor("#14000000")
                     else -> Color.parseColor("#0F000000")
                 },
                 selectedStrokeWidthPx = safeCtx.resources.getDimensionPixelSize(R.dimen.card_stroke_width_selected),
@@ -5682,17 +5735,26 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
+        internal fun ensureInitialLoad() {
+            val list = adapter ?: return
+            if (!list.hasLoadedOnce && !list.hasTriggeredLoad) list.reloadProfiles()
+        }
+
         override fun onResume() {
             super.onResume()
             if (!::configurationListView.isInitialized || adapter == null) return
             refreshCardStyle()
-            if (adapter?.hasLoadedOnce == false && adapter?.hasTriggeredLoad == false) {
-                adapter?.reloadProfiles()
-            }
+            ensureInitialLoad()
             val pf = parentFragment as? ConfigurationFragment
             if (pf != null && !select) adapter?.syncHomeSearch(pf.currentSearchQuery)
             checkOrderMenu()
-            updateSubscriptionInfoCard()
+            // Initial list commit refreshes the card using the same group of profiles.
+            if (adapter?.hasLoadedOnce == true) {
+                pf?.onGroupListReady(this)
+                if (subscriptionCardJob?.isActive != true) updateSubscriptionInfoCard()
+            } else if (select || isAllGroupsTab) {
+                updateSubscriptionInfoCard()
+            }
             if (pf == null || (!pf.isSearchActive && pf.currentSearchQuery.isBlank())) {
                 configurationListView.requestFocus()
             }
@@ -5793,6 +5855,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         private val subscriptionCardGeneration = AtomicLong(0L)
+        private var subscriptionCardJob: Job? = null
         private var pendingUpdateId: Long? = null
         private var successfulUpdateId: Long? = null
 
@@ -5831,9 +5894,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             configurationListView.adapter = adapter
             (configurationListView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
             configurationListView.setItemViewCacheSize(20)
-            if (adapter?.hasTriggeredLoad == false) {
-                adapter?.reloadProfiles()
-            }
+            if (parent?.shouldStartGroupPage(proxyGroup.id) != false) ensureInitialLoad()
             io.nekohasekai.sagernet.ui.motion.SmoothMotion.run {
                 configurationListView.attachSmoothOverscroll()
             }
@@ -5915,6 +5976,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             val root = targetView ?: return
             val card = root.findViewById<MaterialCardView>(R.id.card_subscription_info) ?: return
 
+            subscriptionCardJob?.cancel()
+            subscriptionCardJob = null
             if (select || !::proxyGroup.isInitialized || !DataStore.showSubscriptionInfoCard) {
                 subscriptionCardGeneration.incrementAndGet()
                 card.isGone = true
@@ -5931,9 +5994,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val generation = subscriptionCardGeneration.incrementAndGet()
             val groupId = proxyGroup.id
             val fallbackGroup = proxyGroup
-            val cachedProfiles = adapter?.configurationList?.values?.toList().orEmpty()
-
-            viewOwner.lifecycleScope.launch {
+            subscriptionCardJob = viewOwner.lifecycleScope.launch {
                 val snapshot = withContext(Dispatchers.IO) {
                     val currentGroup = SagerDatabase.groupDao.getById(groupId) ?: fallbackGroup
                     val sub = currentGroup.subscription
@@ -5982,6 +6043,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                     var fallbackUsedStr: String? = null
                     var isUnlimited = false
                     if (usedBytes == 0L && totalBytes == 0L && expireMillis <= 0L) {
+                        // Only the name fallback needs a list snapshot. The adapter
+                        // can replace or update its map on the main thread.
+                        val cachedProfiles = withContext(Dispatchers.Main.immediate) {
+                            adapter?.configurationList?.values?.toList().orEmpty()
+                        }
                         val allGroupProfiles = cachedProfiles.ifEmpty {
                             SagerDatabase.proxyDao.getByGroup(currentGroup.id)
                         }
@@ -6035,7 +6101,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     )
                 }
 
-                if (generation != subscriptionCardGeneration.get() || !isAdded || view == null) return@launch
+                if (generation != subscriptionCardGeneration.get() || !isAdded || view !== root) return@launch
                 val liveRoot = view ?: root
                 val liveCard = liveRoot.findViewById<MaterialCardView>(R.id.card_subscription_info) ?: return@launch
                 if (!DataStore.showSubscriptionInfoCard) {
@@ -6313,6 +6379,12 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         override fun onDestroyView() {
             subscriptionCardGeneration.incrementAndGet()
+            subscriptionCardJob?.cancel()
+            subscriptionCardJob = null
+            if (::proxyGroup.isInitialized) {
+                (parentFragment as? ConfigurationFragment)?.unregisterGroupPage(proxyGroup.id, this)
+            }
+            if (::itemTouchHelper.isInitialized) itemTouchHelper.attachToRecyclerView(null)
             pendingUpdateId = null
             successfulUpdateId = null
             activeNodePopupMenu?.dismiss()
@@ -6365,11 +6437,13 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private var beforeSearchAnchor: HomeGroupState.Anchor? = null
+            private val pageScope = this@GroupFragment.viewLifecycleOwner.lifecycleScope
             private val searchResults = GroupSearchResults(::onFilterChanged)
             val appliedSearchQuery get() = searchResults.appliedQuery
             var configurationIdList by searchResults::visibleIds
             val allConfigurationIdList = searchResults.availableIds
-            val configurationList = HashMap<Long, ProxyEntity>()
+            var configurationList = HashMap<Long, ProxyEntity>()
+                private set
             private val chainSnapshotCache = ConcurrentHashMap<Long, ChainDisplayHelper.ChainSnapshot>()
             private val chainDepsByChainId = ConcurrentHashMap<Long, Set<Long>>()
             private val chainReverseDeps = ConcurrentHashMap<Long, MutableSet<Long>>()
@@ -6481,7 +6555,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (targetChainIds.isEmpty()) return
                 val pf = parentFragment as? ConfigurationFragment
                 val groupNamesSnapshot = HashMap(pf?.groupNameMap.orEmpty())
-                runOnDefaultDispatcher {
+                pageScope.launch(Dispatchers.Default) {
                     val fetchedChains = ArrayList<ProxyEntity>()
                     targetChainIds.filter { it > 0L }.distinct().chunked(500).forEach { chunk ->
                         runCatching { fetchedChains.addAll(SagerDatabase.proxyDao.getEntities(chunk)) }
@@ -6500,6 +6574,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         effectiveGroupNames,
                     )
 
+                    if (!isActive) return@launch
                     val removedIds = targetChainIds - updatedSnapshots.keys
                     for (removedId in removedIds) {
                         chainSnapshotCache.remove(removedId)
@@ -6509,12 +6584,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                     chainDepsByChainId.putAll(updatedDepsByChain)
                     rebuildChainReverseDeps()
 
-                    if (updatedSnapshots.isEmpty()) return@runOnDefaultDispatcher
+                    if (updatedSnapshots.isEmpty()) return@launch
 
                     onMainDispatcher {
-                        if (!isAdded || view == null || !::configurationListView.isInitialized) {
-                            return@onMainDispatcher
-                        }
+                        if (adapter !== this@ConfigurationAdapter || !isAdded || view == null ||
+                            !::configurationListView.isInitialized) return@onMainDispatcher
                         for (chainId in updatedSnapshots.keys) {
                             val index = configurationIdList.indexOf(chainId)
                             if (index >= 0) {
@@ -7191,8 +7265,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val selectedItemId = selectedItem?.id
                 val shouldScrollToSelected = selected
                 val revealHidden = pf?.showHiddenProfiles == true
+                val initialHome = !select && !hasLoadedOnce
+                val previousOrder = if (initialHome) (activity as? MainActivity)?.lastHomeOrder else null
 
-                runOnDefaultDispatcher {
+                pageScope.launch(Dispatchers.Default) loadProfiles@{
                     var newProfiles = if (isAll) {
                         // All-groups tab: fetch every profile from non-disabled groups
                         ProfileManager.getEnabledProfiles()
@@ -7203,7 +7279,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             SagerDatabase.proxyDao.getByGroup(groupSnapshot.id)
                         }
                     }
-                    if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
+                    if (!isActive || generation != reloadGeneration.get()) return@loadProfiles
 
                     val excludeSet = pf?.excludedIds?.takeIf { it.isNotEmpty() }?.toSet()
                     val excludeBalancers = pf?.excludeBalancers == true
@@ -7249,10 +7325,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     val hiddenCount = totalBeforeHiding - newProfiles.size
 
-                    if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
+                    if (!isActive || generation != reloadGeneration.get()) return@loadProfiles
 
+                    // associateBy keeps the same first-occurrence ID order as distinct().
                     val newProfileMap = newProfiles.associateBy { it.id }
-                    val newProfileIds = newProfiles.map { it.id }.distinct()
+                    val newProfileIds = previousOrder?.matchingIds(groupSnapshot.id, newProfiles.size) {
+                        newProfiles[it].id
+                    } ?: newProfileMap.keys.toList()
+                    // Hand off a new, private map only on initial home load.
+                    val initialMap = if (initialHome) HashMap(newProfileMap) else null
 
                     val chainProfiles = newProfiles.filter { it.type == ProxyEntity.TYPE_CHAIN }
                     val groupNamesForChains = if (chainProfiles.isEmpty()) {
@@ -7268,7 +7349,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         groupNamesForChains,
                     )
 
-                    if (generation != reloadGeneration.get()) return@runOnDefaultDispatcher
+                    if (!isActive || generation != reloadGeneration.get()) return@loadProfiles
 
                     var selectedProfileIndex = -1
                     if (shouldScrollToSelected && !sortOnceByDelay) {
@@ -7298,9 +7379,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 else -> homeState.anchor
                             }
                             hiddenProfileCount = hiddenCount
+                            if (initialMap != null && !hasLoadedOnce) {
+                                configurationList = initialMap
+                            } else {
+                                configurationList.clear()
+                                configurationList.putAll(newProfileMap)
+                            }
                             hasLoadedOnce = true
-                            configurationList.clear()
-                            configurationList.putAll(newProfileMap)
                             chainSnapshotCache.clear()
                             chainSnapshotCache.putAll(newChainSnapshots)
                             chainDepsByChainId.clear()
@@ -7328,6 +7413,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 val fallback = selectedProfileIndex.takeIf { it in configurationIdList.indices } ?: 0
                                 configurationListView.scrollTo(fallback, true)
                             }
+                            if (!select && pfRef?.getCurrentGroupFragment() === this@GroupFragment) {
+                                (activity as? MainActivity)?.lastHomeOrder =
+                                    HomeProfileOrder.remember(groupSnapshot.id, newProfileIds)
+                            }
+                            pfRef?.onGroupListReady(this@GroupFragment)
                             updateSubscriptionInfoCard()
                         }
                         val applyResult = object : Runnable {
