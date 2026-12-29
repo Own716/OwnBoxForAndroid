@@ -1535,6 +1535,15 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    internal fun syncStatsBarWallpaper() {
+        val fragment = currentMainFragment
+            ?: supportFragmentManager.findFragmentById(R.id.fragment_holder)
+        val effective = (fragment as? ConfigurationFragment)
+            ?.takeUnless { it.select }
+            ?.wallpaperStyle
+        binding.stats.setHomeWallpaperStyle(effective)
+    }
+
     private fun syncMainControls(
         fragment: Any? = currentMainFragment
             ?: supportFragmentManager.findFragmentById(R.id.fragment_holder),
@@ -1550,6 +1559,10 @@ class MainActivity : ThemedActivity(),
             showWhenConnected,
             animate,
         )
+        val effectiveWallpaper = (fragment as? ConfigurationFragment)
+            ?.takeUnless { it.select }
+            ?.wallpaperStyle
+        binding.stats.setHomeWallpaperStyle(effectiveWallpaper)
         syncFabPositionForBottomBar()
         binding.fabContainer.animate().cancel()
         binding.fab.animate().cancel()

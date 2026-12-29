@@ -809,7 +809,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var pendingSelectedGroupSaveId: Long? = null
     private var homeRenderSnapshot: GroupFragment.ProfileRenderSnapshot? = null
     private var wallpaper: HomeWallpaper.Render? = null
-    private val wallpaperStyle get() = wallpaper?.style
+    internal val wallpaperStyle get() = wallpaper?.style
     private var wallpaperLoad: Job? = null
 
     private fun refreshWallpaper() {
@@ -839,6 +839,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             styleCapsuleTabLayout()
             applyTopBarIconTint(resolveTopBarIconTint(context))
             latestStrategySnapshot?.let { applyStrategyStatusSnapshot(it) }
+            (activity as? MainActivity)?.syncStatsBarWallpaper()
             if (::adapter.isInitialized) adapter.groupFragments.values.forEach { page ->
                 if (page.view != null) page.refreshCardStyle()
             }

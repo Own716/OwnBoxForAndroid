@@ -30,6 +30,8 @@ import io.nekohasekai.sagernet.ktx.*
 import android.app.Activity
 import android.util.TypedValue
 import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.WallpaperGlass
+import io.nekohasekai.sagernet.ui.WallpaperStyle
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.UiScaleManager
@@ -99,9 +101,19 @@ class StatsBar @JvmOverloads constructor(
     private var lastThemeSignature: String = ""
     private var modernCardDrawable: GradientDrawable? = null
     private var modernPillDrawable: GradientDrawable? = null
+    private var homeWallpaperStyle: WallpaperStyle? = null
+    private var wallpaperGlassDrawable: WallpaperGlass? = null
+    private var wallpaperGlassSurface: Int = 0
+    private var wallpaperGlassRadiusPx: Float = 0f
     private var systemNavBottomInset: Int = 0
     private var originalNotchedBackground: Drawable? = null
     private var originalNotchedElevation: Float = 0f
+
+    internal fun setHomeWallpaperStyle(style: WallpaperStyle?) {
+        if (homeWallpaperStyle == style) return
+        homeWallpaperStyle = style
+        updateThemeColors(force = true)
+    }
 
     var onVisualBoundsChanged: (() -> Unit)? = null
 
@@ -429,10 +441,15 @@ class StatsBar @JvmOverloads constructor(
         val isWhite = effective == Theme.WHITE
         val isLightGray = effective == Theme.LIGHT_GRAY
         val primaryAttr = if (bottomBarStyle == 2) currentContext.getColorAttr(R.attr.colorPrimary) else 0
-        val sig = "$bottomBarStyle|$isBlack|$isNight|$isWhite|$isLightGray|$primaryAttr"
-        if (!force && sig == lastThemeSignature &&
-            (if (bottomBarStyle == 2) originalNotchedBackground == null || background === originalNotchedBackground else background === modernCardDrawable)
-        ) {
+        val wallpaper = homeWallpaperStyle
+        val wallpaperSig = wallpaper?.let { "${it.opacity}|${it.fade}" } ?: "none"
+        val sig = "$bottomBarStyle|$isBlack|$isNight|$isWhite|$isLightGray|$primaryAttr|$wallpaperSig"
+        val expectedBg = when {
+            bottomBarStyle == 2 -> originalNotchedBackground == null || background === originalNotchedBackground
+            wallpaper != null -> background === wallpaperGlassDrawable
+            else -> background === modernCardDrawable
+        }
+        if (!force && sig == lastThemeSignature && expectedBg) {
             return
         }
         lastThemeSignature = sig
@@ -443,22 +460,24 @@ class StatsBar @JvmOverloads constructor(
             }
             outlineProvider = ViewOutlineProvider.BOUNDS
             clipToOutline = false
-            elevation = originalNotchedElevation
-            if (isBlack) {
-                backgroundTintList = ColorStateList.valueOf(Color.BLACK)
-            } else if (isWhite) {
-                backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-            } else if (isLightGray) {
-                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F5F5F7"))
+            val baseBgColor = when {
+                isBlack -> Color.BLACK
+                isWhite -> Color.WHITE
+                isLightGray -> Color.parseColor("#F5F5F7")
+                else -> primaryAttr
             }
-            val effectiveBgColor = backgroundTintList?.defaultColor
-                ?: primaryAttr
-
-            val isLightBg = ColorUtils.calculateLuminance(effectiveBgColor) > 0.45
-
-            if (isLightBg) {
-                val primaryTextColor = Color.parseColor("#1E293B")
-                val secondaryTextColor = Color.parseColor("#64748B")
+            if (wallpaper != null) {
+                val surface = currentContext.getColorAttr(R.attr.colorSurface)
+                elevation = 0f
+                backgroundTintList = ColorStateList.valueOf(wallpaper.cardColor(surface))
+                val isLightBg = ColorUtils.calculateLuminance(surface) > 0.45
+                val contrastSurface = if (!isLightBg) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+                val primaryTextColor = if (isLightBg) Color.parseColor("#1E293B") else Color.WHITE
+                val secondaryTextColor = Theme.resolveReadableThemeColor(
+                    currentContext,
+                    if (isLightBg) Color.parseColor("#64748B") else Color.parseColor("#CCFFFFFF"),
+                    contrastSurface,
+                )
                 txText.setTextColor(secondaryTextColor)
                 rxText.setTextColor(secondaryTextColor)
                 statusIpText.setTextColor(primaryTextColor)
@@ -466,14 +485,28 @@ class StatsBar @JvmOverloads constructor(
                 statusText.setTextColor(primaryTextColor)
                 (btnIpDetail as? ImageView)?.imageTintList = ColorStateList.valueOf(primaryTextColor)
             } else {
-                val primaryTextColor = Color.WHITE
-                val secondaryTextColor = Color.parseColor("#CCFFFFFF")
-                txText.setTextColor(secondaryTextColor)
-                rxText.setTextColor(secondaryTextColor)
-                statusIpText.setTextColor(primaryTextColor)
-                statusTitleText.setTextColor(secondaryTextColor)
-                statusText.setTextColor(primaryTextColor)
-                (btnIpDetail as? ImageView)?.imageTintList = ColorStateList.valueOf(primaryTextColor)
+                elevation = originalNotchedElevation
+                backgroundTintList = ColorStateList.valueOf(baseBgColor)
+                val isLightBg = ColorUtils.calculateLuminance(baseBgColor) > 0.45
+                if (isLightBg) {
+                    val primaryTextColor = Color.parseColor("#1E293B")
+                    val secondaryTextColor = Color.parseColor("#64748B")
+                    txText.setTextColor(secondaryTextColor)
+                    rxText.setTextColor(secondaryTextColor)
+                    statusIpText.setTextColor(primaryTextColor)
+                    statusTitleText.setTextColor(secondaryTextColor)
+                    statusText.setTextColor(primaryTextColor)
+                    (btnIpDetail as? ImageView)?.imageTintList = ColorStateList.valueOf(primaryTextColor)
+                } else {
+                    val primaryTextColor = Color.WHITE
+                    val secondaryTextColor = Color.parseColor("#CCFFFFFF")
+                    txText.setTextColor(secondaryTextColor)
+                    rxText.setTextColor(secondaryTextColor)
+                    statusIpText.setTextColor(primaryTextColor)
+                    statusTitleText.setTextColor(secondaryTextColor)
+                    statusText.setTextColor(primaryTextColor)
+                    (btnIpDetail as? ImageView)?.imageTintList = ColorStateList.valueOf(primaryTextColor)
+                }
             }
         } else {
             val isDark = isBlack || isNight
@@ -493,39 +526,85 @@ class StatsBar @JvmOverloads constructor(
             }
             backgroundTintList = null
             val radiusPx = dp2px(if (bottomBarStyle == 0) 33 else 24).toFloat()
-            val strokePx = (0.9f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-            val cardDrawable = (modernCardDrawable ?: GradientDrawable().also { modernCardDrawable = it }).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radiusPx
-                setColor(surfaceColor)
-                setStroke(strokePx, strokeColor)
-            }
-            if (background !== cardDrawable) {
-                background = cardDrawable
-            } else {
-                cardDrawable.invalidateSelf()
-            }
-            val targetElev = dp2px(6).toFloat()
-            if (elevation != targetElev) elevation = targetElev
 
-            modernIpText?.setTextColor(primaryColor)
-            modernTxText?.setTextColor(secondaryColor)
-            modernRxText?.setTextColor(secondaryColor)
-            modernStatusTitleText?.setTextColor(secondaryColor)
-            modernStatusText?.setTextColor(emeraldText)
-            (modernBtnRefresh as? ImageView)?.imageTintList = ColorStateList.valueOf(secondaryColor)
-
-            modernLatencyPill?.apply {
-                setTextColor(emeraldText)
-                val pillDrawable = (modernPillDrawable ?: GradientDrawable().also { modernPillDrawable = it }).apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp2px(15).toFloat()
-                    setColor(pillBg)
+            if (wallpaper != null) {
+                val baseSurface = currentContext.getColorAttr(R.attr.colorSurface)
+                val glassSurface = wallpaper.cardColor(baseSurface)
+                val glassDrawable = wallpaperGlassDrawable?.takeIf {
+                    wallpaperGlassSurface == glassSurface && wallpaperGlassRadiusPx == radiusPx
+                } ?: WallpaperGlass(glassSurface, radiusPx, resources.displayMetrics.density).also {
+                    wallpaperGlassDrawable = it
+                    wallpaperGlassSurface = glassSurface
+                    wallpaperGlassRadiusPx = radiusPx
                 }
-                if (background !== pillDrawable) {
-                    background = pillDrawable
+                if (background !== glassDrawable) {
+                    background = glassDrawable
                 } else {
-                    pillDrawable.invalidateSelf()
+                    glassDrawable.invalidateSelf()
+                }
+                if (elevation != 0f) elevation = 0f
+
+                val glassDark = ColorUtils.calculateLuminance(baseSurface) < .45
+                val contrastSurface = if (glassDark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+                fun readable(color: Int) = Theme.resolveReadableThemeColor(currentContext, color, contrastSurface)
+                val readableSecondary = readable(secondaryColor)
+                val readableEmerald = readable(emeraldText)
+
+                modernIpText?.setTextColor(primaryColor)
+                modernTxText?.setTextColor(readableSecondary)
+                modernRxText?.setTextColor(readableSecondary)
+                modernStatusTitleText?.setTextColor(readableSecondary)
+                modernStatusText?.setTextColor(readableEmerald)
+                (modernBtnRefresh as? ImageView)?.imageTintList = ColorStateList.valueOf(readableSecondary)
+
+                modernLatencyPill?.apply {
+                    setTextColor(readableEmerald)
+                    val pillDrawable = (modernPillDrawable ?: GradientDrawable().also { modernPillDrawable = it }).apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp2px(15).toFloat()
+                        setColor(wallpaper.cardColor(pillBg))
+                    }
+                    if (background !== pillDrawable) {
+                        background = pillDrawable
+                    } else {
+                        pillDrawable.invalidateSelf()
+                    }
+                }
+            } else {
+                val strokePx = (0.9f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                val cardDrawable = (modernCardDrawable ?: GradientDrawable().also { modernCardDrawable = it }).apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radiusPx
+                    setColor(surfaceColor)
+                    setStroke(strokePx, strokeColor)
+                }
+                if (background !== cardDrawable) {
+                    background = cardDrawable
+                } else {
+                    cardDrawable.invalidateSelf()
+                }
+                val targetElev = dp2px(6).toFloat()
+                if (elevation != targetElev) elevation = targetElev
+
+                modernIpText?.setTextColor(primaryColor)
+                modernTxText?.setTextColor(secondaryColor)
+                modernRxText?.setTextColor(secondaryColor)
+                modernStatusTitleText?.setTextColor(secondaryColor)
+                modernStatusText?.setTextColor(emeraldText)
+                (modernBtnRefresh as? ImageView)?.imageTintList = ColorStateList.valueOf(secondaryColor)
+
+                modernLatencyPill?.apply {
+                    setTextColor(emeraldText)
+                    val pillDrawable = (modernPillDrawable ?: GradientDrawable().also { modernPillDrawable = it }).apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp2px(15).toFloat()
+                        setColor(pillBg)
+                    }
+                    if (background !== pillDrawable) {
+                        background = pillDrawable
+                    } else {
+                        pillDrawable.invalidateSelf()
+                    }
                 }
             }
         }
