@@ -133,10 +133,17 @@ class MainActivity : ThemedActivity(),
         },
     )
 
+    private fun closeDrawerForNavigation(animate: Boolean = SmoothMotion.isEnabled()) {
+        binding.drawerLayout.closeDrawer(GravityCompat.START, animate)
+    }
+
     private fun requestConfiguration() {
-        configurationReturn.request(animate = SmoothMotion.isEnabled()) { animate ->
-            binding.drawerLayout.closeDrawer(GravityCompat.START, animate)
-        }
+        val animate = SmoothMotion.isEnabled()
+        configurationReturn.request(
+            animate = animate,
+            refreshRateHz = if (animate) (binding.drawerLayout.display?.refreshRate ?: 0f) else 0f,
+            closeDrawer = ::closeDrawerForNavigation,
+        )
     }
 
     private fun scheduleConfigurationReturn() {
@@ -261,7 +268,9 @@ class MainActivity : ThemedActivity(),
         var drawerCascadeArmed = true
         binding.drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
-                if (configurationReturn.onSlide(slideOffset)) scheduleConfigurationReturn()
+                if (configurationReturn.pending && configurationReturn.onSlide(slideOffset, drawerView.drawingTime)) {
+                    scheduleConfigurationReturn()
+                }
                 if (slideOffset <= 0.01f) {
                     drawerCascadeArmed = true
                 } else if (drawerCascadeArmed && slideOffset > 0.04f) {
@@ -327,7 +336,7 @@ class MainActivity : ThemedActivity(),
         drawerSettingsButton.setOnClickListener {
             cancelConfigurationReturn()
             if (isCurrentFragment(R.id.nav_settings)) {
-                binding.drawerLayout.closeDrawers()
+                closeDrawerForNavigation()
             } else {
                 displayFragmentWithId(R.id.nav_settings)
             }
@@ -335,7 +344,7 @@ class MainActivity : ThemedActivity(),
         drawerAboutButton.setOnClickListener {
             cancelConfigurationReturn()
             if (isCurrentFragment(R.id.nav_about)) {
-                binding.drawerLayout.closeDrawers()
+                closeDrawerForNavigation()
             } else {
                 displayFragmentWithId(R.id.nav_about)
             }
@@ -1070,13 +1079,12 @@ class MainActivity : ThemedActivity(),
         btnAppProxy.setOnClickListener {
             cancelConfigurationReturn()
             startActivity(Intent(this, AppManagerActivity::class.java))
-            binding.drawerLayout.closeDrawers()
+            closeDrawerForNavigation()
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
 
         btnCustomRoute.setOnClickListener {
             displayFragmentWithId(R.id.nav_route)
-            binding.drawerLayout.closeDrawers()
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
 
@@ -1262,7 +1270,7 @@ class MainActivity : ThemedActivity(),
         }
         cancelConfigurationReturn()
         if (isCurrentFragment(item.itemId)) {
-            binding.drawerLayout.closeDrawers()
+            closeDrawerForNavigation()
             return true
         }
         return displayFragmentWithId(item.itemId)
@@ -1275,12 +1283,15 @@ class MainActivity : ThemedActivity(),
         val hadPrevious = currentMainFragment != null
         currentMainFragment = fragment
         val tx = supportFragmentManager.beginTransaction()
-        if (hadPrevious && io.nekohasekai.sagernet.ui.motion.SmoothMotion.isEnabled()) {
+        val animate = hadPrevious && SmoothMotion.isEnabled()
+        if (animate) {
             tx.setCustomAnimations(R.anim.smooth_page_enter, R.anim.smooth_page_exit)
         }
         tx.replace(R.id.fragment_holder, fragment)
             .commitAllowingStateLoss()
-        if (closeDrawer && binding.drawerLayout.isDrawerVisible(GravityCompat.START)) binding.drawerLayout.closeDrawers()
+        if (closeDrawer && binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
+            closeDrawerForNavigation(animate)
+        }
         syncMainControls(
             fragment,
             showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
@@ -1570,7 +1581,7 @@ class MainActivity : ThemedActivity(),
             R.id.nav_connections -> displayFragment(ConnectionsFragment())
             R.id.nav_apps -> {
                 startActivity(Intent(this, AppManagerActivity::class.java))
-                binding.drawerLayout.closeDrawers()
+                closeDrawerForNavigation()
                 return false
             }
             R.id.nav_tools -> displayFragment(ToolsFragment())
