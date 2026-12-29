@@ -30,7 +30,7 @@ class WallpaperStyleTest {
     @Test
     fun frostedRowsKeepTonesOrderedAndPreserveTheMiddleAtDefaultOpacity() {
         for (dark in listOf(false, true)) {
-            for (opacity in 30..100) {
+            for (opacity in 0..100) {
                 val curve = FrostContrast(opacity, dark)
                 var last = -1
                 for (input in 0..255) {
@@ -45,6 +45,29 @@ class WallpaperStyleTest {
             assertEquals(0, normal.offset(128))
             assertTrue(if (dark) normal.offset(255) < 0 else normal.offset(0) > 0)
         }
+    }
+
+    @Test
+    fun cardOpacityAndFrostAlphaCoverFullRange() {
+        val zero = WallpaperStyle(opacity = 0)
+        val zeroCard = zero.cardColor(0xFFFFFFFF.toInt())
+        assertEquals(0, zeroCard ushr 24)
+        assertEquals(0x00FFFFFF, zeroCard and 0x00FFFFFF)
+        assertEquals(0, zero.frostAlpha())
+
+        var previous = 0
+        for (opacity in 1..29) {
+            val alpha = WallpaperStyle(opacity = opacity).frostAlpha()
+            assertTrue(alpha in 1..219 && alpha >= previous)
+            previous = alpha
+        }
+        for (opacity in 30..99) {
+            assertEquals(220, WallpaperStyle(opacity = opacity).frostAlpha())
+        }
+        assertEquals(0, WallpaperStyle(opacity = 100).frostAlpha())
+        assertEquals(0, WallpaperStyle(opacity = 46, fade = 100).frostAlpha())
+        assertEquals(0, WallpaperStyle(opacity = -5).cardColor(0xFFFFFFFF.toInt()) ushr 24)
+        assertEquals(255, WallpaperStyle(opacity = 120).cardColor(0xFFFFFFFF.toInt()) ushr 24)
     }
 
     @Test

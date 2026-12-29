@@ -41,6 +41,7 @@ internal class WallpaperFrost(
     private val list: RecyclerView,
     val render: HomeWallpaper.Render,
 ) : RecyclerView.ItemDecoration(), View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+    private val baseAlpha = render.style.frostAlpha()
     private val shader = BitmapShader(requireNotNull(render.frost), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         shader = this@WallpaperFrost.shader
@@ -133,7 +134,7 @@ internal class WallpaperFrost(
         for (i in 0 until parent.childCount) {
             val row = parent.getChildAt(i) as? MaterialCardView ?: continue
             if (row.visibility != View.VISIBLE || row.alpha == 0f || row.scaleX != 1f || row.scaleY != 1f) continue
-            paint.alpha = (row.alpha * 220).toInt().coerceIn(0, 255)
+            paint.alpha = (row.alpha * baseAlpha).toInt().coerceIn(0, 255)
             val left = row.x * sx - previousX
             val top = row.y * sy - previousY
             c.drawRoundRect(left, top, left + row.width * sx, top + row.height * sy,
@@ -150,6 +151,7 @@ internal class WallpaperGlass(
     private val density: Float,
     private val accent: Int? = null
 ) : Drawable() {
+    private val fillAlpha = Color.alpha(surface)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val area = RectF()
@@ -163,7 +165,7 @@ internal class WallpaperGlass(
         area.set(bounds)
         val dark = ColorUtils.calculateLuminance(surface) < .45
         val tint = if (accent == null) surface else ColorUtils.blendARGB(surface, accent, if (dark) .16f else .10f)
-        fill.color = ColorUtils.setAlphaComponent(tint, Color.alpha(surface))
+        fill.color = ColorUtils.setAlphaComponent(tint, fillAlpha)
         edge.strokeWidth = (density * if (accent == null) .55f else 1.1f).coerceAtLeast(1f)
         val highlights = when {
             accent != null -> intArrayOf(accent, ColorUtils.setAlphaComponent(accent, 156), accent)
@@ -178,14 +180,16 @@ internal class WallpaperGlass(
     }
 
     override fun draw(canvas: Canvas) {
-        canvas.drawRoundRect(area, corner, corner, fill)
+        if (fillAlpha > 0 && fill.alpha > 0) {
+            canvas.drawRoundRect(area, corner, corner, fill)
+        }
         val r = (corner - edge.strokeWidth * .5f).coerceAtLeast(0f)
         canvas.drawRoundRect(rim, r, r, edge)
     }
 
     override fun getOpacity() = PixelFormat.TRANSLUCENT
     override fun setAlpha(alpha: Int) {
-        fill.alpha = alpha
+        fill.alpha = fillAlpha * alpha / 255
         edge.alpha = alpha
         invalidateSelf()
     }

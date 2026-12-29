@@ -308,8 +308,9 @@ class WallpaperSettingsActivity : ThemedActivity() {
                 }
             }
             updates.add {
-                number.text = valueOf().toString() + unit
-                slider.value = valueOf().toFloat()
+                val current = valueOf().coerceIn(min, max)
+                number.text = current.toString() + unit
+                slider.value = current.toFloat()
                 slider.isEnabled = editor.original != null && !editor.busy
             }
             effects.addView(slider, MATCH_PARENT, dp2px(48))
@@ -321,7 +322,7 @@ class WallpaperSettingsActivity : ThemedActivity() {
             editor.style = editor.style.copy(blur = it)
             editor.updateBlur()
         }
-        control(R.string.wallpaper_opacity, 30, 100, "%", { editor.style.opacity }) {
+        control(R.string.wallpaper_opacity, 0, 100, "%", { editor.style.opacity }) {
             editor.style = editor.style.copy(opacity = it)
         }
         val remove = action(R.string.wallpaper_remove) {

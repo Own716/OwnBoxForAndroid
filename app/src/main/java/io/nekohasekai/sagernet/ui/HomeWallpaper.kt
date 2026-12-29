@@ -35,7 +35,13 @@ internal data class WallpaperStyle(
     val y: Float = .5f,
     val aspect: Float = 0f,
 ) {
-    fun cardColor(color: Int) = ColorUtils.setAlphaComponent(color, opacity * 255 / 100)
+    fun cardColor(color: Int) = ColorUtils.setAlphaComponent(color, opacity.coerceIn(0, 100) * 255 / 100)
+
+    fun frostAlpha(): Int {
+        val clamped = opacity.coerceIn(0, 100)
+        if (clamped == 0 || clamped == 100 || fade.coerceIn(0, 100) == 100) return 0
+        return if (clamped >= 30) 220 else (220 * clamped + 15) / 30
+    }
 
     fun centered() = copy(zoom = 1f, x = .5f, y = .5f, aspect = 0f)
 
@@ -158,9 +164,16 @@ internal object HomeWallpaper {
     fun trim() { cached = null }
 
     fun read(context: Context): WallpaperStyle = with(prefs(context)) {
-        WallpaperStyle(getBoolean("enabled", false), getInt("fade", 16), getInt("blur", 2),
-            getInt("opacity", WallpaperStyle().opacity), getFloat("zoom", 1f), getFloat("x", .5f), getFloat("y", .5f),
-            getFloat("aspect", 0f))
+        WallpaperStyle(
+            enabled = getBoolean("enabled", false),
+            fade = getInt("fade", 16).coerceIn(0, 100),
+            blur = getInt("blur", 2).coerceIn(0, 24),
+            opacity = getInt("opacity", WallpaperStyle().opacity).coerceIn(0, 100),
+            zoom = getFloat("zoom", 1f).coerceIn(1f, 4f),
+            x = getFloat("x", .5f).coerceIn(0f, 1f),
+            y = getFloat("y", .5f).coerceIn(0f, 1f),
+            aspect = getFloat("aspect", 0f),
+        )
     }
 
     @Synchronized
@@ -191,7 +204,7 @@ internal object HomeWallpaper {
         }
         canvas.drawPaint(Paint().apply { shader = wallpaperShade(base, style.fade, 0, bitmap.height) })
         val display = if (style.aspect > 0f) style.centered() else style
-        val frost = if (style.opacity == 100 || style.fade == 100) null
+        val frost = if (style.frostAlpha() == 0) null
             else soften(bitmap, 18, FrostContrast(style.opacity, ColorUtils.calculateLuminance(base) < .45))
         return Render(display, bitmap, version, base, frost).also { cached = it }
     }

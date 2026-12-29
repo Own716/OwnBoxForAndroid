@@ -838,6 +838,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             tabCapsuleStyleKey = null
             styleCapsuleTabLayout()
             applyTopBarIconTint(resolveTopBarIconTint(context))
+            latestStrategySnapshot?.let { applyStrategyStatusSnapshot(it) }
             if (::adapter.isInitialized) adapter.groupFragments.values.forEach { page ->
                 if (page.view != null) page.refreshCardStyle()
             }
@@ -2884,13 +2885,22 @@ class ConfigurationFragment @JvmOverloads constructor(
         } else 0L
         syncStrategyCardLatency(syncedId, snap.liveDelayForProfile(syncedId))
         card.visibility = View.VISIBLE
+        val style = wallpaperStyle
+        val solidBg = when {
+            Theme.isBlackTheme(context) -> Color.parseColor("#18181D")
+            Theme.usingNightMode(context) -> Color.parseColor("#24262D")
+            else -> Color.parseColor("#EDEFF3")
+        }
+        val surface = context.getColorAttr(R.attr.colorSurface)
+        val dark = style != null && ColorUtils.calculateLuminance(surface) < .45
+        val contrastSurface = if (dark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+        fun readable(color: Int) = if (style == null) color
+            else Theme.resolveReadableThemeColor(context, color, contrastSurface)
+
         card.strokeWidth = 0
-        card.setCardBackgroundColor(
-            when {
-                Theme.isBlackTheme(context) -> Color.parseColor("#18181D")
-                Theme.usingNightMode(context) -> Color.parseColor("#24262D")
-                else -> Color.parseColor("#EDEFF3")
-            }
+        card.applyWallpaperGlass(
+            surface = style?.cardColor(surface) ?: solidBg,
+            enabled = style != null,
         )
 
         val currentMember = snap.members.firstOrNull { it.pinned }
@@ -2900,10 +2910,24 @@ class ConfigurationFragment @JvmOverloads constructor(
         val pinnedUnavailable = snap.isPinned && unavailable
 
         val primaryColor = context.getColorAttr(R.attr.colorPrimary)
-        val iconTint = if (pinnedUnavailable) {
-            context.getColour(R.color.material_red_500)
-        } else {
-            primaryColor
+        val iconTint = when {
+            pinnedUnavailable -> readable(context.getColour(R.color.material_red_500))
+            style != null -> {
+                val night = Theme.usingNightMode(context)
+                val effective = Theme.resolveEffectiveThemeId(DataStore.appTheme, night)
+                val neutral = effective == Theme.BLACK || effective == Theme.LIGHT_GRAY || effective == Theme.WHITE
+                if (neutral) {
+                    if (dark) 0xFFA5CFFF.toInt() else 0xFF475E94.toInt()
+                } else {
+                    Theme.resolveReadableThemeColor(
+                        context,
+                        Theme.primaryColorForTheme(context, effective),
+                        contrastSurface,
+                        3.0,
+                    )
+                }
+            }
+            else -> primaryColor
         }
         strategyStatusIcon?.apply {
             setImageResource(
@@ -2931,18 +2955,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                     visibility = View.VISIBLE
                     setText(R.string.unavailable)
                     setTextColor(
-                        if (pinnedUnavailable) {
-                            context.getColour(R.color.material_red_500)
-                        } else {
-                            context.getColorAttr(android.R.attr.textColorSecondary)
-                        }
+                        readable(
+                            if (pinnedUnavailable) {
+                                context.getColour(R.color.material_red_500)
+                            } else {
+                                context.getColorAttr(android.R.attr.textColorSecondary)
+                            }
+                        )
                     )
                 }
 
                 delayMs > 0 -> {
                     visibility = View.VISIBLE
                     text = getString(R.string.strategy_latency_ms, delayMs)
-                    setTextColor(StrategySnapshot.resolveLatencyColor(context, delayMs))
+                    setTextColor(readable(StrategySnapshot.resolveLatencyColor(context, delayMs)))
                 }
 
                 else -> {
