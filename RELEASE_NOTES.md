@@ -1,7 +1,6 @@
-# OwnBox for Android v26.12.12.87-preview
+# OwnBox for Android v26.12.12.88-preview
 
-## 默认订阅 User-Agent 更新与预设列表统一
+## 修复自定义路由 FakeDNS 下 GeoIP/IP 规则不生效与追踪偏差 (#153)
 
-- **默认订阅 User-Agent 更新为 `OwnBox/Android/27.1 (Prefer ClashMeta Format)`**：保留 `ClashMeta` 格式兼容标识，方便机场识别客户端同时维持主流面板兼容性。已手动修改或锁定 User-Agent 的用户配置保持不变，不会被覆盖。
-- **自动兜底回退链优化**：移除兜底重试列表中的旧版 `NekoBox/Android/1.4.2 (Prefer ClashMeta Format)`，请求失败或解析不到节点时直接回退至 `ClashMetaForAndroid/2.11.5.Meta` 及后续常见客户端标识。
-- **统一并清理全局与单订阅 User-Agent 预设列表**：两处下拉预设共用同一份列表（依次为 `OwnBox/Android/27.1 (Prefer ClashMeta Format)`、`ClashMetaForAndroid/2.11.5.Meta`、`clash-meta`、`v2rayNG/1.9.39`、`v2rayN/7.8.2`、`sing-box/1.15.0`、`Throne/1.0.0`、`Surge`），移除旧版 `NekoBox` 与重复的 `sing-box/1.14` 预设，单订阅弹窗现在也能直接切换 `ClashMetaForAndroid` 和 `v2rayNG`。
+- **自定义路由按需自动解析公网 IP/GeoIP 规则**：在开启 FakeDNS 且未开启全局「解析目标地址」时，若自定义路由包含 `geoip:*`、公网 `ip_cidr` 或 IP 类型规则集且前方没有手动 `resolve` 规则，将在第一条公网 IP 规则前自动插入 `resolve`（`route_only = true`）。像 `geosite:cn` 命中的域名仍直接直连不额外解析，未收录进 `geosite:cn` 的国内站点也能正确解析真实 IP 并命中 `geoip:cn` 走直连；若前方已手写 `resolve` 规则或仅含 `ip_is_private` / `geoip:private`，则保持原样不重复插入。
+- **修复「规则匹配追踪」在 FakeDNS 下的误导结果**：此前追踪工具会在匹配前无条件提前解析域名，导致实际因 FakeDNS 缺少 `resolve` 而跳过的 `geoip` 规则被误显示为已命中。现已改为仅在关闭 FakeIP 或真正匹配到 `resolve` 规则时才解析域名，未解析时明确标注 `no-ip`，与内核真实行为保持一致。
