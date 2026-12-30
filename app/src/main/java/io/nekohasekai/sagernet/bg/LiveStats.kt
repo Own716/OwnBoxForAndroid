@@ -76,6 +76,12 @@ internal class ChartSampling {
         if (take) lastSample = now
         return take
     }
+
+    @Synchronized
+    fun reset() {
+        lastSample = -30_000L
+        wasActive = false
+    }
 }
 
 /**
@@ -99,7 +105,7 @@ object LiveStatsRecorder {
 
     private class Marker(val t: Long, val kind: Int, val text: String)
 
-    private val session = Random.nextLong(1L, Long.MAX_VALUE)
+    private var session = Random.nextLong(1L, Long.MAX_VALUE)
     private val series = LiveSeries(CAPACITY, LiveStatsBatch.FIELDS)
     private val point = FloatArray(LiveStatsBatch.FIELDS)
     private val markers = ArrayList<Marker>()
@@ -109,6 +115,23 @@ object LiveStatsRecorder {
     private var lastCpuMs = 0L
     private var restartedAt = 0L
     private var currentNodeName = ""
+
+    @Synchronized
+    fun clear() {
+        series.clear()
+        markers.clear()
+        sampling.reset()
+        serial = 0L
+        lastTick = 0L
+        lastCpuMs = 0L
+        restartedAt = 0L
+        currentNodeName = ""
+        var next = Random.nextLong(1L, Long.MAX_VALUE)
+        if (next == session) {
+            next = if (session == Long.MAX_VALUE - 1L) 1L else session + 1L
+        }
+        session = next
+    }
 
     /** Record one tick of the running core; rates are in bytes/sec. */
     @Synchronized

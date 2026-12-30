@@ -1688,6 +1688,8 @@
     <string name="connections_close_all">断开全部</string>
     <string name="enable_connections_monitor">启用分流连接</string>
     <string name="enable_connections_monitor_summary">开启后在左侧边栏显示「分流连接」入口（无需开启 Clash API，仅查看时按需刷新，关闭后自动隐藏）</string>
+    <string name="enable_traffic_charts">启用流量图表</string>
+    <string name="enable_traffic_charts_summary">开启后在左侧边栏显示「流量图表」并记录流量统计与实时图表；关闭后立即停止统计并隐藏入口（不影响通知栏实时网速）</string>
     <string name="connections_tab_active">活跃 %d</string>
     <string name="connections_tab_closed">历史 %d</string>
     <string name="connections_clear_history">清空历史</string>

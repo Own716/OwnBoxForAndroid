@@ -370,9 +370,9 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                     .setMessage(R.string.resume_traffic_history_detail)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        DataStore.trafficHistoryEnabled = true
+                        SagerNet.updateTrafficHistoryEnabled(true)
+                        (activity as? MainActivity)?.refreshNavMenu(trafficCharts = true)
                         item.isVisible = false
-                        needReload()
                     }
                     .show()
                 return true

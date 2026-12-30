@@ -183,10 +183,12 @@ object StrategySnapshotHelper {
         if (updated) {
             val leafName = ActiveOutboundTracker.getActiveLeafNodeDisplay(proxy.profile)
                 ?: proxy.profile.displayName()
-            if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
-                LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
-            } else {
-                LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+            if (proxy.looper?.recordHistory == true) {
+                if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
+                    LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
+                } else {
+                    LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+                }
             }
             proxy.looper?.triggerWakeup()
         }

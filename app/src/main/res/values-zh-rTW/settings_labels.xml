@@ -18,6 +18,8 @@
     <string name="update_subscriptions_on_launch_summary">每次啟動 OwnBox 時靜默更新一次，從背景返回時不重複更新。</string>
     <string name="enable_connections_monitor_summary">開啟後在左側邊欄顯示「分流連線」入口（無需開啟 Clash API，僅查看時按需重新整理，關閉後自動隱藏）</string>
     <string name="enable_connections_monitor">啟用分流連線</string>
+    <string name="enable_traffic_charts">啟用流量圖表</string>
+    <string name="enable_traffic_charts_summary">開啟後在左側邊欄顯示「流量圖表」並記錄流量統計與即時圖表；關閉後立即停止統計並隱藏入口（不影響通知列即時網速）</string>
     <string name="smart_auto_stop_summary">連線受信任的內網 Wi-Fi/有線網路時自動暫停代理，離開後自動恢復連線</string>
     <string name="smart_auto_stop">智慧啟停代理服務</string>
     <string name="smart_auto_stop_networks">受信任內網規則</string>

@@ -1764,6 +1764,8 @@
     <string name="connections_close_all">Close All</string>
     <string name="enable_connections_monitor">Enable Traffic Routing</string>
     <string name="enable_connections_monitor_summary">Show Traffic Routing in the sidebar (works without Clash API; polls only while viewing)</string>
+    <string name="enable_traffic_charts">Enable Traffic Charts</string>
+    <string name="enable_traffic_charts_summary">Show Traffic Charts in the sidebar and record traffic statistics and live graphs; turn off to stop recording and hide the sidebar entry (notification bar speed is unaffected)</string>
     <string name="connections_tab_active">Active %d</string>
     <string name="connections_tab_closed">History %d</string>
     <string name="connections_clear_history">Clear History</string>

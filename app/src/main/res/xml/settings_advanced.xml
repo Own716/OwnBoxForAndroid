@@ -45,6 +45,13 @@
             app:title="@string/enable_connections_monitor" />
 
         <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/ic_baseline_show_chart_24"
+            app:key="trafficHistoryEnabled"
+            app:summary="@string/enable_traffic_charts_summary"
+            app:title="@string/enable_traffic_charts" />
+
+        <SwitchPreferenceCompat
             app:defaultValue="false"
             app:icon="@drawable/solar_transfer_horizontal_linear"
             app:key="networkChangeResetConnections"

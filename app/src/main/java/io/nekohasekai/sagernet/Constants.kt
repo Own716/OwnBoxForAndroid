@@ -298,6 +298,8 @@ object Action {
     // const val SWITCH_WAKE_LOCK = "io.nekohasekai.sagernet.SWITCH_WAKELOCK"
     const val RESET_UPSTREAM_CONNECTIONS = "com.ownbox.app.RESET_UPSTREAM_CONNECTIONS"
     const val SWITCH_PERFORMANCE_MODE = "com.ownbox.app.SWITCH_PERFORMANCE_MODE"
+    const val SWITCH_TRAFFIC_HISTORY = "com.ownbox.app.SWITCH_TRAFFIC_HISTORY"
+    const val EXTRA_ENABLED = "enabled"
     const val SWITCH_NEXT = "io.nekohasekai.sagernet.SWITCH_NEXT"
     const val SWITCH_PREVIOUS = "io.nekohasekai.sagernet.SWITCH_PREVIOUS"
     const val SWITCH_PROFILE = "io.nekohasekai.sagernet.SWITCH_PROFILE"

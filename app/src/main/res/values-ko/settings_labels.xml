@@ -45,6 +45,8 @@
     <string name="update_subscriptions_on_launch_summary">OwnBox를 시작할 때 알림 없이 한 번만 업데이트합니다. 백그라운드에서 돌아올 때는 다시 업데이트하지 않습니다.</string>
     <string name="enable_connections_monitor_summary">사이드바에 연결 라우팅을 표시합니다. Clash API 없이 작동하며 화면을 볼 때만 정보를 가져옵니다.</string>
     <string name="enable_connections_monitor">연결 라우팅 표시</string>
+    <string name="enable_traffic_charts">트래픽 차트 사용</string>
+    <string name="enable_traffic_charts_summary">사이드바에 트래픽 차트를 표시하고 트래픽 통계 및 실시간 그래프를 기록합니다. 끄면 즉시 기록을 중지하고 사이드바에서 숨깁니다(알림 표시줄 실시간 속도에는 영향 없음).</string>
     <string name="smart_auto_stop_summary">신뢰하는 Wi-Fi 또는 유선 LAN에서 프록시를 일시 중지하고 벗어나면 자동으로 다시 연결합니다.</string>
     <string name="smart_auto_stop">프록시 자동 일시 중지</string>
     <string name="smart_auto_stop_networks">신뢰하는 네트워크 규칙</string>

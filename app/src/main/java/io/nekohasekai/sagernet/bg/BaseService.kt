@@ -169,6 +169,16 @@ class BaseService {
                     }
                 }
 
+                Action.SWITCH_TRAFFIC_HISTORY -> {
+                    val enabled = intent.getBooleanExtra(Action.EXTRA_ENABLED, DataStore.trafficHistoryEnabled)
+                    Logs.i("BaseService: SWITCH_TRAFFIC_HISTORY received, enabled=$enabled")
+                    proxy?.looper?.updateTrafficHistoryEnabled(enabled)
+                    if (!enabled) {
+                        TrafficStatsRecorder.clearSession()
+                        LiveStatsRecorder.clear()
+                    }
+                }
+
                 Intent.ACTION_SCREEN_OFF -> {
                     // Do NOT call proxy?.box?.sleep() / pauseManager.DevicePause().
                     // Pausing the core on screen off kills idle TCP keepalives and marks connections as dead,
@@ -684,6 +694,7 @@ class BaseService {
         }
 
         override fun flushTrafficStats() {
+            if (!DataStore.trafficHistoryEnabled) return
             drainActiveBoxAppTraffic()
             TrafficStatsRecorder.flushToDb(force = true)
         }
@@ -1354,6 +1365,7 @@ class BaseService {
                     }
                     addAction(Action.RESET_UPSTREAM_CONNECTIONS)
                     addAction(Action.SWITCH_PERFORMANCE_MODE)
+                    addAction(Action.SWITCH_TRAFFIC_HISTORY)
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_USER_PRESENT)

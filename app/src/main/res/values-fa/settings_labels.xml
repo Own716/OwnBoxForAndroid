@@ -45,6 +45,8 @@
     <string name="update_subscriptions_on_launch_summary">با هر بار اجرای OwnBox، اشتراک‌ها یک بار بدون اعلان به‌روز می‌شوند. بازگشت از پس‌زمینه باعث به‌روزرسانی دوباره نمی‌شود.</string>
     <string name="enable_connections_monitor_summary">مسیریابی اتصال‌ها در منوی کناری نمایش داده می‌شود. به Clash API نیازی ندارد و فقط هنگام مشاهده اطلاعات را دریافت می‌کند.</string>
     <string name="enable_connections_monitor">نمایش مسیریابی اتصال‌ها</string>
+    <string name="enable_traffic_charts">فعال‌سازی نمودار ترافیک</string>
+    <string name="enable_traffic_charts_summary">«نمودار ترافیک» را در منوی کناری نمایش می‌دهد و آمار و نمودار زندهٔ ترافیک را ثبت می‌کند؛ با خاموش کردن، ثبت آمار متوقف و ورودی منو پنهان می‌شود (سرعت لحظه‌ای در اعلان حفظ می‌شود).</string>
     <string name="smart_auto_stop_summary">در شبکهٔ مورد اعتماد Wi-Fi یا اترنت، پروکسی موقتاً متوقف می‌شود و پس از خروج از شبکه دوباره به کار می‌افتد.</string>
     <string name="smart_auto_stop">توقف هوشمند پروکسی</string>
     <string name="smart_auto_stop_networks">قوانین شبکه‌های مورد اعتماد</string>

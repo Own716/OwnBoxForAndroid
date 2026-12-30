@@ -225,7 +225,7 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
         "tool_connections_monitor" -> menuOrSettings(R.id.nav_connections, R.string.menu_connections)
         "tool_singbox_dashboard" -> menuOrSettings(R.id.nav_dashboard, R.string.menu_dashboard)
         "adv_security_perf_debug" -> R.id.nav_logcat to R.string.menu_log
-        "tool_traffic_chart" -> R.id.nav_live_graphs to R.string.menu_traffic_charts
+        "tool_traffic_chart" -> menuOrSettings(R.id.nav_live_graphs, R.string.menu_traffic_charts)
         "tool_ip_risk", "tool_backup_chart_stun_leak", "tool_speedtest", "tool_more", "tool_trace",
         "faq_webdav_sync_failed" -> R.id.nav_tools to R.string.menu_tools
         "routing_presets", "core_ruleset_srs", "routing_match_order_and_logic", "routing_actions_and_re2_editor",

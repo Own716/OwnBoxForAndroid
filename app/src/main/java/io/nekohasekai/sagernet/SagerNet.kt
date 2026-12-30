@@ -411,6 +411,15 @@ class SagerNet : Application(),
             )
         }
 
+        fun updateTrafficHistoryEnabled(enabled: Boolean) {
+            DataStore.trafficHistoryEnabled = enabled
+            application.sendBroadcast(
+                Intent(Action.SWITCH_TRAFFIC_HISTORY)
+                    .setPackage(application.packageName)
+                    .putExtra(Action.EXTRA_ENABLED, enabled)
+            )
+        }
+
         var underlyingNetwork: Network? = null
 
         fun resolveActivePhysicalNetwork(): Network? {

@@ -74,6 +74,7 @@ internal class SettingsIndex(private val res: Resources) {
         "appLanguage" -> "语言 語言 language"
         "profileCardStyle" -> "经典 描边 節點卡片 节点卡片 card style"
         "notificationPermission" -> "通知权限 通知權限 notification permission"
+        "trafficHistoryEnabled" -> "流量图表 流量统计 流量圖表 流量統計 实时图表 历史流量 traffic chart graph stats history"
         else -> ""
     }
 

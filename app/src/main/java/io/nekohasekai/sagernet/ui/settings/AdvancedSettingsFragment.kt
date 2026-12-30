@@ -59,6 +59,17 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
             true
         }
 
+        findPreference<SwitchPreferenceCompat>(Key.TRAFFIC_HISTORY)?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as Boolean
+            SagerNet.updateTrafficHistoryEnabled(enabled)
+            (activity as? MainActivity)?.refreshNavMenu(
+                clashApi = DataStore.enableClashAPI,
+                connectionsMonitor = DataStore.enableConnectionsMonitor,
+                trafficCharts = enabled,
+            )
+            true
+        }
+
         findPreference<Preference>(Key.NETWORK_CHANGE_RESET_CONNECTIONS)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.WAKE_RESET_CONNECTIONS)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.GLOBAL_ALLOW_INSECURE)?.onPreferenceChangeListener = reloadListener

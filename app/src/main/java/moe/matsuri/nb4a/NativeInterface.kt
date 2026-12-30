@@ -437,7 +437,9 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                         }
                         val prevLeafName = ActiveOutboundTracker.activeLeafProfileName
                         ActiveOutboundTracker.updateActiveLeaf(id, ent.displayName())
-                        LiveStatsRecorder.switched(toName = ent.displayName(), fromName = prevLeafName)
+                        if (data.proxy?.looper?.recordHistory == true) {
+                            LiveStatsRecorder.switched(toName = ent.displayName(), fromName = prevLeafName)
+                        }
                         data.proxy?.looper?.triggerWakeup()
                         LandingIpManager.clearCache()
                         val newTitle = ActiveOutboundTracker.formatNotificationTitle(activeProfile!!)

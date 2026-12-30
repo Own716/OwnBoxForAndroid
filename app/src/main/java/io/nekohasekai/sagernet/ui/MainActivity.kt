@@ -525,7 +525,11 @@ class MainActivity : ThemedActivity(),
         checkClipboardOnResume()
         binding.stats.refreshDisplay()
         applyBottomBarLayoutStyle()
-        refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
+        refreshNavMenu(
+            DataStore.enableClashAPI,
+            DataStore.enableConnectionsMonitor,
+            DataStore.trafficHistoryEnabled,
+        )
         resyncServiceStateAsync()
         syncSnackbarAnchorPosition()
         flushPendingReloadSnackbarIfNeeded()
@@ -657,17 +661,21 @@ class MainActivity : ThemedActivity(),
     fun refreshNavMenu(
         clashApi: Boolean = DataStore.enableClashAPI,
         connectionsMonitor: Boolean = DataStore.enableConnectionsMonitor,
+        trafficCharts: Boolean = DataStore.trafficHistoryEnabled,
     ) {
         val dashboard = navigation.menu.findItem(R.id.nav_dashboard)
         val connections = navigation.menu.findItem(R.id.nav_connections)
+        val liveGraphs = navigation.menu.findItem(R.id.nav_live_graphs)
         // A new theme or UI scale recreates this activity. Reuse the rows on normal resume.
         if (drawerMenuItems.childCount != 0 && dashboard?.isVisible == clashApi &&
-            connections?.isVisible == connectionsMonitor) {
+            connections?.isVisible == connectionsMonitor &&
+            liveGraphs?.isVisible == trafficCharts) {
             updateProxyModeCard()
             return
         }
         dashboard?.isVisible = clashApi
         connections?.isVisible = connectionsMonitor
+        liveGraphs?.isVisible = trafficCharts
         rebuildDrawerItems()
     }
 
@@ -1663,7 +1671,14 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_tools -> displayFragment(ToolsFragment())
             R.id.nav_logcat -> displayFragment(LogcatFragment())
-            R.id.nav_live_graphs -> displayFragment(LiveGraphsFragment())
+            R.id.nav_live_graphs -> {
+                if (!DataStore.trafficHistoryEnabled) {
+                    displayFragment(SettingsFragment())
+                    setCheckedItem(R.id.nav_settings)
+                    return true
+                }
+                displayFragment(LiveGraphsFragment())
+            }
             R.id.nav_faq -> {
                 launchCustomTab("https://t.me/OwnBoxs")
                 return false
@@ -1886,8 +1901,12 @@ class MainActivity : ThemedActivity(),
             }
             when (key) {
                 Key.SERVICE_MODE -> onBinderDied()
-                Key.ENABLE_CLASH_API, Key.ENABLE_CONNECTIONS_MONITOR -> {
-                    refreshNavMenu(DataStore.enableClashAPI, DataStore.enableConnectionsMonitor)
+                Key.ENABLE_CLASH_API, Key.ENABLE_CONNECTIONS_MONITOR, Key.TRAFFIC_HISTORY -> {
+                    refreshNavMenu(
+                        DataStore.enableClashAPI,
+                        DataStore.enableConnectionsMonitor,
+                        DataStore.trafficHistoryEnabled,
+                    )
                 }
                 Key.PROFILE_ID -> {
                     runOnDefaultDispatcher {
