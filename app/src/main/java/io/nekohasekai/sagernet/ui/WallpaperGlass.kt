@@ -41,7 +41,7 @@ internal class WallpaperFrost(
     private val list: RecyclerView,
     val render: HomeWallpaper.Render,
 ) : RecyclerView.ItemDecoration(), View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
-    private val baseAlpha = render.style.frostAlpha()
+    private val baseAlpha = render.frostCompositeAlpha
     private val shader = BitmapShader(requireNotNull(render.frost), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         shader = this@WallpaperFrost.shader
@@ -56,6 +56,7 @@ internal class WallpaperFrost(
 
     private var previousScaleX = 1f
     private var previousScaleY = 1f
+    private var lastScaledSignature = 0
 
     fun attach() {
         list.addItemDecoration(this)
@@ -77,10 +78,31 @@ internal class WallpaperFrost(
         v.viewTreeObserver.removeOnPreDrawListener(this)
     }
 
+    private fun updateChildScaleSignature(): Boolean {
+        var sig = 0
+        for (i in 0 until list.childCount) {
+            val row = list.getChildAt(i) as? MaterialCardView ?: continue
+            val rsx = row.scaleX
+            val rsy = row.scaleY
+            if (rsx != 1f || rsy != 1f) {
+                sig = 31 * sig + i
+                sig = 31 * sig + java.lang.Float.floatToRawIntBits(rsx)
+                sig = 31 * sig + java.lang.Float.floatToRawIntBits(rsy)
+            }
+        }
+        if (sig == lastScaledSignature) return false
+        lastScaledSignature = sig
+        return true
+    }
+
     // ViewPager2 can move a whole page by replaying its display list. In that case the
     // decoration does not get onDraw, so refresh the list only when its mapping changed.
     override fun onPreDraw(): Boolean {
-        if (list.isShown && updateMapping()) list.invalidate()
+        if (list.isShown) {
+            val mappingChanged = updateMapping()
+            val scaleChanged = updateChildScaleSignature()
+            if (mappingChanged || scaleChanged) list.invalidate()
+        }
         return true
     }
 
@@ -128,17 +150,41 @@ internal class WallpaperFrost(
         if (previousWidth == 0 && !updateMapping()) return
         val sx = previousScaleX
         val sy = previousScaleY
+        val px = previousX.toFloat()
+        val py = previousY.toFloat()
+        val unscaled = sx == 1f && sy == 1f
         val save = c.save()
-        c.scale(1f / sx, 1f / sy)
-        c.translate(previousX.toFloat(), previousY.toFloat())
+        if (!unscaled) c.scale(1f / sx, 1f / sy)
+        c.translate(px, py)
+        var currentAlpha = baseAlpha
+        paint.alpha = currentAlpha
         for (i in 0 until parent.childCount) {
             val row = parent.getChildAt(i) as? MaterialCardView ?: continue
-            if (row.visibility != View.VISIBLE || row.alpha == 0f || row.scaleX != 1f || row.scaleY != 1f) continue
-            paint.alpha = (row.alpha * baseAlpha).toInt().coerceIn(0, 255)
-            val left = row.x * sx - previousX
-            val top = row.y * sy - previousY
-            c.drawRoundRect(left, top, left + row.width * sx, top + row.height * sy,
-                row.radius * sx, row.radius * sy, paint)
+            val rsx = row.scaleX
+            val rsy = row.scaleY
+            if (row.visibility != View.VISIBLE || row.alpha == 0f || rsx <= 0f || rsy <= 0f) continue
+            val rowAlpha = if (row.alpha == 1f) baseAlpha else (row.alpha * baseAlpha).toInt().coerceIn(0, 255)
+            if (rowAlpha != currentAlpha) {
+                currentAlpha = rowAlpha
+                paint.alpha = currentAlpha
+            }
+            val rowScaled = rsx != 1f || rsy != 1f
+            val rowLeft = if (rowScaled) row.x + row.pivotX * (1f - rsx) else row.x
+            val rowTop = if (rowScaled) row.y + row.pivotY * (1f - rsy) else row.y
+            val rowWidth = if (rowScaled) row.width * rsx else row.width.toFloat()
+            val rowHeight = if (rowScaled) row.height * rsy else row.height.toFloat()
+            val rowRx = if (rowScaled) row.radius * rsx else row.radius
+            val rowRy = if (rowScaled) row.radius * rsy else row.radius
+            if (unscaled) {
+                val left = rowLeft - px
+                val top = rowTop - py
+                c.drawRoundRect(left, top, left + rowWidth, top + rowHeight, rowRx, rowRy, paint)
+            } else {
+                val left = rowLeft * sx - px
+                val top = rowTop * sy - py
+                c.drawRoundRect(left, top, left + rowWidth * sx, top + rowHeight * sy,
+                    rowRx * sx, rowRy * sy, paint)
+            }
         }
         c.restoreToCount(save)
     }
@@ -146,41 +192,104 @@ internal class WallpaperFrost(
 
 // The tint stays uniform. Only the corners catch light, leaving the photo visible through the row.
 internal class WallpaperGlass(
-    private val surface: Int,
-    private val radius: Float,
-    private val density: Float,
-    private val accent: Int? = null
+    private var surface: Int,
+    private var radius: Float,
+    private var density: Float,
+    private var accent: Int? = null,
+    private var bakedFrost: Boolean = false,
 ) : Drawable() {
-    private val fillAlpha = Color.alpha(surface)
+    private var fillAlpha = Color.alpha(surface)
+    private var effectiveFillAlpha = 0
+    private var dark = ColorUtils.calculateLuminance(surface) < .45
+    private var drawableAlpha = 255
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val area = RectF()
     private val rim = RectF()
     private var corner = 0f
+    private var lastShaderW = -1
+    private var lastShaderH = -1
+    private var lastShaderAccent: Int? = null
+    private var lastShaderDark: Boolean? = null
 
-    fun matches(color: Int, selected: Int?) = surface == color && accent == selected
+    init {
+        refreshFillState()
+    }
 
-    override fun onBoundsChange(bounds: Rect) {
+    fun matches(color: Int, selected: Int?, baked: Boolean = false) =
+        surface == color && accent == selected && bakedFrost == baked
+
+    private fun refreshFillState() {
+        fillAlpha = Color.alpha(surface)
+        if (!bakedFrost) {
+            effectiveFillAlpha = fillAlpha
+            val tint = if (accent == null) surface else ColorUtils.blendARGB(surface, accent!!, if (dark) .16f else .10f)
+            fill.color = ColorUtils.setAlphaComponent(tint, effectiveFillAlpha)
+        } else if (accent == null) {
+            effectiveFillAlpha = 0
+            fill.color = Color.TRANSPARENT
+        } else {
+            // Card tint is already baked into the frost layer; draw only the subtle selection tint.
+            val tintRatio = if (dark) .16f else .10f
+            effectiveFillAlpha = (fillAlpha * tintRatio + 0.5f).toInt().coerceIn(0, 255)
+            fill.color = ColorUtils.setAlphaComponent(accent!!, effectiveFillAlpha)
+        }
+        fill.alpha = effectiveFillAlpha * drawableAlpha / 255
+    }
+
+    private fun rebuildEdgeAndRim(bounds: Rect) {
         if (bounds.isEmpty) return
         area.set(bounds)
-        val dark = ColorUtils.calculateLuminance(surface) < .45
-        val tint = if (accent == null) surface else ColorUtils.blendARGB(surface, accent, if (dark) .16f else .10f)
-        fill.color = ColorUtils.setAlphaComponent(tint, fillAlpha)
         edge.strokeWidth = (density * if (accent == null) .55f else 1.1f).coerceAtLeast(1f)
-        val highlights = when {
-            accent != null -> intArrayOf(accent, ColorUtils.setAlphaComponent(accent, 156), accent)
-            dark -> intArrayOf(0x62FFFFFF, 0x0AFFFFFF, 0x03FFFFFF, 0x28FFFFFF)
-            else -> intArrayOf(0x9CFFFFFF.toInt(), 0x18FFFFFF, 0x05FFFFFF, 0x40FFFFFF)
+        val w = bounds.width()
+        val h = bounds.height()
+        if (edge.shader == null || w != lastShaderW || h != lastShaderH ||
+            lastShaderAccent != accent || lastShaderDark != dark
+        ) {
+            val highlights = when {
+                accent != null -> intArrayOf(accent!!, ColorUtils.setAlphaComponent(accent!!, 156), accent!!)
+                dark -> intArrayOf(0x62FFFFFF, 0x0AFFFFFF, 0x03FFFFFF, 0x28FFFFFF)
+                else -> intArrayOf(0x9CFFFFFF.toInt(), 0x18FFFFFF, 0x05FFFFFF, 0x40FFFFFF)
+            }
+            edge.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
+                highlights, null, Shader.TileMode.CLAMP)
+            lastShaderW = w
+            lastShaderH = h
+            lastShaderAccent = accent
+            lastShaderDark = dark
         }
-        edge.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
-            highlights, null, Shader.TileMode.CLAMP)
         rim.set(area)
         rim.inset(edge.strokeWidth * .5f, edge.strokeWidth * .5f)
         corner = min(radius, area.height() * .5f)
     }
 
+    fun update(surface: Int, radius: Float, density: Float, accent: Int?, bakedFrost: Boolean): Boolean {
+        val surfaceChanged = this.surface != surface
+        val accentChanged = this.accent != accent
+        val bakedChanged = this.bakedFrost != bakedFrost
+        val geomChanged = this.radius != radius || this.density != density
+        if (!surfaceChanged && !accentChanged && !bakedChanged && !geomChanged) return false
+        if (surfaceChanged) {
+            this.surface = surface
+            dark = ColorUtils.calculateLuminance(surface) < .45
+        }
+        this.radius = radius
+        this.density = density
+        this.accent = accent
+        this.bakedFrost = bakedFrost
+        refreshFillState()
+        rebuildEdgeAndRim(bounds)
+        invalidateSelf()
+        return true
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        if (bounds.isEmpty) return
+        rebuildEdgeAndRim(bounds)
+    }
+
     override fun draw(canvas: Canvas) {
-        if (fillAlpha > 0 && fill.alpha > 0) {
+        if (effectiveFillAlpha > 0 && fill.alpha > 0) {
             canvas.drawRoundRect(area, corner, corner, fill)
         }
         val r = (corner - edge.strokeWidth * .5f).coerceAtLeast(0f)
@@ -189,7 +298,8 @@ internal class WallpaperGlass(
 
     override fun getOpacity() = PixelFormat.TRANSLUCENT
     override fun setAlpha(alpha: Int) {
-        fill.alpha = fillAlpha * alpha / 255
+        drawableAlpha = alpha
+        fill.alpha = effectiveFillAlpha * alpha / 255
         edge.alpha = alpha
         invalidateSelf()
     }
@@ -200,15 +310,24 @@ internal class WallpaperGlass(
     }
 }
 
-internal fun MaterialCardView.applyWallpaperGlass(surface: Int, enabled: Boolean, accent: Int? = null) {
+internal fun MaterialCardView.applyWallpaperGlass(
+    surface: Int,
+    enabled: Boolean,
+    accent: Int? = null,
+    bakedFrost: Boolean = false,
+) {
     val host = getChildAt(0) ?: return
     val glass = host.background as? WallpaperGlass
     if (enabled) {
-        if (glass?.matches(surface, accent) == true) return
+        val density = resources.displayMetrics.density
+        if (glass != null) {
+            glass.update(surface, radius, density, accent, bakedFrost)
+            return
+        }
         setCardBackgroundColor(Color.TRANSPARENT)
         strokeWidth = 0
         cardElevation = 0f
-        host.background = WallpaperGlass(surface, radius, resources.displayMetrics.density, accent)
+        host.background = WallpaperGlass(surface, radius, density, accent, bakedFrost)
     } else {
         if (glass != null) host.background = null
         setCardBackgroundColor(surface)

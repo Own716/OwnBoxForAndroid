@@ -116,6 +116,7 @@
     <string-array name="connection_test_timeout_entries">
         <item>@string/connection_test_timeout_2s</item>
         <item>@string/connection_test_timeout_3s</item>
+        <item>@string/connection_test_timeout_4s</item>
         <item>@string/connection_test_timeout_5s</item>
         <item>@string/connection_test_timeout_10s</item>
         <item>@string/connection_test_timeout_15s</item>
@@ -124,6 +125,7 @@
     <string-array name="connection_test_timeout_values" translatable="false">
         <item>2000</item>
         <item>3000</item>
+        <item>4000</item>
         <item>5000</item>
         <item>10000</item>
         <item>15000</item>

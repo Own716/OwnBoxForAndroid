@@ -9,7 +9,8 @@ import org.junit.Test
 class ProbePolicyTest {
     @Test fun allowSingleUrlProbeWithinBudget() {
         assertEquals(5000L, urlTestBudgetMillis(3000, false))
-        assertEquals(5000L, urlTestBudgetMillis(0, false))
+        assertEquals(6000L, urlTestBudgetMillis(4000, false))
+        assertEquals(6000L, urlTestBudgetMillis(0, false))
         assertEquals(3000L, urlTestBudgetMillis(500, false))
         assertEquals(13000L, urlTestBudgetMillis(3000, true))
     }

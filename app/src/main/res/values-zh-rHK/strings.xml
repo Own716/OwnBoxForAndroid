@@ -401,9 +401,12 @@
     <string name="rule_set_delete_url_confirm_detail">確定移除自訂規則集“%1$s”？\n\n%2$s</string>
     <string name="connection_test_timeout_title">延遲測試逾時</string>
     <string name="connection_test_timeout_2s">2 秒</string>
-    <string name="connection_test_timeout_3s">3 秒（預設）</string>
+    <string name="connection_test_timeout_3s">3 秒</string>
+    <string name="connection_test_timeout_4s">4 秒（預設）</string>
     <string name="connection_test_timeout_5s">5 秒</string>
     <string name="connection_test_timeout_10s">10 秒</string>
     <string name="connection_test_timeout_15s">15 秒</string>
     <string name="connection_test_timeout_30s">30 秒</string>
+    <string name="status_rule_inactive">未啟用規則</string>
+    <string name="route_custom_empty">目前未啟用任何規則 · 流量預設走目前節點（可開啟下方規則，或在側欄切回智慧分流）</string>
 </resources>

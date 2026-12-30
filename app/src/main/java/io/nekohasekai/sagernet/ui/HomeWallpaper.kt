@@ -146,12 +146,49 @@ private fun wallpaperShade(base: Int, fade: Int, top: Int, height: Int): Shader 
         ColorUtils.blendARGB(tint, base, .83f), tint, Shader.TileMode.CLAMP)
 }
 
+// Combines frost alpha (a1) and card tint alpha (a2) via SRC_OVER: aOut = a2 + a1 * (1 - a2).
+internal fun computeCombinedFrostAlpha(frostAlpha: Int, surfaceAlpha: Int): Int {
+    val a1 = frostAlpha.coerceIn(0, 255) / 255f
+    val a2 = surfaceAlpha.coerceIn(0, 255) / 255f
+    return ((a2 + a1 * (1f - a2)) * 255f).roundToInt().coerceIn(0, 255)
+}
+
+// Bakes the semi-transparent card tint into the small frost pixel buffer in-place so
+// ordinary RecyclerView rows skip a full-card translucent fill overdraw pass per frame.
+internal fun bakeFrostTintPixels(pixels: IntArray, frostAlpha: Int, surfaceColor: Int): Int {
+    val surfaceAlpha = (surfaceColor ushr 24) and 0xFF
+    val combined = computeCombinedFrostAlpha(frostAlpha, surfaceAlpha)
+    if (combined == 0 || surfaceAlpha == 0) return combined
+    val a1 = frostAlpha.coerceIn(0, 255) / 255f
+    val a2 = surfaceAlpha / 255f
+    val aOut = combined / 255f
+    val sr = ((surfaceColor ushr 16) and 0xFF) * a2
+    val sg = ((surfaceColor ushr 8) and 0xFF) * a2
+    val sb = (surfaceColor and 0xFF) * a2
+    val frostWeight = a1 * (1f - a2)
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        val r = ((sr + ((p ushr 16) and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
+        val g = ((sg + ((p ushr 8) and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
+        val b = ((sb + (p and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
+        pixels[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+    return combined
+}
+
 // Only the editor touches the source. All visible rows share a small filtered copy.
 internal object HomeWallpaper {
     private fun prefs(context: Context) = context.getSharedPreferences("home_wallpaper", Context.MODE_PRIVATE)
     private fun folder(context: Context) = File(context.noBackupFilesDir, "home_wallpaper")
-    data class Render(val style: WallpaperStyle, val bitmap: Bitmap, val version: Int, val base: Int,
-                      val frost: Bitmap?)
+    data class Render(
+        val style: WallpaperStyle,
+        val bitmap: Bitmap,
+        val version: Int,
+        val base: Int,
+        val surface: Int,
+        val frost: Bitmap?,
+        val frostCompositeAlpha: Int,
+    )
 
     @Volatile var version = 0
         private set
@@ -183,8 +220,8 @@ internal object HomeWallpaper {
     }
 
     @Synchronized
-    fun load(context: Context, base: Int): Render? {
-        cached?.takeIf { it.base == base }?.let { return it }
+    fun load(context: Context, base: Int, surface: Int = base): Render? {
+        cached?.takeIf { it.base == base && it.surface == surface }?.let { return it }
         val style = read(context)
         disabled = !style.enabled
         if (disabled) return null
@@ -204,9 +241,24 @@ internal object HomeWallpaper {
         }
         canvas.drawPaint(Paint().apply { shader = wallpaperShade(base, style.fade, 0, bitmap.height) })
         val display = if (style.aspect > 0f) style.centered() else style
-        val frost = if (style.frostAlpha() == 0) null
-            else soften(bitmap, 18, FrostContrast(style.opacity, ColorUtils.calculateLuminance(base) < .45))
-        return Render(display, bitmap, version, base, frost).also { cached = it }
+        val rawFrostAlpha = style.frostAlpha()
+        val cardSurface = style.cardColor(surface)
+        val frostCompositeAlpha: Int
+        val frost: Bitmap?
+        if (rawFrostAlpha == 0) {
+            frost = null
+            frostCompositeAlpha = 0
+        } else {
+            frostCompositeAlpha = computeCombinedFrostAlpha(rawFrostAlpha, Color.alpha(cardSurface))
+            frost = soften(
+                source = bitmap,
+                amount = 18,
+                frost = FrostContrast(style.opacity, ColorUtils.calculateLuminance(base) < .45),
+                tintSurfaceColor = cardSurface,
+                tintFrostAlpha = rawFrostAlpha,
+            )
+        }
+        return Render(display, bitmap, version, base, surface, frost, frostCompositeAlpha).also { cached = it }
     }
 
     @Synchronized
@@ -315,7 +367,13 @@ internal object HomeWallpaper {
     }
 
     // Two separable box filters with running sums. Work is bounded regardless of blur strength.
-    fun soften(source: Bitmap, amount: Int, frost: FrostContrast? = null): Bitmap {
+    fun soften(
+        source: Bitmap,
+        amount: Int,
+        frost: FrostContrast? = null,
+        tintSurfaceColor: Int = 0,
+        tintFrostAlpha: Int = 0,
+    ): Bitmap {
         if (amount == 0) return source
         val limit = if (frost == null) 900 else 240
         val factor = min(1f, limit.toFloat() / max(source.width, source.height))
@@ -364,6 +422,9 @@ internal object HomeWallpaper {
                     (r + shift).coerceIn(0, 255), (g + shift).coerceIn(0, 255), (b + shift).coerceIn(0, 255)
                 )
             }
+        }
+        if (tintFrostAlpha > 0) {
+            bakeFrostTintPixels(pixels, tintFrostAlpha, tintSurfaceColor)
         }
         return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).apply { setHasAlpha(source.hasAlpha()) }
     }

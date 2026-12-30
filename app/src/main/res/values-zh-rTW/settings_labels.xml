@@ -277,4 +277,5 @@
     <string name="latency_tcp_skipped_hint">已略過 %1$d 個沒有單一 TCP 入口的節點，並保留原結果。可使用 URL 測試檢查這些節點。</string>
     <string name="subscription_update_mode_follow_global">跟隨全域設定</string>
     <string name="subscription_direct_connection_hint">開啟後，僅在代理已連線時自動更新。直連請求仍會向訂閱伺服器顯示你的公用 IP。</string>
+    <string name="route_custom_empty">目前未啟用任何規則 · 流量預設走目前節點（可開啟下方規則，或在側欄切回智慧分流）</string>
 </resources>

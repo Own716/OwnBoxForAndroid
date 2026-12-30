@@ -1789,7 +1789,7 @@ const (
 
 func normalizeUrlTestTimeout(timeout int32) int32 {
 	if timeout <= 0 {
-		return 3000
+		return 4000
 	}
 	if timeout < 1000 {
 		return 1000

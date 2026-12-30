@@ -62,7 +62,7 @@ class SettingsTranslationTest {
         val labels = choices.flatMap { base.getValue(it).items() }.joinToString("\n")
         val keys = references.findAll("$sources\n$labels").map { it.groupValues[1] + it.groupValues[2] }
             .filter { base[it]?.getAttribute("translatable") != "false" }.toSet() +
-            setOf("status_disabled", "status_smart_routing", "status_global_active", "status_rule_active")
+            setOf("status_disabled", "status_smart_routing", "status_global_active", "status_rule_active", "status_rule_inactive")
 
         fun tokens(s: String) = variables.findAll(s).map { it.value }.sorted().toList()
         for (tag in base.getValue("@array/language_values").items().filter { it.isNotEmpty() && it != "en" }) {

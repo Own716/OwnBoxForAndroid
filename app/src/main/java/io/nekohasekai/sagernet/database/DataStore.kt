@@ -479,7 +479,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var connectionTestConcurrent by configurationStore.int(Key.CONNECTION_TEST_CONCURRENT) {
         SagerNet.application.getString(R.string.default_connection_test_concurrent).toInt()
     }
-    var connectionTestTimeout by configurationStore.int(Key.CONNECTION_TEST_TIMEOUT) { 3000 }
+    var connectionTestTimeout by configurationStore.int(Key.CONNECTION_TEST_TIMEOUT) { 4000 }
     var speedTestMode by configurationStore.string(Key.SPEED_TEST_MODE) {
         SagerNet.application.getString(R.string.default_speed_test_mode)
     }

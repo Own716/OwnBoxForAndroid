@@ -2478,9 +2478,12 @@
     <string name="latency_tcp_skipped_hint">Skipped %1$d without a single TCP endpoint. Previous results are unchanged. Use a URL test to check these profiles.</string>
     <string name="connection_test_timeout_title">Latency test timeout</string>
     <string name="connection_test_timeout_2s">2 s</string>
-    <string name="connection_test_timeout_3s">3 s (Default)</string>
+    <string name="connection_test_timeout_3s">3 s</string>
+    <string name="connection_test_timeout_4s">4 s (Default)</string>
     <string name="connection_test_timeout_5s">5 s</string>
     <string name="connection_test_timeout_10s">10 s</string>
     <string name="connection_test_timeout_15s">15 s</string>
     <string name="connection_test_timeout_30s">30 s</string>
+    <string name="status_rule_inactive">No Active Rules</string>
+    <string name="route_custom_empty">No rules enabled · Traffic uses the selected node by default (enable rules below or switch to Smart Routing in the drawer).</string>
 </resources>

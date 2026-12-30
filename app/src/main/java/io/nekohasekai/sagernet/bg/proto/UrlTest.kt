@@ -42,7 +42,7 @@ class UrlTest(
 // Single-URL probing shares one total deadline across warm-up and measurement.
 // Keep a modest watchdog buffer for isolated box startup/teardown (and AWG handshake).
 internal fun urlTestBudgetMillis(timeout: Int, amnezia: Boolean): Long {
-    val requestMillis = if (timeout <= 0) 3000L else timeout.coerceAtLeast(1000).toLong()
+    val requestMillis = if (timeout <= 0) 4000L else timeout.coerceAtLeast(1000).toLong()
     val handshake = if (amnezia) amneziaWGHandshakeTimeoutMillis(timeout) else 0
     return handshake + requestMillis + 2000L
 }

@@ -408,4 +408,6 @@
     <string name="latency_tcp_skipped_hint">単一の TCP 接続先がない %1$d 件をスキップし、前回の結果を保持しました。URL テストで確認できます。</string>
     <string name="subscription_update_mode_follow_global">全体設定に従う</string>
     <string name="subscription_direct_connection_hint">有効にすると、プロキシ接続中のみ自動更新します。直接接続では、購読サーバーに公開 IP アドレスが伝わります。</string>
+    <string name="status_rule_inactive">ルール無効</string>
+    <string name="route_custom_empty">有効なルールがありません · 通信は既定で選択中のノードを通過します。</string>
 </resources>

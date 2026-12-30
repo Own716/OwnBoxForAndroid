@@ -821,11 +821,12 @@ class ConfigurationFragment @JvmOverloads constructor(
         val root = view ?: return
         val context = root.context
         val base = context.getColorAttr(android.R.attr.colorBackground)
-        if (wallpaper?.version == HomeWallpaper.version && wallpaper?.base == base) return
+        val surface = context.getColorAttr(R.attr.colorSurface)
+        if (wallpaper?.version == HomeWallpaper.version && wallpaper?.base == base && wallpaper?.surface == surface) return
         wallpaperLoad?.cancel()
         wallpaperLoad = viewLifecycleOwner.lifecycleScope.launch {
-            val rendered = HomeWallpaper.cached?.takeIf { it.base == base }
-                ?: withContext(Dispatchers.IO) { HomeWallpaper.load(context, base) }
+            val rendered = HomeWallpaper.cached?.takeIf { it.base == base && it.surface == surface }
+                ?: withContext(Dispatchers.IO) { HomeWallpaper.load(context, base, surface) }
             if (rendered === wallpaper) return@launch
             wallpaper = rendered
             if (rendered != null) {
@@ -5616,6 +5617,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         internal data class ProfileRenderSnapshot(
             val glass: Boolean,
+            val hasBakedFrost: Boolean,
             val glassAccent: Int,
             val glassDark: Boolean,
             val compactProfileRows: Boolean,
@@ -5674,7 +5676,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         private fun globalRenderSnapshot(safeCtx: Context): ProfileRenderSnapshot {
             val density = safeCtx.resources.displayMetrics.density
             fun d(dp: Int) = (dp * density).toInt()
-            val wallpaper = (parentFragment as? ConfigurationFragment)?.wallpaperStyle
+            val wallpaperRender = (parentFragment as? ConfigurationFragment)?.wallpaper
+            val wallpaper = wallpaperRender?.style
             val primary = safeCtx.getColorAttr(R.attr.colorPrimary)
             val surface = safeCtx.getColorAttr(R.attr.colorSurface)
             val dark = wallpaper != null && ColorUtils.calculateLuminance(surface) < .45
@@ -5686,6 +5689,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val neutral = effective == Theme.BLACK || effective == Theme.LIGHT_GRAY || effective == Theme.WHITE
             return ProfileRenderSnapshot(
                 glass = wallpaper != null,
+                hasBakedFrost = frost != null,
                 glassDark = dark,
                 glassAccent = when {
                     wallpaper == null -> primary
@@ -7984,7 +7988,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     selectedIndicator.isVisible = mark == ProfileCardMark.SIDE_BAR
                     if (snapshotChanged || snap.glass) {
-                        card.applyWallpaperGlass(snap.surfaceColor, snap.glass, mark.glassStroke(snap.glassAccent))
+                        card.applyWallpaperGlass(
+                            snap.surfaceColor,
+                            snap.glass,
+                            mark.glassStroke(snap.glassAccent),
+                            bakedFrost = snap.hasBakedFrost,
+                        )
                     }
                     if (!snap.glass && snap.profileCardStyle == 1) {
                         card.cardElevation = 0f

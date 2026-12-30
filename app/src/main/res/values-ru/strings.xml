@@ -712,7 +712,8 @@
     <string name="route_rule_sets_none">Включённые правила не используют удалённые наборы правил.</string>
     <string name="connection_test_timeout_title">Таймаут проверки задержки</string>
     <string name="connection_test_timeout_2s">2 с</string>
-    <string name="connection_test_timeout_3s">3 с (по умолчанию)</string>
+    <string name="connection_test_timeout_3s">3 с</string>
+    <string name="connection_test_timeout_4s">4 с (по умолчанию)</string>
     <string name="connection_test_timeout_5s">5 с</string>
     <string name="connection_test_timeout_10s">10 с</string>
     <string name="connection_test_timeout_15s">15 с</string>

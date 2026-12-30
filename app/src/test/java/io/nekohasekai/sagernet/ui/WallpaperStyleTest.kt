@@ -71,6 +71,56 @@ class WallpaperStyleTest {
     }
 
     @Test
+    fun bakedFrostTintMatchesTwoPassCompositing() {
+        fun pack(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r shl 16) or (g shl 8) or b
+        fun red(c: Int) = (c ushr 16) and 0xFF
+        fun green(c: Int) = (c ushr 8) and 0xFF
+        fun blue(c: Int) = c and 0xFF
+        fun over(dst: Float, src: Float, srcA: Float) = src * srcA + dst * (1f - srcA)
+
+        val bgPixels = intArrayOf(
+            pack(255, 20, 40, 80),
+            pack(255, 220, 180, 140),
+            pack(255, 128, 128, 128),
+        )
+        val frostSamples = intArrayOf(
+            pack(255, 45, 70, 110),
+            pack(255, 200, 150, 90),
+            pack(255, 10, 240, 130),
+        )
+        for (surfaceRgb in listOf(pack(0, 255, 255, 255), pack(0, 24, 26, 32))) {
+            for (opacity in 1..99) {
+                val style = WallpaperStyle(opacity = opacity)
+                val frostA = style.frostAlpha()
+                val surfA = (opacity * 255) / 100
+                val surf = (surfA shl 24) or surfaceRgb
+                val baked = frostSamples.copyOf()
+                val combinedA = bakeFrostTintPixels(baked, frostA, surf)
+
+                val a1 = frostA / 255f
+                val a2 = surfA / 255f
+                val aOut = combinedA / 255f
+                for (i in bgPixels.indices) {
+                    val d = bgPixels[i]
+                    val f = frostSamples[i]
+                    val b = baked[i]
+                    // Reference two-pass SRC_OVER: frost(a1) over d, then surf(a2) over result
+                    val refR = over(over(red(d).toFloat(), red(f).toFloat(), a1), red(surf).toFloat(), a2)
+                    val refG = over(over(green(d).toFloat(), green(f).toFloat(), a1), green(surf).toFloat(), a2)
+                    val refB = over(over(blue(d).toFloat(), blue(f).toFloat(), a1), blue(surf).toFloat(), a2)
+                    // Single-pass baked SRC_OVER
+                    val gotR = over(red(d).toFloat(), red(b).toFloat(), aOut)
+                    val gotG = over(green(d).toFloat(), green(b).toFloat(), aOut)
+                    val gotB = over(blue(d).toFloat(), blue(b).toFloat(), aOut)
+                    assertTrue("opacity=$opacity R diff: ref=$refR got=$gotR", kotlin.math.abs(refR - gotR) <= 2f)
+                    assertTrue("opacity=$opacity G diff: ref=$refG got=$gotG", kotlin.math.abs(refG - gotG) <= 2f)
+                    assertTrue("opacity=$opacity B diff: ref=$refB got=$gotB", kotlin.math.abs(refB - gotB) <= 2f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun fixedFrameCropsSquareWithoutStretchingAtEitherEdge() {
         val portrait = WallpaperStyle(aspect = 1080f / 2400)
         assertEquals(WallpaperSelection(660, 0, 1080, 2400), portrait.selection(2400, 2400))

@@ -48,6 +48,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -73,6 +74,7 @@ import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProfileManager
 import libcore.Libcore
 import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SubscriptionBean
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.databinding.LayoutMainBinding
@@ -328,7 +330,10 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onDrawerStateChanged(newState: Int) {
-                if (newState == DrawerLayout.STATE_DRAGGING) cancelConfigurationReturn()
+                if (newState == DrawerLayout.STATE_DRAGGING) {
+                    cancelConfigurationReturn()
+                    updateProxyModeCard()
+                }
                 // Closing a partially opened drawer may only deliver STATE_IDLE.
                 if (newState != DrawerLayout.STATE_IDLE || !configurationReturn.pending) return
                 if (binding.drawerLayout.isDrawerVisible(GravityCompat.START)) {
@@ -1032,7 +1037,16 @@ class MainActivity : ThemedActivity(),
     }
 
     private var proxyModeCardView: View? = null
-    private var renderedModes: Triple<Boolean, Boolean, Boolean>? = null
+    private data class ProxyModeRenderState(
+        val isGlobal: Boolean,
+        val isSmart: Boolean,
+        val isAppProxyEnabled: Boolean,
+        val hasEnabledCustomRules: Boolean,
+    )
+
+    private var renderedModes: ProxyModeRenderState? = null
+    private var cachedHasEnabledCustomRules: Boolean = true
+    private var customRuleCountJob: Job? = null
 
     private fun addProxyModeCard() {
         val proxyModeView = layoutInflater.inflate(R.layout.layout_drawer_proxy_mode, drawerMenuItems, false)
@@ -1119,16 +1133,32 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    fun refreshProxyModeCard() {
-        updateProxyModeCard()
+    fun refreshProxyModeCard(enabledRuleCount: Int? = null) {
+        updateProxyModeCard(enabledRuleCountOverride = enabledRuleCount)
     }
 
-    private fun updateProxyModeCard(root: View? = proxyModeCardView) {
+    private fun updateProxyModeCard(root: View? = proxyModeCardView, enabledRuleCountOverride: Int? = null) {
         val view = root ?: return
         val isGlobal = DataStore.globalMode
         val isSmart = !isGlobal && DataStore.smartMode
         val isAppProxyEnabled = DataStore.proxyApps
-        val modes = Triple(isGlobal, isSmart, isAppProxyEnabled)
+        if (enabledRuleCountOverride != null) {
+            cachedHasEnabledCustomRules = enabledRuleCountOverride > 0
+        }
+        if (!isGlobal && !isSmart && enabledRuleCountOverride == null) {
+            customRuleCountJob?.cancel()
+            customRuleCountJob = lifecycleScope.launch {
+                val count = withContext(Dispatchers.IO) {
+                    runCatching { SagerDatabase.rulesDao.enabledRuleCount() }.getOrDefault(0)
+                }
+                val hasEnabled = count > 0
+                if (hasEnabled != cachedHasEnabledCustomRules) {
+                    updateProxyModeCard(proxyModeCardView, enabledRuleCountOverride = count)
+                }
+            }
+        }
+        val hasEnabledCustomRules = cachedHasEnabledCustomRules
+        val modes = ProxyModeRenderState(isGlobal, isSmart, isAppProxyEnabled, hasEnabledCustomRules)
         if (modes == renderedModes) return
         renderedModes = modes
         val btnSmart = view.findViewById<LinearLayout>(R.id.btn_mode_smart) ?: return
@@ -1199,7 +1229,7 @@ class MainActivity : ThemedActivity(),
             }
         }
 
-        // 5A: Custom route three-state indicator: 走智能分流 / 全局生效中 / 按规则运行
+        // 5A: Custom route indicator: 走智能分流 / 全局生效中 / 按规则运行 / 未启用规则
         val btnCustomRoute = view.findViewById<LinearLayout>(R.id.btn_custom_route)
         val iconCustomRoute = view.findViewById<ImageView>(R.id.icon_custom_route)
         val chipCustomRoute = view.findViewById<LinearLayout>(R.id.chip_custom_route)
@@ -1235,7 +1265,7 @@ class MainActivity : ThemedActivity(),
                         setColor(Color.parseColor("#94A3B8"))
                     }
                 }
-                else -> {
+                hasEnabledCustomRules -> {
                     val density = resources.displayMetrics.density
                     val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
                     btnCustomRoute?.background = GradientDrawable().apply {
@@ -1251,6 +1281,17 @@ class MainActivity : ThemedActivity(),
                     dotStatusCustomRoute.background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(accentTextColor)
+                    }
+                }
+                else -> {
+                    btnCustomRoute?.setBackgroundResource(R.drawable.bg_proxy_mode_row)
+                    iconCustomRoute?.drawable?.mutate()?.setTint(onSurfaceColor)
+                    chipCustomRoute.setBackgroundResource(R.drawable.bg_chip_status_disconnected)
+                    textStatusCustomRoute.text = getString(R.string.status_rule_inactive)
+                    textStatusCustomRoute.setTextColor(Color.parseColor("#94A3B8"))
+                    dotStatusCustomRoute.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#94A3B8"))
                     }
                 }
             }

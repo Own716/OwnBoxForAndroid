@@ -126,6 +126,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
     private var categoryCheck: Job? = null
     private var categoryHints = emptyMap<String, Pair<Int, String>>()
+    private var rulesLoaded = false
 
     // The rule database can be replaced while this screen is in the back stack.
     // Resolve on a worker, once per unique code, never during scrolling.
@@ -137,12 +138,19 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         val country = DataStore.smartRouteCountry.lowercase().ifBlank { "cn" }
         val region = java.util.Locale("", country.uppercase()).getDisplayCountry(androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: java.util.Locale.getDefault())
         val title = getString(R.string.route_smart_country, region)
+        val enabledCount = if (rulesLoaded && ::ruleAdapter.isInitialized) {
+            ruleAdapter.ruleList.count { it.enabled }
+        } else -1
         modeBanner?.isVisible = true
         modeBannerAction?.isVisible = global || smart
         text.text = when {
             global -> getString(R.string.route_banner_global_mode)
             smart -> title + "\n" + getString(R.string.route_inactive)
+            enabledCount == 0 -> getString(R.string.route_custom_empty)
             else -> getString(R.string.route_custom_active)
+        }
+        if (::activity.isInitialized && enabledCount >= 0) {
+            activity.refreshProxyModeCard(enabledCount)
         }
         categoryCheck?.cancel()
         if (!::ruleAdapter.isInitialized) return
@@ -512,6 +520,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 targets.putAll(resolved)
                 ruleList.clear()
                 ruleList.addAll(rules)
+                rulesLoaded = true
                 updateModeBanner()
                 ruleAdapter.notifyDataSetChanged()
             }
@@ -573,6 +582,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
         fun remove(index: Int) {
             expandedIds.remove(ruleList.removeAt(index - 1).id)
+            updateModeBanner()
             notifyItemRemoved(index)
         }
 
@@ -581,6 +591,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 ruleList.add(index - 1, item)
                 notifyItemInserted(index)
             }
+            updateModeBanner()
         }
 
         override fun commit(actions: List<Pair<Int, RuleEntity>>) {
@@ -623,11 +634,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             val index = ruleList.indexOfFirst { it.id == ruleId }
             if (index == -1) {
                 onMainDispatcher {
+                    updateModeBanner()
                     autoReloadServiceIfStarted()
                 }
             } else ruleListView.post {
                 expandedIds.remove(ruleId)
                 ruleList.removeAt(index)
+                updateModeBanner()
                 ruleAdapter.notifyItemRemoved(index + 1)
                 autoReloadServiceIfStarted()
             }
@@ -638,6 +651,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 expandedIds.clear()
                 targets.clear()
                 ruleList.clear()
+                rulesLoaded = true
+                updateModeBanner()
                 ruleAdapter.notifyDataSetChanged()
                 autoReloadServiceIfStarted()
             }
@@ -717,9 +732,10 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 updateEnabled(rule.enabled, false)
                 enable.setOnCheckedChangeListener { _, checked ->
                     val changed = rule
+                    changed.enabled = checked
                     updateEnabled(checked, true)
+                    updateModeBanner()
                     runOnDefaultDispatcher {
-                        changed.enabled = checked
                         SagerDatabase.rulesDao.updateRule(changed)
                         autoReloadServiceIfStarted()
                     }
