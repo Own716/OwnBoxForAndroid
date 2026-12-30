@@ -1,5 +1,12 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.92-preview
+
+## 优化预览版打包流程
+
+- 预览分支现在可以保存并复用 Android 编译缓存，修正了内核依赖缓存读取失败的问题。
+- 本次仅调整预览版构建流程，保留原有测试、签名验证和四种架构的安装包。APP 功能和正式版打包流程保持不变。
+
 # OwnBox for Android v26.12.12.91-preview
 
 ## 统一自定义路由的出站名称（#153）

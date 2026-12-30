@@ -89,6 +89,8 @@ jobs:
             grep '^SINGBOX_VERSION=' nb4a.properties | tr -d '\r'
             git ls-files buildScript/lib/core buildScript/lib/core.sh buildScript/init/env.sh buildScript/init/env_ndk.sh libcore | LC_ALL=C sort | xargs sha1sum
           } | sha1sum > libcore_test_fingerprint
+          # sing-box is a local replacement in go.mod. Ignore app-only version bumps.
+          grep '^SINGBOX_VERSION=' nb4a.properties | tr -d '\r' > libcore_singbox_version
       - name: LibCore Cache
         id: cache
         uses: actions/cache@v4
@@ -109,7 +111,11 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
-          cache-dependency-path: libcore/go.sum
+          # go.sum is generated later by go mod tidy.
+          cache-dependency-path: |
+            libcore/go.mod
+            libcore/third_party/**/go.mod
+            libcore_singbox_version
       - name: Prepare Sing-Box Source
         if: steps.cache.outputs.cache-hit != 'true' || steps.test_cache.outputs.cache-hit != 'true'
         run: bash buildScript/lib/core/get_source.sh
@@ -189,6 +195,8 @@ jobs:
           unzip -l /tmp/libcore-classes.jar | grep -q 'go/Seq.class'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/beta1-1.15' }}
       - name: Resolve Geo Asset Versions
         id: geo_ver
         run: |
