@@ -99,7 +99,7 @@
     <string name="enable_dns_routing">فعال‌کردن مسیریابی DNS</string>
     <string name="dns_routing_message">بررسی دامنه‌ها در دورزدن مسیرها با DNS مستقیم. احتمال افشای نشانی DNS وجود دارد.</string>
     <string name="enable_fakedns">فعال کردن FakeDNS</string>
-    <string name="fakedns_message">ممکن است نیاز باشد که برنامه‌های دیگر را برای اتصال مجدد، دوباره راه‌اندازی کنید.</string>
+    <string name="fakedns_message">یک IP موقت برمی‌گرداند و هنگام اتصال نام دامنه را بازیابی می‌کند. پس از توقف پروکسی، شاید لازم باشد بعضی برنامه‌ها را دوباره اجرا کنید.</string>
     <string name="dns_hosts">بازنویسی دامنه</string>
     <string name="dns_hosts_dialog_message">در هر خط یک مورد. خطوطی که با # شروع می‌شوند نظر هستند. مثال:\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="port_local_dns">پورت DNS محلی</string>
@@ -449,7 +449,7 @@
     <string name="destination_override">بازنویسی مقصد</string>
     <string name="destination_override_summary">از دامنه ردیابی‌شده برای بازنویسی آدرس مقصد استفاده کنید، نه فقط برای مسیریابی.</string>
     <string name="resolve_destination">بررسی مقصد</string>
-    <string name="resolve_destination_summary">اگر آدرس مقصد یک دامنه باشد، بر اساس استراتژی IPv6 (تعارض با FakeDNS) از بین می‌رود.</string>
+    <string name="resolve_destination_summary">برای بررسی قوانین IP، نشانی واقعی دامنه را از قبل طبق تنظیمات IPv6 پیدا می‌کند. استفاده هم‌زمان با FakeDNS ممکن است تعداد درخواست‌ها را بیشتر کند و مسیر را تغییر دهد.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">فایل‌های Pcap در %s ذخیره می‌شوند.</string>
     <string name="naive_insecure_concurrency">همزمانی ناامن</string>
@@ -722,5 +722,8 @@
     <string name="connection_test_timeout_15s">15 ثانیه</string>
     <string name="connection_test_timeout_30s">30 ثانیه</string>
     <string name="subscription_unsupported_xray_json">این اشتراک قالب پشتیبانی‌نشده V2Ray/Xray JSON برگردانده است. لطفاً از لینک اشتراک Clash، ‏sing-box یا عمومی (یا User-Agent متناسب) استفاده کنید. گروه قبلی حفظ شد.</string>
+    <string name="toolbox_route_trace_no_ip">چون IP واقعی در دسترس نبود، این قانون نادیده گرفته شد</string>
+    <string name="toolbox_route_trace_resolve_failed">یافتن نشانی دامنه ناموفق بود و مسیر مشخص نیست.</string>
+    <string name="toolbox_route_trace_continue">بررسی قوانین بعدی ادامه می‌یابد</string>
 </resources>
 

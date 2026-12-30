@@ -498,16 +498,19 @@ func (b *BoxInstance) ruleSetMatchesOnlyIP(tag string) bool {
 	return lower != "geoip:private" && lower != "geoip-private" && (strings.HasPrefix(lower, "geoip:") || strings.HasPrefix(lower, "geoip-"))
 }
 
-func (b *BoxInstance) resolveRouteTraceDomain(ctx context.Context, host string, serverTag string) ([]netip.Addr, bool, float64, error) {
+func (b *BoxInstance) resolveRouteTraceDomain(ctx context.Context, host string, options option.RouteActionResolve) ([]netip.Addr, bool, float64, error) {
 	if b == nil || b.dnsRouter == nil {
-		return nil, false, 0, nil
+		return nil, false, 0, fmt.Errorf("DNS router unavailable")
 	}
-	var opts adapter.DNSQueryOptions
-	if serverTag != "" && b.rulesContext != nil {
-		if mgr := service.FromContext[adapter.DNSTransportManager](b.rulesContext); mgr != nil {
-			if t, ok := mgr.Transport(serverTag); ok {
-				opts.Transport = t
+	opts := adapter.DNSQueryOptions{Strategy: C.DomainStrategy(options.Strategy)}
+	if options.Server != "" {
+		if b.rulesContext != nil {
+			if mgr := service.FromContext[adapter.DNSTransportManager](b.rulesContext); mgr != nil {
+				opts.Transport, _ = mgr.Transport(options.Server)
 			}
+		}
+		if opts.Transport == nil {
+			return nil, false, 0, fmt.Errorf("DNS server not found: %s", options.Server)
 		}
 	}
 	resolveStart := time.Now()
@@ -517,6 +520,9 @@ func (b *BoxInstance) resolveRouteTraceDomain(ctx context.Context, host string, 
 	elapsedMs := float64(time.Since(resolveStart).Microseconds()) / 1000.0
 	if err != nil {
 		return nil, false, elapsedMs, err
+	}
+	if len(addrs) == 0 {
+		return nil, false, elapsedMs, fmt.Errorf("empty DNS result")
 	}
 	ips := make([]netip.Addr, 0, len(addrs))
 	isFake := false
@@ -780,33 +786,38 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 		return res
 	}
 
-	ips := make([]netip.Addr, 0, 4)
+	rules := b.routeOptions.Rules
+	res.TotalRules = len(rules)
+	var ips []netip.Addr
+	// No lookup requested is a normal no-ip skip. A failed lookup cannot
+	// establish an outbound, even if the configuration has a default route.
+	resolve := func(options option.RouteActionResolve) bool {
+		resolved, isFake, elapsedMs, err := b.resolveRouteTraceDomain(ctx, host, options)
+		res.ResolveTimeMs += elapsedMs
+		if err != nil {
+			res.ResolveError = err.Error()
+			res.Error = "resolve_failed"
+			return false
+		}
+		ips = resolved
+		for _, ip := range ips {
+			res.ResolvedIPs = append(res.ResolvedIPs, ip.String())
+		}
+		res.IsFakeIP = isFake
+		res.DstIP = ips[0].String()
+		return true
+	}
 	if parsedIP.IsValid() {
 		ips = append(ips, parsedIP.Unmap())
 		res.DstIP = parsedIP.Unmap().String()
 		res.IsFakeIP = isFakeIPAddr(parsedIP)
 	} else {
 		res.Host = host
-		if !b.hasFakeIPServer() && b.dnsRouter != nil {
-			resolved, isFake, elapsedMs, err := b.resolveRouteTraceDomain(ctx, host, "")
-			res.ResolveTimeMs = elapsedMs
-			if err != nil {
-				res.ResolveError = err.Error()
-			} else {
-				for _, u := range resolved {
-					ips = append(ips, u)
-					res.ResolvedIPs = append(res.ResolvedIPs, u.String())
-				}
-				res.IsFakeIP = isFake
-				if len(ips) > 0 {
-					res.DstIP = ips[0].String()
-				}
-			}
+		if !b.hasFakeIPServer() && b.dnsRouter != nil && !resolve(option.RouteActionResolve{}) {
+			return res
 		}
 	}
 
-	rules := b.routeOptions.Rules
-	res.TotalRules = len(rules)
 	matchStart := time.Now()
 
 	matchedOutbound := ""
@@ -835,22 +846,10 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 			outTag = b.resolveOutboundReferenceTag(action.BypassOptions.Outbound)
 		}
 		hit, skipped := b.evalRouteRule(rule, res.Host, ips, netName, port)
-		if hit && actName == C.RuleActionTypeResolve && res.Host != "" && len(ips) == 0 && b.dnsRouter != nil {
-			resolved, isFake, elapsedMs, err := b.resolveRouteTraceDomain(ctx, res.Host, action.ResolveOptions.Server)
-			res.ResolveTimeMs += elapsedMs
-			if err != nil {
-				res.ResolveError = err.Error()
-			} else {
-				for _, u := range resolved {
-					ips = append(ips, u)
-					res.ResolvedIPs = append(res.ResolvedIPs, u.String())
-				}
-				if isFake {
-					res.IsFakeIP = true
-				}
-				if len(ips) > 0 {
-					res.DstIP = ips[0].String()
-				}
+		if hit && actName == C.RuleActionTypeResolve && res.Host != "" && len(ips) == 0 {
+			if !resolve(action.ResolveOptions) {
+				res.MatchTimeMs = float64(time.Since(matchStart).Microseconds()) / 1000.0
+				return res
 			}
 		}
 		if hit && !isTerminal {

@@ -468,82 +468,14 @@ class ConfigBuilderRouteIssuesTest {
     }
 
     @Test
-    fun customRouteAutoInsertsResolveOnlyBeforeFirstPublicIpRuleUnderFakeDns() {
-        fun rsRule(tag: String, out: String) = moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions().apply {
-            rule_set = mutableListOf(tag)
-            outbound = out
-        }
-
-        // 1. [geosite:cn, geoip:cn] -> inserts resolve (route_only=true) right at index 1.
-        val basic = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            rsRule("geosite:cn", TAG_BYPASS),
-            rsRule("geoip:cn", TAG_BYPASS),
-        )
-        assertTrue(maybeInsertCustomRouteResolveBeforePublicIpRule(basic, 0, setOf("geoip:cn"), "prefer_ipv4"))
-        assertEquals(3, basic.size)
-        val inserted = basic[1] as moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions
-        val insertedMap = inserted.asMap()
-        assertEquals("resolve", insertedMap["action"])
-        assertEquals(true, insertedMap["route_only"])
-        assertEquals("prefer_ipv4", insertedMap["strategy"])
-        assertFalse(insertedMap.containsKey("server"))
-
-        // 2. Skips ip_is_private and inserts resolve right before geoip:cn.
-        val withPrivate = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions().apply {
-                ip_is_private = true
-                outbound = TAG_BYPASS
-            },
-            rsRule("geosite:cn", TAG_BYPASS),
-            rsRule("geoip:cn", TAG_BYPASS),
-        )
-        assertTrue(maybeInsertCustomRouteResolveBeforePublicIpRule(withPrivate, 0, setOf("geoip:cn"), "prefer_ipv4"))
-        assertEquals(4, withPrivate.size)
-        assertEquals("resolve", (withPrivate[2] as moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions).action)
-
-        // 3. Respects existing explicit user resolve rule before public IP rules.
-        val withUserResolve = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            rsRule("geosite:cn", TAG_BYPASS),
-            moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions().apply {
-                action = "resolve"
-                server = "dns-direct"
-            },
-            rsRule("geoip:cn", TAG_BYPASS),
-        )
-        assertFalse(maybeInsertCustomRouteResolveBeforePublicIpRule(withUserResolve, 0, setOf("geoip:cn"), "prefer_ipv4"))
-        assertEquals(3, withUserResolve.size)
-
-        // 4. Does not insert when only domain and ip_is_private rules exist.
-        val privateOnly = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            rsRule("geosite:cn", TAG_BYPASS),
-            moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions().apply {
-                ip_is_private = true
-                outbound = TAG_BYPASS
-            },
-        )
-        assertFalse(maybeInsertCustomRouteResolveBeforePublicIpRule(privateOnly, 0, emptySet(), "prefer_ipv4"))
-        assertEquals(2, privateOnly.size)
-
-        // 5. Detects remote IP rule-set tags and inverted logical groups containing geoip:cn.
-        val withRemoteIp = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            rsRule("custom-cn-ip", TAG_BYPASS),
-        )
-        assertTrue(maybeInsertCustomRouteResolveBeforePublicIpRule(withRemoteIp, 0, setOf("custom-cn-ip"), null))
-        assertEquals(2, withRemoteIp.size)
-        assertEquals("resolve", (withRemoteIp[0] as moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions).action)
-
-        val withInvertedLogical = mutableListOf<moe.matsuri.nb4a.SingBoxOptions.Rule>(
-            moe.matsuri.nb4a.SingBoxOptions.Rule().apply {
-                _hack_custom_config = """{"type":"logical","mode":"or","invert":true,"rules":[{"rule_set":["geoip:cn"]}],"outbound":"bypass"}"""
-            },
-        )
-        assertTrue(maybeInsertCustomRouteResolveBeforePublicIpRule(withInvertedLogical, 0, emptySet(), null))
-        assertEquals(2, withInvertedLogical.size)
-        assertEquals("resolve", (withInvertedLogical[0] as moe.matsuri.nb4a.SingBoxOptions.Rule_DefaultOptions).action)
-
-        // 6. ConfigBuilder invokes the helper only in custom mode under FakeDNS without resolveDestination.
+    fun customIpRulesDoNotImplicitlyResolveDomains() {
         val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
-        assertTrue(text.contains("} else if (!globalMode && useFakeDns && !DataStore.resolveDestination) {"))
-        assertTrue(text.contains("maybeInsertCustomRouteResolveBeforePublicIpRule("))
+        assertFalse(text.contains("maybeInsertCustomRouteResolveBeforePublicIpRule"))
+        assertFalse(text.contains("useFakeDns && !DataStore.resolveDestination"))
+        val explicit = text.substringAfter("if (DataStore.resolveDestination) {").substringBefore("}")
+        assertTrue(explicit.contains("action = \"resolve\""))
+        val smart = text.substringAfter("val smartGeoipTag =").substringBefore("route.rules.addAll(0, topRouteRules)")
+        assertTrue(smart.indexOf("action = \"resolve\"") in 0 until smart.indexOf("route.rules.add(geoipRule)"))
+        assertFalse(smart.contains("else if (!globalMode"))
     }
 }

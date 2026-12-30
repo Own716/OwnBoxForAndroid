@@ -218,8 +218,7 @@
     <string name="dns_routing_message">Resolve domains in bypass routes with Direct DNS. Be aware of
         potential DNS leaks</string>
     <string name="enable_fakedns">Enable FakeDNS</string>
-    <string name="fakedns_message">May cause other applications need to be restarted to reconnect to
-        the network after proxy stopped</string>
+    <string name="fakedns_message">Returns a temporary IP and restores the domain when connecting. Some apps may need to restart after the proxy stops.</string>
     <string name="dns_hosts">Domain rewrite</string>
     <string name="dns_hosts_dialog_message">One per line. Lines starting with # are comments. Example:\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="port_local_dns">Local DNS Port</string>
@@ -714,8 +713,7 @@
     <string name="destination_override_summary">Use the sniffed domain to overwrite the destination
         address, not just for routing</string>
     <string name="resolve_destination">Resolve Destination</string>
-    <string name="resolve_destination_summary">If the destination address is a domain, it is then
-        passed out based on the IPv6 strategy (conflicts with FakeDNS)</string>
+    <string name="resolve_destination_summary">Look up real IPs before routing using your IPv6 settings so IP rules can match. Using this with FakeDNS may add DNS queries and change routing decisions.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">Pcap files will be saved to %s</string>
     <string name="naive_insecure_concurrency">Insecure Concurrency</string>
@@ -2490,4 +2488,7 @@
     <string name="connection_test_timeout_30s">30 s</string>
     <string name="status_rule_inactive">No Active Rules</string>
     <string name="route_custom_empty">No rules enabled · Traffic uses the selected node by default (enable rules below or switch to Smart Routing in the drawer).</string>
+    <string name="toolbox_route_trace_no_ip">Skipped this rule because no real IP was available</string>
+    <string name="toolbox_route_trace_resolve_failed">Could not resolve the domain. The route could not be determined.</string>
+    <string name="toolbox_route_trace_continue">Continue checking subsequent rules</string>
 </resources>

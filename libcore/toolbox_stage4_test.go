@@ -406,4 +406,81 @@ func TestStage4RouteTraceFakeIPAndResolve(t *testing.T) {
 	if rNoFake.Matched == nil || rNoFake.Matched.Index != 1 || rNoFake.FinalOutbound != "bypass" {
 		t.Fatalf("expected geoip-cn bypass without FakeIP, got %+v", rNoFake)
 	}
+
+	t.Run("scoped resolve respects domain and order", func(t *testing.T) {
+		scoped := resolveRule
+		scoped.DefaultOptions.Domain = []string{"www.a.example", "www.c.example"}
+		scoped.DefaultOptions.ResolveOptions.Strategy = option.DomainStrategy(C.DomainStrategyIPv4Only)
+		lookups := 0
+		b := &BoxInstance{
+			dnsOptions:     fakeDNS,
+			inlineRuleSets: inlineSets,
+			dnsRouter: &fakeRouteTraceDNSRouter{
+				lookupFn: func(ctx context.Context, domain string, opts adapter.DNSQueryOptions) ([]netip.Addr, error) {
+					lookups++
+					if domain != "www.c.example" || opts.Strategy != C.DomainStrategyIPv4Only {
+						t.Fatalf("unexpected lookup: %s, strategy=%v", domain, opts.Strategy)
+					}
+					return []netip.Addr{netip.MustParseAddr("223.5.5.5")}, nil
+				},
+			},
+			routeOptions: &option.RouteOptions{
+				Final: option.OutboundReference{Tag: "proxy"},
+				Rules: []option.Rule{geositeRule, scoped, geoipRule},
+			},
+		}
+		for _, tc := range []struct{ host, want string }{
+			{"www.a.example", "bypass"}, // Already routed by the domain rule.
+			{"other.example", "proxy"},  // Outside the manual resolve rule.
+			{"223.5.5.5", "bypass"},    // Literal IP needs no DNS lookup.
+			{"www.c.example", "bypass"},
+		} {
+			r := b.runRouteTrace(context.Background(), routeTraceParams{Target: tc.host})
+			if r.Error != "" || r.FinalOutbound != tc.want {
+				t.Fatalf("%s: want %s, got %+v", tc.host, tc.want, r)
+			}
+		}
+		if lookups != 1 {
+			t.Fatalf("want exactly one explicit DNS lookup, got %d", lookups)
+		}
+	})
+}
+
+func TestRouteTraceResolveFailureDoesNotGuessOutbound(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		explicit bool
+		err      error
+	}{
+		{"initial lookup failed", false, context.DeadlineExceeded},
+		{"explicit lookup failed", true, context.DeadlineExceeded},
+		{"explicit lookup returned no IP", true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &BoxInstance{
+				dnsRouter: &fakeRouteTraceDNSRouter{
+					lookupFn: func(context.Context, string, adapter.DNSQueryOptions) ([]netip.Addr, error) {
+						return nil, tc.err
+					},
+				},
+				routeOptions: &option.RouteOptions{Final: option.OutboundReference{Tag: "proxy"}},
+			}
+			if tc.explicit {
+				b.dnsOptions = &option.DNSOptions{RawDNSOptions: option.RawDNSOptions{
+					Servers: []option.DNSServerOptions{{Tag: "dns-fake", Type: C.DNSTypeFakeIP}},
+				}}
+				b.routeOptions.Rules = []option.Rule{{
+					Type: C.RuleTypeDefault,
+					DefaultOptions: option.DefaultRule{
+						RuleAction: option.RuleAction{Action: C.RuleActionTypeResolve},
+					},
+				}}
+			}
+			r := b.runRouteTrace(context.Background(), routeTraceParams{Target: "unresolved.example"})
+			if r.Error != "resolve_failed" || r.ResolveError == "" || r.Matched != nil ||
+				r.FinalFallback || r.FinalOutbound != "" || len(r.Chains) != 0 {
+				t.Fatalf("DNS failure must not report a route: %+v", r)
+			}
+		})
+	}
 }

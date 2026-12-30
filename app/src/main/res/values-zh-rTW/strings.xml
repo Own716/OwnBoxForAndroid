@@ -449,7 +449,7 @@
     <string name="generating">正在產生…</string>
     <string name="pcap_notice">Pcap 檔案將被儲存至 %s</string>
     <string name="profile_traffic_statistics">設定檔流量統計資料</string>
-    <string name="resolve_destination_summary">如果目的地位址是一個網域，則基於 IPv6 策略傳出。</string>
+    <string name="resolve_destination_summary">依 IPv6 設定預先查詢網域的真實 IP，供 IP 規則比對。與 FakeDNS 同時啟用時，可能增加查詢次數並改變分流結果。</string>
     <string name="destination_override_summary">使用被偵測到的網域複寫目的地位址，而不是僅用於路由</string>
     <string name="route_opt_block_analysis">封鎖分析</string>
     <string name="route_play_store">%s Google Play商店規則</string>
@@ -488,7 +488,7 @@
     <string name="card_style_classic">經典</string>
     <string name="card_style_stroke">描邊</string>
     <string name="enable_fakedns">啟用 FakeDNS</string>
-    <string name="fakedns_message">可能導致其他應用程式在代理停止後需要重新啟動以重新連線到網路</string>
+    <string name="fakedns_message">以暫時 IP 保留網域資訊，連線時再還原網域。停止代理後，部分應用程式可能需要重新啟動才能連網。</string>
     <string name="kcp_header_type">偽裝頭型別</string>
     <string name="kcp_mtu">mKCP MTU</string>
     <string name="kcp_tti">mKCP TTI</string>
@@ -1144,4 +1144,7 @@
     <string name="connection_test_timeout_15s">15 秒</string>
     <string name="connection_test_timeout_30s">30 秒</string>
     <string name="status_rule_inactive">未啟用規則</string>
+    <string name="toolbox_route_trace_no_ip">未取得真實 IP，已略過這條規則</string>
+    <string name="toolbox_route_trace_resolve_failed">網域解析失敗，無法判斷分流結果。</string>
+    <string name="toolbox_route_trace_continue">繼續比對後續規則</string>
 </resources>

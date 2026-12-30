@@ -79,7 +79,7 @@
     <string name="port_local_dns">ローカルDNSポート</string>
     <string name="dns_hosts">ドメインの書き換え</string>
     <string name="dns_hosts_dialog_message">1 行に 1 つ。# で始まる行はコメントです。例:\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
-    <string name="fakedns_message">プロキシが停止した後、ネットワークに再接続するために他のアプリケーションを再起動する必要がある場合があります。</string>
+    <string name="fakedns_message">一時的な IP を返し、接続時に元のドメインに戻します。プロキシ停止後、一部のアプリでは再起動が必要になる場合があります。</string>
     <string name="enable_fakedns">FakeDNSを有効化</string>
     <string name="enable_dns_routing">DNSルーティングを有効化</string>
     <string name="direct_dns">ダイレクトDNS</string>
@@ -422,7 +422,7 @@
     <string name="destination_override">宛先を上書き</string>
     <string name="destination_override_summary">スニッフィングしたドメインを使って宛先アドレスを上書きします (ルーティングだけでなく)</string>
     <string name="resolve_destination">宛先を解決</string>
-    <string name="resolve_destination_summary">宛先アドレスがドメインの場合、IPv6 戦略に基づいて送出されます (FakeDNS と競合します)</string>
+    <string name="resolve_destination_summary">IP ルールと照合するため、IPv6 設定に従ってドメインの実 IP を事前に取得します。FakeDNS と併用すると、問い合わせが増え、経路が変わる場合があります。</string>
     <string name="pcap_notice">Pcap ファイルは %s に保存されます</string>
     <string name="naive_insecure_concurrency">安全でない同時接続</string>
     <string name="naive_insecure_concurrency_summary">悪いネットワーク状況下での堅牢性を高めるため、N 個の同時トンネル接続を使用します。接続数が増えるとトンネリングが検出されやすくなり、安全性が低下します。本プロジェクトはトラフィック解析に対する最強のセキュリティを目指しています。安全でない方法で使用すると、その目的が損なわれます。\n\nどうしても使用する必要がある場合は、まず N=2 を試して問題が解決するか確認してください。ここで 4 接続を超えて使用することは強くお勧めしません。</string>
@@ -660,5 +660,8 @@
     <string name="connection_test_timeout_15s">15 秒</string>
     <string name="connection_test_timeout_30s">30 秒</string>
     <string name="subscription_unsupported_xray_json">この購読は未対応の V2Ray/Xray JSON 形式を返しました。Clash、sing-box、または汎用購読リンク（あるいは対応する User-Agent）をご利用ください。以前のグループは保持されました。</string>
+    <string name="toolbox_route_trace_no_ip">実 IP がないため、このルールをスキップしました</string>
+    <string name="toolbox_route_trace_resolve_failed">ドメイン名を解決できなかったため、経路を判定できません。</string>
+    <string name="toolbox_route_trace_continue">後続のルールを確認します</string>
 </resources>
 

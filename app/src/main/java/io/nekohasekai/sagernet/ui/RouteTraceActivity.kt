@@ -343,6 +343,7 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
         "invalid" -> getString(if (dnsMode) R.string.toolbox_route_trace_invalid_dns else R.string.toolbox_route_trace_invalid_route)
         "stopped" -> getString(R.string.toolbox_not_connected_hint)
         "failed" -> getString(R.string.toolbox_route_trace_request_failed)
+        "resolve_failed" -> getString(R.string.toolbox_route_trace_resolve_failed)
         else -> error
     }
 
@@ -427,7 +428,11 @@ class RouteTraceActivity : ThemedActivity(), SagerConnection.Callback {
                     payload = st.payload,
                     targetTag = st.outbound.ifBlank { st.action },
                     matched = st.matched,
-                    skipped = st.skipped,
+                    skipped = when (st.skipped) {
+                        "no-ip" -> getString(R.string.toolbox_route_trace_no_ip)
+                        "non-terminal:resolve" -> getString(R.string.toolbox_route_trace_continue)
+                        else -> st.skipped
+                    },
                     durationUs = st.durationUs,
                     primary = primary,
                     secondary = secondary,

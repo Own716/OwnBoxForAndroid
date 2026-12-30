@@ -98,7 +98,7 @@
     <string name="enable_dns_routing">DNS 라우팅 활성화</string>
     <string name="dns_routing_message">바이패스 경로의 도메인을 직접 DNS로 확인합니다. DNS 유출 가능성에 주의하세요</string>
     <string name="enable_fakedns">FakeDNS 활성화</string>
-    <string name="fakedns_message">프록시 중지 후 네트워크에 다시 연결하기 위해 다른 앱을 재시작해야 할 수 있습니다</string>
+    <string name="fakedns_message">임시 IP를 반환하고 연결할 때 원래 도메인을 복원합니다. 프록시를 중지한 후 일부 앱은 다시 시작해야 할 수 있습니다.</string>
     <string name="dns_hosts">도메인 재작성</string>
     <string name="dns_hosts_dialog_message">한 줄에 하나씩 입력합니다. #으로 시작하면 주석입니다. 예:\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="port_local_dns">로컬 DNS 포트</string>
@@ -416,7 +416,7 @@
     <string name="destination_override">목적지 재정의</string>
     <string name="destination_override_summary">스니핑한 도메인을 사용하여 목적지 주소를 덮어씁니다 (라우팅뿐만 아니라)</string>
     <string name="resolve_destination">목적지 확인</string>
-    <string name="resolve_destination_summary">목적지 주소가 도메인인 경우 IPv6 전략에 따라 전달됩니다 (FakeDNS와 충돌)</string>
+    <string name="resolve_destination_summary">IP 규칙을 적용할 수 있도록 IPv6 설정에 따라 실제 IP를 미리 조회합니다. FakeDNS와 함께 사용하면 조회 횟수가 늘고 라우팅 결과가 달라질 수 있습니다.</string>
     <string name="pcap_notice">Pcap 파일은 %s에 저장됩니다</string>
     <string name="naive_insecure_concurrency">안전하지 않은 동시 연결</string>
     <string name="naive_insecure_concurrency_summary">열악한 네트워크 환경에서 더 견고하도록 N개의 동시 터널 연결을 사용합니다. 연결이 많을수록 터널링이 더 쉽게 탐지되고 보안이 약해집니다. 이 프로젝트는 트래픽 분석에 대한 가장 강력한 보안을 추구합니다. 안전하지 않은 방식으로 사용하면 그 목적이 무색해집니다. \n\n반드시 사용해야 한다면 먼저 N=2로 문제가 해결되는지 확인하세요. 여기서 4개를 초과하는 연결 사용은 강력히 권장하지 않습니다.</string>
@@ -654,5 +654,8 @@
     <string name="connection_test_timeout_15s">15초</string>
     <string name="connection_test_timeout_30s">30초</string>
     <string name="subscription_unsupported_xray_json">이 구독은 지원되지 않는 V2Ray/Xray JSON 형식을 반환했습니다. Clash, sing-box 또는 범용 구독 링크(또는 해당 User-Agent)를 사용해 주세요. 이전 그룹은 유지되었습니다.</string>
+    <string name="toolbox_route_trace_no_ip">실제 IP가 없어 이 규칙을 건너뛰었습니다</string>
+    <string name="toolbox_route_trace_resolve_failed">도메인 조회에 실패하여 경로를 확인할 수 없습니다.</string>
+    <string name="toolbox_route_trace_continue">다음 규칙을 계속 확인합니다</string>
 </resources>
 

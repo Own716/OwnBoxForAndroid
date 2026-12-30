@@ -150,79 +150,6 @@ internal fun findFirstDirectDnsRuleIndex(rules: List<DNSRule>): Int =
             (it.server == "dns-direct" || it.server == RouteRuleEditor.DNS_SERVER_LOCAL)
     }
 
-internal fun maybeInsertCustomRouteResolveBeforePublicIpRule(
-    rules: MutableList<SingBoxOptions.Rule>,
-    userRulesStartIndex: Int,
-    ipRuleSetTags: Set<String>,
-    strategy: String?,
-): Boolean {
-    if (userRulesStartIndex !in 0..rules.size) return false
-
-    fun isPublicIpRuleSetTag(tag: String): Boolean {
-        val trimmed = tag.trim()
-        if (trimmed.isEmpty()) return false
-        return trimmed in ipRuleSetTags ||
-            (trimmed != "geoip:private" &&
-                trimmed != "geoip-private" &&
-                (trimmed.startsWith("geoip:") || trimmed.startsWith("geoip-")))
-    }
-
-    fun jsonHasPublicIp(obj: org.json.JSONObject): Boolean {
-        val hasIpCidr = when (val v = obj.opt("ip_cidr")) {
-            is String -> v.isNotBlank()
-            is org.json.JSONArray -> (0 until v.length()).any { objIdx -> v.optString(objIdx).isNotBlank() }
-            else -> false
-        }
-        if (hasIpCidr) return true
-
-        val hasIpRuleSet = when (val v = obj.opt("rule_set")) {
-            is String -> isPublicIpRuleSetTag(v)
-            is org.json.JSONArray -> (0 until v.length()).any { idx -> isPublicIpRuleSetTag(v.optString(idx)) }
-            else -> false
-        }
-        if (hasIpRuleSet) return true
-
-        val nested = obj.optJSONArray("rules") ?: return false
-        for (i in 0 until nested.length()) {
-            val child = nested.optJSONObject(i) ?: continue
-            if (jsonHasPublicIp(child)) return true
-        }
-        return false
-    }
-
-    fun customJson(rule: SingBoxOptions.Rule): org.json.JSONObject? {
-        val raw = rule._hack_custom_config?.takeIf { it.isNotBlank() } ?: return null
-        return runCatching { RouteRuleEditor.json(raw) }.getOrNull()
-    }
-
-    fun isResolveRule(rule: SingBoxOptions.Rule): Boolean {
-        if (rule is Rule_DefaultOptions && rule.action == "resolve") return true
-        return customJson(rule)?.optString("action") == "resolve"
-    }
-
-    fun hasPublicIpMatcher(rule: SingBoxOptions.Rule): Boolean {
-        if (rule is Rule_DefaultOptions) {
-            if (!rule.ip_cidr.isNullOrEmpty()) return true
-            if (rule.rule_set?.any(::isPublicIpRuleSetTag) == true) return true
-        }
-        return customJson(rule)?.let(::jsonHasPublicIp) == true
-    }
-
-    for (idx in userRulesStartIndex until rules.size) {
-        val rule = rules[idx]
-        if (isResolveRule(rule)) return false
-        if (hasPublicIpMatcher(rule)) {
-            rules.add(idx, Rule_DefaultOptions().apply {
-                action = "resolve"
-                this.strategy = strategy
-                _hack_config_map["route_only"] = true
-            })
-            return true
-        }
-    }
-    return false
-}
-
 internal fun syncRuleSetDownloadDetours(
     ruleSets: List<RuleSet>?,
     availableOutboundTags: Set<String>,
@@ -2124,7 +2051,6 @@ private fun buildConfigInternal(
 
         val invalidRuleNames = linkedSetOf<String>()
         val userRulesStartIndex = route.rules.size
-        val customIpRuleSetTags = hashSetOf<String>()
 
         // 在应用用户规则之前检查全局模式
         if (globalMode) {
@@ -2204,7 +2130,6 @@ private fun buildConfigInternal(
                 val hasDomainCriteria = hasInlineDomainCriteria || legacyGeositeList?.isNotEmpty() == true
                 val hasInlineIpCriteria = !inlineIpList.isNullOrEmpty()
                 val ipRulesetTags = (rulesetTags.filter { it.second }.map { it.first } + legacyGeoipList.orEmpty()).distinct()
-                customIpRuleSetTags.addAll(ipRulesetTags)
                 val hasIpRuleset = ipRulesetTags.isNotEmpty()
                 val hasIpCriteria = hasInlineIpCriteria || hasIpRuleset
                 val isAppOnlyDns =
@@ -2909,13 +2834,6 @@ private fun buildConfigInternal(
                         strategy = genDomainStrategy(true)
                     })
                 }
-            } else if (!globalMode && useFakeDns && !DataStore.resolveDestination) {
-                maybeInsertCustomRouteResolveBeforePublicIpRule(
-                    rules = route.rules,
-                    userRulesStartIndex = userRulesStartIndex,
-                    ipRuleSetTags = customIpRuleSetTags,
-                    strategy = genDomainStrategy(true),
-                )
             }
 
             route.rules.addAll(0, topRouteRules)

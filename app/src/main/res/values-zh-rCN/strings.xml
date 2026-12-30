@@ -501,7 +501,7 @@
     <string name="enable_dns_routing">启用 DNS 路由</string>
     <string name="dns_routing_message">使用直连 DNS 解析绕过路由中的 domains. 注意潜在的 DNS 泄漏</string>
     <string name="enable_fakedns">启用 FakeDNS</string>
-    <string name="fakedns_message">可能导致其他应用程序在代理停止后需要重新启动以重新连接到网络</string>
+    <string name="fakedns_message">用临时 IP 保留域名信息，连接时再还原域名。停止代理后，部分应用可能需要重启才能联网。</string>
     <string name="dns_hosts">域名重写</string>
     <string name="dns_hosts_dialog_message">一行一个，# 开头代表注释。示例：\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="apps">应用</string>
@@ -552,7 +552,7 @@
     <string name="wireguard_local_address">本地地址</string>
     <string name="wireguard_public_key">节点公钥</string>
     <string name="wireguard_psk">节点预共享密钥</string>
-    <string name="resolve_destination_summary">如果目标地址是一个域, 则根据 IPv6 策略传出（与 FakeDNS 冲突）</string>
+    <string name="resolve_destination_summary">按 IPv6 设置提前查询域名的真实 IP，供 IP 规则匹配。与 FakeDNS 同时开启时，可能增加查询次数并改变分流结果。</string>
     <string name="resolve_destination">解析目标地址</string>
     <string name="destination_override_summary">使用探测的域来覆盖目标地址, 而不是仅用于路由</string>
     <string name="destination_override">覆盖目标地址</string>
@@ -2412,4 +2412,7 @@
     <string name="connection_test_timeout_30s">30 秒</string>
     <string name="status_rule_inactive">未启用规则</string>
     <string name="route_custom_empty">当前未启用任何规则 · 流量默认走当前节点（可开启下方规则，或在侧栏切回智能分流）</string>
+    <string name="toolbox_route_trace_no_ip">未获取到真实 IP，已跳过该规则</string>
+    <string name="toolbox_route_trace_resolve_failed">域名解析失败，无法确定分流结果。</string>
+    <string name="toolbox_route_trace_continue">继续匹配后续规则</string>
 </resources>

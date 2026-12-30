@@ -169,7 +169,7 @@
 <string name="expand_button_title">Дополнительно</string>
 <string name="exposed_dropdown_menu_content_description">Показать раскрывающееся меню</string>
 <string name="extra_headers">Дополнительные заголовки</string>
-<string name="fakedns_message">Может вызвать необходимость перезапуска других приложений для повторного подключения к сети после остановки прокси</string>
+<string name="fakedns_message">Возвращает временный IP и восстанавливает домен при подключении. После остановки прокси может потребоваться перезапуск некоторых приложений.</string>
 <string name="file_manager_missing">На вашем устройстве отсутствует стандартный селектор файлов Android, установите его, например Material Files.</string>
 <string name="follow_system">Как в системе</string>
 <string name="force_resolve">Принудительно разрешать доменные имена</string>
@@ -369,7 +369,7 @@
 <string name="reset_settings">Восстановить настройки по умолчанию</string>
 <string name="reset_settings_message">Восстановить настройки по умолчанию, такие данные, как узлы и группы, будут сохранены. Для полной очистки данных, очистите данные приложения непосредственно в системных настройках.</string>
 <string name="resolve_destination">Определить адрес назначения</string>
-<string name="resolve_destination_summary">Если адрес назначения является доменом, то он передается в соответствии с правилом IPv6.</string>
+<string name="resolve_destination_summary">Заранее определяет реальный IP домена с учётом настроек IPv6 для проверки правил по IP. При совместном использовании с FakeDNS число запросов может вырасти, а маршрут — измениться.</string>
 <string name="route_add">Создать маршрут</string>
 <string name="route_asset_no_update">Обновлений нет</string>
 <string name="route_asset_status">Локальная версия: %s</string>
@@ -719,5 +719,8 @@
     <string name="connection_test_timeout_15s">15 с</string>
     <string name="connection_test_timeout_30s">30 с</string>
     <string name="subscription_unsupported_xray_json">Подписка вернула конфигурацию V2Ray/Xray JSON, которая не поддерживается. Используйте ссылку подписки Clash, sing-box или универсальный формат (либо подходящий User-Agent). Предыдущая группа сохранена.</string>
+    <string name="toolbox_route_trace_no_ip">Правило пропущено, так как реальный IP неизвестен</string>
+    <string name="toolbox_route_trace_resolve_failed">Не удалось определить IP домена. Маршрут неизвестен.</string>
+    <string name="toolbox_route_trace_continue">Проверка следующих правил</string>
 </resources>
 

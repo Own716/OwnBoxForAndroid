@@ -94,7 +94,7 @@
     <string name="enable_dns_routing">Увімкнути маршрутизацію DNS</string>
     <string name="dns_routing_message">Вирішуйте домени в обхідних маршрутах за допомогою Direct DNS. Будьте в курсі можливих витоків DNS</string>
     <string name="enable_fakedns">Увімкнути FakeDNS</string>
-    <string name="fakedns_message">Може призвести до перезапуску інших програм для повторного підключення до мережі після зупинки проксі</string>
+    <string name="fakedns_message">Повертає тимчасову IP-адресу та відновлює домен під час підключення. Після зупинки проксі може знадобитися перезапуск деяких програм.</string>
     <string name="dns_hosts">Переписування домену</string>
     <string name="port_local_dns">Локальний порт DNS</string>
     <string name="require_transproxy">Увімкнути вхідний сигнал Transproxy</string>
@@ -435,7 +435,7 @@
     <string name="destination_override">Перевизначити призначення</string>
     <string name="destination_override_summary">Використовувати перехоплений домен для перезапису адреси призначення, а не лише для маршрутизації</string>
     <string name="resolve_destination">Визначати призначення</string>
-    <string name="resolve_destination_summary">Якщо адреса призначення є доменом, вона передається далі на основі стратегії IPv6 (конфліктує з FakeDNS)</string>
+    <string name="resolve_destination_summary">Заздалегідь визначає реальну IP-адресу домену згідно з налаштуваннями IPv6 для перевірки правил за IP. Використання з FakeDNS може збільшити кількість запитів і змінити маршрут.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">Файли Pcap будуть збережені в %s</string>
     <string name="naive_insecure_concurrency">Небезпечна паралельність</string>

@@ -1105,6 +1105,12 @@ object ToolboxModels {
         val sb = StringBuilder()
         sb.appendLine("路由规则追踪 (${res.network.uppercase()}:${res.port})")
         sb.appendLine("目标: ${res.target}")
+        if (res.error == "resolve_failed" || res.resolveError.isNotBlank()) {
+            return sb.append("域名解析失败，无法确定分流结果。").toString()
+        }
+        if (res.steps.any { it.skipped == "no-ip" }) {
+            sb.appendLine("匹配时没有真实 IP，已跳过需要 IP 的规则。")
+        }
         if (res.resolvedIps.isNotEmpty()) {
             sb.appendLine("解析 IP: ${res.resolvedIps.joinToString(", ")}${if (res.isFakeIp) " (Fake-IP)" else ""}")
         }
