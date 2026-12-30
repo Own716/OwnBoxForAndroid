@@ -2538,25 +2538,7 @@ private fun buildConfigInternal(
                 domainStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"), isProxied = true)
             )
         )
-        val effectiveDnsHosts = linkedMapOf<String, List<String>>().apply {
-            putAll(dnsHosts)
-            if (forTest && !forExport) {
-                val customHosts = perGroupServerHosts.values.flatten().toHashSet()
-                for (entry in domainListDNSDirectForce) {
-                    val h = entry.removePrefix("full:").trim()
-                    if (h.isEmpty() || containsKey(h) || h in customHosts) continue
-                    val rawIps = io.nekohasekai.sagernet.fmt.internal.NodeCountryResolver.resolveHostPublicIps(h)
-                    val filteredIps = when (ipv6Mode) {
-                        IPv6Mode.DISABLE -> rawIps.filter { !it.contains(':') }
-                        IPv6Mode.ONLY -> rawIps.filter { it.contains(':') }
-                        else -> rawIps
-                    }
-                    if (filteredIps.isNotEmpty()) {
-                        put(h, filteredIps)
-                    }
-                }
-            }
-        }
+        val effectiveDnsHosts = dnsHosts
         if (effectiveDnsHosts.isNotEmpty()) {
             dns.servers.add(DNSServerOptions().apply {
                 type = "hosts"

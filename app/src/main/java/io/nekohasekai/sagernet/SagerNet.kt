@@ -78,7 +78,11 @@ class SagerNet : Application(),
                 try {
                     if (mainNetworkDesired) {
                         DefaultNetworkListener.start(mainProcessNetworkKey) {
+                            val prev = underlyingNetwork
                             underlyingNetwork = it
+                            if (prev != it) {
+                                runCatching { Libcore.resetUrlTestDNSCache() }
+                            }
                         }
                     }
                 } finally {
@@ -102,6 +106,7 @@ class SagerNet : Application(),
                     if (shouldStop) {
                         DefaultNetworkListener.stop(mainProcessNetworkKey)
                         underlyingNetwork = null
+                        runCatching { Libcore.resetUrlTestDNSCache() }
                     }
                 } finally {
                     mainNetworkToggleMutex.unlock()

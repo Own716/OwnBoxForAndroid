@@ -545,6 +545,7 @@ func ResetAllConnections(system bool) {
 	}
 	b.Network().ResetNetwork(context.Background())
 	b.resetUrlTestClients()
+	ResetUrlTestDNSCache()
 	log.Println("ResetAllConnections: Network.ResetNetwork() done system=", system)
 }
 
@@ -751,7 +752,9 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	// 无论上层配置或自定义 JSON 如何输入，彻底杜绝内核出站初始化阶段产生致命异常中断服务。
 	sanitizeOutboundsWithEndpoints(options.Outbounds, options.Endpoints)
 	sanitizeConfigOptions(&options)
-	if platformLog {
+	if !platformLog {
+		ctx = withURLTestDNSContext(ctx, extractURLTestBootstrapHosts(options.DNS))
+	} else {
 		urltest.SetSniffOverrideEnabled(configHasSniffRule(&options))
 	}
 

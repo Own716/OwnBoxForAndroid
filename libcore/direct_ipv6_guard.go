@@ -21,6 +21,7 @@ func SetDirectNetworkIPv6Available(available bool) {
 	if customDirect.SetNetworkIPv6Available(available) {
 		log.Println("SetDirectNetworkIPv6Available: state flipped ->", available, "clearing main DNS cache")
 		clearMainInstanceDNSCache()
+		ResetUrlTestDNSCache()
 	}
 }
 
@@ -87,7 +88,11 @@ func registerDirectGuardedTransport[Options any](
 			return nil, err
 		}
 		if tag == "dns-direct" {
-			return newDirectIPv6GuardTransport(ctx, inner), nil
+			wrapped := inner
+			if urlTestInfo := urlTestDNSFromContext(ctx); urlTestInfo != nil {
+				wrapped = newURLTestCachedDNSTransport(ctx, transportType, options, inner, urlTestInfo)
+			}
+			return newDirectIPv6GuardTransport(ctx, wrapped), nil
 		}
 		return inner, nil
 	})

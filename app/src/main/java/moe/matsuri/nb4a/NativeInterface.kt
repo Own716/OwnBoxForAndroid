@@ -237,6 +237,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     lastInterfaceFetchTime = 0L
                     lastPhysicalSnapshot = null
                 }
+                runCatching { Libcore.resetUrlTestDNSCache() }
                 listener.updateDefaultInterface("", -1)
             }
             return
@@ -270,6 +271,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             }
             if (changedPhysical) {
                 NetworkIPv6Detector.syncToCore(link)
+                runCatching { Libcore.resetUrlTestDNSCache() }
             }
             synchronized(state) {
                 if (state.closed || state.generation != generation) return true

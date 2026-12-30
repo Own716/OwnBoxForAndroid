@@ -47,6 +47,9 @@ class TestInstance(
             }
             val worker = runOnIoDispatcher {
                 var stage = "init"
+                var resultLatency: Int? = null
+                var resultError: Exception? = null
+                var canceled: CancellationException? = null
                 try {
                     if (!c.isActive) return@runOnIoDispatcher
                     trace(
@@ -97,17 +100,18 @@ class TestInstance(
                         "core-urltest",
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms latency=${latency}ms"
                     )
-                    c.resumeOnce(latency)
+                    resultLatency = latency
                 } catch (e: CancellationException) {
-                    c.cancel(e)
+                    canceled = e
                 } catch (e: Exception) {
-                    if (!c.isActive) return@runOnIoDispatcher
-                    Logs.w(
-                        "URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName " +
-                                "stage=$stage failed totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms " +
-                                "error=${e.readableMessage}"
-                    )
-                    c.failOnce(e)
+                    if (c.isActive) {
+                        Logs.w(
+                            "URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName " +
+                                    "stage=$stage failed totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms " +
+                                    "error=${e.readableMessage}"
+                        )
+                        resultError = e
+                    }
                 } finally {
                     probing.set(null)
                     val closeStarted = SystemClock.elapsedRealtime()
@@ -123,6 +127,11 @@ class TestInstance(
                         "done elapsed=${SystemClock.elapsedRealtime() - closeStarted}ms " +
                                 "totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms"
                     )
+                }
+                when {
+                    canceled != null -> c.cancel(canceled)
+                    resultError != null -> c.failOnce(resultError)
+                    resultLatency != null -> c.resumeOnce(resultLatency)
                 }
             }
             c.invokeOnCancellation {
