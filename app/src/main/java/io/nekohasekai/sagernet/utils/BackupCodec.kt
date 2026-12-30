@@ -155,6 +155,7 @@ object BackupCodec {
         Key.REMOTE_DNS to DataStore.remoteDns,
         Key.DIRECT_DNS to DataStore.directDns,
         Key.CONNECTION_TEST_URL to DataStore.connectionTestURL,
+        Key.CONNECTION_TEST_TIMEOUT to DataStore.connectionTestTimeout,
         Key.SMART_AUTO_STOP to DataStore.smartAutoStop,
         Key.SMART_AUTO_STOP_NETWORKS to DataStore.smartAutoStopNetworks,
         Key.NETWORK_CHANGE_RESET_CONNECTIONS to DataStore.networkChangeResetConnections,

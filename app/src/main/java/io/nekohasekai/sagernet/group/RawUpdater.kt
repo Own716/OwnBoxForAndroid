@@ -171,7 +171,7 @@ object RawUpdater : GroupUpdater() {
             // A queued proxy-only update must not dial directly after a disconnect.
             val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
             val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            val route = mode.route(connected)
+            val route = subscription.resolveDownloadRoute(DataStore.subscriptionUpdateConnectionMode, connected)
                 ?: throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
             val download = SubscriptionDownload(route)
 

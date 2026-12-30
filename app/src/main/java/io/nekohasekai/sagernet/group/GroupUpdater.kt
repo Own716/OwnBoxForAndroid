@@ -167,9 +167,10 @@ abstract class GroupUpdater {
                 }
                 val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
                 val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
+                val loopback = isLoopbackSubscriptionUrl(subscription.link)
                 val userInterface = if (byUser) GroupManager.userInterface else null
 
-                if (mode == SubscriptionMode.PROXY && !connected) {
+                if (!loopback && mode == SubscriptionMode.PROXY && !connected) {
                     if (byUser) {
                         userInterface?.onUpdateFailure(
                             proxyGroup,
@@ -180,7 +181,7 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
 
-                if (byUser && !connected && mode != SubscriptionMode.DIRECT &&
+                if (!loopback && byUser && !connected && mode != SubscriptionMode.DIRECT &&
                     subscription.link?.startsWith("http://") == true
                 ) {
                     if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {

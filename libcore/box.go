@@ -52,7 +52,6 @@ import (
 
 var mainInstance *BoxInstance
 var boxInstanceSequence atomic.Uint64
-var lastUrlTestGc atomic.Int64
 var tunStackRe = regexp.MustCompile(`(?i)"stack"\s*:\s*"(?:gvisor|mixed|system)"`)
 
 func sanitizeTunStack(cfg string) string {
@@ -999,13 +998,6 @@ func (b *BoxInstance) Close() (err error) {
 	} else if b.Box != nil {
 		err = b.Box.Close()
 	}
-	if b.isURLTest {
-		now := time.Now().UnixMilli()
-		last := lastUrlTestGc.Load()
-		if now-last > 2000 && lastUrlTestGc.CompareAndSwap(last, now) {
-			ForceGc()
-		}
-	}
 	return err
 }
 
@@ -1791,18 +1783,18 @@ func resolveRealTag(outboundMgr adapter.OutboundManager, detour adapter.Outbound
 }
 
 const (
-	defaultFallbackURL = "https://www.gstatic.com/generate_204"
-	defaultCFURL       = "https://cp.cloudflare.com/generate_204"
-	defaultMSURL       = "https://edge.microsoft.com/generate_204"
-	defaultAppleURL    = "https://captive.apple.com/hotspot-detect.html"
-	browserUserAgent   = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+	defaultCFURL     = "https://cp.cloudflare.com/generate_204"
+	browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 
-func getFallbackLink(primaryLink string) string {
-	if strings.Contains(primaryLink, "cloudflare.com") {
-		return defaultFallbackURL
+func normalizeUrlTestTimeout(timeout int32) int32 {
+	if timeout <= 0 {
+		return 3000
 	}
-	return defaultCFURL
+	if timeout < 1000 {
+		return 1000
+	}
+	return timeout
 }
 
 func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
@@ -1816,49 +1808,32 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 		link = defaultCFURL
 	}
 
-	primaryTimeout := timeout
-	if primaryTimeout <= 0 {
-		primaryTimeout = 3000
-	}
-	if primaryTimeout < 1500 {
-		primaryTimeout = 1500
-	}
-	fallbackTimeout := primaryTimeout
+	totalTimeout := normalizeUrlTestTimeout(timeout)
 
 	if i == nil {
-		// 无实例：直连测试（单 GET，计时含拨号）
-		client := &http.Client{Timeout: time.Duration(primaryTimeout) * time.Millisecond}
-		latency, err = urlTestDirect(client, link)
-		if err != nil {
-			fallback := getFallbackLink(link)
-			boxPlatformLogWriter.WriteMessage(sblog.LevelDebug, fmt.Sprintf("box.UrlTest direct failed: %v, trying fallback: %s", err, fallback))
-			fbClient := &http.Client{Timeout: time.Duration(fallbackTimeout) * time.Millisecond}
-			latency, err = urlTestDirect(fbClient, fallback)
+		// 无实例：直连测试（单地址、共享总超时预算）
+		totalCtx, cancel := context.WithTimeout(context.Background(), time.Duration(totalTimeout)*time.Millisecond)
+		defer cancel()
+		client := &http.Client{
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		}
+		latency, err = urlTestDirect(totalCtx, client, link)
 	} else {
-		ctx := i.probeCtx
-		if ctx == nil {
-			ctx = context.Background()
+		baseCtx := i.probeCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
 		}
-		latency, err = urlTest(ctx, i, link, primaryTimeout)
-		if err != nil && ctx.Err() == nil {
-			primaryErr := err
-			fallback := getFallbackLink(link)
-			boxPlatformLogWriter.WriteMessage(sblog.LevelDebug, fmt.Sprintf("box.UrlTest primary failed: %v, trying fallback: %s", err, fallback))
-			var fbErr error
-			latency, fbErr = urlTest(ctx, i, fallback, fallbackTimeout)
-			if fbErr != nil {
-				err = primaryErr
-			} else {
-				err = nil
-			}
-		}
+		totalCtx, cancel := context.WithTimeout(baseCtx, time.Duration(totalTimeout)*time.Millisecond)
+		defer cancel()
+		latency, err = urlTest(totalCtx, i, link, totalTimeout)
 	}
 	boxPlatformLogWriter.WriteMessage(sblog.LevelDebug, fmt.Sprintf("box.UrlTest result latency=%dms err=%v", latency, err))
 	return
 }
 
-// UrlTestFull 对齐官方 sing-box 与 Throne 真实 TTFB 测速标准（与 UrlTest 保持一致的单次请求 TTFB 算法）。
+// UrlTestFull 对齐官方 sing-box 与 Throne 真实 TTFB 测速标准（与 UrlTest 保持一致的单地址 TTFB 算法）。
 func UrlTestFull(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
 	return UrlTest(i, link, timeout)
 }
@@ -1926,7 +1901,7 @@ func doUrlTestProbe(parent context.Context, client *http.Client, link string, ti
 
 // urlTest 对齐 Throne 及业界基准（两阶段 Keep-Alive 预热探测 + 同节点短时保活复用）：
 // 阶段一（预热）：通过 outbound 建立代理隧道并完成目标端 HTTP 握手，将保活长连接推入连接池；
-// 阶段二（测量）：复用连接池中已就绪的长连接发送探测，测得纯 1-RTT 网络往返时延（~150-250ms）；
+// 阶段二（测量）：在共享总超时预算内复用长连接发送探测，测得纯 1-RTT 网络往返时延（~150-250ms）；
 // 对于主代理实例，保留短时保活连接池，同节点手动重测可直接 1-RTT 秒出结果。
 func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout int32) (int32, error) {
 	if err := ctx.Err(); err != nil {
@@ -1938,7 +1913,7 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	}
 
 	if link == "" {
-		link = defaultFallbackURL
+		link = defaultCFURL
 	}
 	linkURL, err := url.Parse(link)
 	if err != nil {
@@ -1947,12 +1922,11 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	hostname := linkURL.Hostname()
 	hostKey := linkURL.Scheme + "://" + linkURL.Host
 
-	reqTimeout := timeout
-	if reqTimeout <= 0 {
-		reqTimeout = 3000
-	}
-	if reqTimeout < 1500 {
-		reqTimeout = 1500
+	reqTimeout := normalizeUrlTestTimeout(timeout)
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(reqTimeout)*time.Millisecond)
+		defer cancel()
 	}
 
 	gen := instance.urlTestGen.Load()
@@ -1981,8 +1955,8 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 		if hitClient != nil {
 			lat, reused, err := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 			if err == nil {
-				if !reused {
-					// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
+				if !reused && ctx.Err() == nil {
+					// 空闲连接已失效并刚刚重建了新连接，在剩余预算内补发一次纯 1-RTT 测量
 					lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 					if err2 == nil {
 						lat = lat2
@@ -2013,6 +1987,9 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 			}
 			instance.urlTestMu.Unlock()
 			hitClient.transport.CloseIdleConnections()
+			if ctx.Err() != nil {
+				return 0, err
+			}
 		}
 	}
 
@@ -2027,10 +2004,12 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 		return 0, err
 	}
 
-	pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
 	measured := pass1Ms
-	if err2 == nil {
-		measured = pass2Ms
+	if ctx.Err() == nil {
+		pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
+		if err2 == nil {
+			measured = pass2Ms
+		}
 	}
 	if !instance.isURLTest {
 		leafTagAfter := resolveRealTag(instance.Outbound(), outbound, "tcp")
@@ -2063,10 +2042,10 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	return measured, nil
 }
 
-// urlTestDirect 为直连测速：同样采用两阶段 Keep-Alive 探测纯 RTT。
-func urlTestDirect(client *http.Client, link string) (int32, error) {
+// urlTestDirect 为直连测速：在共享总超时预算内采用两阶段 Keep-Alive 探测纯 RTT。
+func urlTestDirect(ctx context.Context, client *http.Client, link string) (int32, error) {
 	methodUsed := http.MethodHead
-	req1, err := http.NewRequest(http.MethodHead, link, nil)
+	req1, err := http.NewRequestWithContext(ctx, http.MethodHead, link, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -2081,8 +2060,8 @@ func urlTestDirect(client *http.Client, link string) (int32, error) {
 		}
 	}
 
-	if err != nil {
-		req1Get, errGet := http.NewRequest(http.MethodGet, link, nil)
+	if err != nil && ctx.Err() == nil {
+		req1Get, errGet := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 		if errGet == nil {
 			req1Get.Header.Set("User-Agent", browserUserAgent)
 			start1 = time.Now()
@@ -2096,6 +2075,8 @@ func urlTestDirect(client *http.Client, link string) (int32, error) {
 				} else {
 					err = fmt.Errorf("HTTP error %d", resp1Get.StatusCode)
 				}
+			} else {
+				err = errGetDo
 			}
 		}
 	}
@@ -2105,20 +2086,22 @@ func urlTestDirect(client *http.Client, link string) (int32, error) {
 	}
 	pass1 := time.Since(start1)
 
-	req2, err := http.NewRequest(methodUsed, link, nil)
-	if err == nil {
-		req2.Header.Set("User-Agent", browserUserAgent)
-		start2 := time.Now()
-		resp2, err2 := client.Do(req2)
+	if ctx.Err() == nil {
+		req2, err2 := http.NewRequestWithContext(ctx, methodUsed, link, nil)
 		if err2 == nil {
-			_, _ = io.Copy(io.Discard, resp2.Body)
-			_ = resp2.Body.Close()
-			if resp2.StatusCode < 500 {
-				latency := int32(time.Since(start2).Milliseconds())
-				if latency <= 0 {
-					latency = 1
+			req2.Header.Set("User-Agent", browserUserAgent)
+			start2 := time.Now()
+			resp2, err2Do := client.Do(req2)
+			if err2Do == nil {
+				_, _ = io.Copy(io.Discard, resp2.Body)
+				_ = resp2.Body.Close()
+				if resp2.StatusCode < 500 {
+					latency := int32(time.Since(start2).Milliseconds())
+					if latency <= 0 {
+						latency = 1
+					}
+					return latency, nil
 				}
-				return latency, nil
 			}
 		}
 	}

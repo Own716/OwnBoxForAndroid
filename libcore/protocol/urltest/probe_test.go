@@ -40,18 +40,72 @@ func (o *probeTestOutbound) ListenPacket(ctx context.Context, destination M.Sock
 	return nil, net.ErrClosed
 }
 
-func TestGetFallbackLink(t *testing.T) {
-	cfLink := "https://cp.cloudflare.com/generate_204"
-	fb1 := GetFallbackLink(cfLink)
-	if fb1 != DefaultFallbackURL {
-		t.Fatalf("expected %s for cloudflare link, got %s", DefaultFallbackURL, fb1)
+func TestProbeOutboundNeverDialsFallbackURL(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	ob := &probeTestOutbound{
+		Adapter:    outbound.NewAdapter("mock", "m-err", []string{N.NetworkTCP}, nil),
+		targetAddr: srv.Listener.Addr().String(),
 	}
 
-	googleLink := "https://www.gstatic.com/generate_204"
-	fb2 := GetFallbackLink(googleLink)
-	if fb2 != DefaultCFURL {
-		t.Fatalf("expected %s for non-cloudflare link, got %s", DefaultCFURL, fb2)
+	if _, err := ProbeOutbound(context.Background(), ob, srv.URL+"/generate_204", 2*time.Second); err == nil {
+		t.Fatalf("expected HTTP 500 error from single URL")
 	}
+	if dials := ob.dials.Load(); dials != 1 {
+		t.Fatalf("expected exactly 1 dial with no fallback URL retry, got %d", dials)
+	}
+}
+
+func TestProbeOutboundHonorsSingleTotalTimeout(t *testing.T) {
+	t.Run("hangingServerStopsAtDeadline", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+
+		ob := &probeTestOutbound{
+			Adapter:    outbound.NewAdapter("mock", "m-hang", []string{N.NetworkTCP}, nil),
+			targetAddr: srv.Listener.Addr().String(),
+		}
+
+		start := time.Now()
+		if _, err := ProbeOutbound(context.Background(), ob, srv.URL+"/generate_204", 400*time.Millisecond); err == nil {
+			t.Fatalf("expected timeout error")
+		}
+		if elapsed := time.Since(start); elapsed > 900*time.Millisecond {
+			t.Fatalf("expected probe to respect single total timeout, took %v", elapsed)
+		}
+	})
+
+	t.Run("slowPass1ReturnedWhenPass2TimesOut", func(t *testing.T) {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if hits.Add(1) == 1 {
+				time.Sleep(250 * time.Millisecond)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer srv.Close()
+
+		ob := &probeTestOutbound{
+			Adapter:    outbound.NewAdapter("mock", "m-slow", []string{N.NetworkTCP}, nil),
+			targetAddr: srv.Listener.Addr().String(),
+		}
+
+		delay, err := ProbeOutbound(context.Background(), ob, srv.URL+"/generate_204", 400*time.Millisecond)
+		if err != nil {
+			t.Fatalf("expected pass1 latency to be preserved, got err: %v", err)
+		}
+		if delay < 200 {
+			t.Fatalf("expected pass1 latency >= 200ms, got %dms", delay)
+		}
+	})
 }
 
 func TestProbeOutboundReturnsReusedPass2Latency(t *testing.T) {

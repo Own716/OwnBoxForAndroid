@@ -175,8 +175,10 @@ suspend fun parseProxies(text: String, strict: Boolean = false): List<AbstractBe
             }
         } else if (matches("(http|https)://.*".toRegex())) {
             val parsedHttpUrl = runCatching { this.toHttpUrlOrNull() }.getOrNull()
+            val hasOnlyProxyQuery = parsedHttpUrl != null &&
+                parsedHttpUrl.queryParameterNames.let { it.isEmpty() || it == setOf("sni") }
             val isLikelySubscriptionUrl = parsedHttpUrl != null &&
-                (parsedHttpUrl.encodedPath != "/" || parsedHttpUrl.querySize > 0) &&
+                (parsedHttpUrl.encodedPath != "/" || !hasOnlyProxyQuery) &&
                 parsedHttpUrl.username.isEmpty() &&
                 parsedHttpUrl.password.isEmpty()
 

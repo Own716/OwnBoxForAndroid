@@ -4,8 +4,25 @@ import io.nekohasekai.sagernet.database.SubscriptionBean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
+import java.net.InetAddress
 import javax.net.ssl.SSLException
+
+internal fun isLoopbackSubscriptionUrl(link: String?): Boolean {
+    val raw = link?.trim().orEmpty()
+    if (raw.isEmpty()) return false
+    val host = raw.toHttpUrlOrNull()?.host?.trimEnd('.')?.lowercase() ?: return false
+    if (host == "localhost" || host == "::1") return true
+    val parts = host.split('.')
+    if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
+        return parts[0].toInt() == 127
+    }
+    if (host.contains(':')) {
+        return runCatching { InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
+    }
+    return false
+}
 
 /** Shared by manual, launch and scheduled network updates. Local file imports do not dial. */
 internal enum class SubscriptionMode {
@@ -30,11 +47,20 @@ internal enum class SubscriptionMode {
 internal fun SubscriptionBean.updateMode(globalSetting: Int): SubscriptionMode =
     SubscriptionMode.fromSetting(if (updateModeOverride in 1..2) updateModeOverride else globalSetting)
 
+internal fun SubscriptionBean.resolveDownloadRoute(
+    globalSetting: Int,
+    connected: Boolean,
+): SubscriptionRoute? {
+    if (isLoopbackSubscriptionUrl(link)) return SubscriptionRoute.DIRECT
+    return updateMode(globalSetting).route(connected)
+}
+
 internal fun SubscriptionBean.canUpdateAutomatically(
     globalSetting: Int,
     connected: Boolean,
     onReconnect: Boolean = false,
 ): Boolean {
+    if (isLoopbackSubscriptionUrl(link)) return !onReconnect
     val mode = updateMode(globalSetting)
     // On reconnect, catch up subscriptions that require the proxy.
     if (onReconnect && mode != SubscriptionMode.PROXY) return false

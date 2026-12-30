@@ -1135,4 +1135,11 @@
     <string name="clear_remote_rules_failed">未能清理遠端規則集，請稍後重試</string>
     <string name="rule_set_unavailable">規則集 %1$s 暫時無法使用，部分分流規則可能未生效，請在自訂路由重試更新。</string>
     <string name="route_rule_sets_none">已啟用的規則中沒有需要更新的遠端規則集</string>
+    <string name="connection_test_timeout_title">延遲測試逾時</string>
+    <string name="connection_test_timeout_2s">2 秒</string>
+    <string name="connection_test_timeout_3s">3 秒（預設）</string>
+    <string name="connection_test_timeout_5s">5 秒</string>
+    <string name="connection_test_timeout_10s">10 秒</string>
+    <string name="connection_test_timeout_15s">15 秒</string>
+    <string name="connection_test_timeout_30s">30 秒</string>
 </resources>

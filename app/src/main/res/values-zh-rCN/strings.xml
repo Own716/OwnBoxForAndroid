@@ -2398,4 +2398,11 @@
     <string name="settings_search_empty">没有找到相关设置</string>
     <string name="settings_search_retry">试试其他关键词</string>
     <string name="latency_tcp_skipped_hint">%1$d 个节点没有可单独测试的 TCP 入口，已跳过并保留原结果。可用 URL 测试检查这些节点。</string>
+    <string name="connection_test_timeout_title">延迟测试超时</string>
+    <string name="connection_test_timeout_2s">2 秒</string>
+    <string name="connection_test_timeout_3s">3 秒（默认）</string>
+    <string name="connection_test_timeout_5s">5 秒</string>
+    <string name="connection_test_timeout_10s">10 秒</string>
+    <string name="connection_test_timeout_15s">15 秒</string>
+    <string name="connection_test_timeout_30s">30 秒</string>
 </resources>

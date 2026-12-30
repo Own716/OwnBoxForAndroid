@@ -225,4 +225,36 @@ class SubscriptionDownloadTest {
             }
         }
     }
+
+    @Test fun loopbackSubscriptionAlwaysRoutesDirectAndBypassesProxyChecks() {
+        for (url in listOf(
+            "http://127.0.0.1:8166/url=https%3A%2F%2Fsub.example.com&hwid=1&ua=Happ%2F4.13.0",
+            "http://127.2.3.4:8080/sub",
+            "http://localhost:8166/bridge",
+            "http://LOCALHOST.:8166/bridge",
+            "http://[::1]:8166/bridge",
+            "http://[0:0:0:0:0:0:0:1]:8166/bridge",
+        )) {
+            assertTrue("expected loopback: $url", isLoopbackSubscriptionUrl(url))
+            for (global in 0..2) for (local in 0..2) for (connected in listOf(false, true)) {
+                val sub = SubscriptionBean().apply {
+                    link = url
+                    updateModeOverride = local
+                }
+                assertEquals(SubscriptionRoute.DIRECT, sub.resolveDownloadRoute(global, connected))
+                assertTrue(sub.canUpdateAutomatically(global, connected, onReconnect = false))
+                assertFalse(sub.canUpdateAutomatically(global, connected, onReconnect = true))
+            }
+        }
+        for (url in listOf(
+            "",
+            null,
+            "https://127.example.com/sub",
+            "https://example.com/127.0.0.1",
+            "http://126.0.0.1:8080/sub",
+            "http://192.168.1.1:8080/sub",
+        )) {
+            assertFalse("expected non-loopback: $url", isLoopbackSubscriptionUrl(url))
+        }
+    }
 }

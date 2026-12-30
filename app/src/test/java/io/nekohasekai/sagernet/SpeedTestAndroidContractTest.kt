@@ -268,7 +268,7 @@ class SpeedTestAndroidContractTest {
         assertTrue(entry.contains("val groupId = retryGroup ?: group.id"))
         assertTrue(batch.contains("val concurrency = DataStore.connectionTestConcurrent"))
         assertTrue(batch.contains("repeat(minOf(concurrency, candidates.size))"))
-        assertTrue(batch.contains("UrlTest(targetUrl, service)"))
+        assertTrue(batch.contains("UrlTest(targetUrl, service, networkSnapshot)"))
         assertTrue(batch.contains("test.doTest(profile)"))
         assertTrue(batch.contains("updatePingResult(profile.id, profile.status, profile.ping, profile.error)"))
         assertTrue(batch.contains("ProfileManager.postUpdate(profile, false)"))

@@ -7,11 +7,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProbePolicyTest {
-    @Test fun allowFailedPrimaryAndBothFallbackRequestsWithinBudget() {
-        assertEquals(11500L, urlTestBudgetMillis(3000, false))
-        assertEquals(11500L, urlTestBudgetMillis(0, false))
-        assertEquals(7000L, urlTestBudgetMillis(500, false))
-        assertEquals(25500L, urlTestBudgetMillis(3000, true))
+    @Test fun allowSingleUrlProbeWithinBudget() {
+        assertEquals(5000L, urlTestBudgetMillis(3000, false))
+        assertEquals(5000L, urlTestBudgetMillis(0, false))
+        assertEquals(3000L, urlTestBudgetMillis(500, false))
+        assertEquals(13000L, urlTestBudgetMillis(3000, true))
     }
 
     @Test fun onlyProbeRealTcpEndpoints() {

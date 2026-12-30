@@ -22,7 +22,12 @@ import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-class TestInstance(profile: ProxyEntity, val link: String, private val timeout: Int) :
+class TestInstance(
+    profile: ProxyEntity,
+    val link: String,
+    private val timeout: Int,
+    private val networkCapabilitiesSnapshot: NetworkIPv6Detector.NetworkIpCapabilities? = null,
+) :
     BoxInstance(profile) {
 
     private val traceId = traceSequence.incrementAndGet()
@@ -150,7 +155,7 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
         box = if (policy == null) {
             Libcore.newTestSingBoxInstance(config.config, LocalResolverImpl)
         } else {
-            val network = NetworkIPv6Detector.inspectDefaultPhysicalNetwork()
+            val network = networkCapabilitiesSnapshot ?: NetworkIPv6Detector.inspectDefaultPhysicalNetwork()
             Libcore.newTestSingBoxInstanceWithPolicy(
                 config.config, LocalResolverImpl, policy.mode, policy.strategy, network.hasPublicIPv6,
             )

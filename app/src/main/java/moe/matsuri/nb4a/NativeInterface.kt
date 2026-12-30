@@ -52,13 +52,18 @@ import libcore.NetworkInterface as LibcoreNetworkInterface
 class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     companion object {
+        private const val INTERFACE_CACHE_TTL_MS = 3000L
+
         @Volatile
         private var instance: NativeInterface? = null
 
         fun clearInterfaceCache() {
             val inst = instance ?: return
-            inst.cachedInterfaces = null
-            inst.lastInterfaceFetchTime = 0L
+            synchronized(inst.interfaceCacheLock) {
+                inst.cachedInterfaces = null
+                inst.lastInterfaceFetchTime = 0L
+                inst.lastPhysicalSnapshot = null
+            }
         }
     }
 
@@ -227,7 +232,11 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                 state.index = Int.MIN_VALUE
                 state.network = null
                 state.addressSignature = null
-                clearInterfaceCache()
+                synchronized(interfaceCacheLock) {
+                    cachedInterfaces = null
+                    lastInterfaceFetchTime = 0L
+                    lastPhysicalSnapshot = null
+                }
                 listener.updateDefaultInterface("", -1)
             }
             return
@@ -238,16 +247,35 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         fun reportIfReady(): Boolean {
             val link = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull() ?: return false
             val name = link.interfaceName?.takeIf { it.isNotBlank() } ?: return false
-            val index = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull()
-                ?.takeIf { it > 0 } ?: return false
             val signature = NetworkIPv6Detector.buildAddressSignature(link)
+            val matchedSnapshot = synchronized(interfaceCacheLock) {
+                lastPhysicalSnapshot?.takeIf {
+                    it.network == network && it.name == name && it.signature == signature
+                }
+            }
+            val index: Int
+            val changedPhysical: Boolean
+            if (matchedSnapshot != null) {
+                index = matchedSnapshot.index
+                changedPhysical = false
+            } else {
+                index = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull()
+                    ?.takeIf { it > 0 } ?: return false
+                synchronized(interfaceCacheLock) {
+                    lastPhysicalSnapshot = PhysicalInterfaceSnapshot(network, name, index, signature)
+                    cachedInterfaces = null
+                    lastInterfaceFetchTime = 0L
+                }
+                changedPhysical = true
+            }
+            if (changedPhysical) {
+                NetworkIPv6Detector.syncToCore(link)
+            }
             synchronized(state) {
                 if (state.closed || state.generation != generation) return true
                 if (state.network == network && state.name == name &&
                     state.index == index && state.addressSignature == signature
                 ) return true
-                clearInterfaceCache()
-                NetworkIPv6Detector.syncToCore(link)
                 listener.updateDefaultInterface(name, index)
                 state.name = name
                 state.index = index
@@ -274,14 +302,23 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     // 平台网络接口枚举（sing-box 官方内核拨号路径强制要求，否则报 no available network interface）。
     // 参考 husi AndroidPlatformInterface.getInterfaces。
 
-    private var cachedInterfaces: List<LibcoreNetworkInterface>? = null
+    private val interfaceCacheLock = Any()
+    private var cachedInterfaces: List<CachedInterfaceEntry>? = null
     private var lastInterfaceFetchTime = 0L
+    private var lastPhysicalSnapshot: PhysicalInterfaceSnapshot? = null
+
+    private fun buildInterfaceArray(entries: List<CachedInterfaceEntry>): NetworkInterfaceIterator {
+        val fresh = entries.map { it.toLibcoreInterface() }
+        return InterfaceArray(fresh.iterator(), fresh.size)
+    }
 
     override fun getInterfaces(): NetworkInterfaceIterator {
         val now = SystemClock.elapsedRealtime()
-        val cached = cachedInterfaces
-        if (cached != null && now - lastInterfaceFetchTime < 1000L) {
-            return InterfaceArray(cached.iterator(), cached.size)
+        val cached = synchronized(interfaceCacheLock) {
+            cachedInterfaces?.takeIf { now - lastInterfaceFetchTime < INTERFACE_CACHE_TTL_MS }
+        }
+        if (cached != null) {
+            return buildInterfaceArray(cached)
         }
         @Suppress("DEPRECATION") val networks = SagerNet.connectivity.allNetworks
         val networkInterfaces = NetworkInterface.getNetworkInterfaces().toList()
@@ -306,24 +343,21 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             candidates
         }.sortedByDescending { it.first == activeUnderlying }
 
-        val interfaces = mutableListOf<LibcoreNetworkInterface>()
+        val interfaces = mutableListOf<CachedInterfaceEntry>()
         for ((_, linkProperties, networkCapabilities) in filteredCandidates) {
-            val boxInterface = LibcoreNetworkInterface()
-            boxInterface.name = linkProperties.interfaceName
-            val networkInterface = networkInterfaces.find { it.name == boxInterface.name } ?: continue
-            boxInterface.dnsServer = linkProperties.dnsServers.mapNotNull { it.hostAddress }
-                .let { it.toStringIterator(it.size) }
-            boxInterface.type = when {
+            val ifName = linkProperties.interfaceName ?: continue
+            val networkInterface = networkInterfaces.find { it.name == ifName } ?: continue
+            val dnsServers = linkProperties.dnsServers.mapNotNull { it.hostAddress }
+            val type = when {
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Libcore.InterfaceTypeWIFI
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Libcore.InterfaceTypeCellular
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Libcore.InterfaceTypeEthernet
                 else -> Libcore.InterfaceTypeOther
             }
-            boxInterface.index = networkInterface.index
-            runCatching { boxInterface.mtu = networkInterface.mtu }
-                .onFailure { Logs.w("failed to get mtu for interface ${boxInterface.name}: $it") }
-            boxInterface.addresses = networkInterface.interfaceAddresses.map { it.toPrefix() }
-                .let { it.toStringIterator(it.size) }
+            var mtu = 0
+            runCatching { mtu = networkInterface.mtu }
+                .onFailure { Logs.w("failed to get mtu for interface $ifName: $it") }
+            val addresses = networkInterface.interfaceAddresses.map { it.toPrefix() }
             var dumpFlags = 0
             if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
                 dumpFlags = OsConstants.IFF_UP or OsConstants.IFF_RUNNING
@@ -331,14 +365,24 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             if (networkInterface.isLoopback) dumpFlags = dumpFlags or OsConstants.IFF_LOOPBACK
             if (networkInterface.isPointToPoint) dumpFlags = dumpFlags or OsConstants.IFF_POINTOPOINT
             if (networkInterface.supportsMulticast()) dumpFlags = dumpFlags or OsConstants.IFF_MULTICAST
-            boxInterface.flags = dumpFlags
-            boxInterface.metered =
-                !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-            interfaces.add(boxInterface)
+            interfaces.add(
+                CachedInterfaceEntry(
+                    name = ifName,
+                    dnsServers = dnsServers,
+                    type = type,
+                    index = networkInterface.index,
+                    mtu = mtu,
+                    addresses = addresses,
+                    flags = dumpFlags,
+                    metered = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+                )
+            )
         }
-        cachedInterfaces = interfaces
-        lastInterfaceFetchTime = now
-        return InterfaceArray(interfaces.iterator(), interfaces.size)
+        synchronized(interfaceCacheLock) {
+            cachedInterfaces = interfaces
+            lastInterfaceFetchTime = SystemClock.elapsedRealtime()
+        }
+        return buildInterfaceArray(interfaces)
     }
 
     private class InterfaceArray(
@@ -432,6 +476,38 @@ private fun Iterable<String>.toStringIterator(size: Int): StringIterator {
         override fun hasNext(): Boolean = it.hasNext()
         override fun next(): String = it.next()
         override fun length(): Int = size
+    }
+}
+
+private data class PhysicalInterfaceSnapshot(
+    val network: Network,
+    val name: String,
+    val index: Int,
+    val signature: String,
+)
+
+internal data class CachedInterfaceEntry(
+    val name: String,
+    val dnsServers: List<String>,
+    val type: Int,
+    val index: Int,
+    val mtu: Int,
+    val addresses: List<String>,
+    val flags: Int,
+    val metered: Boolean,
+) {
+    fun createDnsIterator(): StringIterator = dnsServers.toStringIterator(dnsServers.size)
+    fun createAddressesIterator(): StringIterator = addresses.toStringIterator(addresses.size)
+
+    fun toLibcoreInterface(): LibcoreNetworkInterface = LibcoreNetworkInterface().apply {
+        name = this@CachedInterfaceEntry.name
+        dnsServer = createDnsIterator()
+        type = this@CachedInterfaceEntry.type
+        index = this@CachedInterfaceEntry.index
+        mtu = this@CachedInterfaceEntry.mtu
+        addresses = createAddressesIterator()
+        flags = this@CachedInterfaceEntry.flags
+        metered = this@CachedInterfaceEntry.metered
     }
 }
 

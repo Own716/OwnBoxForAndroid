@@ -61,11 +61,14 @@ import kotlinx.coroutines.delay
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.SimpleItemAnimator
+import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
+import libcore.Libcore
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -4818,67 +4821,79 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val candidates = selection.profiles
                     val queue = ConcurrentLinkedQueue(candidates)
                     val ping = if (tcp) io.nekohasekai.sagernet.bg.proto.TcpPing() else null
+                    val networkSnapshot = if (tcp) null else NetworkIPv6Detector.inspectDefaultPhysicalNetwork()
+                    val testedTimestamps = ConcurrentHashMap<Long, Long>()
                     val concurrency = DataStore.connectionTestConcurrent.coerceAtLeast(1)
-                    kotlinx.coroutines.coroutineScope {
-                        repeat(minOf(concurrency, candidates.size)) {
-                            launch(Dispatchers.IO) {
-                                val urlTest = if (tcp) null else UrlTest(targetUrl, service)
-                                while (isActive) {
-                                    val profile = queue.poll() ?: break
-                                    var failure: LatencyBatch.Failure? = null
-                                    try {
-                                        profile.ping = if (ping != null) ping.doTest(profile) else {
-                                            val test = checkNotNull(urlTest)
-                                            kotlinx.coroutines.withTimeoutOrNull(test.totalTimeoutMillis(profile)) {
-                                                test.doTest(profile)
-                                            } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
-                                        }
-                                        profile.status = 1
-                                        profile.error = null
-                                    } catch (e: Exception) {
-                                        if (!isActive) break
-                                        failure = LatencyBatch.classify(e)
-                                        profile.status = if (e is PluginManager.PluginNotFoundException) 2 else 3
-                                        profile.ping = 0
-                                        profile.error = e.readableMessage
-                                        Logs.w(e)
-                                    }
-                                    if (!isActive) break
-                                    val saved = try {
-                                        SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error) > 0
-                                    } catch (e: Exception) {
-                                        Logs.w(e)
-                                        false
-                                    }
-                                    if (!isActive) break
-                                    if (saved) {
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            repeat(minOf(concurrency, candidates.size)) {
+                                launch(Dispatchers.IO) {
+                                    val urlTest = if (tcp) null else UrlTest(targetUrl, service, networkSnapshot)
+                                    while (isActive) {
+                                        val profile = queue.poll() ?: break
+                                        var failure: LatencyBatch.Failure? = null
                                         try {
-                                            DataStore.recordProfileTestTimestamp(profile.id)
-                                            if (profile.id == DataStore.selectedProxy) {
-                                                io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                                            profile.ping = if (ping != null) ping.doTest(profile) else {
+                                                val test = checkNotNull(urlTest)
+                                                kotlinx.coroutines.withTimeoutOrNull(test.totalTimeoutMillis(profile)) {
+                                                    test.doTest(profile)
+                                                } ?: throw java.util.concurrent.TimeoutException("URL test timeout")
                                             }
-                                            ProfileManager.postUpdate(profile, false)
-                                        } catch (e: CancellationException) {
-                                            throw e
+                                            profile.status = 1
+                                            profile.error = null
                                         } catch (e: Exception) {
+                                            if (!isActive) break
+                                            failure = LatencyBatch.classify(e)
+                                            profile.status = if (e is PluginManager.PluginNotFoundException) 2 else 3
+                                            profile.ping = 0
+                                            profile.error = e.readableMessage
                                             Logs.w(e)
                                         }
-                                    }
-                                    onMainDispatcher {
-                                        if (runningLatency !== this@LatencyTest) return@onMainDispatcher
-                                        when {
-                                            !saved -> stats.skip()
-                                            failure != null -> stats.fail(profile.id, failure)
-                                            else -> stats.record(profile.id, profile.displayName(), profile.ping)
+                                        if (!isActive) break
+                                        val saved = try {
+                                            SagerDatabase.proxyDao.updatePingResult(profile.id, profile.status, profile.ping, profile.error) > 0
+                                        } catch (e: Exception) {
+                                            Logs.w(e)
+                                            false
                                         }
+                                        if (!isActive) break
                                         if (saved) {
-                                            order.record(profile.id, profile.status, profile.ping)
-                                            scheduleSort()
+                                            try {
+                                                val testedAt = DataStore.recordProfileTestTimestampInMemory(profile.id)
+                                                if (testedAt > 0L) testedTimestamps[profile.id] = testedAt
+                                                if (profile.id == DataStore.selectedProxy) {
+                                                    io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application)
+                                                }
+                                                ProfileManager.postUpdate(profile, false)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Logs.w(e)
+                                            }
                                         }
-                                        panel?.refresh()
-                                        notification?.updateNotification(stats.finished, stats.total, false)
+                                        onMainDispatcher {
+                                            if (runningLatency !== this@LatencyTest) return@onMainDispatcher
+                                            when {
+                                                !saved -> stats.skip()
+                                                failure != null -> stats.fail(profile.id, failure)
+                                                else -> stats.record(profile.id, profile.displayName(), profile.ping)
+                                            }
+                                            if (saved) {
+                                                order.record(profile.id, profile.status, profile.ping)
+                                                scheduleSort()
+                                            }
+                                            panel?.refresh()
+                                            notification?.updateNotification(stats.finished, stats.total, false)
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    } finally {
+                        withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                            DataStore.flushProfileTestTimestamps(testedTimestamps)
+                            if (!tcp) {
+                                runCatching { Libcore.forceGc() }
                             }
                         }
                     }
@@ -4926,7 +4941,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val owner = currentHost.viewLifecycleOwnerLiveData.value ?: return
             pendingSort = owner.lifecycleScope.launch {
                 while (resultsChanged && isActive && host === currentHost) {
-                    delay(500)
+                    delay(80)
                     if (host !== currentHost || !currentHost.isAdded || currentHost.view == null) break
                     val page = currentHost.getCurrentGroupFragment() ?: break
                     if (!page.isAdded || page.view == null) break
@@ -7265,13 +7280,29 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (before != configurationIdList || !canReorderAfterTest()) return false
                 val first = before.indices.firstOrNull { before[it] != sorted[it] } ?: return true
                 val last = before.indices.last { before[it] != sorted[it] }
+                val lm = layoutManager as? LinearLayoutManager
+                val wasAtTop = lm != null && !configurationListView.canScrollVertically(-1)
                 // Only replace the visible (possibly filtered) ID order. Keep the backing
                 // search set and manual order intact. Include both cells of changed grid rows.
                 configurationIdList = sorted.toMutableList()
-                val span = (layoutManager as? FixedGridLayoutManager)?.spanCount ?: 1
-                val start = first - first % span
-                val end = minOf(itemCount, (last / span + 1) * span)
-                notifyItemRangeChanged(start, end - start)
+                if (lm != null && lm !is FixedGridLayoutManager && before.size <= 512) {
+                    val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = before.size
+                        override fun getNewListSize(): Int = sorted.size
+                        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                            before[oldItemPosition] == sorted[newItemPosition]
+                        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = true
+                    }, true)
+                    diff.dispatchUpdatesTo(this)
+                    if (wasAtTop) {
+                        lm.scrollToPositionWithOffset(0, 0)
+                    }
+                } else {
+                    val span = (layoutManager as? FixedGridLayoutManager)?.spanCount ?: 1
+                    val start = first - first % span
+                    val end = minOf(itemCount, (last / span + 1) * span)
+                    notifyItemRangeChanged(start, end - start)
+                }
                 return true
             }
 

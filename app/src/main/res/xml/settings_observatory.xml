@@ -11,6 +11,14 @@
             app:title="@string/connection_test_url"
             app:useSimpleSummaryProvider="true" />
 
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/connection_test_timeout_entries"
+            app:entryValues="@array/connection_test_timeout_values"
+            app:icon="@drawable/solar_hourglass_line_linear"
+            app:key="connectionTestTimeout"
+            app:persistent="false"
+            app:title="@string/connection_test_timeout_title" />
+
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:icon="@drawable/solar_eye_closed_linear"

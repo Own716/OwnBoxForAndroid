@@ -645,5 +645,12 @@
     <string name="clear_remote_rules_failed">원격 규칙 삭제 실패. 다시 시도하세요.</string>
     <string name="rule_set_unavailable">규칙 세트 %1$s을 사용할 수 없어 일부 경로가 적용되지 않을 수 있습니다. 업데이트를 다시 시도하세요.</string>
     <string name="route_rule_sets_none">활성화된 규칙 중 원격 규칙 세트를 사용하는 규칙이 없습니다.</string>
+    <string name="connection_test_timeout_title">지연 테스트 시간 초과</string>
+    <string name="connection_test_timeout_2s">2초</string>
+    <string name="connection_test_timeout_3s">3초 (기본값)</string>
+    <string name="connection_test_timeout_5s">5초</string>
+    <string name="connection_test_timeout_10s">10초</string>
+    <string name="connection_test_timeout_15s">15초</string>
+    <string name="connection_test_timeout_30s">30초</string>
 </resources>
 

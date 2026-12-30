@@ -713,5 +713,12 @@
     <string name="clear_remote_rules_failed">پاک کردن قواعد انجام نشد. دوباره تلاش کنید.</string>
     <string name="rule_set_unavailable">مجموعهٔ %1$s در دسترس نیست و ممکن است برخی قواعد کار نکنند. به‌روزرسانی را تکرار کنید.</string>
     <string name="route_rule_sets_none">هیچ قانون فعالی از مجموعه قوانین راه دور استفاده نمی‌کند.</string>
+    <string name="connection_test_timeout_title">مهلت آزمون تأخیر</string>
+    <string name="connection_test_timeout_2s">2 ثانیه</string>
+    <string name="connection_test_timeout_3s">3 ثانیه (پیش‌فرض)</string>
+    <string name="connection_test_timeout_5s">5 ثانیه</string>
+    <string name="connection_test_timeout_10s">10 ثانیه</string>
+    <string name="connection_test_timeout_15s">15 ثانیه</string>
+    <string name="connection_test_timeout_30s">30 ثانیه</string>
 </resources>
 

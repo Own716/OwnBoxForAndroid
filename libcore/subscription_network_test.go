@@ -136,3 +136,80 @@ func TestSubscriptionSameOriginRedirect(t *testing.T) {
 		t.Fatalf("same origin header count %d", hits.Load())
 	}
 }
+
+func TestForceDirectLoopbackHosts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok:" + r.URL.RequestURI()))
+	}))
+	defer srv.Close()
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		url  string
+	}{
+		{"ipv4", "http://127.0.0.1:" + port + "/url=abc&hwid=1&ua=Happ%2F4.13.0"},
+		{"localhost", "http://localhost:" + port + "/url=abc&hwid=1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewHttpClient()
+			defer c.Close()
+			c.ForceDirect()
+			req := c.NewRequest()
+			if err := req.SetURL(tc.url); err != nil {
+				t.Fatal(err)
+			}
+			resp, err := req.Execute()
+			if err != nil {
+				t.Fatalf("ForceDirect failed for %s: %v", tc.url, err)
+			}
+			body, err := resp.GetContentString()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(body.Value, "ok:/url=abc") {
+				t.Fatalf("unexpected body: %q", body.Value)
+			}
+		})
+	}
+
+	t.Run("ipv6", func(t *testing.T) {
+		ln, err := net.Listen("tcp6", "[::1]:0")
+		if err != nil {
+			t.Skipf("IPv6 loopback unavailable: %v", err)
+		}
+		srv6 := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok6"))
+		})}
+		go srv6.Serve(ln)
+		defer srv6.Close()
+
+		_, port6, err := net.SplitHostPort(ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := NewHttpClient()
+		defer c.Close()
+		c.ForceDirect()
+		req := c.NewRequest()
+		if err := req.SetURL("http://[::1]:" + port6 + "/bridge"); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := req.Execute()
+		if err != nil {
+			t.Fatalf("ForceDirect ipv6 loopback failed: %v", err)
+		}
+		body, err := resp.GetContentString()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body.Value != "ok6" {
+			t.Fatalf("unexpected body: %q", body.Value)
+		}
+	})
+}

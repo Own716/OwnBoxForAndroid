@@ -68,6 +68,7 @@ internal class SettingsIndex(private val res: Resources) {
         "subscriptionUpdateConnectionMode" -> "更新订阅 更新訂閱 订阅更新连接方式 自动直连 定时更新 手动更新 update subscription proxy direct"
         "updateSubscriptionsOnLaunch" -> "打开自动更新 啟動更新 开机更新 startup subscription"
         "connectionTestURL" -> "延迟 延遲 测速 测试地址 ping urltest latency"
+        "connectionTestTimeout" -> "延迟 延遲 超时 逾時 测速超时 ping timeout urltest latency"
         "speedTestMode" -> "测速 測速 speed test"
         "proxyApps" -> "分应用 分应用代理 应用分流 绕过应用 分應用 per app split tunnel"
         "appLanguage" -> "语言 語言 language"

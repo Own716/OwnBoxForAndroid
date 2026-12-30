@@ -348,14 +348,49 @@ func resolveProtectedDirectAddrs(ctx context.Context, host string, dialer *net.D
 	return nil, fmt.Errorf("direct DNS lookup returned no usable address for %s", host)
 }
 
+func isLoopbackDialHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if h == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(h)
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
+func dialLoopbackDirect(ctx context.Context, network, host, port string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if ip, err := netip.ParseAddr(h); err == nil {
+		return d.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+	}
+	var lastErr error
+	for _, literal := range []string{"127.0.0.1", "::1"} {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(literal, port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("loopback dial failed for %s:%s", host, port)
+}
+
 // ForceDirect 强制绑定并保护物理网卡直连拨号，且通过底层网络解析域名（彻底绕开 TUN 与 FakeIP）。
 func (c *httpClient) ForceDirect() {
 	c.forceDirect = true
 	c.trySocks5 = false
 	c.h1h2Client.Timeout = 15 * time.Second
 	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		dialer := newProtectedDirectDialer(10 * time.Second)
 		host, port, err := net.SplitHostPort(addr)
+		if err == nil && isLoopbackDialHost(host) {
+			return dialLoopbackDirect(ctx, network, host, port)
+		}
+		dialer := newProtectedDirectDialer(10 * time.Second)
 		if err != nil {
 			return dialer.DialContext(ctx, network, addr)
 		}

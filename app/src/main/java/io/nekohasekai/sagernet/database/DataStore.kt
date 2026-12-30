@@ -654,6 +654,26 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         runCatching { configurationStore.putLong("profile_test_ts_$profileId", nowMs) }
     }
 
+    fun recordProfileTestTimestampInMemory(profileId: Long, nowMs: Long = System.currentTimeMillis()): Long {
+        if (profileId <= 0L) return 0L
+        profileTestTsCache[profileId] = nowMs
+        return nowMs
+    }
+
+    fun flushProfileTestTimestamps(timestamps: Map<Long, Long>) {
+        if (timestamps.isEmpty()) return
+        val entries = LinkedHashMap<String, Long>(timestamps.size)
+        for ((profileId, ts) in timestamps) {
+            if (profileId > 0L && ts > 0L) {
+                profileTestTsCache[profileId] = ts
+                entries["profile_test_ts_$profileId"] = ts
+            }
+        }
+        if (entries.isNotEmpty()) {
+            runCatching { configurationStore.putLongs(entries) }
+        }
+    }
+
     fun getProfileSpeedTestTimestampMs(profileId: Long): Long {
         if (profileId <= 0L) return 0L
         profileSpeedTestTsCache[profileId]?.let { return it }

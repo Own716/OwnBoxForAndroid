@@ -651,5 +651,12 @@
     <string name="clear_remote_rules_failed">リモートルールを削除できませんでした。再試行してください。</string>
     <string name="rule_set_unavailable">ルールセット %1$s を取得できません。一部のルールは無効です。更新を再試行してください。</string>
     <string name="route_rule_sets_none">有効なルールはリモートルールセットを使用していません。</string>
+    <string name="connection_test_timeout_title">遅延テストのタイムアウト</string>
+    <string name="connection_test_timeout_2s">2 秒</string>
+    <string name="connection_test_timeout_3s">3 秒（既定）</string>
+    <string name="connection_test_timeout_5s">5 秒</string>
+    <string name="connection_test_timeout_10s">10 秒</string>
+    <string name="connection_test_timeout_15s">15 秒</string>
+    <string name="connection_test_timeout_30s">30 秒</string>
 </resources>
 
