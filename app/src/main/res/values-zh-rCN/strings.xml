@@ -774,6 +774,8 @@
     <string name="show_balancer_summary_sum">在策略组卡片中显示节点数量与当前落地节点（例如：节点 8 · 日本 02）</string>
     <string name="show_chain_summary">显示链式代理摘要</string>
     <string name="show_chain_summary_sum">在链式代理卡片中显示节点链路（例如：前置 → 落地）</string>
+    <string name="show_profile_traffic">显示节点流量统计</string>
+    <string name="show_profile_traffic_sum">在节点和策略组卡片上显示累计上传/下载流量（关闭后不影响通知栏网速与流量图表）</string>
     <string name="action_view_chain">查看链路</string>
     <string name="chain_detail_title">链路详情</string>
     <string name="chain_detail_subtitle_hops">共 %1$d 跳 · 入口 → 落地</string>

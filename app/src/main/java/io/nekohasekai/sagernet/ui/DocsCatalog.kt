@@ -233,7 +233,7 @@ class DocsCatalog(text: (Int) -> String) {
             text(R.string.guide_ui_home_display_preferences_title), text(R.string.guide_ui_home_display_preferences_badge),
             text(R.string.guide_ui_home_display_preferences_summary), text(R.string.guide_ui_home_display_preferences_desc),
             text(R.string.guide_ui_home_display_preferences_notes), text(R.string.guide_ui_home_display_preferences_recommendation),
-            "落地 IP 极速 延迟 1-RTT 底部控制栏 悬浮一体 居中 右侧 经典凹槽 全部组 快捷切换 策略组摘要 链式代理摘要 节点地址 确认删除 showLandingIp showBalancerSummary showChainSummary showAllGroupsTab 底栏 停顿 侧栏手势 侧边栏 右滑"),
+            "落地 IP 极速 延迟 1-RTT 底部控制栏 悬浮一体 居中 右侧 经典凹槽 全部组 快捷切换 策略组摘要 链式代理摘要 节点地址 确认删除 showLandingIp showBalancerSummary showChainSummary showAllGroupsTab 显示节点流量统计 卡片流量 showProfileTraffic 底栏 停顿 侧栏手势 侧边栏 右滑"),
         DocEntry("ui_theme_icon_scale_widget", "ui_notification",
             text(R.string.guide_ui_theme_icon_scale_widget_title), text(R.string.guide_ui_theme_icon_scale_widget_badge),
             text(R.string.guide_ui_theme_icon_scale_widget_summary), text(R.string.guide_ui_theme_icon_scale_widget_desc),

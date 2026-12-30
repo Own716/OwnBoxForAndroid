@@ -84,6 +84,8 @@
     <string name="show_balancer_summary">Сводка по балансировке</string>
     <string name="show_chain_summary_sum">Показывать путь от входа до выхода на карточках цепочек прокси</string>
     <string name="show_chain_summary">Путь в цепочке прокси</string>
+    <string name="show_profile_traffic">Показывать трафик на карточках</string>
+    <string name="show_profile_traffic_sum">Показывать суммарный исходящий и входящий трафик на карточках узлов и стратегий (не влияет на скорость в уведомлении и графики трафика)</string>
     <string name="show_all_groups_tab">Вкладка «Все»</string>
     <string name="show_all_groups_tab_summary">Добавить в начало вкладку с узлами всех подписок</string>
     <string name="ui_confirmations">Подтверждения</string>

@@ -68,6 +68,8 @@
     <string name="show_balancer_summary_sum">Show node count and active landing node in balancer cards (e.g. Nodes 8 · JP 02)</string>
     <string name="show_chain_summary">Show chain proxy summary</string>
     <string name="show_chain_summary_sum">Show hop path on chain proxy cards (e.g. Entry → Exit)</string>
+    <string name="show_profile_traffic">Show node traffic statistics</string>
+    <string name="show_profile_traffic_sum">Show cumulative upload and download traffic on node and strategy cards (does not affect notification speed or Traffic Charts)</string>
     <string name="action_view_chain">View chain</string>
     <string name="chain_detail_title">Chain details</string>
     <string name="chain_detail_subtitle_hops">%1$d hops · Entry → Exit</string>

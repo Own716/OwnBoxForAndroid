@@ -84,6 +84,8 @@
     <string name="show_balancer_summary">負荷分散の概要を表示</string>
     <string name="show_chain_summary_sum">プロキシチェーンのカードに入口から出口までの経路を表示します。</string>
     <string name="show_chain_summary">プロキシチェーンの概要を表示</string>
+    <string name="show_profile_traffic">ノードの通信量統計を表示</string>
+    <string name="show_profile_traffic_sum">ノードやストラテジーカードに累計の上り・下り通信量を表示します（通知バーの速度やトラフィックグラフには影響しません）</string>
     <string name="show_all_groups_tab">「すべて」タブを表示</string>
     <string name="show_all_groups_tab_summary">すべての購読グループのノードをまとめたタブを先頭に追加します。</string>
     <string name="ui_confirmations">確認</string>

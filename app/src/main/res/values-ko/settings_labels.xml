@@ -84,6 +84,8 @@
     <string name="show_balancer_summary">부하 분산 요약 표시</string>
     <string name="show_chain_summary_sum">체인 프록시 카드에 입구부터 출구까지의 경로를 표시합니다.</string>
     <string name="show_chain_summary">체인 프록시 요약 표시</string>
+    <string name="show_profile_traffic">노드 트래픽 통계 표시</string>
+    <string name="show_profile_traffic_sum">노드 및 전략 그룹 카드에 누적 업로드/다운로드 트래픽을 표시합니다(알림 표시줄 속도 및 트래픽 차트에는 영향 없음)</string>
     <string name="show_all_groups_tab">전체 탭 표시</string>
     <string name="show_all_groups_tab_summary">모든 구독 그룹의 노드를 모아 첫 번째 탭에 표시합니다.</string>
     <string name="ui_confirmations">확인</string>

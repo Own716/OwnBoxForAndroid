@@ -77,6 +77,12 @@
             app:key="compactProfileRows"
             app:summary="@string/compact_profile_rows_sum"
             app:title="@string/compact_profile_rows" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_transfer_horizontal_linear"
+            app:key="showProfileTraffic"
+            app:summary="@string/show_profile_traffic_sum"
+            app:title="@string/show_profile_traffic" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:persistent="false"
             app:entries="@array/landing_ip_modes"

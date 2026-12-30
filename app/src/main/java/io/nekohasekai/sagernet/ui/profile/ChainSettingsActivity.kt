@@ -249,7 +249,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
             val rx = proxyEntity?.rx ?: 0L
             val tx = proxyEntity?.tx ?: 0L
 
-            val showTraffic = rx + tx != 0L
+            val showTraffic = DataStore.showProfileTraffic && rx + tx != 0L
             trafficText.isVisible = showTraffic
             if (showTraffic) {
                 trafficText.text = itemView.context.getString(

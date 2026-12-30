@@ -84,6 +84,8 @@
     <string name="show_balancer_summary">نمایش خلاصهٔ توزیع بار</string>
     <string name="show_chain_summary_sum">مسیر ورودی تا خروجی روی کارت زنجیرهٔ پروکسی نمایش داده شود.</string>
     <string name="show_chain_summary">نمایش خلاصهٔ زنجیرهٔ پروکسی</string>
+    <string name="show_profile_traffic">نمایش آمار ترافیک روی کارت‌ها</string>
+    <string name="show_profile_traffic_sum">نمایش میزان کل ترافیک ارسال و دریافت روی کارت‌های نود و گروه استراتژی (تأثیری بر سرعت نوار اعلان و نمودار ترافیک ندارد)</string>
     <string name="show_all_groups_tab">نمایش زبانهٔ «همه»</string>
     <string name="show_all_groups_tab_summary">یک زبانه شامل گره‌های همهٔ گروه‌های اشتراک به ابتدا اضافه شود.</string>
     <string name="ui_confirmations">تأییدها</string>

@@ -353,7 +353,7 @@ class SpeedTestAndroidContractTest {
         assertTrue(card.contains("profileName.minHeight = detailLineHeight"))
         assertFalse(rows.contains("profileName.minHeight ="))
         assertTrue(middle.contains("gravity = Gravity.TOP"))
-        assertTrue(card.contains("hasAddress || (!isCompact && (isDoubleColumn || alwaysShowAddress || isAllGroupsTab))"))
+        assertTrue(card.contains("hasAddress || (!isCompact && ((isDoubleColumn && snap.showProfileTraffic) || alwaysShowAddress || isAllGroupsTab))"))
         val layout = source("main/res/layout/layout_profile.xml")
         val title = layout.substringAfter("@+id/profile_name").substringBefore("</LinearLayout>")
         assertTrue(title.contains("@+id/profile_status"))

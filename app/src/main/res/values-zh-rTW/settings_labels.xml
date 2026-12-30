@@ -50,6 +50,8 @@
     <string name="show_balancer_summary">顯示策略組摘要</string>
     <string name="show_chain_summary_sum">在鏈式代理卡片中顯示節點鏈路（例如：前置 → 落地）</string>
     <string name="show_chain_summary">顯示鏈式代理摘要</string>
+    <string name="show_profile_traffic">顯示節點流量統計</string>
+    <string name="show_profile_traffic_sum">在節點與策略組卡片上顯示累計上傳/下載流量（關閉後不影響通知列網速與流量圖表）</string>
     <string name="show_all_groups_tab">顯示全部組標籤頁</string>
     <string name="show_all_groups_tab_summary">在群組欄最左側彙總所有節點</string>
     <string name="ui_confirmations">操作確認</string>

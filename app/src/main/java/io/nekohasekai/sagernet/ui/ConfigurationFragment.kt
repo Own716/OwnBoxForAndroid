@@ -2668,7 +2668,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                     Key.UI_TAB_BAR_SCALE -> measuredTabWidth = -1
                     Key.COMPACT_PROFILE_ROWS, Key.PROFILE_VIEW_MODE, Key.GROUP_LAYOUT_MODE,
                     Key.PROFILE_CARD_STYLE, Key.UI_PROFILE_CARD_SCALE,
-                    Key.SHOW_BALANCER_SUMMARY, Key.SHOW_CHAIN_SUMMARY -> homeRenderSnapshot = null
+                    Key.SHOW_BALANCER_SUMMARY, Key.SHOW_CHAIN_SUMMARY,
+                    Key.SHOW_PROFILE_TRAFFIC -> homeRenderSnapshot = null
                 }
             }
             // 只响应外部设置显式更改 editingGroup 的事件，阻断 configurationStore 的自触发，且用户正在拖拽时不打断
@@ -2698,7 +2699,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (activeIds.isNotEmpty() && ::adapter.isInitialized) {
                     adapter.groupFragments.values.forEach { it.adapter?.refreshProfileState(activeIds) }
                 }
-            } else if (key == Key.SHOW_CHAIN_SUMMARY || key == Key.SHOW_BALANCER_SUMMARY) {
+            } else if (key == Key.SHOW_CHAIN_SUMMARY || key == Key.SHOW_BALANCER_SUMMARY || key == Key.SHOW_PROFILE_TRAFFIC) {
                 if (::adapter.isInitialized) {
                     if (select) {
                         adapter.groupFragments.values.forEach { it.adapter?.notifyDataSetChanged() }
@@ -5627,6 +5628,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val profileCardFactor: Float,
             val showBalancerSummary: Boolean,
             val showChainSummary: Boolean,
+            val showProfileTraffic: Boolean,
             val surfaceColor: Int,
             val primaryColor: Int,
             val secondaryTextColor: Int,
@@ -5703,6 +5705,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 profileCardFactor = UiScaleManager.profileCardFactor(),
                 showBalancerSummary = DataStore.showBalancerSummary,
                 showChainSummary = DataStore.showChainSummary,
+                showProfileTraffic = DataStore.showProfileTraffic,
                 surfaceColor = wallpaper?.cardColor(surface) ?: surface,
                 primaryColor = primary,
                 secondaryTextColor = readable(safeCtx.getColorAttr(android.R.attr.textColorSecondary)),
@@ -6745,7 +6748,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (snap?.compactProfileRows ?: DataStore.compactProfileRows) return false
                 val detailed = (snap?.profileViewMode ?: DataStore.profileViewMode) == 0
                 val grid = (snap?.groupLayoutMode ?: DataStore.groupLayoutMode) == 1
-                return (detailed && (grid || alwaysShowAddress || isAllGroupsTab)) ||
+                val showTraffic = snap?.showProfileTraffic ?: DataStore.showProfileTraffic
+                return (detailed && ((grid && showTraffic) || alwaysShowAddress || isAllGroupsTab)) ||
                     resolveProfileMiddleText(p).isNotBlank()
             }
 
@@ -7700,7 +7704,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 middleRow.updatePaddingRelative(start = pad, end = pad)
                 val width = configurationListView.width.takeIf { it > 0 } ?: view.resources.displayMetrics.widthPixels
                 sizeResultFields(width / (if (grid) 2 else 1) - 2 * pad)
-                val stack = grid && detailed && (hasAddress || alwaysShowAddress || isAllGroupsTab)
+                val stack = grid && detailed && snap.showProfileTraffic && (hasAddress || alwaysShowAddress || isAllGroupsTab)
                 middleRow.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                 val middleHeight = if (stack) detailLineHeight * 2 else detailLineHeight
                 if (middleRow.minimumHeight != middleHeight) middleRow.minimumHeight = middleHeight
@@ -8287,14 +8291,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val rx = proxyEntity.rx
                 val tx = proxyEntity.tx
                 val speedTestText = speedTestResultText(proxyEntity)
-                showTraffic(proxyEntity, !isCompact)
+                showTraffic(proxyEntity, !isCompact && snap.showProfileTraffic)
 
                 val address = adapter?.resolveProfileMiddleText(proxyEntity, bean) ?: ""
                 profileAddress.text = address
                 profileAddress.setTextColor(snap.secondaryTextColor)
 
                 val hasAddress = address.isNotBlank()
-                val hasDetails = hasAddress || (!isCompact && (isDoubleColumn || alwaysShowAddress || isAllGroupsTab))
+                val hasDetails = hasAddress || (!isCompact && ((isDoubleColumn && snap.showProfileTraffic) || alwaysShowAddress || isAllGroupsTab))
                 configureDetailRows(snap, hasAddress)
                 middleRow.visibility = when {
                     hasDetails -> View.VISIBLE
@@ -8368,7 +8372,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 val snap = currentRenderSnapshot()
-                showTraffic(proxyEntity, !snap.compactProfileRows && snap.profileViewMode == 0)
+                showTraffic(proxyEntity, snap.showProfileTraffic && !snap.compactProfileRows && snap.profileViewMode == 0)
                 lastBoundTx = proxyEntity.tx
                 lastBoundRx = proxyEntity.rx
             }

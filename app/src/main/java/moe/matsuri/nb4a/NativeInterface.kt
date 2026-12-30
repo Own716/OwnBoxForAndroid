@@ -452,7 +452,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     return@runOnDefaultDispatcher
                 }
 
-                if (data.proxy?.profile?.id == id && DataStore.currentProfile == id && DataStore.selectedProxy == id) {
+                if (data.proxy?.profile?.id == id) {
                     return@runOnDefaultDispatcher
                 }
                 // traffic & title
