@@ -34,7 +34,18 @@ import moe.matsuri.nb4a.TempDatabase
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-internal const val DEFAULT_SUBSCRIPTION_UA = "ClashMetaForAndroid/2.11.5.Meta"
+internal const val DEFAULT_SUBSCRIPTION_UA = "OwnBox/Android/27.1 (Prefer ClashMeta Format)"
+
+internal val SUBSCRIPTION_UA_PRESETS = listOf(
+    DEFAULT_SUBSCRIPTION_UA,
+    "ClashMetaForAndroid/2.11.5.Meta",
+    "clash-meta",
+    "v2rayNG/1.9.39",
+    "v2rayN/7.8.2",
+    "sing-box/1.15.0",
+    "Throne/1.0.0",
+    "Surge",
+)
 
 internal fun savedSubscriptionUserAgent(value: String?): String =
     value?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBSCRIPTION_UA

@@ -151,11 +151,10 @@ object RawUpdater : GroupUpdater() {
             val preferredUa = subscription.customUserAgent?.takeIf { it.isNotBlank() }
                 ?: DataStore.defaultSubscriptionUserAgent
 
-            // Fallback UA candidates in order: user preferred UA -> ClashMetaForAndroid -> NekoBox ClashMeta -> clash-meta -> v2rayNG -> v2rayN -> sing-box -> Browser
+            // Fallback UA candidates in order: user preferred UA -> ClashMetaForAndroid -> clash-meta -> v2rayNG -> v2rayN -> sing-box -> Browser
             val candidateUas = linkedSetOf(
                 preferredUa,
                 "ClashMetaForAndroid/2.11.5.Meta",
-                "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
                 "clash-meta",
                 "v2rayNG/1.9.39",
                 "v2rayN/7.8.2",

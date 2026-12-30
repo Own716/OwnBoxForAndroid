@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DEFAULT_SUBSCRIPTION_UA
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 import io.nekohasekai.sagernet.ktx.Logs
 
 class SubscriptionUserAgentPreference @JvmOverloads constructor(
@@ -30,18 +31,7 @@ class SubscriptionUserAgentPreference @JvmOverloads constructor(
 ) : Preference(context, attrs, defStyleAttr, defStyleRes) {
 
     companion object {
-        val PRESETS = listOf(
-            DEFAULT_SUBSCRIPTION_UA,
-            "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
-            "clash-meta",
-            "v2rayNG/1.9.39",
-            "v2rayN/7.8.2",
-            "sing-box/1.15.0",
-            "Singbox/1.14",
-            "sing-box/1.14.0",
-            "Throne/1.0.0",
-            "NekoBox/Android/1.3.1 (sing-box v1.14.0)",
-        )
+        val PRESETS = SUBSCRIPTION_UA_PRESETS
     }
 
     init {

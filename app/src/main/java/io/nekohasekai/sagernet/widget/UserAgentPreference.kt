@@ -17,6 +17,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 
 class UserAgentPreference
 @JvmOverloads constructor(
@@ -25,18 +26,7 @@ class UserAgentPreference
     )
 ) : Preference(context, attrs, defStyle) {
 
-    private val presets = listOf(
-        context.getString(R.string.msg_ua_default),
-        "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
-        "sing-box/1.15.0",
-        "sing-box/1.14",
-        "sing-box/1.14.0",
-        "ClashMeta",
-        "Surge",
-        "v2rayN/7.8.2",
-        "Throne/1.0.0",
-        "NekoBox/Android/1.3.1 (sing-box v1.14.0)"
-    )
+    private val presets = listOf(context.getString(R.string.msg_ua_default)) + SUBSCRIPTION_UA_PRESETS
 
     init {
         key = Key.SUBSCRIPTION_USER_AGENT

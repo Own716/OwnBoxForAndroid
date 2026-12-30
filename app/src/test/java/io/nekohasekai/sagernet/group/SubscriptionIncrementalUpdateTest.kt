@@ -2,7 +2,9 @@ package io.nekohasekai.sagernet.group
 
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
+import io.nekohasekai.sagernet.database.DEFAULT_SUBSCRIPTION_UA
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 import io.nekohasekai.sagernet.database.SubscriptionBean
 import io.nekohasekai.sagernet.database.applyUserAgentIfUnlocked
 import io.nekohasekai.sagernet.database.savedSubscriptionUserAgent
@@ -16,11 +18,18 @@ class SubscriptionIncrementalUpdateTest {
 
     @Test
     fun savedDefaultsSurviveRepeatedReadsIncludingFormerMigrationTargets() {
-        for (ua in listOf("sing-box/1.15.0", "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)", "MyClient/42")) {
+        for (ua in listOf("ClashMetaForAndroid/2.11.5.Meta", "sing-box/1.15.0", "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)", "MyClient/42")) {
             assertEquals(ua, savedSubscriptionUserAgent(savedSubscriptionUserAgent(ua)))
         }
-        assertEquals("ClashMetaForAndroid/2.11.5.Meta", savedSubscriptionUserAgent(null))
-        assertEquals("ClashMetaForAndroid/2.11.5.Meta", savedSubscriptionUserAgent("   "))
+        assertEquals("OwnBox/Android/27.1 (Prefer ClashMeta Format)", savedSubscriptionUserAgent(null))
+        assertEquals("OwnBox/Android/27.1 (Prefer ClashMeta Format)", savedSubscriptionUserAgent("   "))
+    }
+
+    @Test
+    fun subscriptionUaPresetsStartWithDefaultAndExcludeLegacyNekoBox() {
+        assertEquals(DEFAULT_SUBSCRIPTION_UA, SUBSCRIPTION_UA_PRESETS.first())
+        assertTrue("ClashMetaForAndroid/2.11.5.Meta" in SUBSCRIPTION_UA_PRESETS)
+        assertTrue(SUBSCRIPTION_UA_PRESETS.none { it.contains("NekoBox", ignoreCase = true) })
     }
 
     @Test
