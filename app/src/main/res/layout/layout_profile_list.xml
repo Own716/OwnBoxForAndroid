@@ -300,6 +300,11 @@
                     android:layout_weight="1"
                     android:singleLine="false"
                     android:layout_height="wrap_content"
+                    android:hyphenationFrequency="none"
+                    android:letterSpacing="0"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textAllCaps="false"
                     android:text="@string/empty_profiles_import_sub" />
 
                 <com.google.android.material.button.MaterialButton
@@ -309,7 +314,12 @@
                     android:layout_weight="1"
                     android:singleLine="false"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
+                    android:layout_marginStart="8dp"
+                    android:hyphenationFrequency="none"
+                    android:letterSpacing="0"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textAllCaps="false"
                     android:text="@string/empty_profiles_add_node" />
 
             </io.nekohasekai.sagernet.widget.AdaptiveActionRow>

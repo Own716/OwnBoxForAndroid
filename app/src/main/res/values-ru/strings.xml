@@ -718,5 +718,6 @@
     <string name="connection_test_timeout_10s">10 с</string>
     <string name="connection_test_timeout_15s">15 с</string>
     <string name="connection_test_timeout_30s">30 с</string>
+    <string name="subscription_unsupported_xray_json">Подписка вернула конфигурацию V2Ray/Xray JSON, которая не поддерживается. Используйте ссылку подписки Clash, sing-box или универсальный формат (либо подходящий User-Agent). Предыдущая группа сохранена.</string>
 </resources>
 

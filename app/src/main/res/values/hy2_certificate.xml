@@ -46,4 +46,5 @@
     <string name="hy2_pin_wait">Connecting directly over QUIC without sending the node login password.</string>
     <string name="hy2_pin_warning">System verification failed. Check the entire fingerprint with the provider over a trusted channel.</string>
     <string name="subscription_bad_entry">Invalid or unsupported subscription entry (%1$s, item %2$d). The previous group has been kept.</string>
+    <string name="subscription_unsupported_xray_json">This subscription returned a V2Ray/Xray JSON config, which is not supported. Please use a Clash, sing-box, or universal subscription link (or matching User-Agent). The previous group has been kept.</string>
 </resources>

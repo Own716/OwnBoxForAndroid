@@ -653,5 +653,6 @@
     <string name="connection_test_timeout_10s">10초</string>
     <string name="connection_test_timeout_15s">15초</string>
     <string name="connection_test_timeout_30s">30초</string>
+    <string name="subscription_unsupported_xray_json">이 구독은 지원되지 않는 V2Ray/Xray JSON 형식을 반환했습니다. Clash, sing-box 또는 범용 구독 링크(또는 해당 User-Agent)를 사용해 주세요. 이전 그룹은 유지되었습니다.</string>
 </resources>
 

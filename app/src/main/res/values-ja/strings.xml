@@ -659,5 +659,6 @@
     <string name="connection_test_timeout_10s">10 秒</string>
     <string name="connection_test_timeout_15s">15 秒</string>
     <string name="connection_test_timeout_30s">30 秒</string>
+    <string name="subscription_unsupported_xray_json">この購読は未対応の V2Ray/Xray JSON 形式を返しました。Clash、sing-box、または汎用購読リンク（あるいは対応する User-Agent）をご利用ください。以前のグループは保持されました。</string>
 </resources>
 

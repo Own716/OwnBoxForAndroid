@@ -108,8 +108,13 @@ fun String.decodeBase64UrlSafe(): String {
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 
-internal class InvalidSubscriptionEntry(val source: String, val position: Int) :
-    IllegalArgumentException("Invalid subscription entry ($source #$position)")
+internal enum class SubscriptionEntryErrorKind { GENERIC, XRAY_JSON }
+
+internal class InvalidSubscriptionEntry(
+    val source: String,
+    val position: Int,
+    val kind: SubscriptionEntryErrorKind = SubscriptionEntryErrorKind.GENERIC,
+) : IllegalArgumentException("Invalid subscription entry ($source #$position)")
 
 suspend fun parseProxies(text: String, strict: Boolean = false): List<AbstractBean> {
     val rawLines = text.split('\n').map { it.trim() }.filter { it.isNotBlank() }

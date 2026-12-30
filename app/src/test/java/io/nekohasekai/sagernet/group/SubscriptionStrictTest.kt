@@ -3,10 +3,12 @@ package io.nekohasekai.sagernet.group
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria2
 import io.nekohasekai.sagernet.ktx.InvalidSubscriptionEntry
+import io.nekohasekai.sagernet.ktx.SubscriptionEntryErrorKind
 import io.nekohasekai.sagernet.ktx.parseProxies
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,5 +66,44 @@ class SubscriptionStrictTest {
         val error = runCatching { RawUpdater.parseRaw(input, strict = true) }.exceptionOrNull()
         assertTrue(error is InvalidSubscriptionEntry)
         assertEquals("INI", (error as InvalidSubscriptionEntry).source)
+    }
+
+    @Test
+    fun xrayJsonOutboundIsClassifiedAsUnsupportedXrayJson() = runBlocking {
+        val single = """{"outbounds":[{"tag":"proxy","protocol":"vless"}]}"""
+        val singleError = runCatching { RawUpdater.parseRaw(single, strict = true) }.exceptionOrNull()
+        assertTrue(singleError is InvalidSubscriptionEntry)
+        singleError as InvalidSubscriptionEntry
+        assertEquals("outbounds", singleError.source)
+        assertEquals(1, singleError.position)
+        assertEquals(SubscriptionEntryErrorKind.XRAY_JSON, singleError.kind)
+
+        val array = """[{"remarks":"AT","outbounds":[{"protocol":"vless"}]}]"""
+        val arrayError = runCatching { RawUpdater.parseRaw(array, strict = true) }.exceptionOrNull()
+        assertTrue(arrayError is InvalidSubscriptionEntry)
+        arrayError as InvalidSubscriptionEntry
+        assertEquals("outbounds", arrayError.source)
+        assertEquals(1, arrayError.position)
+        assertEquals(SubscriptionEntryErrorKind.XRAY_JSON, arrayError.kind)
+    }
+
+    @Test
+    fun malformedOutboundWithoutStringProtocolRemainsGeneric() = runBlocking {
+        for (input in listOf(
+            """{"outbounds":[{"tag":"broken"}]}""",
+            """{"outbounds":[{"protocol":123}]}""",
+        )) {
+            val error = runCatching { RawUpdater.parseRaw(input, strict = true) }.exceptionOrNull()
+            assertTrue(error is InvalidSubscriptionEntry)
+            assertEquals(SubscriptionEntryErrorKind.GENERIC, (error as InvalidSubscriptionEntry).kind)
+        }
+    }
+
+    @Test
+    fun singBoxOutboundWithBothTypeAndProtocolIsNotRejectedAsXrayJson() = runBlocking {
+        val input = """{"outbounds":[{"type":"shadowsocksr","tag":"ssr","server":"127.0.0.1","server_port":443,"method":"aes-256-cfb","password":"pw","protocol":"origin","obfs":"plain"}]}"""
+        val result = RawUpdater.parseRaw(input, strict = true)
+        assertNotNull(result)
+        assertEquals(1, result!!.size)
     }
 }

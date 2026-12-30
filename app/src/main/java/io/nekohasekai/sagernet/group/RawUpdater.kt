@@ -42,6 +42,7 @@ import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardConfig
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoint
 import io.nekohasekai.sagernet.fmt.parseMasqueClient
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.ktx.SubscriptionEntryErrorKind
 import io.nekohasekai.sagernet.utils.DeviceHwidManager
 import libcore.Libcore
 import moe.matsuri.nb4a.Protocols
@@ -618,6 +619,9 @@ object RawUpdater : GroupUpdater() {
     private suspend fun parseSubscription(text: String): List<AbstractBean>? = try {
         parseRaw(text, strict = true)
     } catch (e: InvalidSubscriptionEntry) {
+        if (e.kind == SubscriptionEntryErrorKind.XRAY_JSON) {
+            error(app.getString(R.string.subscription_unsupported_xray_json))
+        }
         error(app.getString(R.string.subscription_bad_entry, e.source, e.position))
     }
 
@@ -653,8 +657,14 @@ object RawUpdater : GroupUpdater() {
             val entries = value.optJSONArray(key) ?: throw InvalidSubscriptionEntry(key, 1)
             for (i in 0 until entries.length()) {
                 val item = entries.optJSONObject(i) ?: throw InvalidSubscriptionEntry(key, i + 1)
-                val type = item.optString("type").lowercase()
-                if (type.isBlank()) throw InvalidSubscriptionEntry(key, i + 1)
+                val type = item.optString("type").trim().lowercase()
+                if (type.isBlank()) {
+                    val hasProtocol = (item.opt("protocol") as? String)?.trim()?.isNotEmpty() == true
+                    if (key == "outbounds" && hasProtocol) {
+                        throw InvalidSubscriptionEntry(key, i + 1, SubscriptionEntryErrorKind.XRAY_JSON)
+                    }
+                    throw InvalidSubscriptionEntry(key, i + 1)
+                }
                 if (key == "endpoints" && type == "masque-client" && parseMasqueClient(item) == null) {
                     throw InvalidSubscriptionEntry(key, i + 1)
                 }

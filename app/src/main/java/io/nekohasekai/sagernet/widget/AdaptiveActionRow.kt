@@ -62,7 +62,7 @@ class AdaptiveActionRow @JvmOverloads constructor(
     }
 
     private fun View.fits(space: Int): Boolean {
-        measure(MeasureSpec.makeMeasureSpec(space, MeasureSpec.AT_MOST),
+        measure(MeasureSpec.makeMeasureSpec(space, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         return when (this) {
             is TextView -> fitsLabel()
@@ -72,11 +72,33 @@ class AdaptiveActionRow @JvmOverloads constructor(
     }
 
     private fun TextView.fitsLabel(): Boolean =
-        (lineCount <= 1 || (lineCount == 2 && text.any { it.isWhitespace() })) &&
-            layout?.let { lines ->
-                lines.lineCount > 0 && lines.getLineEnd(lines.lineCount - 1) == lines.text.length &&
-                    (0 until lines.lineCount).none {
-                        lines.getEllipsisCount(it) > 0 || lines.getLineMax(it) > lines.width + 1
-                    }
-            } != false
+        layout?.let { lines ->
+            (lines.lineCount <= 1 || (lines.lineCount == 2 && lines.text.any { it.isWhitespace() })) &&
+                lines.lineCount > 0 &&
+                lines.getLineEnd(lines.lineCount - 1) == lines.text.length &&
+                (0 until lines.lineCount - 1).none {
+                    isMidWordLineBreak(lines.text, lines.getLineEnd(it))
+                } &&
+                (0 until lines.lineCount).none {
+                    lines.getEllipsisCount(it) > 0 || lines.getLineMax(it) > lines.width + 1
+                }
+        } ?: text.isEmpty()
+}
+
+private fun Char.isWordBreakableScript(): Boolean {
+    val block = Character.UnicodeBlock.of(this)
+    return block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+        block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A ||
+        block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS ||
+        block == Character.UnicodeBlock.HIRAGANA ||
+        block == Character.UnicodeBlock.KATAKANA ||
+        block == Character.UnicodeBlock.KATAKANA_PHONETIC_EXTENSIONS
+}
+
+internal fun isMidWordLineBreak(text: CharSequence, breakIndex: Int): Boolean {
+    if (breakIndex !in 1 until text.length) return false
+    val before = text[breakIndex - 1]
+    val after = text[breakIndex]
+    return before.isLetterOrDigit() && after.isLetterOrDigit() &&
+        !before.isWordBreakableScript() && !after.isWordBreakableScript()
 }

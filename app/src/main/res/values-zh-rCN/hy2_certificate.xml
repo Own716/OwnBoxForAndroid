@@ -46,4 +46,5 @@
     <string name="hy2_pin_wait">正在通过 QUIC 直连获取，不发送节点登录密码。</string>
     <string name="hy2_pin_warning">系统未能验证此证书。请通过可信渠道向服务商核对完整指纹。</string>
     <string name="subscription_bad_entry">订阅第 %2$d 项损坏或不支持（%1$s），已保留原分组。</string>
+    <string name="subscription_unsupported_xray_json">该订阅返回的是 V2Ray/Xray JSON 格式，暂不支持直接导入。请改用 Clash、sing-box 或通用订阅链接（或切换对应的 User-Agent），已保留原分组。</string>
 </resources>

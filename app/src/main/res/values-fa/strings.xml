@@ -721,5 +721,6 @@
     <string name="connection_test_timeout_10s">10 ثانیه</string>
     <string name="connection_test_timeout_15s">15 ثانیه</string>
     <string name="connection_test_timeout_30s">30 ثانیه</string>
+    <string name="subscription_unsupported_xray_json">این اشتراک قالب پشتیبانی‌نشده V2Ray/Xray JSON برگردانده است. لطفاً از لینک اشتراک Clash، ‏sing-box یا عمومی (یا User-Agent متناسب) استفاده کنید. گروه قبلی حفظ شد.</string>
 </resources>
 
