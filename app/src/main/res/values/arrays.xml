@@ -398,7 +398,7 @@
 
     <string-array name="outbound_entry">
         <item>@string/route_proxy</item>
-        <item>@string/route_bypass</item>
+        <item>@string/direct</item>
         <item>@string/route_block</item>
         <item>@string/route_profile</item>
     </string-array>

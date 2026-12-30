@@ -1,5 +1,11 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.91-preview
+
+## 统一自定义路由的出站名称（#153）
+
+- 新建或编辑自定义路由时，「出站目标」中的「绕过」改为「直连」，与保存后的列表显示一致。已有规则无需修改，分流方式保持不变。
+
 # OwnBox for Android v26.12.12.90-preview
 
 ## 自定义路由与规则匹配追踪（#153）
