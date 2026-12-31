@@ -268,7 +268,7 @@ class DocsCatalogTest {
             assertEquals("quick_start_workflow", all.entries.first().id)
             val ids = all.entries.map { it.id }
             for (id in listOf("routing_presets", "quick_import", "home_launch", "home_layout", "home_search",
-                "home_reorder", "home_export", "ui_widget", "tool_ip_risk",
+                "home_reorder", "home_export", "ui_widget", "ui_home_wallpaper_and_search", "tool_ip_risk",
                 "home_test_panel", "home_cleanup", "protocol_wireguard", "tool_topology",
                 "tool_speedtest", "tool_trace", "tool_more", "tool_update", "faq_vpn_start")) {
                 assertTrue("Missing $lang $id", id in ids)
@@ -279,5 +279,51 @@ class DocsCatalogTest {
                     .filterIsInstance<DocListItem.Entry>().any { it.entry.id == entry.id })
             }
         }
+    }
+
+    @Test
+    fun catalogReflectsLatestV2711Features() {
+        assertTrue("Expected at least 71 entries", catalog.entries.size >= 71)
+        val byId = catalog.entries.associateBy { it.id }
+
+        val wallpaper = byId.getValue("ui_home_wallpaper_and_search")
+        assertTrue(wallpaper.desc.contains("首页壁纸") && wallpaper.desc.contains("卡片不透明度") && wallpaper.desc.contains("设置"))
+        assertEquals(
+            "ui_home_wallpaper_and_search",
+            catalog.filter(DocsCatalog.CATEGORY_ALL, "壁纸").filterIsInstance<DocListItem.Entry>().first().entry.id,
+        )
+        assertEquals(
+            "ui_home_wallpaper_and_search",
+            catalog.filter(DocsCatalog.CATEGORY_ALL, "设置搜索").filterIsInstance<DocListItem.Entry>().first().entry.id,
+        )
+
+        val batch = byId.getValue("home_batch_multiselect")
+        assertTrue(batch.desc.contains("导出配置") && batch.desc.contains("清理测试结果"))
+
+        val display = byId.getValue("ui_home_display_preferences")
+        assertTrue(display.desc.contains("落地 IP 显示方式") && display.desc.contains("不显示，关闭自动查询"))
+
+        val traffic = byId.getValue("tool_traffic_chart")
+        assertTrue(traffic.desc.contains("启用流量图表"))
+        assertFalse(traffic.notes.contains("也没有单独的关闭开关"))
+
+        val strategy = byId.getValue("strategy_cold_start_and_probe")
+        assertTrue(strategy.desc.contains("检测超时") && strategy.desc.contains("检测并发数"))
+
+        val obs = byId.getValue("observatory_speedtest_params")
+        assertTrue(obs.desc.contains("4 秒"))
+        assertFalse(obs.desc.contains("3000 毫秒"))
+
+        val routeMatch = byId.getValue("routing_match_order_and_logic")
+        assertTrue(routeMatch.desc.contains("未启用规则") && routeMatch.desc.contains("修复规则"))
+
+        val routeActions = byId.getValue("routing_actions_and_re2_editor")
+        assertTrue(routeActions.desc.contains("DNS 解析器"))
+
+        val subAdv = byId.getValue("group_subscription_advanced")
+        assertTrue(subAdv.desc.contains("OwnBox/Android/27.1"))
+
+        val wg = byId.getValue("protocol_wireguard")
+        assertTrue(wg.desc.contains("MASQUE"))
     }
 }

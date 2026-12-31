@@ -231,7 +231,7 @@ class DocsFragment : ToolbarFragment(R.layout.layout_docs) {
         "routing_presets", "core_ruleset_srs", "routing_match_order_and_logic", "routing_actions_and_re2_editor",
         "perapp_google_play_solution" -> R.id.nav_route to R.string.custom_route
         "perapp_principle_and_list" -> R.id.nav_apps to R.string.proxied_apps
-        "home_launch", "ui_home_display_preferences", "faq_vpn_start", "quick_start_proxy_mode" -> R.id.nav_settings to R.string.settings
+        "home_launch", "ui_home_display_preferences", "ui_home_wallpaper_and_search", "faq_vpn_start", "quick_start_proxy_mode" -> R.id.nav_settings to R.string.settings
         "tool_topology", "protocol_wireguard", "protocol_mtls_and_hy2",
         "faq_balancer_interval_tolerance" -> R.id.nav_configuration to R.string.menu_configuration
         else -> when (entry.categoryId) {
