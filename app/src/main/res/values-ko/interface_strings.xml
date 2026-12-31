@@ -739,6 +739,13 @@
     <string name="balancer_balance_interval">회전 간격</string>
     <string name="balancer_test_url_title">테스트 URL</string>
     <string name="balancer_test_url_default">전역 지연 테스트 URL (%s)</string>
+    <string name="balancer_probe_timeout_title">검사 시간 초과</string>
+    <string name="balancer_probe_timeout_hint">노드별 검사 시간 초과(1–15초). 비워 두거나 0을 입력하면 전역 테스트 설정을 따릅니다.</string>
+    <string name="balancer_probe_timeout_default">전역 설정 따름 (%s초)</string>
+    <string name="balancer_probe_timeout_default_fallback">장애 조치 기본값 (%d초)</string>
+    <string name="balancer_probe_concurrency_title">동시 검사 수</string>
+    <string name="balancer_probe_concurrency_hint">동시에 검사할 노드 수(1–16). 비워 두거나 0을 입력하면 전역 동시성(최대 12)을 따릅니다.</string>
+    <string name="balancer_probe_concurrency_default">전역 설정 따름 (%d)</string>
     <string name="balancer_connectivity_url">연결 URL</string>
     <string name="balancer_connectivity_url_unset">설정되지 않음: 시스템 네트워크 상태 사용</string>
     <string name="balancer_unit_profiles">%d 프로필</string>

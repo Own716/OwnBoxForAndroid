@@ -209,6 +209,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         DataStore.balancerFallbackMaxFails = fallbackMaxFails.coerceIn(1, 20)
 
         DataStore.balancerTestUrl = testUrl ?: ""
+        DataStore.balancerProbeTimeoutSec = if (probeTimeoutSec > 0) probeTimeoutSec.coerceIn(1, 15).toString() else ""
+        DataStore.balancerProbeConcurrency = if (probeConcurrency > 0) probeConcurrency.coerceIn(1, 16).toString() else ""
         DataStore.balancerFrontProxy = frontProxy
         DataStore.balancerFrontProxyTmp = if (frontProxy > 0L) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
         DataStore.balancerLandingProxy = landingProxy
@@ -256,6 +258,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         fallbackMaxFails = DataStore.balancerFallbackMaxFails.coerceIn(1, 20)
 
         testUrl = DataStore.balancerTestUrl.trim()
+        probeTimeoutSec = DataStore.balancerProbeTimeoutSec.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 15) ?: 0
+        probeConcurrency = DataStore.balancerProbeConcurrency.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 16) ?: 0
         frontProxy = selectedFrontId
         landingProxy = selectedLandingId
         nameExclude = DataStore.balancerNameExclude
@@ -837,6 +841,71 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             "$effective · ${getString(R.string.balancer_fallback_max_fails_summary)}"
         }
 
+        val probeTimeoutPref = findPreference<EditTextPreference>("balancerProbeTimeoutSec")
+        probeTimeoutPref?.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+        val probeTimeoutSummaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
+            val parsed = current.text?.trim()?.toIntOrNull()
+            if (parsed != null && parsed in 1..15) {
+                getString(R.string.balancer_unit_seconds, parsed)
+            } else if (DataStore.balancerSelectionMode == BalancerBean.SELECTION_FALLBACK) {
+                getString(R.string.balancer_probe_timeout_default_fallback, 3)
+            } else {
+                val timeoutMs = DataStore.connectionTestTimeout.coerceIn(1000, 15000)
+                val secText = if (timeoutMs % 1000 == 0) {
+                    (timeoutMs / 1000).toString()
+                } else {
+                    String.format(Locale.ROOT, "%.1f", timeoutMs / 1000.0).trimEnd('0').trimEnd('.')
+                }
+                getString(R.string.balancer_probe_timeout_default, secText)
+            }
+        }
+        probeTimeoutPref?.summaryProvider = probeTimeoutSummaryProvider
+        probeTimeoutPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String)?.trim().orEmpty()
+            if (raw.isEmpty() || raw == "0") {
+                DataStore.balancerProbeTimeoutSec = ""
+                (pref as? EditTextPreference)?.text = ""
+                DataStore.dirty = true
+                false
+            } else {
+                val parsed = raw.toIntOrNull()
+                if (parsed != null && parsed in 1..15) {
+                    DataStore.dirty = true
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val probeConcurrencyPref = findPreference<EditTextPreference>("balancerProbeConcurrency")
+        probeConcurrencyPref?.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+        probeConcurrencyPref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
+            val parsed = current.text?.trim()?.toIntOrNull()
+            if (parsed != null && parsed in 1..16) {
+                parsed.toString()
+            } else {
+                getString(R.string.balancer_probe_concurrency_default, DataStore.connectionTestConcurrent.coerceIn(4, 12))
+            }
+        }
+        probeConcurrencyPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String)?.trim().orEmpty()
+            if (raw.isEmpty() || raw == "0") {
+                DataStore.balancerProbeConcurrency = ""
+                (pref as? EditTextPreference)?.text = ""
+                DataStore.dirty = true
+                false
+            } else {
+                val parsed = raw.toIntOrNull()
+                if (parsed != null && parsed in 1..16) {
+                    DataStore.dirty = true
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
         fun applyCategoryVisibility(balanceOn: Boolean) {
             catUseWhich?.isVisible = advancedExpanded
             catHealth?.isVisible = advancedExpanded
@@ -887,6 +956,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             tolerancePref?.isVisible = !isFallback && (!isPriority || tiersList.isNotEmpty())
             tolerancePref?.setTitle(R.string.balancer_tolerance_title)
             tolerancePref?.summaryProvider = toleranceSummaryProvider
+            probeTimeoutPref?.summaryProvider = probeTimeoutSummaryProvider
 
             rebuildTierPreferences()
             syncNodeListUi(DataStore.balancerType, mode)

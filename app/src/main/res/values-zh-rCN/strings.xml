@@ -1599,6 +1599,13 @@
     <string name="balancer_balance_interval">轮换间隔（秒）</string>
     <string name="balancer_test_url_title">测试 URL</string>
     <string name="balancer_test_url_default">全局延迟测试 URL (%s)</string>
+    <string name="balancer_probe_timeout_title">检测超时</string>
+    <string name="balancer_probe_timeout_hint">单节点检测超时时间（1–15 秒）。留空或填 0 表示跟随全局测试设置。</string>
+    <string name="balancer_probe_timeout_default">跟随全局（%s 秒）</string>
+    <string name="balancer_probe_timeout_default_fallback">故障转移默认（%d 秒）</string>
+    <string name="balancer_probe_concurrency_title">检测并发数</string>
+    <string name="balancer_probe_concurrency_hint">同时检测的节点数量（1–16）。留空或填 0 表示跟随全局并发（安全上限 12）。</string>
+    <string name="balancer_probe_concurrency_default">跟随全局（%d）</string>
     <string name="balancer_connectivity_url">连通性 URL</string>
     <string name="balancer_connectivity_url_unset">未设置：使用系统的网络状态</string>
     <string name="balancer_unit_profiles">%d 个配置</string>

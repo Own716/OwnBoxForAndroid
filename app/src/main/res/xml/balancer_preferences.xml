@@ -172,6 +172,18 @@
             app:key="balancerTestUrl"
             app:title="@string/balancer_test_url_title" />
 
+        <EditTextPreference
+            app:dialogMessage="@string/balancer_probe_timeout_hint"
+            app:iconSpaceReserved="false"
+            app:key="balancerProbeTimeoutSec"
+            app:title="@string/balancer_probe_timeout_title" />
+
+        <EditTextPreference
+            app:dialogMessage="@string/balancer_probe_concurrency_hint"
+            app:iconSpaceReserved="false"
+            app:key="balancerProbeConcurrency"
+            app:title="@string/balancer_probe_concurrency_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

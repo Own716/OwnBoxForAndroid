@@ -411,10 +411,23 @@ internal fun buildAutoSelectOutbound(
     learn_from_connections = balancer.learnFromConnections
     site_memory = balancer.siteMemory
     site_memory_minutes = balancer.siteMemoryMinutes.coerceIn(1, 1440)
+    val globalTimeoutMs = (if (SagerNet.isInitialized()) runCatching { DataStore.connectionTestTimeout }.getOrNull() else null)
+        ?.coerceIn(1000, 15000) ?: 4000
+    val globalConcurrency = ((if (SagerNet.isInitialized()) runCatching { DataStore.connectionTestConcurrent }.getOrNull() else null) ?: 10)
+        .coerceIn(4, 12)
+    probe_timeout_ms = when {
+        balancer.probeTimeoutSec > 0 -> balancer.probeTimeoutSec.coerceIn(1, 15) * 1000
+        balancer.isFallbackMode() -> 3000
+        else -> globalTimeoutMs
+    }
+    probe_concurrency = if (balancer.probeConcurrency > 0) {
+        balancer.probeConcurrency.coerceIn(1, 16)
+    } else {
+        globalConcurrency
+    }
     if (balancer.isFallbackMode()) {
         fallback_auto_revert = balancer.fallbackAutoRevert
         fallback_max_fails = balancer.fallbackMaxFails.coerceIn(1, 20)
-        probe_timeout_ms = 3000
     }
 
     if (balancer.isPriorityMode() && !balancer.tiers.isNullOrEmpty() && memberEntities.size == memberTags.size) {

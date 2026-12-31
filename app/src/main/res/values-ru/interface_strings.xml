@@ -738,6 +738,13 @@
     <string name="balancer_balance_interval">Интервал вращения</string>
     <string name="balancer_test_url_title">URL для проверки</string>
     <string name="balancer_test_url_default">Глобальный тест на задержку URL (%s)</string>
+    <string name="balancer_probe_timeout_title">Тайм-аут проверки</string>
+    <string name="balancer_probe_timeout_hint">Тайм-аут проверки узла (1–15 сек). Оставьте пустым или введите 0, чтобы использовать глобальные настройки.</string>
+    <string name="balancer_probe_timeout_default">Как в глобальных (%s с)</string>
+    <string name="balancer_probe_timeout_default_fallback">По умолчанию для резерва (%d с)</string>
+    <string name="balancer_probe_concurrency_title">Параллельных проверок</string>
+    <string name="balancer_probe_concurrency_hint">Число одновременно проверяемых узлов (1–16). Оставьте пустым или введите 0 для глобального значения (не более 12).</string>
+    <string name="balancer_probe_concurrency_default">Как в глобальных (%d)</string>
     <string name="balancer_connectivity_url">URL-адрес подключения</string>
     <string name="balancer_connectivity_url_unset">Не установлено: используйте состояние сети системы</string>
     <string name="balancer_unit_profiles">%d Профили</string>

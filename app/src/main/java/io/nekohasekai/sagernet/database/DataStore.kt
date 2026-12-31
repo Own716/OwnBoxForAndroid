@@ -642,6 +642,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerFallbackAutoRevert by profileCacheStore.boolean("balancerFallbackAutoRevert") { true }
     var balancerFallbackMaxFails by profileCacheStore.stringToInt("balancerFallbackMaxFails") { 2 }
     var balancerTestUrl by profileCacheStore.string("balancerTestUrl") { "" }
+    var balancerProbeTimeoutSec by profileCacheStore.string("balancerProbeTimeoutSec") { "" }
+    var balancerProbeConcurrency by profileCacheStore.string("balancerProbeConcurrency") { "" }
     var balancerFrontProxy by profileCacheStore.long("balancerFrontProxyLong")
     var balancerLandingProxy by profileCacheStore.long("balancerLandingProxyLong")
     var balancerFrontProxyTmp by profileCacheStore.stringToInt("balancerFrontProxy")

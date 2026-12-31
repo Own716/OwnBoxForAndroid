@@ -9,8 +9,6 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 )
 
-const latencyProbeConcurrency = 4
-
 // The ticker can fire while a slow full check is still running. Recheck the
 // deadline after taking the lock rather than queuing a second optimization.
 func (p *prober) runScheduledLatencyCheck(ctx context.Context) {
@@ -27,13 +25,23 @@ func (p *prober) runScheduledLatencyCheck(ctx context.Context) {
 func (r probeOutcome) ok() bool { return r.err == nil && r.delay > 0 }
 
 // Bound both the initial fan-out and the number of simultaneous retries.
-// The per-node probe already attempts the configured URL and a second origin.
 func (p *prober) latencyProbe(ctx context.Context, tag string) probeOutcome {
 	delay, err := p.probeFn(ctx, tag)
 	return probeOutcome{tag: tag, delay: delay, err: err}
 }
 
-func (p *prober) probeLatencySet(ctx context.Context, tags []string, workers int, confirmTag string, accept func(probeOutcome)) {
+func (p *prober) latencyProbeWithLimit(ctx context.Context, tag string, maxTimeout time.Duration) probeOutcome {
+	if maxTimeout > 0 {
+		attemptCtx, cancel := context.WithTimeout(ctx, maxTimeout)
+		defer cancel()
+		delay, err := p.probeFn(attemptCtx, tag)
+		return probeOutcome{tag: tag, delay: delay, err: err}
+	}
+	return p.latencyProbe(ctx, tag)
+}
+
+func (p *prober) probeLatencySet(ctx context.Context, tags []string, workers int, confirmTag string, maxTimeout time.Duration, accept func(probeOutcome)) {
+	workers = max(1, workers)
 	queue := make(chan string, len(tags))
 	for _, tag := range tags {
 		queue <- tag
@@ -47,10 +55,10 @@ func (p *prober) probeLatencySet(ctx context.Context, tags []string, workers int
 				if ctx.Err() != nil {
 					return
 				}
-				out := p.latencyProbe(ctx, tag)
+				out := p.latencyProbeWithLimit(ctx, tag, maxTimeout)
 				if tag == confirmTag && !out.ok() && ctx.Err() == nil {
 					// Verify the active member immediately, not behind a queue of slow backups.
-					out = p.latencyProbe(ctx, tag)
+					out = p.latencyProbeWithLimit(ctx, tag, maxTimeout)
 				}
 				if ctx.Err() != nil && (errors.Is(out.err, context.Canceled) || errors.Is(out.err, context.DeadlineExceeded)) {
 					return
@@ -127,6 +135,7 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 		}
 	}
 
+	workers := p.effectiveConcurrency()
 	if opts.verifyOnly {
 		r := p.latencyProbe(ctx, active)
 		if !r.ok() && ctx.Err() == nil {
@@ -148,7 +157,7 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 			backupCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			var timer *time.Timer
-			p.probeLatencySet(backupCtx, others, probeConcurrency, "", func(out probeOutcome) {
+			p.probeLatencySet(backupCtx, others, workers, "", 0, func(out probeOutcome) {
 				record(out)
 				if out.ok() && timer == nil {
 					timer = time.AfterFunc(40*time.Millisecond, cancel)
@@ -161,12 +170,12 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 	} else {
 		var retry []string
 		activeFailed := false
-		p.probeLatencySet(ctx, tags, latencyProbeConcurrency, active, func(r probeOutcome) {
+		p.probeLatencySet(ctx, tags, workers, active, 0, func(r probeOutcome) {
 			record(r)
 			if !r.ok() {
 				if r.tag == active {
 					activeFailed = true
-				} else {
+				} else if p.scorer == nil || p.scorer.shouldRetryFailedMember(r.tag) {
 					retry = append(retry, r.tag)
 				}
 			}
@@ -175,7 +184,9 @@ func (p *prober) runLatencyRound(ctx context.Context, tags []string, now time.Ti
 			}
 		})
 		if len(retry) > 0 && ctx.Err() == nil && (len(delays) > 0 || p.connectivityCheckFn == nil || p.connectivityCheckFn(ctx)) {
-			p.probeLatencySet(ctx, retry, max(1, latencyProbeConcurrency/2), "", func(r probeOutcome) {
+			retryWorkers := min(workers, max(4, workers/2))
+			retryTimeout := min(p.effectiveProbeTimeout(), 2500*time.Millisecond)
+			p.probeLatencySet(ctx, retry, retryWorkers, "", retryTimeout, func(r probeOutcome) {
 				record(r)
 				if cold || activeFailed {
 					offer(activeFailed)

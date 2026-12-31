@@ -43,6 +43,7 @@ type AutoSelectOptions struct {
 	FallbackAutoRevert        *bool                        `json:"fallback_auto_revert,omitempty"`
 	FallbackMaxFails          int                          `json:"fallback_max_fails,omitempty"`
 	ProbeTimeoutMs            int                          `json:"probe_timeout_ms,omitempty"`
+	ProbeConcurrency          int                          `json:"probe_concurrency,omitempty"`
 	CacheKey                  string                       `json:"cache_key,omitempty"`
 }
 
@@ -62,6 +63,7 @@ type normalizedConfig struct {
 	fallbackAutoRevert   bool
 	fallbackMaxFails     int
 	probeTimeout         time.Duration
+	probeConcurrency     int
 }
 
 func (o AutoSelectOptions) normalized() normalizedConfig {
@@ -154,6 +156,17 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		pTimeout = time.Duration(clamped) * time.Millisecond
 	}
 
+	pConcurrency := probeConcurrency
+	if o.ProbeConcurrency > 0 {
+		clamped := o.ProbeConcurrency
+		if clamped < minProbeConcurrency {
+			clamped = minProbeConcurrency
+		} else if clamped > maxProbeConcurrency {
+			clamped = maxProbeConcurrency
+		}
+		pConcurrency = clamped
+	}
+
 	return normalizedConfig{
 		url:                  o.URL,
 		cacheKey:             o.CacheKey,
@@ -170,5 +183,6 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		fallbackAutoRevert:   fallbackAutoRevert,
 		fallbackMaxFails:     fallbackMaxFails,
 		probeTimeout:         pTimeout,
+		probeConcurrency:     pConcurrency,
 	}
 }

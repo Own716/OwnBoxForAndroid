@@ -739,6 +739,13 @@
     <string name="balancer_balance_interval">بازه چرخش</string>
     <string name="balancer_test_url_title">نشانی آزمون</string>
     <string name="balancer_test_url_default">URL تست تأخیر جهانی (%s)</string>
+    <string name="balancer_probe_timeout_title">مهلت بررسی</string>
+    <string name="balancer_probe_timeout_hint">مهلت بررسی هر گره (۱ تا ۱۵ ثانیه). برای پیروی از تنظیمات سراسری خالی بگذارید یا ۰ وارد کنید.</string>
+    <string name="balancer_probe_timeout_default">پیروی از سراسری (%s ثانیه)</string>
+    <string name="balancer_probe_timeout_default_fallback">پیش‌فرض جایگزینی (%d ثانیه)</string>
+    <string name="balancer_probe_concurrency_title">تعداد بررسی هم‌زمان</string>
+    <string name="balancer_probe_concurrency_hint">تعداد گره‌های بررسی‌شده به‌صورت هم‌زمان (۱ تا ۱۶). برای پیروی از مقدار سراسری (حداکثر ۱۲) خالی بگذارید یا ۰ وارد کنید.</string>
+    <string name="balancer_probe_concurrency_default">پیروی از سراسری (%d)</string>
     <string name="balancer_connectivity_url">اتصال URL</string>
     <string name="balancer_connectivity_url_unset">تنظیم نشده: استفاده از وضعیت شبکه سیستم</string>
     <string name="balancer_unit_profiles">%d پروفایل</string>

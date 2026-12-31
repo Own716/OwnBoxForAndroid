@@ -1673,6 +1673,13 @@
     <string name="balancer_balance_interval">Rotation Interval</string>
     <string name="balancer_test_url_title">Test URL</string>
     <string name="balancer_test_url_default">Global delay test URL (%s)</string>
+    <string name="balancer_probe_timeout_title">Probe timeout</string>
+    <string name="balancer_probe_timeout_hint">Per-node probe timeout (1–15 seconds). Leave blank or enter 0 to follow global test settings.</string>
+    <string name="balancer_probe_timeout_default">Follow global (%s s)</string>
+    <string name="balancer_probe_timeout_default_fallback">Fallback default (%d s)</string>
+    <string name="balancer_probe_concurrency_title">Probe concurrency</string>
+    <string name="balancer_probe_concurrency_hint">Concurrent node probes (1–16). Leave blank or enter 0 to follow global concurrency (capped at 12).</string>
+    <string name="balancer_probe_concurrency_default">Follow global (%d)</string>
     <string name="balancer_connectivity_url">Connectivity URL</string>
     <string name="balancer_connectivity_url_unset">Not set: use system network state</string>
     <string name="balancer_unit_profiles">%d profiles</string>

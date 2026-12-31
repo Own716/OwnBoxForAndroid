@@ -566,4 +566,98 @@ class ConfigBuilderAutoSelectTest {
             outbounds,
         )
     }
+
+    @Test
+    fun balancerBeanV14RoundTripsProbeTuningAndNormalizesNegatives() {
+        val defaults = BalancerBean().apply { initializeDefaultValues() }.clone()
+        assertEquals(0, defaults.probeTimeoutSec)
+        assertEquals(0, defaults.probeConcurrency)
+
+        val negative = BalancerBean().apply {
+            probeTimeoutSec = -3
+            probeConcurrency = -5
+            initializeDefaultValues()
+        }
+        assertEquals(0, negative.probeTimeoutSec)
+        assertEquals(0, negative.probeConcurrency)
+
+        val custom = BalancerBean().apply {
+            name = "JP Auto"
+            selectionMode = BalancerBean.SELECTION_LATENCY
+            excludedCountries = "HK"
+            includedCountries = "JP"
+            tiers = listOf(BalancerBean.PriorityTier(-1L, "IEPL", "JP"))
+            probeTimeoutSec = 6
+            probeConcurrency = 12
+            initializeDefaultValues()
+        }
+        val restored = custom.clone()
+        assertEquals(6, restored.probeTimeoutSec)
+        assertEquals(12, restored.probeConcurrency)
+        assertEquals("HK", restored.excludedCountries)
+        assertEquals("JP", restored.includedCountries)
+        assertEquals(1, restored.tiers.size)
+        assertEquals("JP", restored.tiers[0].countries)
+    }
+
+    @Test
+    fun buildAutoSelectOutboundEmitsDefaultAndOverriddenProbeSettings() {
+        val m1 = socksEntity(1L, "JP 01", status = 1, ping = 40)
+
+        val latencyDefault = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_LATENCY
+            initializeDefaultValues()
+        }
+        val latencyMap = buildAutoSelectOutbound(
+            balancer = latencyDefault,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Latency",
+        ).asMap()
+        assertEquals(4000, (latencyMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(10, (latencyMap["probe_concurrency"] as Number).toInt())
+
+        val fallbackDefault = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_FALLBACK
+            initializeDefaultValues()
+        }
+        val fallbackMap = buildAutoSelectOutbound(
+            balancer = fallbackDefault,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Fallback",
+        ).asMap()
+        assertEquals(3000, (fallbackMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(10, (fallbackMap["probe_concurrency"] as Number).toInt())
+
+        val customOverride = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_PRIORITY
+            probeTimeoutSec = 7
+            probeConcurrency = 14
+            initializeDefaultValues()
+        }
+        val customMap = buildAutoSelectOutbound(
+            balancer = customOverride,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Custom",
+        ).asMap()
+        assertEquals(7000, (customMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(14, (customMap["probe_concurrency"] as Number).toInt())
+
+        val clampedOverride = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_FALLBACK
+            probeTimeoutSec = 99
+            probeConcurrency = 99
+            initializeDefaultValues()
+        }
+        val clampedMap = buildAutoSelectOutbound(
+            balancer = clampedOverride,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Clamped",
+        ).asMap()
+        assertEquals(15000, (clampedMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(16, (clampedMap["probe_concurrency"] as Number).toInt())
+    }
 }

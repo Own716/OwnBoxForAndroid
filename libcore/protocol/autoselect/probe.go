@@ -20,6 +20,8 @@ import (
 
 const (
 	probeConcurrency        = 8
+	minProbeConcurrency     = 1
+	maxProbeConcurrency     = 16
 	probeTimeout            = 5 * time.Second
 	minInterfaceDebounce    = 15 * time.Second
 	minWakeProbeCooldown    = 30 * time.Second
@@ -154,11 +156,25 @@ func (p *prober) allTargets() []string {
 	return append([]string(nil), p.scorer.order...)
 }
 
+func (p *prober) effectiveConcurrency() int {
+	if p != nil && p.cfg.probeConcurrency > 0 {
+		return p.cfg.probeConcurrency
+	}
+	return probeConcurrency
+}
+
+func (p *prober) effectiveProbeTimeout() time.Duration {
+	if p != nil && p.cfg.probeTimeout > 0 {
+		return p.cfg.probeTimeout
+	}
+	return probeTimeout
+}
+
 func (p *prober) startupPhases() ([]string, []string) {
 	if p.scorer == nil {
 		return nil, nil
 	}
-	return p.scorer.startupPhaseSplit(probeConcurrency)
+	return p.scorer.startupPhaseSplit(p.effectiveConcurrency())
 }
 
 func (p *prober) resetCheckScheduleLocked(now time.Time) {
@@ -564,11 +580,7 @@ func (p *prober) defaultProbe(ctx context.Context, tag string) (uint16, error) {
 	if ob == nil {
 		return 0, errors.New("outbound not found")
 	}
-	timeout := p.cfg.probeTimeout
-	if timeout <= 0 {
-		timeout = probeTimeout
-	}
-	return customUrltest.ProbeOutbound(ctx, ob, p.link, timeout)
+	return customUrltest.ProbeOutbound(ctx, ob, p.link, p.effectiveProbeTimeout())
 }
 
 // Called under probeMu. Preserve the last known carrier across a transient
@@ -766,7 +778,7 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 	recordedEarly := make(map[string]bool, len(others)+1)
 	var activeFailureRecorded atomic.Bool
 
-	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](probeConcurrency))
+	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](p.effectiveConcurrency()))
 	for _, tag := range others {
 		memberTag := tag
 		b.Go(memberTag, func() (probeOutcome, error) {
@@ -905,7 +917,7 @@ func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now 
 	var activeFailureErr error
 	var activeFailureRecorded atomic.Bool
 
-	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](probeConcurrency))
+	b, _ := batch.New[probeOutcome](ctx, batch.WithConcurrencyNum[probeOutcome](p.effectiveConcurrency()))
 	for _, tag := range uniq {
 		memberTag := tag
 		b.Go(memberTag, func() (probeOutcome, error) {

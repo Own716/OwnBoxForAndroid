@@ -369,3 +369,142 @@ func TestPinOutboundProbesSingleNodeAndIgnoresStalePin(t *testing.T) {
 		t.Fatalf("expected nextCheckAt schedule preserved (300s), got %ds", rem)
 	}
 }
+
+func TestLatencyProbeConcurrencyNormalizationAndPeak(t *testing.T) {
+	tags := make([]string, 12)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("n-%d", i)
+	}
+
+	if got := (AutoSelectOptions{Outbounds: outboundRefs(tags...)}).normalized().probeConcurrency; got != probeConcurrency {
+		t.Fatalf("default probeConcurrency = %d, want %d", got, probeConcurrency)
+	}
+	if got := (AutoSelectOptions{Outbounds: outboundRefs(tags...), ProbeConcurrency: 99}).normalized().probeConcurrency; got != maxProbeConcurrency {
+		t.Fatalf("clamped max probeConcurrency = %d, want %d", got, maxProbeConcurrency)
+	}
+	if got := (AutoSelectOptions{Outbounds: outboundRefs(tags...), ProbeConcurrency: 0}).normalized().probeConcurrency; got != probeConcurrency {
+		t.Fatalf("zero probeConcurrency = %d, want default %d", got, probeConcurrency)
+	}
+
+	cfg := AutoSelectOptions{
+		Outbounds:        outboundRefs(tags...),
+		ProbeConcurrency: 10,
+		ProbeTimeoutMs:   3000,
+	}.normalized()
+	if cfg.probeTimeout != 3*time.Second || cfg.probeConcurrency != 10 {
+		t.Fatalf("unexpected normalized config: timeout=%v concurrency=%d", cfg.probeTimeout, cfg.probeConcurrency)
+	}
+
+	s := newScorer(tags, cfg)
+	p := newProber(cfg, s, nil, nil, nil, nil, nil)
+	var active, peak atomic.Int32
+	gate := make(chan struct{})
+	var openOnce sync.Once
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		cur := active.Add(1)
+		defer active.Add(-1)
+		for {
+			prev := peak.Load()
+			if cur <= prev || peak.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		if cur >= 8 {
+			openOnce.Do(func() { close(gate) })
+		}
+		select {
+		case <-gate:
+		case <-time.After(150 * time.Millisecond):
+		}
+		return 50, nil
+	}
+	p.CheckAllNow(context.Background())
+	if peak.Load() <= 4 || peak.Load() > 10 {
+		t.Fatalf("expected peak concurrency in (4, 10], got %d", peak.Load())
+	}
+}
+
+func TestLatencySkipsRetryForAlreadyDeadMembers(t *testing.T) {
+	tags := []string{"active", "dead", "fresh", "flaky"}
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(tags...), ProbeConcurrency: 4}.normalized()
+	s := newScorer(tags, cfg)
+	now := time.Now()
+	s.recordSample("active", 100, nil, now)
+	s.evaluate(now, nil)
+	s.recordSample("dead", 0, errTestFail, now)
+	s.recordSample("flaky", 120, nil, now)
+	// "fresh" intentionally left unprobed (checkCount == 0).
+
+	p := newProber(cfg, s, nil, nil, nil, nil, nil)
+	var mu sync.Mutex
+	counts := map[string]int{}
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		mu.Lock()
+		counts[tag]++
+		c := counts[tag]
+		mu.Unlock()
+		switch tag {
+		case "active":
+			return 100, nil
+		case "dead":
+			return 0, errTestFail
+		case "fresh":
+			if c == 1 {
+				return 0, errTestFail
+			}
+			return 85, nil
+		default: // flaky (previously available)
+			return 0, errTestFail
+		}
+	}
+	p.runProbeBatch(context.Background(), tags, now.Add(time.Minute))
+	if counts["active"] != 1 || counts["dead"] != 1 || counts["fresh"] != 2 || counts["flaky"] != 2 {
+		t.Fatalf("unexpected probe counts: %+v", counts)
+	}
+	if total, fails, delay := s.sampleCounts("fresh"); total != 1 || fails != 0 || delay != 85 {
+		t.Fatalf("expected fresh retry recovery, got total=%d fails=%d delay=%d", total, fails, delay)
+	}
+	if total, fails, _ := s.sampleCounts("dead"); total != 2 || fails != 2 {
+		t.Fatalf("expected dead sample recorded once in second round, got total=%d fails=%d", total, fails)
+	}
+}
+
+func TestLatencyRetryPassUsesBoundedTimeoutAndRecordsFailure(t *testing.T) {
+	tags := []string{"active", "slow-fail"}
+	cfg := AutoSelectOptions{
+		Outbounds:        outboundRefs(tags...),
+		ProbeTimeoutMs:   8000,
+		ProbeConcurrency: 4,
+	}.normalized()
+	s := newScorer(tags, cfg)
+	now := time.Now()
+	s.recordSample("active", 90, nil, now)
+	s.evaluate(now, nil)
+	p := newProber(cfg, s, nil, nil, nil, nil, nil)
+
+	var calls atomic.Int32
+	var retryBudget time.Duration
+	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
+		if tag == "active" {
+			return 90, nil
+		}
+		if calls.Add(1) == 1 {
+			return 0, errTestFail
+		}
+		if dl, ok := ctx.Deadline(); ok {
+			retryBudget = time.Until(dl)
+		}
+		return 0, context.DeadlineExceeded
+	}
+	p.runProbeBatch(context.Background(), tags, now)
+	if calls.Load() != 2 {
+		t.Fatalf("expected 2 calls for slow-fail, got %d", calls.Load())
+	}
+	if retryBudget <= 0 || retryBudget > 2500*time.Millisecond {
+		t.Fatalf("expected retry timeout in (0, 2.5s], got %v", retryBudget)
+	}
+	if total, fails, _ := s.sampleCounts("slow-fail"); total != 1 || fails != 1 {
+		t.Fatalf("expected failed retry outcome to be recorded, got total=%d fails=%d", total, fails)
+	}
+}
+

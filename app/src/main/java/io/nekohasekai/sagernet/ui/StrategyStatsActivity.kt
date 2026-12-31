@@ -265,7 +265,8 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 if (checkingNow || pinUpdating) continue
                 val snap = currentSnapshot
                 val countdownHitZero = snap != null && snap.nextCheckSec > 0 && remainingNextCheckSec(snap) <= 0
-                if (tickCount % 3 == 0 || countdownHitZero) {
+                val coreChecking = snap?.checking == true
+                if (coreChecking || tickCount % 3 == 0 || countdownHitZero) {
                     refreshSnapshot()
                 } else if (snap != null) {
                     renderTimes(snap)

@@ -86,6 +86,9 @@ public class BalancerBean extends InternalBean {
     // v12. Never interpret the retired countryFilter as an exclusion list.
     public String excludedCountries = "";
     public String includedCountries = "";
+    // v14 per-group probe tuning (0 = follow global / fallback default).
+    public int probeTimeoutSec = 0;
+    public int probeConcurrency = 0;
 
     public static class PriorityTier {
         public long groupId = -1L;
@@ -333,6 +336,8 @@ public class BalancerBean extends InternalBean {
         if (frontProxy == 0L) frontProxy = -1L;
         if (landingProxy == 0L) landingProxy = -1L;
         if (fallbackMaxFails <= 0) fallbackMaxFails = 2;
+        if (probeTimeoutSec < 0) probeTimeoutSec = 0;
+        if (probeConcurrency < 0) probeConcurrency = 0;
     }
 
     @Override
@@ -349,7 +354,8 @@ public class BalancerBean extends InternalBean {
                 if (tier != null && JavaUtil.isNotBlank(tier.countries)) hasInclusions = true;
             }
         }
-        output.writeInt(hasInclusions ? 13 : hasExclusions ? 12 : 11);
+        boolean hasProbeTuning = probeTimeoutSec > 0 || probeConcurrency > 0;
+        output.writeInt(hasProbeTuning ? 14 : hasInclusions ? 13 : hasExclusions ? 12 : 11);
         output.writeInt(balancerType);
         output.writeLong(targetGroupId);
         output.writeString(strategy);
@@ -398,13 +404,17 @@ public class BalancerBean extends InternalBean {
         output.writeString(normalizeCountryMatchMode(countryMatchMode));
         output.writeBoolean(siteMemory);
         output.writeInt(siteMemoryMinutes >= 1 && siteMemoryMinutes <= 1440 ? siteMemoryMinutes : 60);
-        if (hasInclusions || hasExclusions) output.writeString(nonNullString(excludedCountries));
-        if (hasInclusions) {
+        if (hasProbeTuning || hasInclusions || hasExclusions) output.writeString(nonNullString(excludedCountries));
+        if (hasProbeTuning || hasInclusions) {
             output.writeString(nonNullString(includedCountries));
             // One entry for every tier above, in exactly the same order.
             for (PriorityTier tier : tiers) {
                 output.writeString(tier == null ? "" : nonNullString(tier.countries));
             }
+        }
+        if (hasProbeTuning) {
+            output.writeInt(Math.max(probeTimeoutSec, 0));
+            output.writeInt(Math.max(probeConcurrency, 0));
         }
     }
 
@@ -413,6 +423,8 @@ public class BalancerBean extends InternalBean {
         int version = input.readInt();
         excludedCountries = "";
         includedCountries = "";
+        probeTimeoutSec = 0;
+        probeConcurrency = 0;
         if (version >= 1) {
             balancerType = input.readInt();
             targetGroupId = input.readLong();
@@ -488,6 +500,12 @@ public class BalancerBean extends InternalBean {
                 if (version >= 13) {
                     includedCountries = nonNullString(input.readString());
                     for (PriorityTier tier : tiers) tier.countries = nonNullString(input.readString());
+                }
+                if (version >= 14) {
+                    probeTimeoutSec = input.readInt();
+                    probeConcurrency = input.readInt();
+                    if (probeTimeoutSec < 0) probeTimeoutSec = 0;
+                    if (probeConcurrency < 0) probeConcurrency = 0;
                 }
                 if (siteMemoryMinutes < 1 || siteMemoryMinutes > 1440) siteMemoryMinutes = 60;
                 return;

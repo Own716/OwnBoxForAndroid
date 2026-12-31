@@ -739,6 +739,13 @@
     <string name="balancer_balance_interval">回転間隔</string>
     <string name="balancer_test_url_title">テスト URL</string>
     <string name="balancer_test_url_default">グローバル遅延テスト URL (%s)</string>
+    <string name="balancer_probe_timeout_title">検出タイムアウト</string>
+    <string name="balancer_probe_timeout_hint">ノードごとの検出タイムアウト（1–15秒）。空欄または0でグローバル設定に従います。</string>
+    <string name="balancer_probe_timeout_default">グローバルに従う（%s秒）</string>
+    <string name="balancer_probe_timeout_default_fallback">フェイルオーバー既定（%d秒）</string>
+    <string name="balancer_probe_concurrency_title">同時検出数</string>
+    <string name="balancer_probe_concurrency_hint">同時に検出するノード数（1–16）。空欄または0でグローバル設定（上限12）に従います。</string>
+    <string name="balancer_probe_concurrency_default">グローバルに従う（%d）</string>
     <string name="balancer_connectivity_url">接続URL</string>
     <string name="balancer_connectivity_url_unset">設定しない: システム ネットワークの状態を使用する</string>
     <string name="balancer_unit_profiles">%d プロフィール</string>

@@ -157,6 +157,19 @@ func (s *scorer) recordSample(tag string, delay uint16, err error, now time.Time
 	s.recordSampleLocked(tag, delay, err, now)
 }
 
+// shouldRetryFailedMember returns true for members never probed yet (cold start)
+// or previously available (possible transient blip). Members already known to be
+// down from prior rounds are not re-probed a second time in the same round.
+func (s *scorer) shouldRetryFailedMember(tag string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.members[tag]
+	if st == nil {
+		return true
+	}
+	return st.checkCount == 0 || st.available
+}
+
 func (s *scorer) recordSampleLocked(tag string, delay uint16, err error, now time.Time) {
 	st, ok := s.members[tag]
 	if !ok {

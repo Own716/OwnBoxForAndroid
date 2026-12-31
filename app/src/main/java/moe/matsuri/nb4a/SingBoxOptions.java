@@ -4690,6 +4690,8 @@ public class SingBoxOptions {
 
         public Integer probe_timeout_ms;
 
+        public Integer probe_concurrency;
+
         public String cache_key;
 
     }
