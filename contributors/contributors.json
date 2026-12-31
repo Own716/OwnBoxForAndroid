@@ -144,6 +144,11 @@
       "telegram": "syq_icu",
       "avatar": "https://t.me/i/userpic/320/syq_icu.jpg",
       "role": "社区贡献者"
+    },
+    {
+      "name": "Jamfly",
+      "github": "Jamfly",
+      "role": "社区贡献者"
     }
   ]
 }
