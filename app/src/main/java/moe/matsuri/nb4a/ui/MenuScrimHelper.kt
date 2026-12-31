@@ -98,7 +98,7 @@ object MenuScrimHelper {
             btn.attachSmoothPress(0.90f)
 
             val id = btn.id
-            if ((id == R.id.action_misc || id == R.id.action_add) &&
+            if ((id == R.id.action_misc || id == R.id.action_add || id == R.id.action_batch_misc) &&
                 btn.getTag(R.id.motion_tag_toolbar_hooked) != true
             ) {
                 btn.setTag(R.id.motion_tag_toolbar_hooked, true)

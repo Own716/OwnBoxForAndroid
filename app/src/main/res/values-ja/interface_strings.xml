@@ -815,6 +815,15 @@
     <string name="invert_selection">インバータ選択</string>
     <string name="batch_speed_test_confirm_title">速度テストを実行 (%d)?</string>
     <string name="batch_speed_test_confirm_message">選択した%dプロファイルのスピードテストを実行したいですか? 速度テストは重要なデータを使うことができます。</string>
+    <string name="batch_export_selected">選択項目をエクスポート</string>
+    <string name="batch_export_selected_count">選択項目をエクスポート（%d）</string>
+    <string name="msg_copied_selected">選択したプロファイルをコピーしました · %1$s</string>
+    <string name="batch_url_test">選択項目を URL テスト</string>
+    <string name="batch_tcp_ping">選択項目を TCP Ping</string>
+    <string name="batch_speed_test">選択項目を速度テスト</string>
+    <string name="batch_clear_results_completed">%d 件のテスト結果をクリアしました</string>
+    <string name="batch_clear_traffic_completed">%d 件のトラフィック統計をクリアしました</string>
+    <string name="batch_delete_selected">選択項目を削除</string>
     <string name="balancer_selection_fallback">優先順位で予備に切り替え</string>
     <string name="balancer_selection_fallback_sum">フォールバック: 常にプライマリノードを使用します。 自動的に障害のあるバックアップノードに切り替え、復旧時にプライマリに戻ります。</string>
     <string name="balancer_fallback_order_title">ノード優先注文</string>

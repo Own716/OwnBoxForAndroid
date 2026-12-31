@@ -815,6 +815,15 @@
     <string name="invert_selection">معکوس کردن گزینش</string>
     <string name="batch_speed_test_confirm_title">اجراي آزمايش سرعت (%d)؟</string>
     <string name="batch_speed_test_confirm_message">مطمئن هستید که می‌خواهید آزمایش سرعت را بر روی پیکربندی‌های %d برگزیده اجرا کنید ؟ آزمایش سرعت ممکن است از داده‌های مهمی استفاده کند.</string>
+    <string name="batch_export_selected">خروجی موارد انتخاب‌شده</string>
+    <string name="batch_export_selected_count">خروجی موارد انتخاب‌شده (%d)</string>
+    <string name="msg_copied_selected">پروفایل‌های انتخاب‌شده در کلیپ‌بورد کپی شدند · %1$s</string>
+    <string name="batch_url_test">تست URL موارد انتخاب‌شده</string>
+    <string name="batch_tcp_ping">تست TCP Ping موارد انتخاب‌شده</string>
+    <string name="batch_speed_test">تست سرعت موارد انتخاب‌شده</string>
+    <string name="batch_clear_results_completed">نتایج تست %d پروفایل پاک شد</string>
+    <string name="batch_clear_traffic_completed">آمار ترافیک %d پروفایل پاک شد</string>
+    <string name="batch_delete_selected">حذف موارد انتخاب‌شده</string>
     <string name="balancer_selection_fallback">انتخاب جایگزین بر اساس اولویت</string>
     <string name="balancer_selection_fallback_sum">بازگشت: همیشه از گره اصلی استفاده کنید. به صورت خودکار در صورت شکست به گره‌های پشتیبان تغییر دهید و پس از بازیابی به گره اصلی برگردید.</string>
     <string name="balancer_fallback_order_title">ترتیب اولویت گره</string>

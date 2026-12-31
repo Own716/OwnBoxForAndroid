@@ -716,6 +716,18 @@ data class ProxyEntity(
         )
         fun clearAllTestResults(): Int
 
+        @Query(
+            """UPDATE proxy_entities SET
+                status = 0,
+                ping = 0,
+                error = NULL,
+                speedTestMode = '',
+                speedTestDownloadBitsPerSecond = 0,
+                speedTestUploadBitsPerSecond = 0
+                WHERE id IN (:profileIds)"""
+        )
+        fun clearTestResultsByIds(profileIds: LongArray): Int
+
         @Insert
         fun addProxy(proxy: ProxyEntity): Long
 

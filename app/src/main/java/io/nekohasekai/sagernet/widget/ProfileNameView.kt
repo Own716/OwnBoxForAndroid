@@ -30,6 +30,8 @@ class ProfileNameView @JvmOverloads constructor(
         override fun measure(text: String) = paint.measureText(text)
         override fun prefix(text: String, width: Float) = paint.breakText(text, true, width, null)
     }
+    private var bound = false
+    private var formatting = false
     private var name = ""
     private var difference = -1
     private var group: String? = null
@@ -38,7 +40,8 @@ class ProfileNameView @JvmOverloads constructor(
     private var lastSize = 0f
 
     fun bindName(raw: String, hint: Int, groupLabel: String?, color: Int) {
-        if (name == raw && difference == hint && group == groupLabel && groupColor == color) return
+        if (bound && name == raw && difference == hint && group == groupLabel && groupColor == color) return
+        bound = true
         name = raw
         difference = hint
         group = groupLabel
@@ -48,14 +51,36 @@ class ProfileNameView @JvmOverloads constructor(
         requestLayout()
     }
 
+    override fun setText(text: CharSequence?, type: BufferType?) {
+        if (!formatting && bound) {
+            bound = false
+            name = ""
+            difference = -1
+            group = null
+            groupColor = 0
+            lastWidth = Int.MIN_VALUE
+            contentDescription = null
+        }
+        super.setText(text, type)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // Both layouts give this weighted child the remaining width, after the result and controls.
-        val available = View.MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
-        if (lastWidth != available || lastSize != textSize) {
-            val label = formatName(available)
-            if (label !is String || text != label) text = label
-            lastWidth = available
-            lastSize = textSize
+        if (bound) {
+            val available = View.MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            if (lastWidth != available || lastSize != textSize) {
+                val label = formatName(available)
+                if (label !is String || text != label) {
+                    formatting = true
+                    try {
+                        text = label
+                    } finally {
+                        formatting = false
+                    }
+                }
+                lastWidth = available
+                lastSize = textSize
+            }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

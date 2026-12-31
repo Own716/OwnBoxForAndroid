@@ -386,6 +386,15 @@
     <string name="invert_selection">反選</string>
     <string name="batch_speed_test_confirm_title">運行速度測試 (%d)？</string>
     <string name="batch_speed_test_confirm_message">確定要對選中的 %d 個節點運行速度測試嗎？測試可能消耗較多流量，各節點將依次通過其自身代理進行測試。</string>
+    <string name="batch_export_selected">匯出設定檔（所選）</string>
+    <string name="batch_export_selected_count">匯出設定檔（已選 %d 項）</string>
+    <string name="msg_copied_selected">已將已選 %1$s 個設定檔匯出到剪貼簿</string>
+    <string name="batch_url_test">URL 測試所選</string>
+    <string name="batch_tcp_ping">TCP Ping 測試所選</string>
+    <string name="batch_speed_test">速度測試所選</string>
+    <string name="batch_clear_results_completed">已清除 %d 個節點的測試結果</string>
+    <string name="batch_clear_traffic_completed">已清除 %d 個節點的流量統計</string>
+    <string name="batch_delete_selected">刪除所選節點</string>
     <string name="balancer_selection_fallback">故障轉移 (Fallback / 首選順位兜底)</string>
     <string name="balancer_selection_fallback_sum">故障轉移：優先使用首選節點；首位失效順位切換備選，首位恢復自動切回。</string>
     <string name="balancer_fallback_order_title">主備順序</string>

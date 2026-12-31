@@ -239,6 +239,7 @@ object SmoothMenuPopup {
         val density = dm.density
         val homeMenuWidthDp = when {
             menu.findItem(R.id.action_hide_unavailable) != null -> 184
+            menu.findItem(R.id.action_batch_export) != null -> 184
             menu.findItem(R.id.action_scan_qr_code) != null -> 144
             menu.findItem(R.id.action_test_profile_speed) != null -> 160
             else -> null

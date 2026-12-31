@@ -1675,6 +1675,15 @@
     <string name="invert_selection">反选</string>
     <string name="batch_speed_test_confirm_title">运行速度测试 (%d)？</string>
     <string name="batch_speed_test_confirm_message">确定要对选中的 %d 个节点运行速度测试吗？测试可能消耗较多流量，各节点将依次通过其自身代理进行测试。</string>
+    <string name="batch_export_selected">导出配置（所选）</string>
+    <string name="batch_export_selected_count">导出配置（已选 %d 项）</string>
+    <string name="msg_copied_selected">已将已选 %1$s 个配置导出到剪贴板</string>
+    <string name="batch_url_test">URL 测试所选</string>
+    <string name="batch_tcp_ping">TCP Ping 测试所选</string>
+    <string name="batch_speed_test">速度测试所选</string>
+    <string name="batch_clear_results_completed">已清理 %d 个节点的测试结果</string>
+    <string name="batch_clear_traffic_completed">已清空 %d 个节点的流量统计</string>
+    <string name="batch_delete_selected">删除所选节点</string>
 
     <!-- DNS 预设与现代协议 -->
     <string name="remote_dns_presets">选择常用远程 DNS 预设</string>

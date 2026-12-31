@@ -103,8 +103,13 @@ object ProfileManager {
     }
 
     suspend fun resetTraffic(profileIds: LongArray) {
-        if (profileIds.isNotEmpty()) {
+        if (profileIds.isEmpty()) return
+        if (profileIds.size <= 500) {
             SagerDatabase.proxyDao.resetTraffic(profileIds)
+        } else {
+            profileIds.toList().chunked(500).forEach { chunk ->
+                SagerDatabase.proxyDao.resetTraffic(chunk.toLongArray())
+            }
         }
     }
 

@@ -1023,6 +1023,25 @@ class ConfigurationFragment @JvmOverloads constructor(
         styleDangerMenuItem(sub, R.id.action_clear_traffic_statistics, isDark)
     }
 
+    private fun styleActionBatchMiscMenu() {
+        if (!isToolbarInitialized) return
+        val sub = toolbar.menu.findItem(R.id.action_batch_misc)?.subMenu ?: return
+        MenuCompat.setGroupDividerEnabled(sub, true)
+        for (i in 0 until sub.size()) {
+            sub.getItem(i).icon = null
+        }
+        val count = synchronized(multiSelectedIds) { multiSelectedIds.size }
+        sub.findItem(R.id.action_batch_export)?.title = if (count > 0) {
+            getString(R.string.batch_export_selected_count, count)
+        } else {
+            getString(R.string.batch_export_selected)
+        }
+        val ctx = context ?: return
+        val isDark = Theme.isBlackTheme(ctx) || Theme.usingNightMode(ctx)
+        styleDangerMenuItem(sub, R.id.action_batch_clear_traffic, isDark)
+        styleDangerMenuItem(sub, R.id.action_batch_delete, isDark)
+    }
+
     private fun tintMenuIcons(menu: Menu, color: Int) {
         for (i in 0 until menu.size()) {
             val item = menu.getItem(i)
@@ -2298,6 +2317,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             toolbar.inflateMenu(R.menu.add_profile_menu)
             styleSortAndLayoutHeaders(toolbar.menu)
             styleActionMiscMenu()
+            styleActionBatchMiscMenu()
             toolbar.setOnMenuItemClickListener(this)
             tintMenuIcons(toolbar.menu, primaryTextColor)
             adjustToolbarActionButtons()
@@ -3194,6 +3214,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         toolbar.menu.findItem(R.id.action_connection_url_test)?.isVisible = false
         toolbar.menu.findItem(R.id.action_locate_active_profile)?.isVisible = false
         toolbar.menu.findItem(R.id.action_misc)?.isVisible = false
+        toolbar.menu.findItem(R.id.action_batch_select_all)?.isVisible = false
+        toolbar.menu.findItem(R.id.action_batch_misc)?.isVisible = false
 
         toolbar.menu.findItem(R.id.action_reorder_save)?.let {
             it.isVisible = true
@@ -3263,6 +3285,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         currentFrag.adapter?.notifyDataSetChanged()
         updateToolbarForBatchMode()
+        adjustToolbarActionButtons()
     }
 
     fun exitBatchMode() {
@@ -3279,7 +3302,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         (activity as? MainActivity)?.binding?.fab?.show()
 
         getCurrentGroupFragment()?.adapter?.notifyDataSetChanged()
+        moe.matsuri.nb4a.ui.MenuScrimHelper.dismissActive()
         restoreToolbarFromBatchMode()
+        adjustToolbarActionButtons()
+        updateToolbarMenuTitles()
     }
 
     fun invertSelectionInBatchMode() {
@@ -3326,7 +3352,175 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     fun batchTcpPing() {
-        batchSpeedTest()
+        if (!isBatchMode) return
+        val selected = synchronized(multiSelectedIds) { multiSelectedIds.toSet() }
+        if (selected.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        tcpPingTest(selected)
+    }
+
+    private fun getSelectedIdsInDisplayOrder(): List<Long> {
+        val selected = synchronized(multiSelectedIds) { multiSelectedIds.toList() }
+        if (selected.isEmpty()) return emptyList()
+        val selectedSet = selected.toSet()
+        val visibleOrder = getCurrentGroupFragment()?.adapter?.configurationIdList?.toList().orEmpty()
+        val visibleSet = visibleOrder.toSet()
+        return visibleOrder.filter { it in selectedSet } + selected.filter { it !in visibleSet }
+    }
+
+    fun batchExportClipboard() {
+        if (!isBatchMode) return
+        val orderedIds = getSelectedIdsInDisplayOrder()
+        if (orderedIds.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        runOnDefaultDispatcher {
+            val profiles = orderedIds.mapNotNull { SagerDatabase.proxyDao.getById(it) }
+            if (profiles.isEmpty()) {
+                onMainDispatcher { safeSnackbar(R.string.batch_no_selection_hint) }
+                return@runOnDefaultDispatcher
+            }
+            val linksList = profiles.mapNotNull { p ->
+                runCatching { p.toStdLink(compact = true) }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
+            if (linksList.isEmpty()) {
+                onMainDispatcher { safeSnackbar(getString(R.string.msg_no_standard)) }
+                return@runOnDefaultDispatcher
+            }
+            val links = linksList.joinToString("\n")
+            onMainDispatcher {
+                SagerNet.trySetPrimaryClip(links)
+                safeSnackbar(getString(R.string.msg_copied_selected, linksList.size))
+            }
+        }
+    }
+
+    fun batchExportFile() {
+        if (!isBatchMode) return
+        val orderedIds = getSelectedIdsInDisplayOrder()
+        if (orderedIds.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        runOnDefaultDispatcher {
+            val profiles = orderedIds.mapNotNull { SagerDatabase.proxyDao.getById(it) }
+            if (profiles.isEmpty()) {
+                onMainDispatcher { safeSnackbar(R.string.batch_no_selection_hint) }
+                return@runOnDefaultDispatcher
+            }
+            val linksList = profiles.mapNotNull { p ->
+                runCatching { p.toStdLink(compact = true) }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
+            if (linksList.isEmpty()) {
+                onMainDispatcher { safeSnackbar(getString(R.string.msg_no_standard)) }
+                return@runOnDefaultDispatcher
+            }
+            pendingExportProfilesText = linksList.joinToString("\n")
+            onMainDispatcher {
+                startFilesForResult(exportProfilesToFile, "profiles_selected_${linksList.size}.txt")
+            }
+        }
+    }
+
+    fun batchExportQr() {
+        if (!isBatchMode) return
+        val orderedIds = getSelectedIdsInDisplayOrder()
+        if (orderedIds.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        runOnDefaultDispatcher {
+            val profiles = orderedIds.mapNotNull { SagerDatabase.proxyDao.getById(it) }
+            if (profiles.isEmpty()) {
+                onMainDispatcher { safeSnackbar(R.string.batch_no_selection_hint) }
+                return@runOnDefaultDispatcher
+            }
+            val validProfiles = profiles.filter { it.haveStandardLink() || it.haveLink() }
+            if (validProfiles.isEmpty()) {
+                onMainDispatcher { safeSnackbar(getString(R.string.msg_no_qr)) }
+                return@runOnDefaultDispatcher
+            }
+            val first = validProfiles.first()
+            val hasStd = first.haveStandardLink()
+            val stdLink = if (hasStd) runCatching { first.toStdLink() }.getOrNull() else null
+            val universalLink = if (first.haveLink()) runCatching { first.requireBean().toUniversalLink() }.getOrNull() else null
+            val title = first.displayName() ?: ""
+            onMainDispatcher {
+                if (validProfiles.size > 1) {
+                    safeSnackbar(getString(R.string.msg_first_qr, validProfiles.size))
+                }
+                QRCodeDialog(
+                    stdLink = stdLink,
+                    universalLink = universalLink,
+                    displayName = title,
+                    displayType = first.displayType(),
+                    typeInt = first.type,
+                    initialIsSn = false,
+                ).showAllowingStateLoss(parentFragmentManager)
+            }
+        }
+    }
+
+    fun batchClearTestResults() {
+        if (!isBatchMode) return
+        val selectedIds = synchronized(multiSelectedIds) { multiSelectedIds.toList() }
+        if (selectedIds.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        runOnDefaultDispatcher {
+            selectedIds.chunked(500).forEach { chunk ->
+                SagerDatabase.proxyDao.clearTestResultsByIds(chunk.toLongArray())
+            }
+            DataStore.restoreTestResults(selectedIds.toSet())
+            onMainDispatcher {
+                adapter.groupFragments.values.forEach { it.adapter?.clearTestResults() }
+                safeSnackbar(getString(R.string.batch_clear_results_completed, selectedIds.size))
+            }
+        }
+    }
+
+    fun batchClearTrafficStatistics() {
+        if (!isBatchMode) return
+        val selectedIds = synchronized(multiSelectedIds) { multiSelectedIds.toList() }
+        if (selectedIds.isEmpty()) {
+            safeSnackbar(R.string.batch_no_selection_hint)
+            return
+        }
+        val trafficService = (activity as? MainActivity)?.connection?.service
+        runOnDefaultDispatcher {
+            val profiles = selectedIds.mapNotNull { SagerDatabase.proxyDao.getById(it) }
+            if (profiles.isEmpty()) {
+                onMainDispatcher { safeSnackbar(R.string.batch_no_selection_hint) }
+                return@runOnDefaultDispatcher
+            }
+            val toClear = mutableListOf<ProxyEntity>()
+            for (profile in profiles) {
+                if (profile.tx != 0L || profile.rx != 0L) {
+                    profile.tx = 0
+                    profile.rx = 0
+                    toClear.add(profile)
+                }
+            }
+            if (toClear.isNotEmpty()) {
+                ProfileManager.updateProfile(toClear)
+            }
+            profiles.map { it.id }.chunked(500).forEach { chunk ->
+                try {
+                    trafficService?.resetTraffic(chunk.toLongArray())
+                } catch (e: Exception) {
+                    Logs.w(e)
+                }
+            }
+            val clearedIds = profiles.mapTo(HashSet()) { it.id }
+            onMainDispatcher {
+                adapter.groupFragments.values.forEach { it.adapter?.clearTrafficStatistics(clearedIds) }
+                safeSnackbar(getString(R.string.batch_clear_traffic_completed, profiles.size))
+            }
+        }
     }
 
     fun batchDelete() {
@@ -3430,16 +3624,12 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         listOf(
             R.id.action_batch_select_all,
-            R.id.action_batch_url_test,
-            R.id.action_batch_speed_test,
-            R.id.action_batch_delete
+            R.id.action_batch_misc,
         ).forEach { id ->
             toolbar.menu.findItem(id)?.let { item ->
                 item.isVisible = true
                 if (id == R.id.action_batch_select_all) {
                     item.title = getString(R.string.invert_selection)
-                } else if (id == R.id.action_batch_speed_test) {
-                    item.title = getString(R.string.speed_test_group)
                 }
                 item.icon?.let { icon ->
                     val tinted = icon.mutate()
@@ -3448,6 +3638,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             }
         }
+        styleActionBatchMiscMenu()
     }
 
     private fun restoreToolbarFromBatchMode() {
@@ -3474,10 +3665,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         listOf(
             R.id.action_batch_select_all,
-            R.id.action_batch_url_test,
-            R.id.action_batch_speed_test,
-            R.id.action_batch_delete,
-            R.id.action_reorder_save
+            R.id.action_batch_misc,
+            R.id.action_reorder_save,
         ).forEach { id ->
             toolbar.menu.findItem(id)?.isVisible = false
         }
@@ -4174,6 +4363,36 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_batch_delete -> {
                 batchDelete()
+                return true
+            }
+
+            R.id.action_batch_export_clipboard -> {
+                batchExportClipboard()
+                return true
+            }
+
+            R.id.action_batch_export_file -> {
+                batchExportFile()
+                return true
+            }
+
+            R.id.action_batch_export_qr -> {
+                batchExportQr()
+                return true
+            }
+
+            R.id.action_batch_tcp_ping -> {
+                batchTcpPing()
+                return true
+            }
+
+            R.id.action_batch_clear_results -> {
+                batchClearTestResults()
+                return true
+            }
+
+            R.id.action_batch_clear_traffic -> {
+                batchClearTrafficStatistics()
                 return true
             }
 
@@ -7051,8 +7270,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 notifyItemMoved(from, to)
             }
 
-            fun clearTrafficStatistics() {
-                for (profile in configurationList.values) {
+            fun clearTrafficStatistics(profileIds: Set<Long>? = null) {
+                for ((id, profile) in configurationList) {
+                    if (profileIds != null && id !in profileIds) continue
                     if (profile.tx != 0L || profile.rx != 0L) {
                         profile.tx = 0
                         profile.rx = 0

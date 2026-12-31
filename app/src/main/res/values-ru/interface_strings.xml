@@ -814,6 +814,15 @@
     <string name="invert_selection">Инвертированный выбор</string>
     <string name="batch_speed_test_confirm_title">Тест на скорость (%d)?</string>
     <string name="batch_speed_test_confirm_message">Вы уверены, что хотите запустить тест скорости на выбранном профиле (профилях) %d?</string>
+    <string name="batch_export_selected">Экспорт выбранных</string>
+    <string name="batch_export_selected_count">Экспорт выбранных (%d)</string>
+    <string name="msg_copied_selected">Выбранные профили скопированы в буфер · %1$s</string>
+    <string name="batch_url_test">URL-тест выбранных</string>
+    <string name="batch_tcp_ping">TCP Ping выбранных</string>
+    <string name="batch_speed_test">Тест скорости выбранных</string>
+    <string name="batch_clear_results_completed">Результаты тестов очищены для %d профилей</string>
+    <string name="batch_clear_traffic_completed">Статистика трафика очищена для %d профилей</string>
+    <string name="batch_delete_selected">Удалить выбранные</string>
     <string name="balancer_selection_fallback">Резервирование по приоритету</string>
     <string name="balancer_selection_fallback_sum">Обратная связь: Всегда используйте основной узел. Автоматически переключайтесь на резервные узлы при отказе и возвращайтесь к первичным после восстановления.</string>
     <string name="balancer_fallback_order_title">Приоритет узлов</string>

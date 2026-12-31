@@ -815,6 +815,15 @@
     <string name="invert_selection">선택 반전</string>
     <string name="batch_speed_test_confirm_title">속도 테스트를 실행하십시오 (%d)?</string>
     <string name="batch_speed_test_confirm_message">선택된 %d 프로파일(s)의 속도 테스트를 실행하고 싶습니까? 속도 테스트는 중요한 데이터를 사용할 수 있습니다.</string>
+    <string name="batch_export_selected">선택 항목 내보내기</string>
+    <string name="batch_export_selected_count">선택 항목 내보내기 (%d)</string>
+    <string name="msg_copied_selected">선택한 프로필을 클립보드에 복사했습니다 · %1$s</string>
+    <string name="batch_url_test">선택 항목 URL 테스트</string>
+    <string name="batch_tcp_ping">선택 항목 TCP Ping</string>
+    <string name="batch_speed_test">선택 항목 속도 테스트</string>
+    <string name="batch_clear_results_completed">%d개 프로필의 테스트 결과를 지웠습니다</string>
+    <string name="batch_clear_traffic_completed">%d개 프로필의 트래픽 통계를 지웠습니다</string>
+    <string name="batch_delete_selected">선택 항목 삭제</string>
     <string name="balancer_selection_fallback">우선순위에 따라 대체</string>
     <string name="balancer_selection_fallback_sum">장애 조치 모드는 기본 노드를 사용하다가 장애 발생 시 예비 노드로 전환하고 복구되면 기본 노드로 돌아갑니다.</string>
     <string name="balancer_fallback_order_title">노드 우선 순위</string>
