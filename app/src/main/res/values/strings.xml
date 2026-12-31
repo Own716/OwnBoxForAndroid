@@ -62,6 +62,10 @@
     <string name="card_style_classic">Classic</string>
     <string name="card_style_stroke">Stroke</string>
     <string name="card_view_mode">View mode</string>
+    <string name="card_mode_one_line">Compact (one line)</string>
+    <string name="card_mode_simple">Simple</string>
+    <string name="card_mode_no_traffic">Detailed without totals</string>
+    <string name="card_mode_traffic">Detailed with traffic totals</string>
     <string name="card_view_mode_detailed">Detailed</string>
     <string name="card_view_mode_compact">Compact</string>
     <string name="show_balancer_summary">Show balancer summary</string>

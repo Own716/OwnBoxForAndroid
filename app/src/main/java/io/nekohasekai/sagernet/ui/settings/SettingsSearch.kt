@@ -75,7 +75,11 @@ internal class SettingsIndex(private val res: Resources) {
         "profileCardStyle" -> "经典 描边 節點卡片 节点卡片 card style"
         "notificationPermission" -> "通知权限 通知權限 notification permission"
         "trafficHistoryEnabled" -> "流量图表 流量统计 流量圖表 流量統計 实时图表 历史流量 traffic chart graph stats history"
-        "showProfileTraffic" -> "流量 流量统计 流量統計 节点流量 卡片流量 隐藏流量 隱藏流量 node traffic stats hide traffic card"
+        "profileViewMode" -> listOf(
+            res.getString(R.string.compact_profile_rows), res.getString(R.string.compact_profile_rows_sum),
+            res.getString(R.string.show_profile_traffic), res.getString(R.string.show_profile_traffic_sum),
+            "流量 统计 流量统计 流量統計 节点流量 卡片流量 隐藏流量 隱藏流量 node traffic stats hide traffic card",
+        ).joinToString(" ")
         else -> ""
     }
 

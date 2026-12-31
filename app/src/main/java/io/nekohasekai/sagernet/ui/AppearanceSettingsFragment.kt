@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.LiveUpdateFormatter
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.LandingIpMode
+import io.nekohasekai.sagernet.ui.settings.ProfileDisplayChoice
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.dp2px
@@ -79,6 +80,22 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("homeWallpaper")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), WallpaperSettingsActivity::class.java))
             true
+        }
+        findPreference<SimpleMenuPreference>(Key.PROFILE_VIEW_MODE)?.apply {
+            // Only the menu uses the combined key. Keep all stored types and per-tab overrides intact.
+            value = ProfileDisplayChoice.read(
+                DataStore.compactProfileRows, DataStore.profileViewMode, DataStore.showProfileTraffic,
+            ).key
+            setOnPreferenceChangeListener { _, selected ->
+                val choice = ProfileDisplayChoice.values().firstOrNull { it.key == selected }
+                    ?: return@setOnPreferenceChangeListener false
+                val mode = DataStore.profileViewMode
+                val traffic = DataStore.showProfileTraffic
+                if (mode != choice.mode(mode)) DataStore.profileViewMode = choice.mode(mode)
+                if (DataStore.compactProfileRows != choice.singleLine()) DataStore.compactProfileRows = choice.singleLine()
+                if (traffic != choice.traffic(traffic)) DataStore.showProfileTraffic = choice.traffic(traffic)
+                true
+            }
         }
         findPreference<SimpleMenuPreference>(Key.LANDING_IP_MODE)?.apply {
             value = DataStore.landingIpMode.value

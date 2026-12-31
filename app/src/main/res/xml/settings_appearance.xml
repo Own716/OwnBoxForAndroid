@@ -59,7 +59,7 @@
             app:title="@string/card_style"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue="0"
+            app:persistent="false"
             app:entries="@array/card_view_mode_entries"
             app:entryValues="@array/card_view_mode_values"
             app:icon="@drawable/ic_baseline_tune_24"
@@ -71,18 +71,6 @@
             app:key="alwaysShowAddress"
             app:summary="@string/always_show_address_sum"
             app:title="@string/always_show_address" />
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:icon="@drawable/solar_align_left_linear"
-            app:key="compactProfileRows"
-            app:summary="@string/compact_profile_rows_sum"
-            app:title="@string/compact_profile_rows" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:icon="@drawable/solar_transfer_horizontal_linear"
-            app:key="showProfileTraffic"
-            app:summary="@string/show_profile_traffic_sum"
-            app:title="@string/show_profile_traffic" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:persistent="false"
             app:entries="@array/landing_ip_modes"

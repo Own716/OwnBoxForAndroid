@@ -37,12 +37,16 @@
     </string-array>
 
     <string-array name="card_view_mode_entries">
-        <item>@string/card_view_mode_detailed</item>
-        <item>@string/card_view_mode_compact</item>
+        <item>@string/card_mode_one_line</item>
+        <item>@string/card_mode_simple</item>
+        <item>@string/card_mode_no_traffic</item>
+        <item>@string/card_mode_traffic</item>
     </string-array>
     <string-array name="card_view_mode_values" translatable="false">
-        <item>0</item>
-        <item>1</item>
+        <item>single</item>
+        <item>simple</item>
+        <item>details</item>
+        <item>totals</item>
     </string-array>
 
     <string-array name="bottom_bar_style_entries">

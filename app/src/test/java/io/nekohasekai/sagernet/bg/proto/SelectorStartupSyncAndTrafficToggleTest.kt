@@ -80,7 +80,7 @@ class SelectorStartupSyncAndTrafficToggleTest {
     }
 
     @Test
-    fun showProfileTrafficToggleIsWiredAcrossSettingsUiBackupAndLocales() {
+    fun profileDisplayChoiceIsWiredAcrossSettingsUiBackupAndLocales() {
         val constants = repoFile("app/src/main/java/io/nekohasekai/sagernet/Constants.kt").readText()
         assertTrue(constants.contains("""const val SHOW_PROFILE_TRAFFIC = "showProfileTraffic""""))
 
@@ -91,13 +91,30 @@ class SelectorStartupSyncAndTrafficToggleTest {
         assertTrue(backup.contains("Key.SHOW_PROFILE_TRAFFIC to DataStore.showProfileTraffic"))
 
         val xml = repoFile("app/src/main/res/xml/settings_appearance.xml").readText()
-        assertTrue(xml.contains("""app:key="showProfileTraffic""""))
-        assertTrue(xml.contains("""app:defaultValue="true""""))
-        assertTrue(xml.contains("""app:title="@string/show_profile_traffic""""))
-        assertTrue(xml.contains("""app:summary="@string/show_profile_traffic_sum""""))
+        val picker = xml.substringAfter("""app:entries="@array/card_view_mode_entries"""")
+            .substringBefore("/>")
+        assertTrue(picker.contains("""app:key="profileViewMode""""))
+        assertTrue(picker.contains("""app:entryValues="@array/card_view_mode_values""""))
+        assertTrue(xml.substringBefore("""app:entries="@array/card_view_mode_entries"""")
+            .substringAfterLast("<moe.matsuri.nb4a.ui.SimpleMenuPreference").contains("""app:persistent="false""""))
+        assertFalse(xml.contains("""app:key="showProfileTraffic""""))
+        assertFalse(xml.contains("""app:key="compactProfileRows""""))
+
+        val arrays = repoFile("app/src/main/res/values/arrays.xml").readText()
+        val values = arrays.substringAfter("""name="card_view_mode_values"""").substringBefore("</string-array>")
+        val keys = Regex("<item>([^<]+)</item>").findAll(values).map { it.groupValues[1] }.toList()
+        assertEquals(io.nekohasekai.sagernet.ui.settings.ProfileDisplayChoice.values().map { it.key }, keys)
+
+        val settings = repoFile("app/src/main/java/io/nekohasekai/sagernet/ui/AppearanceSettingsFragment.kt").readText()
+        assertTrue(settings.contains("ProfileDisplayChoice.read("))
+        assertTrue(settings.contains("DataStore.showProfileTraffic = choice.traffic(traffic)"))
+        assertTrue(settings.contains("DataStore.compactProfileRows = choice.singleLine()"))
+        assertTrue(settings.contains("DataStore.profileViewMode = choice.mode(mode)"))
 
         val search = repoFile("app/src/main/java/io/nekohasekai/sagernet/ui/settings/SettingsSearch.kt").readText()
-        assertTrue(search.contains(""""showProfileTraffic" ->"""))
+        val aliases = search.substringAfter(""""profileViewMode" ->""").substringBefore("else ->")
+        assertTrue(aliases.contains("R.string.show_profile_traffic"))
+        assertTrue(aliases.contains("R.string.compact_profile_rows"))
 
         val docs = repoFile("app/src/main/java/io/nekohasekai/sagernet/ui/DocsCatalog.kt").readText()
         assertTrue(docs.contains("showProfileTraffic"))
@@ -125,6 +142,9 @@ class SelectorStartupSyncAndTrafficToggleTest {
         )
         localeFiles.forEach { path ->
             val content = repoFile(path).readText()
+            for (suffix in listOf("one_line", "simple", "no_traffic", "traffic")) {
+                assertTrue("Missing card_mode_$suffix in $path", content.contains("""name="card_mode_$suffix""""))
+            }
             assertTrue("Missing show_profile_traffic in $path", content.contains("""name="show_profile_traffic""""))
             assertTrue("Missing show_profile_traffic_sum in $path", content.contains("""name="show_profile_traffic_sum""""))
         }

@@ -39,7 +39,7 @@
                     android:paddingTop="6dp"
                     android:paddingBottom="2dp">
 
-                    <TextView
+                    <io.nekohasekai.sagernet.widget.ProfileNameView
                         android:id="@+id/profile_name"
                         android:layout_width="0dp"
                         android:layout_weight="1"

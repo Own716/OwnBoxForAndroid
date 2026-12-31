@@ -60,6 +60,10 @@
     <string name="ui_scale_settings_summary">화면 및 글꼴 배율, 시스템 글꼴 무시, 버튼·메뉴·카드별 크기</string>
     <string name="ui_scale_settings_title">화면 및 글자 크기</string>
     <string name="cag_profile_list">프로필 목록</string>
+    <string name="card_mode_one_line">한 줄</string>
+    <string name="card_mode_simple">간단히</string>
+    <string name="card_mode_no_traffic">자세히 (누적 트래픽 숨김)</string>
+    <string name="card_mode_traffic">자세히 (누적 트래픽 표시)</string>
     <string name="card_view_mode_detailed">자세히</string>
     <string name="card_view_mode_compact">간단히</string>
     <string name="card_view_mode">표시 방식</string>

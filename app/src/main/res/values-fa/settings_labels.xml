@@ -60,6 +60,10 @@
     <string name="ui_scale_settings_summary">مقیاس رابط و قلم، نادیده گرفتن اندازهٔ قلم سیستم و تنظیم جداگانهٔ دکمه‌ها، منو و کارت‌ها</string>
     <string name="ui_scale_settings_title">اندازهٔ رابط و متن</string>
     <string name="cag_profile_list">فهرست نمایه‌ها</string>
+    <string name="card_mode_one_line">فشرده (یک خط)</string>
+    <string name="card_mode_simple">ساده</string>
+    <string name="card_mode_no_traffic">جزئیات بدون مجموع ترافیک</string>
+    <string name="card_mode_traffic">جزئیات با مجموع ترافیک</string>
     <string name="card_view_mode_detailed">با جزئیات</string>
     <string name="card_view_mode_compact">فشرده</string>
     <string name="card_view_mode">حالت نمایش</string>

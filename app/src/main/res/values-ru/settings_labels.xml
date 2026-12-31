@@ -60,6 +60,10 @@
     <string name="ui_scale_settings_summary">Масштаб интерфейса и текста, системный шрифт, размеры кнопок, меню и карточек</string>
     <string name="ui_scale_settings_title">Размер интерфейса и текста</string>
     <string name="cag_profile_list">Список профилей</string>
+    <string name="card_mode_one_line">В одну строку</string>
+    <string name="card_mode_simple">Простой</string>
+    <string name="card_mode_no_traffic">Подробный без трафика</string>
+    <string name="card_mode_traffic">Подробный с трафиком</string>
     <string name="card_view_mode_detailed">Подробный</string>
     <string name="card_view_mode_compact">Компактный</string>
     <string name="card_view_mode">Вид карточек</string>

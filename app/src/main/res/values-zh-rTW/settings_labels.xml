@@ -28,6 +28,10 @@
     <string name="ui_maintenance">維護</string>
     <string name="ui_reset">恢復前請確認要重置的設定範圍。</string>
     <string name="app_icon_mode">應用程式圖示樣式</string>
+    <string name="card_mode_one_line">緊湊（單行）</string>
+    <string name="card_mode_simple">簡潔</string>
+    <string name="card_mode_no_traffic">詳細（隱藏累計流量）</string>
+    <string name="card_mode_traffic">詳細（顯示累計流量）</string>
     <string name="card_view_mode_detailed">詳細</string>
     <string name="card_view_mode_compact">簡潔</string>
     <string name="card_view_mode">顯示模式</string>

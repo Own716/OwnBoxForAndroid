@@ -768,6 +768,10 @@
     <string name="card_style_classic">经典</string>
     <string name="card_style_stroke">描边</string>
     <string name="card_view_mode">显示模式</string>
+    <string name="card_mode_one_line">紧凑（单行）</string>
+    <string name="card_mode_simple">简洁</string>
+    <string name="card_mode_no_traffic">详细（隐藏累计流量）</string>
+    <string name="card_mode_traffic">详细（显示累计流量）</string>
     <string name="card_view_mode_detailed">详细</string>
     <string name="card_view_mode_compact">简洁</string>
     <string name="show_balancer_summary">显示策略组摘要</string>

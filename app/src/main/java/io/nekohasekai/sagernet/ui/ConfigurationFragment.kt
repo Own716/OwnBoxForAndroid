@@ -88,6 +88,8 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.SpeedTestDirection
 import io.nekohasekai.sagernet.widget.ProfileCardMetrics
+import io.nekohasekai.sagernet.widget.ProfileNameFitter
+import io.nekohasekai.sagernet.widget.ProfileNameView
 import io.nekohasekai.sagernet.SpeedTestOutcome
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.bg.ActiveOutboundTracker
@@ -6493,6 +6495,18 @@ class ConfigurationFragment @JvmOverloads constructor(
             val allConfigurationIdList = searchResults.availableIds
             var configurationList = HashMap<Long, ProxyEntity>()
                 private set
+            var nameIndex = ProfileNameFitter.Index()
+                private set
+
+            private fun updateNameIndex(old: ProxyEntity?, current: ProxyEntity): Boolean {
+                val before = old?.displayName()
+                val after = current.displayName()
+                if (before == after) return false
+                if (before != null) nameIndex.remove(before)
+                nameIndex.add(after)
+                return true
+            }
+
             private val chainSnapshotCache = ConcurrentHashMap<Long, ChainDisplayHelper.ChainSnapshot>()
             private val chainDepsByChainId = ConcurrentHashMap<Long, Set<Long>>()
             private val chainReverseDeps = ConcurrentHashMap<Long, MutableSet<Long>>()
@@ -7107,6 +7121,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (::undoManager.isInitialized) {
                         undoManager.flush()
                     }
+                    updateNameIndex(configurationList[profile.id], profile)
                     if (configurationIdList.contains(profile.id)) {
                         configurationList[profile.id] = profile
                         val index = configurationIdList.indexOf(profile.id)
@@ -7156,11 +7171,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     } else {
                         profile
                     }
+                    val renamed = updateNameIndex(cachedProfile, updatedProfile)
                     val contentChanged = !noTraffic ||
                             cachedProfile == null ||
                             cachedProfile != updatedProfile ||
                             cachedProfile.dirty != updatedProfile.dirty ||
-                            cachedProfile.displayName() != updatedProfile.displayName()
+                            renamed
                     configurationList[profile.id] = updatedProfile
                     if (index < 0 || (noTraffic && !contentChanged)) return@post
 
@@ -7168,7 +7184,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val holder = layoutManager.findViewByPosition(index)
                         ?.let { configurationListView.getChildViewHolder(it) } as? ConfigurationHolder
                     val previous = holder?.lastSelfHasMiddleRow
-                    if (noTraffic) {
+                    if (noTraffic && !renamed) {
                         notifyItemChanged(index, profileStatePayload)
                     } else {
                         notifyItemChanged(index)
@@ -7207,7 +7223,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (groupId != proxyGroup.id && !isAllGroupsTab) return
                 configurationListView.post {
                     allConfigurationIdList.remove(profileId)
-                    configurationList.remove(profileId)
+                    configurationList.remove(profileId)?.let { nameIndex.remove(it.displayName()) }
                     val index = configurationIdList.indexOf(profileId)
                     if (index < 0) return@post
                     configurationIdList.removeAt(index)
@@ -7395,6 +7411,9 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     // associateBy keeps the same first-occurrence ID order as distinct().
                     val newProfileMap = newProfiles.associateBy { it.id }
+                    // Index this page on the existing background loader, never during layout or scrolling.
+                    val nextNames = ProfileNameFitter.Index()
+                    for (entity in newProfileMap.values) nextNames.add(entity.displayName())
                     val newProfileIds = previousOrder?.matchingIds(groupSnapshot.id, newProfiles.size) {
                         newProfiles[it].id
                     } ?: newProfileMap.keys.toList()
@@ -7445,6 +7464,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 else -> homeState.anchor
                             }
                             hiddenProfileCount = hiddenCount
+                            nameIndex = nextNames
                             if (initialMap != null && !hasLoadedOnce) {
                                 configurationList = initialMap
                             } else {
@@ -7614,7 +7634,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             }
 
-            val profileName: TextView = view.findViewById(R.id.profile_name)
+            val profileName: ProfileNameView = view.findViewById(R.id.profile_name)
             val profileBottomRow: LinearLayout? = view.findViewById(R.id.profile_bottom_row)
             val profileType: TextView = view.findViewById(R.id.profile_type)
             val profileAddress: TextView = view.findViewById(R.id.profile_address)
@@ -8192,9 +8212,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                 entity = proxyEntity
                 val bean = proxyEntity.requireBean()
 
-                profileName.text = bean.displayName()
-
                 val isCompactRow = snap.compactProfileRows
+                val raw = bean.displayName()
+                val hint = if (bean.name.isNullOrBlank()) -1 else adapter?.nameIndex?.hint(raw) ?: 0
+                val groupLabel = if (isCompactRow && isAllGroupsTab) {
+                    pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }
+                } else null
+                profileName.bindName(raw, hint, groupLabel, snap.secondaryTextColor)
                 if (isCompactRow) {
                     val width = configurationListView.width.takeIf { it > 0 } ?: view.resources.displayMetrics.widthPixels
                     sizeResultFields(width / (if (snap.groupLayoutMode == 1) 2 else 1))
@@ -8202,22 +8226,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                     profileName.updatePaddingRelative(start = inset, end = snap.dp2)
                     profileStatus.updatePaddingRelative(start = 0, end = inset)
                     profileName.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-                    val groupLabel = if (isAllGroupsTab) {
-                        pf.groupNameMap[proxyEntity.groupId]?.takeIf { it.isNotBlank() }
-                    } else {
-                        null
-                    }
-                    if (groupLabel != null) {
-                        val raw = bean.displayName()
-                        val suffix = "  · $groupLabel"
-                        val secondary = snap.secondaryTextColor
-                        profileName.text = SpannableStringBuilder(raw).apply {
-                            val start = length
-                            append(suffix)
-                            setSpan(ForegroundColorSpan(secondary), start, length, SPAN_EXCLUSIVE_EXCLUSIVE)
-                            setSpan(RelativeSizeSpan(0.86f), start, length, SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                    }
                     profileType.isGone = true
                     profileAddress.isGone = true
                     trafficText.isGone = true

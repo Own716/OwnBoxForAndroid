@@ -60,6 +60,10 @@
     <string name="ui_scale_settings_summary">画面と文字の倍率、システムの文字サイズの扱い、ボタン・メニュー・カードごとのサイズ</string>
     <string name="ui_scale_settings_title">画面と文字のサイズ</string>
     <string name="cag_profile_list">プロファイル一覧</string>
+    <string name="card_mode_one_line">コンパクト（1行）</string>
+    <string name="card_mode_simple">シンプル</string>
+    <string name="card_mode_no_traffic">詳細（累計通信量なし）</string>
+    <string name="card_mode_traffic">詳細（累計通信量あり）</string>
     <string name="card_view_mode_detailed">詳細</string>
     <string name="card_view_mode_compact">コンパクト</string>
     <string name="card_view_mode">表示形式</string>

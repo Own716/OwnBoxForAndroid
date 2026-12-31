@@ -24,7 +24,7 @@
             android:minHeight="38dp"
             android:orientation="horizontal">
 
-            <TextView
+            <io.nekohasekai.sagernet.widget.ProfileNameView
                 android:id="@+id/profile_name"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
