@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg
 
 import io.nekohasekai.sagernet.bg.StrategySnapshot.TimeBucket
+import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot.LatencyState
 import io.nekohasekai.sagernet.database.ProxyEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +11,107 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StrategySnapshotTest {
+
+    @Test
+    fun activeWithEvidenceButNoMeasurementIsNotUntested() {
+        val group = requireNotNull(StrategySnapshot.parse(
+            """{"active":true,"activeTag":"sg","members":[
+                {"tag":"sg","role":"active","lastCheckMs":180000,"delay":0,"available":true},
+                {"tag":"backup","role":"standby","delay":138},
+                {"tag":"down","role":"failed","delay":0}
+            ]}"""
+        ))
+        val current = requireNotNull(group.displayedMember())
+        assertEquals(2, group.availableCount)
+        assertEquals(LatencyState.NO_DELAY, current.latencyState(false))
+        assertEquals(LatencyState.CHECKING, current.latencyState(true))
+        assertEquals(LatencyState.NO_DELAY, current.copy(available = false).latencyState(false))
+        assertEquals(LatencyState.NO_DELAY, current.copy(lastCheckMs = 0L).latencyState(false))
+        val cold = current.copy(available = false, lastCheckMs = 0L)
+        assertEquals(LatencyState.UNTESTED, cold.latencyState(false))
+        assertEquals(LatencyState.UNTESTED, cold.copy(pinned = true).latencyState(false))
+        assertEquals(LatencyState.NO_DELAY, cold.copy(checkCount = 1).latencyState(false))
+        assertEquals(LatencyState.CHECKING, cold.latencyState(true))
+        assertEquals(LatencyState.MEASURED, group.members[1].latencyState(true))
+        assertEquals(LatencyState.UNAVAILABLE, group.members[2].latencyState(false))
+        assertEquals(LatencyState.UNAVAILABLE, current.copy(error = "timeout").latencyState(false))
+    }
+
+    @Test
+    fun onlyTheSameRunningBalancerAndMemberSetCanSupplyEditorCounts() {
+        val members = (1..24).joinToString(",") { """{"tag":"sg-$it","profileId":$it}""" }
+        val snapshot = requireNotNull(StrategySnapshot.parse(
+            """{"active":true,"strategyKind":"balancer","editProfileId":71,
+                "totalCount":24,"availableCount":22,"members":[$members]}"""
+        ))
+        val ids = (24L downTo 1L).toSet()
+        assertTrue(snapshot.matchesEditor(71L, ids))
+        assertEquals(22, snapshot.availableCount)
+        assertFalse(snapshot.matchesEditor(72L, ids))
+        assertFalse(snapshot.matchesEditor(0L, ids))
+        assertFalse(snapshot.matchesEditor(71L, ids - 1L + 41L))
+        assertFalse(snapshot.matchesEditor(71L, ids - 1L))
+        assertFalse(snapshot.copy(active = false).matchesEditor(71L, ids))
+        assertFalse(snapshot.copy(strategyKind = "group").matchesEditor(71L, ids))
+    }
+
+    @Test
+    fun lowestLatencyIgnoresSavedStrategyOrderAndKeepsTiesStable() {
+        val group = StrategySnapshot.parse(
+            """
+            {
+              "active":true, "strategyType":"autoselect", "selectionMode":"latency",
+              "activeTag":"sg-5", "pinnedTag":"sg-5", "pinnedProfileId":5,
+              "members":[
+                {"tag":"down","error":"timeout","delay":1},
+                {"tag":"sg-5","profileId":5,"active":true,"pinned":true,"delay":127},
+                {"tag":"new"},
+                {"tag":"tie2","delay":123},
+                {"tag":"tie1","delay":123},
+                {"tag":"first","delay":114}
+              ]
+            }
+            """.trimIndent()
+        )!!
+        val order = listOf("first", "tie2", "tie1", "sg-5", "new", "down")
+        assertEquals(order, group.membersForDisplay(false).map { it.tag })
+        assertEquals(order, group.membersForDisplay(true).map { it.tag })
+        assertEquals("sg-5", group.displayedMember()?.tag)
+        assertEquals("down", group.members.first().tag)
+    }
+
+    @Test
+    fun locateUsesIdentityAcrossDuplicateNamesReorderingAndUnpinning() {
+        val group = StrategySnapshot.parse(
+            """
+            {
+              "active":true, "activeTag":"a", "activeProfileId":1,
+              "pinnedTag":"b", "pinnedProfileId":2,
+              "members":[
+                {"name":"Singapore","tag":"a","profileId":1,"active":true},
+                {"name":"Singapore","tag":"b","profileId":2,"pinned":true}
+              ]
+            }
+            """.trimIndent()
+        )!!
+        assertEquals(2L, group.displayedMember()?.profileId)
+        assertEquals(2L, group.copy(members = group.members.reversed()).displayedMember()?.profileId)
+        assertEquals(2L, group.copy(pinnedTag = "").displayedMember()?.profileId)
+        assertNull(group.copy(members = group.members.take(1)).displayedMember())
+        assertEquals(1L, group.copy(pinnedTag = "", pinnedProfileId = 0).displayedMember()?.profileId)
+    }
+
+    @Test
+    fun onlyLatencyGroupsHideTheSortToggle() {
+        val group = StrategySnapshot.parse("""{"active":true,"strategyType":"autoselect"}""")!!
+        assertTrue(group.latencyOnly)
+        assertTrue(group.copy(strategyType = "leastPing").latencyOnly)
+        assertTrue(group.copy(strategyType = "least_ping").latencyOnly)
+        assertFalse(group.copy(selectionMode = "priority").latencyOnly)
+        assertFalse(group.copy(selectionMode = "fallback").latencyOnly)
+        assertFalse(group.copy(strategyType = "failover").latencyOnly)
+        assertFalse(group.copy(strategyType = "random").latencyOnly)
+    }
 
     @Test
     fun parseReturnsNullOnEmptyMalformedOrInactiveJson() {
@@ -557,5 +659,50 @@ class StrategySnapshotTest {
             balancerTagMap = balancerTagMap,
         )
         assertEquals(20L to "美国", chainWithBalancer)
+    }
+
+    @Test
+    fun liveDelayForProfileReturnsActivePinnedUnavailableOrNull() {
+        val snap = requireNotNull(StrategySnapshot.parse(
+            """
+            {
+              "active": true,
+              "strategyKey": "balancer_42",
+              "strategyKind": "balancer",
+              "strategyId": 42,
+              "editProfileId": 42,
+              "activeTag": "sg-1",
+              "activeDelay": 128,
+              "members": [
+                {"tag": "sg-1", "profileId": 1, "delay": 128, "active": true, "available": true},
+                {"tag": "sg-2", "profileId": 2, "delay": 349, "pinned": false, "available": true},
+                {"tag": "sg-3", "profileId": 3, "delay": 0, "error": "timeout", "role": "failed"}
+              ]
+            }
+            """.trimIndent()
+        ))
+
+        // Active member delay when unpinned
+        assertEquals(128, snap.liveDelayForProfile(42L))
+        // Non-matching profile or inactive snapshot or non-balancer kind returns null
+        assertNull(snap.liveDelayForProfile(99L))
+        assertNull(snap.copy(active = false).liveDelayForProfile(42L))
+        assertNull(snap.copy(strategyKind = "group").liveDelayForProfile(42L))
+        // Fallback to strategyId when editProfileId is unset
+        assertEquals(128, snap.copy(editProfileId = 0L, strategyId = 42L).liveDelayForProfile(42L))
+        // Pinned healthy member overrides active member
+        val pinnedHealthy = snap.copy(
+            pinnedTag = "sg-2",
+            pinnedProfileId = 2L,
+            members = snap.members.map { it.copy(pinned = it.tag == "sg-2") },
+        )
+        assertEquals(349, pinnedHealthy.liveDelayForProfile(42L))
+        // Pinned unavailable member returns -1
+        val pinnedDown = snap.copy(
+            pinnedTag = "sg-3",
+            pinnedProfileId = 3L,
+            members = snap.members.map { it.copy(pinned = it.tag == "sg-3") },
+        )
+        assertEquals(-1, pinnedDown.liveDelayForProfile(42L))
     }
 }

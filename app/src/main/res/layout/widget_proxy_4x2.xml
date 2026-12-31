@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget_glass_liquid"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="9dp">
 
     <!-- Row 1: App Header, Status Badge & Latency -->
     <LinearLayout
@@ -17,8 +17,8 @@
 
         <ImageView
             android:id="@+id/widget_icon"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_widget_brand_logo" />
 
@@ -79,12 +79,13 @@
         android:id="@+id/widget_info_area"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="2dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/widget_title"
+            android:includeFontPadding="false"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -96,11 +97,15 @@
             android:shadowRadius="3"
             android:text="@string/app_name"
             android:textColor="#FFFFFFFF"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_type"
+            android:ellipsize="end"
+            android:maxWidth="90dp"
+            android:maxLines="1"
+            android:includeFontPadding="false"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
@@ -113,93 +118,111 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Row 3: Traffic Stats (Live Speed & Total) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_marginBottom="6dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_speed"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:shadowColor="#80000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="2"
-            android:text="↑ 0 KB/s  ↓ 0 KB/s"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_traffic_total"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:shadowColor="#80000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="2"
-            android:text="总流量: 0 B"
-            android:textColor="#CBD5E1"
-            android:textSize="11sp" />
-    </LinearLayout>
-
-    <!-- Row 4: Action Controls -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
         <LinearLayout
-            android:id="@+id/widget_switch_btn"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/bg_widget_capsule_liquid"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
-
-            <ImageView
-                android:layout_width="14dp"
-                android:layout_height="14dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_widget_capsule_switch" />
+            android:gravity="center_vertical"
+            android:orientation="vertical">
 
             <TextView
-                android:id="@+id/widget_switch_text"
-                android:layout_width="wrap_content"
+                android:id="@+id/widget_address"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:ellipsize="middle"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_speed"
+                android:includeFontPadding="false"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:shadowColor="#80000000"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="2"
-                android:text="@string/switch_node"
-                android:textColor="#FFFFFFFF"
-                android:textSize="11sp"
+                android:text="↑ 0 KB/s  ↓ 0 KB/s"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
                 android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/widget_switch_btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="@drawable/bg_widget_capsule_liquid"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_widget_capsule_switch" />
+
+                    <TextView
+                        android:id="@+id/widget_switch_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:shadowColor="#80000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:text="@string/switch_node"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/widget_traffic_total"
+                    android:layout_marginStart="5dp"
+                    android:gravity="end"
+                    android:layout_weight="1"
+                    android:includeFontPadding="false"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:shadowColor="#80000000"
+                    android:shadowDx="0"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <ImageView
             android:id="@+id/widget_toggle_btn"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:scaleType="fitCenter"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:layout_marginStart="8dp"
             android:contentDescription="@string/widget_toggle"
             android:src="@drawable/ic_widget_plane_disconnected" />
     </LinearLayout>
-
 </LinearLayout>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balancer_exclusions">ノードを除外</string>
+    <string name="balancer_exclusions_none">未設定</string>
+    <string name="balancer_exclusions_progress">合計 %1$d · 除外 %2$d · 残り %3$d</string>
+    <string name="balancer_exclusions_search">地域・コード</string>
+    <string name="balancer_exclusions_no_results">一致する地域がありません</string>
+    <string name="balancer_exclusions_unknown">地域を特定できません。正規表現は利用できます。</string>
+    <string name="balancer_exclusions_regex">詳細な正規表現</string>
+    <string name="balancer_exclusions_regex_on">詳細な正規表現（設定済み）</string>
+    <string name="balancer_exclusions_example">例：期限切れ|通信量</string>
+    <string name="balancer_exclusions_invalid">正規表現を確認してください。</string>
+    <string name="balancer_exclusions_empty">すべてのノードが除外されます。地域または正規表現を変更してください。</string>
+    <string name="balancer_exclusions_help">旗とノード名から地域を判定します。手動で追加したノードも、地域か正規表現のどちらかに一致すると除外されます。</string>
+    <string name="node_filter_include">ノードを含める</string>
+    <string name="node_filter_tier">この階層を絞り込む</string>
+    <string name="node_filter_all">グループ内の全ノード</string>
+    <string name="node_include_summary">%1$s · %2$d 件一致</string>
+    <string name="node_exclude_summary">%1$s · %2$d 件除外</string>
+    <string name="node_filter_matches">全 %1$d 件中 %2$d 件一致</string>
+    <string name="node_include_example">例：プレミアム</string>
+    <string name="node_filter_no_matches">一致するノードがありません。条件を変更してください。</string>
+    <string name="node_include_help">地域か正規表現に一致するグループ内のノードを含めます。手動で追加したノードには影響しません。</string>
+    <string name="node_tier_help">選択したグループ内で地域か正規表現に一致するノードを選びます。上位の階層にあるノードは除きます。</string>
+    <string name="subscription_nodes_help">次の購読更新時に、ノード名を地域か正規表現で絞り込みます。有効なノードを保持する設定も適用されます。</string>
+    <string name="subscription_nodes_new">ローカルにノードがありません。地域は選択できます。</string>
+    <string name="subscription_nodes_include">端末でのプレビュー · %1$d 件中 %2$d 件一致</string>
+    <string name="subscription_nodes_exclude">端末でのプレビュー · %1$d 件中 %2$d 件除外</string>
+    <string name="subscription_nodes_empty">条件に一致するノードがないため、更新を中止し、既存のノードを保持しました。</string>
+    <string name="strategy_member_checking">確認中…</string>
+    <string name="strategy_no_delay">遅延データなし</string>
+</resources>

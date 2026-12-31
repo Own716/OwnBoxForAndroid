@@ -193,6 +193,23 @@ class ConfigBuilderWireGuardTest {
         }
     }
 
+    @Test
+    fun extractOutboundReferenceTagHandlesPlainAndParameterizedReferences() {
+        assertEquals("wireguard-main", extractOutboundReferenceTag(" wireguard-main "))
+        assertEquals(
+            "wireguard-main",
+            extractOutboundReferenceTag(mapOf("tag" to "wireguard-main", "peer" to "tokyo")),
+        )
+        assertEquals(null, extractOutboundReferenceTag("  "))
+        assertEquals(null, extractOutboundReferenceTag(mapOf("peer" to "tokyo")))
+        assertEquals(null, extractOutboundReferenceTag(mapOf("tag" to " ")))
+        assertEquals(null, extractOutboundReferenceTag(null))
+
+        val config = gson.toJsonTree(finalizeRootConfig(baseOptions())).asJsonObject
+        val peer = endpoint(config, MAIN_TAG).getAsJsonArray("peers").single().asJsonObject
+        assertFalse(peer.has("allowed_ips"))
+    }
+
     private fun baseOptions() = MyOptions().apply {
         endpoints = mutableListOf()
         route = RouteOptions().apply { final_ = MAIN_TAG }

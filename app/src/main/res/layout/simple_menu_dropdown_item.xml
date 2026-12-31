@@ -16,10 +16,10 @@
 <CheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
     style="?android:attr/spinnerDropDownItemStyle"
     android:layout_width="match_parent"
-    android:layout_height="48dp"
-    android:ellipsize="marquee"
+    android:layout_height="wrap_content"
+    android:minHeight="48dp"
     android:gravity="center"
     android:minWidth="120dp"
     android:paddingEnd="16dp"
     android:paddingStart="16dp"
-    android:singleLine="true" />
+    android:singleLine="false" />

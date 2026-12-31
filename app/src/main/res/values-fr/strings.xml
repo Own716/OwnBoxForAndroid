@@ -42,6 +42,8 @@
     <string name="group_show_diff">Diff</string>
     <string name="group_updated">%s : %d proxys mis à jour</string>
     <string name="group_no_difference">%s : aucune différence</string>
+    <string name="group_order_changed">%s : seul l’ordre des nœuds a changé.</string>
+    <string name="backup_not_file">Sélectionnez une sauvegarde .json ou .zip à la place de %s.</string>
     <string name="group_status_proxies_subscription">%d proxys | Mis à jour le %s</string>
     <string name="group_status_proxies">%d proxys</string>
     <string name="group_status_empty_subscription">Pas encore mis à jour</string>

@@ -61,4 +61,38 @@ class DefaultNetworkListenerTest {
         )
         assertNotEquals(initial, changedIpv6Only)
     }
+
+    @Test
+    fun buildCapabilitySignatureTracksTransportsAndKeyCapabilitiesOnly() {
+        val base = buildNetworkCapabilitySignature(
+            hasWifi = true,
+            hasCellular = false,
+            hasEthernet = false,
+            hasVpn = false,
+            hasInternet = true,
+            isValidated = true,
+            isNotMetered = true,
+            hasCaptivePortal = false,
+        )
+        val same = buildNetworkCapabilitySignature(
+            hasWifi = true,
+            hasCellular = false,
+            hasEthernet = false,
+            hasVpn = false,
+            hasInternet = true,
+            isValidated = true,
+            isNotMetered = true,
+            hasCaptivePortal = false,
+        )
+        assertEquals(base, same)
+
+        assertNotEquals(base, buildNetworkCapabilitySignature(false, false, false, false, true, true, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, true, false, false, true, true, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, true, false, true, true, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, false, true, true, true, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, false, false, false, true, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, false, false, true, false, true, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, false, false, true, true, false, false))
+        assertNotEquals(base, buildNetworkCapabilitySignature(true, false, false, false, true, true, true, true))
+    }
 }

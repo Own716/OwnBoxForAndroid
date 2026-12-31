@@ -12,7 +12,7 @@ import java.net.Socket
 
 /**
  * 内部 HTTP（订阅/资产/版本检查）优先经 mixedPort SOCKS5 代理拨号（跨主进程与 :bg 进程通用）；
- * 当禁用混合入站（纯 TUN）时回退至 tryBoxOutbound。
+ * 当禁用混合入站（纯 TUN）时回退至 tryBoxOutbound（主进程通过 App 私有 Unix Domain Socket 桥接至 :bg 默认出站）。
  */
 fun HTTPClient.tryProxyOutbound() {
     if (!io.nekohasekai.sagernet.database.DataStore.mixedInboundDisabled) {
@@ -24,7 +24,7 @@ fun HTTPClient.tryProxyOutbound() {
             user,
             pass
         )
-    } else if (io.nekohasekai.sagernet.SagerNet.application.isBgProcess) {
+    } else {
         tryBoxOutbound()
     }
 }

@@ -11,11 +11,14 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.widget.AppCompatSpinner
 import androidx.core.content.res.TypedArrayUtils
+import androidx.core.widget.doAfterTextChanged
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DEFAULT_SUBSCRIPTION_UA
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 import io.nekohasekai.sagernet.ktx.Logs
 
 class SubscriptionUserAgentPreference @JvmOverloads constructor(
@@ -28,18 +31,7 @@ class SubscriptionUserAgentPreference @JvmOverloads constructor(
 ) : Preference(context, attrs, defStyleAttr, defStyleRes) {
 
     companion object {
-        val PRESETS = listOf(
-            "ClashMetaForAndroid/2.11.5.Meta",
-            "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
-            "clash-meta",
-            "v2rayNG/1.9.39",
-            "v2rayN/7.8.2",
-            "sing-box/1.15.0",
-            "Singbox/1.14",
-            "sing-box/1.14.0",
-            "Throne/1.0.0",
-            "NekoBox/Android/1.3.1 (sing-box v1.14.0)",
-        )
+        val PRESETS = SUBSCRIPTION_UA_PRESETS
     }
 
     init {
@@ -73,50 +65,32 @@ class SubscriptionUserAgentPreference @JvmOverloads constructor(
         editUa.setText(currentUa)
         editUa.setSelection(currentUa.length)
 
-        val adapter = ArrayAdapter(dialogContext, android.R.layout.simple_spinner_dropdown_item, PRESETS)
-        spinner.adapter = adapter
-
-        val presetIndex = PRESETS.indexOf(currentUa)
-        if (presetIndex >= 0) {
-            spinner.setSelection(presetIndex)
-        }
-
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            private var isFirst = true
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isFirst) {
-                    isFirst = false
-                    return
-                }
-                if (position in PRESETS.indices) {
-                    val chosen = PRESETS[position]
-                    editUa.setText(chosen)
-                    editUa.setSelection(chosen.length)
-                }
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
+        spinner.adapter = ArrayAdapter(
+            dialogContext, android.R.layout.simple_spinner_dropdown_item,
+            PRESETS + dialogContext.getString(R.string.ua_preset_custom),
+        )
+        bindUserAgentPresets(spinner, editUa, PRESETS)
 
         builder
             .setTitle(R.string.default_subscription_user_agent)
             .setView(view)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val newUa = editUa.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    ?: PRESETS[0]
+                    ?: DEFAULT_SUBSCRIPTION_UA
                 DataStore.defaultSubscriptionUserAgent = newUa
                 summary = newUa
                 if (cbUpdateAll?.isChecked == true) {
-                    DataStore.migrateSubscriptionUserAgents(targetUa = newUa, forceAll = true)
+                    DataStore.updateUnlockedSubscriptionUserAgents(newUa)
                 }
                 Toast.makeText(dialogContext, R.string.ua_updated_toast, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.reset_to_default) { _, _ ->
-                val defaultUa = PRESETS[0]
+                val defaultUa = DEFAULT_SUBSCRIPTION_UA
                 DataStore.defaultSubscriptionUserAgent = defaultUa
                 summary = defaultUa
                 if (cbUpdateAll?.isChecked == true) {
-                    DataStore.migrateSubscriptionUserAgents(targetUa = defaultUa, forceAll = true)
+                    DataStore.updateUnlockedSubscriptionUserAgents(defaultUa)
                 }
                 Toast.makeText(dialogContext, R.string.ua_updated_toast, Toast.LENGTH_SHORT).show()
             }
@@ -133,18 +107,48 @@ class SubscriptionUserAgentPreference @JvmOverloads constructor(
             .setTitle(R.string.default_subscription_user_agent)
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                val newUa = input.text?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: PRESETS[0]
+                val newUa = input.text?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBSCRIPTION_UA
                 DataStore.defaultSubscriptionUserAgent = newUa
                 summary = newUa
                 Toast.makeText(context, R.string.ua_updated_toast, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.reset_to_default) { _, _ ->
-                val defaultUa = PRESETS[0]
+                val defaultUa = DEFAULT_SUBSCRIPTION_UA
                 DataStore.defaultSubscriptionUserAgent = defaultUa
                 summary = defaultUa
                 Toast.makeText(context, R.string.ua_updated_toast, Toast.LENGTH_SHORT).show()
             }
             .show()
+    }
+}
+
+// The last spinner row is a label for free-form input, never a value to save.
+internal fun bindUserAgentPresets(spinner: AppCompatSpinner, input: EditText, values: List<String>) {
+    fun indexForInput() = values.indexOf(input.text.toString().trim()).let { if (it < 0) values.size else it }
+    var selected = indexForInput()
+    spinner.setSelection(selected, false)
+    spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+            // Ignore initialization and callbacks caused by typing into the editor.
+            if (position == selected || position != spinner.selectedItemPosition) return
+            selected = position
+            if (position in values.indices) {
+                input.setText(values[position])
+                input.setSelection(input.length())
+            } else {
+                input.requestFocus()
+                input.selectAll()
+            }
+        }
+
+        override fun onNothingSelected(parent: AdapterView<*>?) {}
+    }
+    input.doAfterTextChanged {
+        val index = indexForInput()
+        if (index != selected) {
+            selected = index
+            spinner.setSelection(index, false)
+        }
     }
 }

@@ -17,7 +17,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.LayoutRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.*
+import io.nekohasekai.sagernet.fmt.internal.BalancerCountries
+import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
+import io.nekohasekai.sagernet.ui.profile.NodeFilterUse
+import io.nekohasekai.sagernet.ui.profile.filterLabel
+import io.nekohasekai.sagernet.ui.profile.showNodeFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.github.shadowsocks.plugin.Empty
 import com.github.shadowsocks.plugin.fragment.AlertDialogFragment
 import io.nekohasekai.sagernet.GroupType
@@ -65,7 +74,7 @@ class GroupSettingsActivity(
         val subLink: String,
         val subForceResolve: Boolean,
         val subDeduplication: Boolean,
-        val subUpdateWhenConnectedOnly: Boolean,
+        val subUpdateModeOverride: Int,
         val subCustomUserAgent: String,
         val subLockUserAgent: Boolean,
         val subRetainValidNodes: Boolean,
@@ -73,6 +82,7 @@ class GroupSettingsActivity(
         val subAutoUpdateDelay: Int,
         val subFilterMode: Int,
         val subFilterRegex: String,
+        val subFilterCountries: String,
         val subUserinfo: String,
     )
 
@@ -90,7 +100,7 @@ class GroupSettingsActivity(
             subLink = sub?.link.orEmpty(),
             subForceResolve = sub?.forceResolve ?: false,
             subDeduplication = sub?.deduplication ?: false,
-            subUpdateWhenConnectedOnly = sub?.updateWhenConnectedOnly ?: false,
+            subUpdateModeOverride = sub?.updateModeOverride ?: 0,
             subCustomUserAgent = sub?.customUserAgent.orEmpty(),
             subLockUserAgent = sub?.lockUserAgent ?: false,
             subRetainValidNodes = sub?.retainValidNodes ?: false,
@@ -98,6 +108,7 @@ class GroupSettingsActivity(
             subAutoUpdateDelay = (sub?.autoUpdateDelay ?: 1440).coerceAtLeast(15),
             subFilterMode = sub?.filterMode ?: 0,
             subFilterRegex = sub?.filterRegex.orEmpty(),
+            subFilterCountries = sub?.filterCountries.orEmpty(),
             subUserinfo = sub?.subscriptionUserinfo.orEmpty(),
         )
     }
@@ -120,7 +131,7 @@ class GroupSettingsActivity(
         DataStore.subscriptionLink = subscription.link
         DataStore.subscriptionForceResolve = subscription.forceResolve
         DataStore.subscriptionDeduplication = subscription.deduplication
-        DataStore.subscriptionUpdateWhenConnectedOnly = subscription.updateWhenConnectedOnly
+        DataStore.subscriptionUpdateModeOverride = subscription.updateModeOverride
         DataStore.subscriptionUserAgent = subscription.customUserAgent
         DataStore.subscriptionLockUserAgent = subscription.lockUserAgent ?: false
         DataStore.subscriptionRetainValidNodes = subscription.retainValidNodes ?: false
@@ -128,6 +139,7 @@ class GroupSettingsActivity(
         DataStore.subscriptionAutoUpdateDelay = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15)
         DataStore.subscriptionFilterMode = subscription.filterMode
         DataStore.subscriptionFilterRegex = subscription.filterRegex
+        DataStore.subscriptionFilterCountries = subscription.filterCountries.orEmpty()
         // Throne upstream 尚未支持自定义服务器 DNS，入口停用期间不再加载其 UI 缓存。
         // 保留原代码以便未来恢复功能：
         // DataStore.subscriptionServerDns = subscription.serverDnsResolver ?: ""
@@ -169,7 +181,7 @@ class GroupSettingsActivity(
                 link = DataStore.subscriptionLink
                 forceResolve = DataStore.subscriptionForceResolve
                 deduplication = DataStore.subscriptionDeduplication
-                updateWhenConnectedOnly = DataStore.subscriptionUpdateWhenConnectedOnly
+                updateModeOverride = DataStore.subscriptionUpdateModeOverride
                 customUserAgent = DataStore.subscriptionUserAgent
                 lockUserAgent = DataStore.subscriptionLockUserAgent
                 retainValidNodes = DataStore.subscriptionRetainValidNodes
@@ -177,6 +189,7 @@ class GroupSettingsActivity(
                 autoUpdateDelay = DataStore.subscriptionAutoUpdateDelay.coerceAtLeast(15)
                 filterMode = DataStore.subscriptionFilterMode
                 filterRegex = DataStore.subscriptionFilterRegex
+                filterCountries = DataStore.subscriptionFilterCountries
                 // 入口停用期间不要用未展示的 UI 缓存覆盖历史数据库值。
                 // 保留原代码以便未来恢复功能：
                 // serverDnsResolver = DataStore.subscriptionServerDns
@@ -270,6 +283,15 @@ class GroupSettingsActivity(
         }
 
 
+        val updateMethod = requireNotNull(findPreference<ListPreference>(Key.SUBSCRIPTION_UPDATE_MODE_OVERRIDE))
+        val globalMethods = resources.getStringArray(R.array.subscription_update_connection_modes)
+        updateMethod.summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
+            if (pref.value == "0") {
+                val current = globalMethods.getOrNull(DataStore.subscriptionUpdateConnectionMode) ?: globalMethods.first()
+                "${pref.entry}\n$current"
+            } else pref.entry ?: ""
+        }
+
         val subscriptionAutoUpdate =
             findPreference<SwitchPreferenceCompat>(Key.SUBSCRIPTION_AUTO_UPDATE)!!
         val subscriptionAutoUpdateDelay =
@@ -307,15 +329,40 @@ class GroupSettingsActivity(
 
         val subscriptionFilterMode =
             findPreference<SimpleMenuPreference>(Key.SUBSCRIPTION_FILTER_MODE)!!
-        val subscriptionFilterRegex =
-            findPreference<EditTextPreference>(Key.SUBSCRIPTION_FILTER_REGEX)!!
-        subscriptionFilterRegex.setOnBindEditTextListener { editText ->
-            editText.hint = getString(R.string.filter_regex_hint)
-            editText.setSingleLine(true)
-        }
-
+        val filterPreference = requireNotNull(findPreference<Preference>(Key.SUBSCRIPTION_FILTER_REGEX))
         fun updateFilterMode(filterMode: Int = DataStore.subscriptionFilterMode) {
-            subscriptionFilterRegex.isVisible = filterMode != SubscriptionFilterMode.DISABLED
+            filterPreference.isVisible = filterMode != SubscriptionFilterMode.DISABLED
+            val use = if (filterMode == SubscriptionFilterMode.EXCLUDE) NodeFilterUse.SUB_EXCLUDE else NodeFilterUse.SUB_INCLUDE
+            val saved = BalancerCountries.parse(DataStore.subscriptionFilterCountries)
+            val pattern = DataStore.subscriptionFilterRegex
+            filterPreference.setTitle(use.title)
+            filterPreference.summary = requireContext().filterLabel(saved, pattern)
+                .ifBlank { getString(R.string.balancer_exclusions_none) }
+            filterPreference.setOnPreferenceClickListener {
+                filterPreference.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val pool = try {
+                        withContext(Dispatchers.IO) {
+                            if (editingGroupId <= 0L) emptyList() else {
+                                SagerDatabase.proxyDao.getByGroup(editingGroupId).map { entity ->
+                                    val name = entity.displayName()
+                                    BalancerMemberResolver.FilterCandidate(name, BalancerCountries.identify(name))
+                                }
+                            }
+                        }
+                    } finally {
+                        filterPreference.isEnabled = true
+                    }
+                    if (!isResumed || filterMode != DataStore.subscriptionFilterMode) return@launch
+                    requireContext().showNodeFilter(use, pool, saved, pattern) { regions, expression ->
+                        DataStore.subscriptionFilterCountries = regions.sorted().joinToString(",")
+                        DataStore.subscriptionFilterRegex = expression
+                        DataStore.dirty = true
+                        updateFilterMode()
+                    }
+                }
+                true
+            }
         }
         updateFilterMode()
         subscriptionFilterMode.setOnPreferenceChangeListener { _, newValue ->
@@ -548,7 +595,9 @@ class GroupSettingsActivity(
             val after = snapshotEditableState(entity, DataStore.rawGroupUrlTestUrl(entity.id))
             if (before != after) {
                 GroupManager.updateGroup(entity)
-                if (DataStore.serviceState.canStop) {
+                // Changing only the subscription download route never needs a VPN restart.
+                val routeOnly = before.copy(subUpdateModeOverride = after.subUpdateModeOverride) == after
+                if (!routeOnly && DataStore.serviceState.canStop) {
                     SagerNet.reloadService()
                 }
             }
@@ -623,9 +672,7 @@ class GroupSettingsActivity(
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
             setDivider(null)
             setDividerHeight(0)
-            listView.addItemDecoration(
-                TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
-            )
+            TelegramGroupedPreferenceDecoration.applyTo(listView, styleFormText = true)
             val host = activity ?: (requireActivity() as? GroupSettingsActivity)
             activity = host
             if (host != null) {

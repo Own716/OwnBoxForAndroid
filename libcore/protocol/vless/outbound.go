@@ -82,6 +82,7 @@ func RegisterOutbound(registry *outbound.Registry) {
 }
 
 var (
+	_ adapter.IPOnlyOutbound          = (*Outbound)(nil)
 	_ adapter.OutboundWithMultiplex   = (*Outbound)(nil)
 	_ adapter.InterfaceUpdateListener = (*Outbound)(nil)
 	_ adapter.IdleConnectionKeeper    = (*Outbound)(nil)
@@ -132,23 +133,37 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		}
 		primaryTransportTLS = outbound.tlsConfig
 		if options.TLS.Enabled && options.TLS.Reality != nil && options.TLS.Reality.Enabled {
+			fp := ""
+			if options.TLS.UTLS != nil {
+				fp = options.TLS.UTLS.Fingerprint
+			}
+			pqHasMLKEM := fingerprintSupportsMLKEM(fp)
 			compactTLSConfig, compactErr := newCompactRealityConfig(ctx, options.Server, common.PtrValueOrDefault(options.TLS))
 			if compactErr != nil {
 				logger.Warn("create compact REALITY fallback config: ", compactErr)
 			}
-			if compactTLSConfig != nil {
+			modernPQConfig, modernErr := newModernPQRealityConfig(ctx, options.Server, common.PtrValueOrDefault(options.TLS))
+			if modernErr != nil {
+				logger.Warn("create modern PQ REALITY fallback config: ", modernErr)
+			}
+			if compactTLSConfig != nil || modernPQConfig != nil {
 				outbound.tlsDialer = newAdaptiveRealityDialer(
 					outboundDialer,
 					outbound.tlsConfig,
 					compactTLSConfig,
+					modernPQConfig,
+					pqHasMLKEM,
 					options.RealitySupportX25519MLKEM768,
 					logger,
 				)
-				if options.RealitySupportX25519MLKEM768 != nil && !*options.RealitySupportX25519MLKEM768 {
+				if options.RealitySupportX25519MLKEM768 != nil && !*options.RealitySupportX25519MLKEM768 && compactTLSConfig != nil {
 					primaryTransportTLS = compactTLSConfig
 					altTransportTLS = outbound.tlsConfig
 					outbound.altSwitchesToCompact = false
-				} else {
+				} else if options.RealitySupportX25519MLKEM768 == nil && !pqHasMLKEM && modernPQConfig != nil {
+					altTransportTLS = modernPQConfig
+					outbound.altSwitchesToCompact = false
+				} else if compactTLSConfig != nil {
 					altTransportTLS = compactTLSConfig
 					outbound.altSwitchesToCompact = true
 				}
@@ -211,6 +226,12 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	return outbound, nil
 }
 
+// PacketAddr needs a resolved IP even for a route-only DNS lookup. XUDP,
+// multiplexed streams and TCP can keep forwarding the original domain.
+func (h *Outbound) IPOnly(metadata *adapter.InboundContext) bool {
+	return metadata.Network == N.NetworkUDP && h.multiplexDialer == nil && h.packetAddr
+}
+
 func (h *Outbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	if h.multiplexDialer == nil {
 		switch N.NetworkName(network) {
@@ -251,10 +272,18 @@ func (h *Outbound) MultiplexEnabled() bool {
 
 func (h *Outbound) InterfaceUpdated(ctx context.Context) {
 	if h.transport != nil {
-		h.transport.Close()
+		if resetter, ok := h.transport.(interface{ Reset() }); ok {
+			resetter.Reset()
+		} else {
+			h.transport.Close()
+		}
 	}
 	if h.altTransport != nil {
-		h.altTransport.Close()
+		if resetter, ok := h.altTransport.(interface{ Reset() }); ok {
+			resetter.Reset()
+		} else {
+			h.altTransport.Close()
+		}
 	}
 	if h.multiplexDialer != nil {
 		h.multiplexDialer.Reset()
@@ -314,7 +343,9 @@ func (h *vlessDialer) dialTransport(ctx context.Context) (net.Conn, error) {
 		primary = h.altTransport
 		secondary = h.transport
 	}
-	conn, err := primary.DialContext(ctx)
+	hsCtx, cancel := realityAttemptContext(ctx, true)
+	conn, err := primary.DialContext(hsCtx)
+	cancel()
 	if err == nil {
 		return conn, nil
 	}

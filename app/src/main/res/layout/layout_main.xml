@@ -473,7 +473,9 @@
         <LinearLayout
             android:id="@+id/drawer_quick_actions"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="18dp"
@@ -482,19 +484,18 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/drawer_settings_button"
                 style="@style/Widget.SagerNet.DrawerSettingsButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="116dp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="18dp"
+                android:minWidth="0dp"
+                android:singleLine="false"
+                android:textAllCaps="false"
                 android:contentDescription="@string/settings"
                 android:text="@string/settings"
                 app:icon="@drawable/ic_action_settings"
                 app:iconGravity="textStart"
                 app:iconPadding="8dp" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/drawer_about_button"
@@ -504,9 +505,8 @@
                 android:contentDescription="@string/menu_about"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_baseline_info_24"
-                android:tooltipText="@string/menu_about"
-                app:tint="?android:attr/textColorPrimary" />
+                android:src="@drawable/ic_drawer_about"
+                android:tooltipText="@string/menu_about" />
         </LinearLayout>
     </LinearLayout>
 
@@ -583,7 +583,9 @@
         <LinearLayout
             android:id="@+id/drawer_quick_actions_black"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="18dp"
@@ -592,31 +594,30 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/drawer_settings_button_black"
                 style="@style/Widget.SagerNet.DrawerSettingsButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="116dp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="18dp"
+                android:minWidth="0dp"
+                android:singleLine="false"
+                android:textAllCaps="false"
                 android:contentDescription="@string/settings"
                 android:text="@string/settings"
                 app:icon="@drawable/ic_action_settings"
                 app:iconGravity="textStart"
                 app:iconPadding="8dp" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/drawer_about_button_black"
+                app:tint="#A1A1AA"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_drawer_about_button"
                 android:contentDescription="@string/menu_about"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_baseline_info_24"
-                android:tooltipText="@string/menu_about"
-                app:tint="?android:attr/textColorPrimary" />
+                android:src="@drawable/ic_drawer_about"
+                android:tooltipText="@string/menu_about" />
         </LinearLayout>
     </LinearLayout>
 

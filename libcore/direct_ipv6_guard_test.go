@@ -10,6 +10,7 @@ import (
 	customDirect "libcore/protocol/direct"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing/service"
 
 	mDNS "github.com/miekg/dns"
 )
@@ -20,11 +21,11 @@ type stubDNSTransport struct {
 }
 
 func (s *stubDNSTransport) Start(stage adapter.StartStage, scope *adapter.Scope) error { return nil }
-func (s *stubDNSTransport) Close() error                                             { return nil }
-func (s *stubDNSTransport) Type() string                                             { return "udp" }
-func (s *stubDNSTransport) Tag() string                                              { return s.tag }
-func (s *stubDNSTransport) Dependencies() []string                                   { return nil }
-func (s *stubDNSTransport) Reset()                                                   {}
+func (s *stubDNSTransport) Close() error                                               { return nil }
+func (s *stubDNSTransport) Type() string                                               { return "udp" }
+func (s *stubDNSTransport) Tag() string                                                { return s.tag }
+func (s *stubDNSTransport) Dependencies() []string                                     { return nil }
+func (s *stubDNSTransport) Reset()                                                     {}
 func (s *stubDNSTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
 	s.exchanged++
 	return &mDNS.Msg{
@@ -85,16 +86,17 @@ func TestDirectIPv6PolicyMatrix(t *testing.T) {
 			customDirect.SetPolicy(tc.mode, tc.strategy)
 			customDirect.SetNetworkIPv6Available(tc.hasPublicIPv6)
 
-			if got := customDirect.ShouldSuppressDirectAAAA(); got != tc.wantSuppress6 {
+			var live *customDirect.Policy
+			if got := live.Current().SuppressAAAA(); got != tc.wantSuppress6 {
 				t.Fatalf("ShouldSuppressDirectAAAA() = %v, want %v", got, tc.wantSuppress6)
 			}
-			if got := customDirect.ShouldSuppressDirectA(); got != tc.wantSuppress4 {
+			if got := live.Current().SuppressA(); got != tc.wantSuppress4 {
 				t.Fatalf("ShouldSuppressDirectA() = %v, want %v", got, tc.wantSuppress4)
 			}
-			if got := customDirect.CanFallbackDirectIPv6(); got != tc.wantCanFall4 {
+			if got := live.Current().CanFallback(); got != tc.wantCanFall4 {
 				t.Fatalf("CanFallbackDirectIPv6() = %v, want %v", got, tc.wantCanFall4)
 			}
-			if got := customDirect.ShouldPreferDirectIPv4Immediately(); got != tc.wantPrefer4Now {
+			if got := live.Current().PreferIPv4Immediately(); got != tc.wantPrefer4Now {
 				t.Fatalf("ShouldPreferDirectIPv4Immediately() = %v, want %v", got, tc.wantPrefer4Now)
 			}
 		})
@@ -105,7 +107,7 @@ func TestDirectIPv6GuardTransportDynamicToggle(t *testing.T) {
 	t.Cleanup(resetDirectIPv6TestState)
 
 	inner := &stubDNSTransport{tag: "dns-direct"}
-	guard := newDirectIPv6GuardTransport(inner)
+	guard := newDirectIPv6GuardTransport(context.Background(), inner)
 	ctx := context.Background()
 
 	// 1. ENABLE + no public IPv6 -> AAAA suppressed immediately without hitting upstream, A passes through
@@ -211,5 +213,46 @@ func TestDirectIPv6AddressAndErrorHelpers(t *testing.T) {
 	}
 	if customDirect.IsUnreachableIPv6Error(nil) {
 		t.Fatal("did not expect nil error to match IsUnreachableIPv6Error")
+	}
+}
+
+func TestURLTestPolicyIsolation(t *testing.T) {
+	t.Cleanup(resetDirectIPv6TestState)
+	resetDirectIPv6TestState()
+	for _, tc := range []struct {
+		name                  string
+		mode                  int32
+		strategy              string
+		network, want6, want4 bool
+	}{
+		{"only AAAA", 3, "", false, true, false},
+		{"dual stack", 1, "prefer_ipv4", true, true, true},
+		{"no v6 route", 2, "prefer_ipv6", false, false, true},
+		{"explicit direct v4", 2, "ipv4_only", true, false, true},
+		{"explicit direct v6", 1, "ipv6_only", false, true, false},
+		{"disabled", 0, "ipv6_only", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := service.ContextWith(context.Background(), customDirect.NewPolicy(tc.mode, tc.strategy, tc.network))
+			inner := &stubDNSTransport{tag: "dns-direct"}
+			guard := newDirectIPv6GuardTransport(ctx, inner)
+			for _, mode := range []int32{customDirect.IPv6ModeDisable, customDirect.IPv6ModeOnly} {
+				customDirect.SetPolicy(mode, "")
+				before := inner.exchanged
+				_, err := guard.Exchange(ctx, makeQuery("only6.invalid", mDNS.TypeAAAA))
+				if err != nil || (inner.exchanged > before) != tc.want6 {
+					t.Fatalf("AAAA failed with service mode %d", mode)
+				}
+				before = inner.exchanged
+				guard.ExchangeAsync(ctx, makeQuery("only6.invalid", mDNS.TypeA), func(*mDNS.Msg, error) {})
+				if (inner.exchanged > before) != tc.want4 {
+					t.Fatalf("A failed with service mode %d", mode)
+				}
+				var live *customDirect.Policy
+				if live.Current().SuppressAAAA() != (mode == customDirect.IPv6ModeDisable) {
+					t.Fatal("test changed the service policy")
+				}
+			}
+		})
 	}
 }

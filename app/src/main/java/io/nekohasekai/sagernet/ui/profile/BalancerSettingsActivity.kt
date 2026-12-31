@@ -17,10 +17,14 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatSpinner
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -31,9 +35,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.StrategyGroupSnapshot
+import io.nekohasekai.sagernet.bg.StrategySnapshot
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -41,13 +46,20 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
+import io.nekohasekai.sagernet.fmt.internal.BalancerCountries
 import io.nekohasekai.sagernet.fmt.internal.BalancerMemberResolver
 import io.nekohasekai.sagernet.fmt.internal.NodeSearchMatcher
+import io.nekohasekai.sagernet.fmt.wouldCreateChainCycle
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.widget.OutboundPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 import moe.matsuri.nb4a.ui.TelegramGroupedPreferenceDecoration
 import java.util.Locale
@@ -60,8 +72,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     }
 
     private data class PreviewOverrides(
-        val exclude: String? = null,
-        val include: String? = null,
         val selectionMode: String? = null,
     )
 
@@ -85,13 +95,34 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         super.onDestroy()
     }
 
+    private val selectedFrontId: Long
+        get() = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt())
+            DataStore.balancerFrontProxy else -1L
+    private val selectedLandingId: Long
+        get() = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt())
+            DataStore.balancerLandingProxy else -1L
+
+    private suspend fun selectedChainHop(id: Long): ProxyEntity? {
+        val profile = ProfileManager.getProfile(id)
+        val error = when {
+            profile == null -> R.string.rl_missing
+            wouldCreateChainCycle(DataStore.editingId, profile) -> R.string.circular_reference
+            else -> return profile
+        }
+        onMainDispatcher {
+            Toast.makeText(this@BalancerSettingsActivity, error, Toast.LENGTH_LONG).show()
+        }
+        return null
+    }
+
     val selectProfileForAddFront = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
             val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0L
-            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
+            val profile = selectedChainHop(profileId) ?: return@runOnDefaultDispatcher
             DataStore.balancerFrontProxy = profile.id
+            DataStore.balancerFrontProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
             DataStore.dirty = true
             onMainDispatcher {
                 if (::frontProxyPreference.isInitialized) {
@@ -107,8 +138,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     ) {
         if (it.resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
             val profileId = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0L
-            val profile = ProfileManager.getProfile(profileId) ?: return@runOnDefaultDispatcher
+            val profile = selectedChainHop(profileId) ?: return@runOnDefaultDispatcher
             DataStore.balancerLandingProxy = profile.id
+            DataStore.balancerLandingProxyTmp = OutboundPreference.VALUE_SELECT_PROFILE.toInt()
             DataStore.dirty = true
             onMainDispatcher {
                 if (::landingProxyPreference.isInitialized) {
@@ -151,6 +183,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         DataStore.balancerStrategy = normalizedSelectionMode
 
         DataStore.balancerBalanceEnabled = balanceEnabled
+        DataStore.balancerIncludedCountries = includedCountries.orEmpty()
+        DataStore.balancerExcludedCountries = excludedCountries.orEmpty()
         DataStore.balancerBalanceMode = if (balanceMode == BalancerBean.BALANCE_PER_CONNECTION) {
             BalancerBean.BALANCE_PER_CONNECTION
         } else {
@@ -169,10 +203,14 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         DataStore.balancerToleranceUnit = "ms"
         DataStore.balancerInterruptOnSwitch = interruptOnSwitch
         DataStore.balancerLearnFromConnections = learnFromConnections
+        DataStore.balancerSiteMemory = siteMemory
+        DataStore.balancerSiteMemoryMinutes = siteMemoryMinutes
         DataStore.balancerFallbackAutoRevert = fallbackAutoRevert
         DataStore.balancerFallbackMaxFails = fallbackMaxFails.coerceIn(1, 20)
 
         DataStore.balancerTestUrl = testUrl ?: ""
+        DataStore.balancerProbeTimeoutSec = if (probeTimeoutSec > 0) probeTimeoutSec.coerceIn(1, 15).toString() else ""
+        DataStore.balancerProbeConcurrency = if (probeConcurrency > 0) probeConcurrency.coerceIn(1, 16).toString() else ""
         DataStore.balancerFrontProxy = frontProxy
         DataStore.balancerFrontProxyTmp = if (frontProxy > 0L) OutboundPreference.VALUE_SELECT_PROFILE.toInt() else 0
         DataStore.balancerLandingProxy = landingProxy
@@ -198,6 +236,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         strategy = selectionMode
 
         balanceEnabled = DataStore.balancerBalanceEnabled
+        includedCountries = DataStore.balancerIncludedCountries
+        excludedCountries = DataStore.balancerExcludedCountries
         balanceMode = if (DataStore.balancerBalanceMode == BalancerBean.BALANCE_PER_CONNECTION) {
             BalancerBean.BALANCE_PER_CONNECTION
         } else {
@@ -212,25 +252,55 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         toleranceUnit = "ms"
         interruptOnSwitch = DataStore.balancerInterruptOnSwitch
         learnFromConnections = DataStore.balancerLearnFromConnections
+        siteMemory = DataStore.balancerSiteMemory
+        siteMemoryMinutes = DataStore.balancerSiteMemoryMinutes.coerceIn(1, 1440)
         fallbackAutoRevert = DataStore.balancerFallbackAutoRevert
         fallbackMaxFails = DataStore.balancerFallbackMaxFails.coerceIn(1, 20)
 
         testUrl = DataStore.balancerTestUrl.trim()
-        frontProxy = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-            DataStore.balancerFrontProxy
-        } else {
-            -1L
-        }
-        landingProxy = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-            DataStore.balancerLandingProxy
-        } else {
-            -1L
-        }
+        probeTimeoutSec = DataStore.balancerProbeTimeoutSec.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 15) ?: 0
+        probeConcurrency = DataStore.balancerProbeConcurrency.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 16) ?: 0
+        frontProxy = selectedFrontId
+        landingProxy = selectedLandingId
         nameExclude = DataStore.balancerNameExclude
         nameInclude = DataStore.balancerNameInclude
         tiers = BalancerBean.parseTiersJson(DataStore.balancerTiers)
         proxies = proxyList.map { it.id }
         initializeDefaultValues()
+    }
+
+    override suspend fun saveAndExit() {
+        // Revalidate before the base activity stops a running profile. The user may
+        // have changed the member list after setting the exclusions.
+        if (DataStore.balancerExcludedCountries.isNotBlank() || DataStore.balancerNameExclude.isNotBlank() ||
+            (DataStore.balancerType != BalancerBean.TYPE_LIST &&
+                (DataStore.balancerIncludedCountries.isNotBlank() || DataStore.balancerNameInclude.isNotBlank()))
+        ) {
+            val result = try {
+                val draft = BalancerBean().apply { serialize() }
+                BalancerMemberResolver.resolve(draft, selfId = DataStore.editingId)
+            } catch (error: Exception) {
+                Logs.e(error)
+                onMainDispatcher {
+                    Toast.makeText(this@BalancerSettingsActivity, error.readableMessage, Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+            val errorMessage = when {
+                result.excludeRegexInvalid || (result.includeRegexInvalid && DataStore.balancerType != BalancerBean.TYPE_LIST) ->
+                    R.string.balancer_exclusions_invalid
+                result.filteredByInclusion && result.members.isEmpty() && result.excludedCount == 0 -> R.string.node_filter_no_matches
+                result.excludedCount > 0 && result.members.isEmpty() -> R.string.balancer_exclusions_empty
+                else -> null
+            }
+            if (errorMessage != null) {
+                onMainDispatcher {
+                    Toast.makeText(this@BalancerSettingsActivity, errorMessage, Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+        }
+        super.saveAndExit()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -254,13 +324,17 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 if (newValue.toString() == OutboundPreference.VALUE_SELECT_PROFILE) {
                     selectProfileForAddFront.launch(
                         Intent(this@BalancerSettingsActivity, ProfileSelectActivity::class.java).apply {
-                            ProfileManager.getProfile(DataStore.balancerFrontProxy)?.let {
+                            putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, longArrayOf(DataStore.editingId))
+                            ProfileManager.getProfile(selectedFrontId)?.let {
                                 putExtra(ProfileSelectActivity.EXTRA_SELECTED, it)
                             }
                         }
                     )
                     false
                 } else {
+                    DataStore.balancerFrontProxy = -1L
+                    DataStore.balancerFrontProxyTmp = 0
+                    DataStore.dirty = true
                     runOnMainDispatcher { refreshMatchSummaryFn?.invoke(PreviewOverrides()) }
                     true
                 }
@@ -277,13 +351,17 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 if (newValue.toString() == OutboundPreference.VALUE_SELECT_PROFILE) {
                     selectProfileForAddLanding.launch(
                         Intent(this@BalancerSettingsActivity, ProfileSelectActivity::class.java).apply {
-                            ProfileManager.getProfile(DataStore.balancerLandingProxy)?.let {
+                            putExtra(ProfileSelectActivity.EXTRA_EXCLUDE_IDS, longArrayOf(DataStore.editingId))
+                            ProfileManager.getProfile(selectedLandingId)?.let {
                                 putExtra(ProfileSelectActivity.EXTRA_SELECTED, it)
                             }
                         }
                     )
                     false
                 } else {
+                    DataStore.balancerLandingProxy = -1L
+                    DataStore.balancerLandingProxyTmp = 0
+                    DataStore.dirty = true
                     runOnMainDispatcher { refreshMatchSummaryFn?.invoke(PreviewOverrides()) }
                     true
                 }
@@ -349,8 +427,9 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             true
         }
 
-        val nameIncludePref = findPreference<EditTextPreference>("balancerNameInclude")
-        val nameExcludePref = findPreference<EditTextPreference>("balancerNameExclude")
+        val nameIncludePref = findPreference<Preference>("balancerNameInclude")
+        var latestPreview: BalancerMemberResolver.ResolutionResult? = null
+        val exclusionsPref = findPreference<Preference>("balancerNameExclude")
         val matchSummaryPref = findPreference<Preference>("balancerMatchSummary")
         val addTierPref = findPreference<Preference>("balancerAddTier")
 
@@ -367,14 +446,16 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             } else {
                 ""
             }
-            val filterLabel = tier.nameFilter.orEmpty().trim()
+            val filterLabel = requireContext().filterLabel(
+                BalancerCountries.parse(tier.countries), tier.nameFilter.orEmpty().trim(),
+            )
             return when {
                 groupLabel.isNotEmpty() && filterLabel.isNotEmpty() ->
                     getString(R.string.balancer_tier_sum_both, groupLabel, filterLabel, matchedCount)
                 groupLabel.isNotEmpty() ->
                     getString(R.string.balancer_tier_sum_group_only, groupLabel, matchedCount)
                 filterLabel.isNotEmpty() ->
-                    getString(R.string.balancer_tier_sum_regex_only, filterLabel, matchedCount)
+                    getString(R.string.node_include_summary, filterLabel, matchedCount)
                 else -> getString(R.string.balancer_tier_sum_all, matchedCount)
             }
         }
@@ -435,8 +516,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 .inflate(R.layout.layout_balancer_tier_dialog, null)
             val groupLabel = dialogView.findViewById<TextView>(R.id.tier_group_label)
             val groupSpinner = dialogView.findViewById<AppCompatSpinner>(R.id.tier_group_spinner)
-            val filterLayout = dialogView.findViewById<TextInputLayout>(R.id.tier_filter_layout)
-            val filterEdit = dialogView.findViewById<TextInputEditText>(R.id.tier_filter_edit)
+            val filterButton = dialogView.findViewById<MaterialButton>(R.id.tier_filter_button)
             val moveActions = dialogView.findViewById<View>(R.id.tier_move_actions)
             val moveUpBtn = dialogView.findViewById<MaterialButton>(R.id.tier_move_up)
             val moveDownBtn = dialogView.findViewById<MaterialButton>(R.id.tier_move_down)
@@ -469,27 +549,41 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 groupSpinner.setSelection(if (initialPos >= 0) initialPos else 0)
             }
 
-            filterEdit.setText(existing?.nameFilter.orEmpty())
-            filterEdit.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    filterLayout.error = null
+            var selected = BalancerCountries.parse(existing?.countries)
+            var pattern = existing?.nameFilter.orEmpty()
+            fun chosenGroup(): Long = if (showGroupSelector) {
+                spinnerItems.getOrNull(groupSpinner.selectedItemPosition)?.first ?: -1L
+            } else -1L
+            fun updateFilterButton() {
+                val label = requireContext().filterLabel(selected, pattern)
+                filterButton.text = listOf(getString(R.string.node_filter_tier), label)
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+            }
+            updateFilterButton()
+            filterButton.setOnClickListener {
+                val group = chosenGroup()
+                val tierIndex = editIndex ?: tiersList.size
+                val pool = latestPreview?.let { res ->
+                    res.members.filter { entity ->
+                        (group <= 0L || entity.groupId == group) &&
+                            (res.memberTierIndices[entity.id] ?: tiersList.size) >= tierIndex
+                    }.map { entity ->
+                        val name = entity.displayName()
+                        BalancerMemberResolver.FilterCandidate(name, BalancerCountries.identify(name))
+                    }
+                }.orEmpty()
+                requireContext().showNodeFilter(NodeFilterUse.TIER, pool, selected, pattern) { regions, expression ->
+                    selected = regions
+                    pattern = expression.trim()
+                    updateFilterButton()
                 }
-            })
-
+            }
             fun buildValidatedTier(): BalancerBean.PriorityTier? {
-                val pattern = filterEdit.text?.toString()?.trim().orEmpty()
-                if (pattern.isNotEmpty() && runCatching { Regex(pattern) }.isFailure) {
-                    filterLayout.error = getString(R.string.balancer_tier_regex_invalid)
+                if (pattern.isNotBlank() && runCatching { Regex(pattern) }.isFailure) {
+                    Toast.makeText(requireContext(), R.string.balancer_tier_regex_invalid, Toast.LENGTH_LONG).show()
                     return null
                 }
-                val chosenGid = if (showGroupSelector) {
-                    spinnerItems.getOrNull(groupSpinner.selectedItemPosition)?.first ?: -1L
-                } else {
-                    -1L
-                }
-                return BalancerBean.PriorityTier(chosenGid, pattern)
+                return BalancerBean.PriorityTier(chosenGroup(), pattern, selected.sorted().joinToString(","))
             }
 
             val builder = MaterialAlertDialogBuilder(this@BalancerSettingsActivity)
@@ -574,27 +668,40 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             true
         }
 
+        val editingProfileId = DataStore.editingId
+        var localSummary: String? = null
+        var previewIds: Set<Long> = emptySet()
+        var liveSnapshot: StrategyGroupSnapshot? = null
+        fun showMatchSummary() {
+            val local = localSummary ?: return
+            val live = liveSnapshot?.takeIf { it.matchesEditor(editingProfileId, previewIds) }
+            matchSummaryPref?.summary = live?.countsText(requireContext()) ?: local
+        }
+        if (editingProfileId > 0L && matchSummaryPref != null) {
+            observeActiveStrategy { snapshot ->
+                liveSnapshot = snapshot
+                showMatchSummary()
+            }
+        }
+
         fun refreshMatchSummary(overrides: PreviewOverrides = PreviewOverrides()) {
             val type = DataStore.balancerType
             val gids = parseGroupIds(DataStore.balancerTargetGroups).ifEmpty {
                 if (DataStore.balancerTargetGroup > 0L) listOf(DataStore.balancerTargetGroup) else emptyList()
             }
             val extraIds = proxyList.map { it.id }
-            val excludePattern = overrides.exclude ?: DataStore.balancerNameExclude
-            val includePattern = overrides.include ?: DataStore.balancerNameInclude
+            val excludePattern = DataStore.balancerNameExclude
+            val includePattern = DataStore.balancerNameInclude
+            val inclusions = BalancerCountries.parse(DataStore.balancerIncludedCountries)
+            nameIncludePref?.isEnabled = false
+            latestPreview = null
             val selectionMode = overrides.selectionMode ?: DataStore.balancerSelectionMode
+            val exclusions = BalancerCountries.parse(DataStore.balancerExcludedCountries)
+            exclusionsPref?.isEnabled = false
             val tiersSnapshot = tiersList.map { it.copy() }
             val selfId = DataStore.editingId
-            val frontId = if (DataStore.balancerFrontProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-                DataStore.balancerFrontProxy
-            } else {
-                0L
-            }
-            val landingId = if (DataStore.balancerLandingProxyTmp == OutboundPreference.VALUE_SELECT_PROFILE.toInt()) {
-                DataStore.balancerLandingProxy
-            } else {
-                0L
-            }
+            val frontId = selectedFrontId
+            val landingId = selectedLandingId
 
             previewSummaryJob?.cancel()
             previewSummaryJob = runOnDefaultDispatcher {
@@ -609,10 +716,15 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                     landingProxyId = landingId,
                     selectionMode = selectionMode,
                     tiers = tiersSnapshot,
+                    excludedCountries = exclusions,
+                    includedCountries = inclusions,
+                    collectFilterCandidates = true,
                 )
                 val res = BalancerMemberResolver.resolve(filterSpec)
                 ensureActive()
                 val summaryText = formatPreviewSummary(res)
+                val ids = if (res.hasRegexError || res.matchedCandidateCount <= 0) emptySet()
+                    else res.members.mapTo(mutableSetOf()) { it.id }
                 ensureActive()
                 onMainDispatcher {
                     lastTierCounts = res.tierCounts
@@ -622,7 +734,22 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                         }
                     }
                     updateAddTierSummary()
-                    matchSummaryPref?.summary = summaryText
+                    latestPreview = res
+                    nameIncludePref?.bindNodeFilter(NodeFilterUse.INCLUDE, res, inclusions, includePattern) { selected, expression ->
+                        DataStore.balancerIncludedCountries = selected.sorted().joinToString(",")
+                        DataStore.balancerNameInclude = expression
+                        DataStore.dirty = true
+                        refreshMatchSummary()
+                    }
+                    exclusionsPref?.bindNodeFilter(NodeFilterUse.EXCLUDE, res, exclusions, excludePattern) { selected, expression ->
+                        DataStore.dirty = true
+                        DataStore.balancerExcludedCountries = selected.sorted().joinToString(",")
+                        DataStore.balancerNameExclude = expression
+                        refreshMatchSummary()
+                    }
+                    localSummary = summaryText
+                    previewIds = ids
+                    showMatchSummary()
                 }
             }
         }
@@ -663,7 +790,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             val hasGroup = type == BalancerBean.TYPE_GROUP || type == BalancerBean.TYPE_MIXED
             groupPref?.isVisible = hasGroup
             nameIncludePref?.isVisible = hasGroup
-            nameExcludePref?.isVisible = hasGroup
             explicitNodesPref?.isVisible = true
             updateExplicitNodesSummary()
             syncNodeListUi(type, DataStore.balancerSelectionMode)
@@ -686,22 +812,6 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             true
         }
 
-        nameIncludePref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
-            if (pref.text.isNullOrBlank()) getString(R.string.balancer_name_include_all) else pref.text
-        }
-        nameExcludePref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
-            if (pref.text.isNullOrBlank()) getString(androidx.preference.R.string.not_set) else pref.text
-        }
-
-        nameIncludePref?.setOnPreferenceChangeListener { _, newValue ->
-            refreshMatchSummary(PreviewOverrides(include = newValue as? String))
-            true
-        }
-        nameExcludePref?.setOnPreferenceChangeListener { _, newValue ->
-            refreshMatchSummary(PreviewOverrides(exclude = newValue as? String))
-            true
-        }
-
         // Advanced collapsible section
         val catUseWhich = findPreference<PreferenceCategory>("balancerCatUseWhich")
         val catHealth = findPreference<PreferenceCategory>("balancerCatHealth")
@@ -710,6 +820,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val advancedTogglePref = findPreference<Preference>("balancerAdvancedToggle")
 
         bindIntPref("balancerInterval", 300, 5, R.string.balancer_unit_seconds)
+        bindIntPref("balancerSiteMemoryMinutes", 60, 1, R.string.balancer_unit_minutes, maxValue = 1440)
         val tolerancePref = bindIntPref("balancerTolerance", 30, 0, R.string.balancer_unit_ms)
         val toleranceSummaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
             val parsed = current.text?.trim()?.toIntOrNull()
@@ -728,6 +839,71 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             val parsed = current.text?.trim()?.toIntOrNull()
             val effective = (parsed ?: 2).coerceIn(1, 20)
             "$effective · ${getString(R.string.balancer_fallback_max_fails_summary)}"
+        }
+
+        val probeTimeoutPref = findPreference<EditTextPreference>("balancerProbeTimeoutSec")
+        probeTimeoutPref?.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+        val probeTimeoutSummaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
+            val parsed = current.text?.trim()?.toIntOrNull()
+            if (parsed != null && parsed in 1..15) {
+                getString(R.string.balancer_unit_seconds, parsed)
+            } else if (DataStore.balancerSelectionMode == BalancerBean.SELECTION_FALLBACK) {
+                getString(R.string.balancer_probe_timeout_default_fallback, 3)
+            } else {
+                val timeoutMs = DataStore.connectionTestTimeout.coerceIn(1000, 15000)
+                val secText = if (timeoutMs % 1000 == 0) {
+                    (timeoutMs / 1000).toString()
+                } else {
+                    String.format(Locale.ROOT, "%.1f", timeoutMs / 1000.0).trimEnd('0').trimEnd('.')
+                }
+                getString(R.string.balancer_probe_timeout_default, secText)
+            }
+        }
+        probeTimeoutPref?.summaryProvider = probeTimeoutSummaryProvider
+        probeTimeoutPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String)?.trim().orEmpty()
+            if (raw.isEmpty() || raw == "0") {
+                DataStore.balancerProbeTimeoutSec = ""
+                (pref as? EditTextPreference)?.text = ""
+                DataStore.dirty = true
+                false
+            } else {
+                val parsed = raw.toIntOrNull()
+                if (parsed != null && parsed in 1..15) {
+                    DataStore.dirty = true
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val probeConcurrencyPref = findPreference<EditTextPreference>("balancerProbeConcurrency")
+        probeConcurrencyPref?.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
+        probeConcurrencyPref?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { current ->
+            val parsed = current.text?.trim()?.toIntOrNull()
+            if (parsed != null && parsed in 1..16) {
+                parsed.toString()
+            } else {
+                getString(R.string.balancer_probe_concurrency_default, DataStore.connectionTestConcurrent.coerceIn(4, 12))
+            }
+        }
+        probeConcurrencyPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String)?.trim().orEmpty()
+            if (raw.isEmpty() || raw == "0") {
+                DataStore.balancerProbeConcurrency = ""
+                (pref as? EditTextPreference)?.text = ""
+                DataStore.dirty = true
+                false
+            } else {
+                val parsed = raw.toIntOrNull()
+                if (parsed != null && parsed in 1..16) {
+                    DataStore.dirty = true
+                    true
+                } else {
+                    false
+                }
+            }
         }
 
         fun applyCategoryVisibility(balanceOn: Boolean) {
@@ -780,6 +956,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
             tolerancePref?.isVisible = !isFallback && (!isPriority || tiersList.isNotEmpty())
             tolerancePref?.setTitle(R.string.balancer_tolerance_title)
             tolerancePref?.summaryProvider = toleranceSummaryProvider
+            probeTimeoutPref?.summaryProvider = probeTimeoutSummaryProvider
 
             rebuildTierPreferences()
             syncNodeListUi(DataStore.balancerType, mode)
@@ -846,6 +1023,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         minValue: Int,
         unitResId: Int?,
         zeroAsUnlimited: Boolean = false,
+        maxValue: Int = Int.MAX_VALUE,
         onValidChange: ((Int) -> Unit)? = null,
     ): EditTextPreference? {
         val pref = findPreference<EditTextPreference>(key) ?: return null
@@ -861,7 +1039,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         }
         pref.setOnPreferenceChangeListener { _, newValue ->
             val parsed = (newValue as? String)?.trim()?.toIntOrNull()
-            if (parsed == null || parsed < minValue) {
+            if (parsed == null || parsed < minValue || parsed > maxValue) {
                 false
             } else {
                 onValidChange?.invoke(parsed)
@@ -895,9 +1073,32 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     private fun buildExcludeIds(): LongArray {
         val excludeList = mutableListOf<Long>()
         if (DataStore.editingId > 0L) excludeList.add(DataStore.editingId)
-        if (DataStore.balancerFrontProxy > 0L) excludeList.add(DataStore.balancerFrontProxy)
-        if (DataStore.balancerLandingProxy > 0L) excludeList.add(DataStore.balancerLandingProxy)
+        selectedFrontId.takeIf { it > 0L }?.let { excludeList.add(it) }
+        selectedLandingId.takeIf { it > 0L }?.let { excludeList.add(it) }
         return excludeList.toLongArray()
+    }
+
+    private fun PreferenceFragmentCompat.observeActiveStrategy(onSnapshot: (StrategyGroupSnapshot?) -> Unit) {
+        val context = requireContext()
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+                try {
+                    while (isActive) {
+                        if (DataStore.serviceState.started) connection.connect(context, null)
+                        else connection.disconnect(context)
+                        val service = connection.service
+                        val snapshot = if (service == null) null else withContext(Dispatchers.IO) {
+                            StrategySnapshot.parse(runCatching { service.getActiveStrategySnapshotJson() }.getOrNull())
+                        }
+                        onSnapshot(snapshot.takeIf { DataStore.serviceState.started && service === connection.service })
+                        delay(if (DataStore.serviceState.started && service == null) 250L else 3000L)
+                    }
+                } finally {
+                    connection.disconnect(context)
+                }
+            }
+        }
     }
 
     private fun formatPreviewSummary(
@@ -906,7 +1107,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val passed = res.members.count { it.status == 1 && it.ping > 0 }
         val failed = res.members.count { it.status == 2 || it.status == 3 }
         val base = if (res.matchedCandidateCount <= 0) {
-            getString(R.string.balancer_match_summary_empty)
+            getString(if (res.excludedCount > 0) R.string.balancer_exclusions_empty else R.string.balancer_match_summary_empty)
         } else {
             getString(R.string.ui_pool_counts, res.totalCount, passed, res.totalCount - passed - failed, failed)
         }
@@ -963,6 +1164,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         val ctx = this@BalancerSettingsActivity
         val selectedIds = HashSet<Long>(initialSelected)
         val countByGroup = HashMap<Long, Int>(allGroups.size)
+        val disabledByGroup = HashMap<Long, Boolean>()
         val memberNamesByGroup = HashMap<Long, List<String>>(allGroups.size)
         var currentQuery = ""
         val filteredGroups = ArrayList(allGroups)
@@ -1124,7 +1326,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
                 val countBadge = row.getChildAt(2) as? TextView ?: return
                 val group = filteredGroups[position]
 
-                val isDisabled = DataStore.isGroupDisabled(group.id)
+                val isDisabled = disabledByGroup.getOrPut(group.id) { DataStore.isGroupDisabled(group.id) }
                 val display = if (isDisabled) {
                     "${group.displayName()} ${getString(R.string.group_disabled_status)}"
                 } else {
@@ -1150,9 +1352,10 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         fun applyFilter(query: String) {
             currentQuery = query
             filteredGroups.clear()
+            val tokens = NodeSearchMatcher.tokenizeQuery(query)
             for (g in allGroups) {
                 val names = memberNamesByGroup[g.id].orEmpty()
-                if (NodeSearchMatcher.matchesGroupSearch(g.displayName(), names, query)) {
+                if (NodeSearchMatcher.matchesGroupSearch(g.displayName(), names, tokens)) {
                     filteredGroups.add(g)
                 }
             }
@@ -1228,10 +1431,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
     }
 
     override fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
-        listView.addItemDecoration(
-            TelegramGroupedPreferenceDecoration(requireContext(), styleFormText = true)
-        )
-        runOnDefaultDispatcher {
+        TelegramGroupedPreferenceDecoration.applyTo(listView, styleFormText = true)
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
             reloadExplicitNodes()
         }
     }
@@ -1257,7 +1458,8 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
 
     fun testProfileAllowed(profile: ProxyEntity): Boolean {
         if (profile.id == DataStore.editingId) return false
-        if (profile.id == DataStore.balancerFrontProxy || profile.id == DataStore.balancerLandingProxy) return false
+        if (profile.id == selectedFrontId || profile.id == selectedLandingId) return false
+        if (profile.type == ProxyEntity.TYPE_CHAIN && wouldCreateChainCycle(DataStore.editingId, profile)) return false
         if (profile.type == ProxyEntity.TYPE_BALANCER) {
             val bean = profile.balancerBean ?: return true
             if (bean.proxies.contains(DataStore.editingId)) return false

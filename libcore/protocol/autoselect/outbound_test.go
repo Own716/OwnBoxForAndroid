@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"github.com/sagernet/sing-box/common/interrupt"
 	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/bufio"
 	"github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -50,7 +52,7 @@ type mockOutboundManager struct {
 }
 
 func (m *mockOutboundManager) Start(stage adapter.StartStage, scope *adapter.Scope) error { return nil }
-func (m *mockOutboundManager) Close() error                                              { return nil }
+func (m *mockOutboundManager) Close() error                                               { return nil }
 func (m *mockOutboundManager) Outbounds() []adapter.Outbound {
 	out := make([]adapter.Outbound, 0, len(m.items))
 	for _, v := range m.items {
@@ -61,6 +63,12 @@ func (m *mockOutboundManager) Outbounds() []adapter.Outbound {
 func (m *mockOutboundManager) Outbound(tag string) (adapter.Outbound, bool) {
 	v, ok := m.items[tag]
 	return v, ok
+}
+func (m *mockOutboundManager) BindReference(reference option.OutboundReference, tag *string) error {
+	if tag != nil {
+		*tag = reference.Tag
+	}
+	return nil
 }
 func (m *mockOutboundManager) Default() adapter.Outbound { return nil }
 func (m *mockOutboundManager) Create(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, outboundType string, options any) error {
@@ -94,7 +102,7 @@ func TestAutoSelectPinFailoverSnapshotAndUnifiedInterrupt(t *testing.T) {
 	ctx := newAutoSelectTestContext(mgr)
 
 	opts := AutoSelectOptions{
-		Outbounds:                 []string{"sg-1", "sg-2"},
+		Outbounds:                 outboundRefs("sg-1", "sg-2"),
 		SelectionMode:             SelectionModePriority,
 		InterruptExistConnections: true,
 	}
@@ -200,7 +208,7 @@ func TestAutoSelectLearnFromConnectionsDisabledDisablesPassiveTracker(t *testing
 	learnFalse := false
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-off", AutoSelectOptions{
-		Outbounds:            []string{"sg-1", "sg-2"},
+		Outbounds:            outboundRefs("sg-1", "sg-2"),
 		LearnFromConnections: &learnFalse,
 	})
 	if err != nil {
@@ -229,7 +237,7 @@ func TestAutoSelectInitialDelaysColdStartSeed(t *testing.T) {
 	ctx := newAutoSelectTestContext(mgr)
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-seed", AutoSelectOptions{
-		Outbounds:     []string{"dead-node", "fast-node", "slow-node"},
+		Outbounds:     outboundRefs("dead-node", "fast-node", "slow-node"),
 		SelectionMode: SelectionModeLatency,
 		InitialDelays: map[string]uint16{
 			"fast-node": 150,
@@ -269,7 +277,7 @@ func TestAutoSelectFailoverZeroWaitForwardAndNoPingPong(t *testing.T) {
 	nowFn := func() time.Time { return curNow }
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-failover", AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2", "n3"},
+		Outbounds:     outboundRefs("n1", "n2", "n3"),
 		SelectionMode: SelectionModePriority,
 		InitialDelays: map[string]uint16{
 			"n1": 50,
@@ -325,7 +333,7 @@ func TestAutoSelectFailureExpiresAfterWindow(t *testing.T) {
 	nowFn := func() time.Time { return curNow }
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-expire", AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2", "n3"},
+		Outbounds:     outboundRefs("n1", "n2", "n3"),
 		SelectionMode: SelectionModePriority,
 		InitialDelays: map[string]uint16{"n1": 50, "n2": 60, "n3": 70},
 	})
@@ -367,7 +375,7 @@ func TestAutoSelectInstantRecoveryOnProbeOrDialSuccess(t *testing.T) {
 	nowFn := func() time.Time { return curNow }
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-recover", AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2", "n3"},
+		Outbounds:     outboundRefs("n1", "n2", "n3"),
 		SelectionMode: SelectionModePriority,
 		InitialDelays: map[string]uint16{"n1": 50, "n2": 60, "n3": 70},
 	})
@@ -425,7 +433,7 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 	nowFn := func() time.Time { return curNow }
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-order", AutoSelectOptions{
-		Outbounds:     tags,
+		Outbounds:     outboundRefs(tags...),
 		SelectionMode: SelectionModeLatency,
 		InitialDelays: delays,
 	})
@@ -480,7 +488,7 @@ func TestAutoSelectCandidateOrderDeprioritizesRecentFailuresAndCapsAllDead(t *te
 	}
 }
 
-func TestAutoSelectSwitchInvalidatesStaleSiteSticky(t *testing.T) {
+func TestAutoSelectSwitchSkipsButRetainsUncompetitiveSiteBinding(t *testing.T) {
 	m1 := newMockMember("node-a")
 	m2 := newMockMember("node-b")
 	mgr := &mockOutboundManager{
@@ -491,7 +499,7 @@ func TestAutoSelectSwitchInvalidatesStaleSiteSticky(t *testing.T) {
 	learnTrue := true
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "strategy-sticky", AutoSelectOptions{
-		Outbounds:            []string{"node-a", "node-b"},
+		Outbounds:            outboundRefs("node-a", "node-b"),
 		Tolerance:            &tol,
 		SelectionMode:        SelectionModeLatency,
 		LearnFromConnections: &learnTrue,
@@ -534,9 +542,8 @@ func TestAutoSelectSwitchInvalidatesStaleSiteSticky(t *testing.T) {
 		t.Fatalf("expected switch to node-b, got %q", ob.Now())
 	}
 
-	// Stale sticky binding pointing to slower node-a MUST be cleared so candidateOrder leads with node-b
-	if pref := ob.passive.PreferredSiteNode("video.example.com", now.Add(30*time.Second)); pref != "" {
-		t.Fatalf("expected stale sticky binding to node-a cleared on switch, got %q", pref)
+	if pref := ob.passive.PreferredSiteNode("video.example.com", now.Add(30*time.Second)); pref != "node-a" {
+		t.Fatalf("switch discarded a valid site binding: %q", pref)
 	}
 	cand := ob.scorer.candidateOrder("video.example.com", now.Add(30*time.Second), ob.passive)
 	if len(cand) == 0 || cand[0] != "node-b" {
@@ -623,7 +630,7 @@ func TestAutoSelectNewConnectionTagsExternalContext(t *testing.T) {
 	ctx = service.ContextWith[adapter.ConnectionManager](ctx, cm)
 
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "auto-ext", AutoSelectOptions{
-		Outbounds: []string{"n1"},
+		Outbounds: outboundRefs("n1"),
 	})
 	if err != nil {
 		t.Fatalf("NewAutoSelect error: %v", err)
@@ -689,7 +696,7 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 	learnFalse := false
 
 	ob, err := NewAutoSelect(ctx, router, log.NewNOPFactory().Logger(), "auto-noresp", AutoSelectOptions{
-		Outbounds:                 []string{"n1", "n2"},
+		Outbounds:                 outboundRefs("n1", "n2"),
 		SelectionMode:             SelectionModePriority,
 		LearnFromConnections:      &learnFalse,
 		InterruptExistConnections: false,
@@ -760,18 +767,23 @@ func TestAutoSelectUnansweredWritesFailoverWithoutLearnAndIgnoreLazyDialSuccess(
 	if ob.Now() != "n2" {
 		t.Fatalf("expected failover to n2 after confirmed passive + probe failure, got %q", ob.Now())
 	}
-	if m1.closeIdleCalls.Load() < 1 || m1.ifaceUpdatedCalls.Load() < 1 {
-		t.Fatalf("expected failed outbound n1 pool & transport flushed, idle=%d iface=%d", m1.closeIdleCalls.Load(), m1.ifaceUpdatedCalls.Load())
+	if m1.closeIdleCalls.Load() < 1 || m1.ifaceUpdatedCalls.Load() != 0 {
+		t.Fatalf("expected only idle connections on n1 flushed, idle=%d iface=%d", m1.closeIdleCalls.Load(), m1.ifaceUpdatedCalls.Load())
 	}
 	if router.resetCalls.Load() < 1 {
 		t.Fatalf("expected router.ResetNetwork() called on switch, got %d", router.resetCalls.Load())
 	}
 
-	// Failover must interrupt existing external connections even when InterruptExistConnections=false.
-	_ = trackedConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	defer trackedConn.Close()
+	deadline := time.Now().Add(time.Second)
+	if err := trackedConn.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	_ = trackedPipe2.SetDeadline(deadline)
+	go func() { _, _ = trackedPipe2.Write([]byte("X")) }()
 	oneByte := make([]byte, 1)
-	if _, readErr := trackedConn.Read(oneByte); readErr == nil {
-		t.Fatalf("expected tracked external connection to be interrupted on failover")
+	if _, err := trackedConn.Read(oneByte); err != nil || oneByte[0] != 'X' {
+		t.Fatalf("healthy stream lost on failover with interruption disabled: %v", err)
 	}
 
 	// Simulate another lazy DialContext success on n1 without response bytes: must NOT promote n1 back!
@@ -838,7 +850,7 @@ func TestAutoSelectFirstByteStallWatchdogDetectsBlackholeAndPreservesHealthySlow
 	interruptFalse := false
 
 	ob, err := NewAutoSelect(ctx, router, log.NewNOPFactory().Logger(), "auto-stall", AutoSelectOptions{
-		Outbounds:                 []string{"n1", "n2"},
+		Outbounds:                 outboundRefs("n1", "n2"),
 		SelectionMode:             SelectionModeLatency,
 		InterruptExistConnections: interruptFalse,
 	})
@@ -984,7 +996,7 @@ func TestAutoSelectColdStartRaceDoesNotMarkLazyDialVerifiedUntilResponse(t *test
 	}
 	ctx := newAutoSelectTestContext(mgr)
 	ob, err := NewAutoSelect(ctx, nil, log.NewNOPFactory().Logger(), "auto-cold", AutoSelectOptions{
-		Outbounds:     []string{"slow-1", "lazy-2"},
+		Outbounds:     outboundRefs("slow-1", "lazy-2"),
 		SelectionMode: SelectionModeLatency,
 	})
 	if err != nil {
@@ -1015,8 +1027,8 @@ func TestAutoSelectColdStartRaceDoesNotMarkLazyDialVerifiedUntilResponse(t *test
 	if !ob.scorer.hasAnyVerifiedHealthy() {
 		t.Fatalf("expected lazy-2 verified healthy once real response bytes arrived")
 	}
-	if !ob.scorer.hasMemberDelay("lazy-2") {
-		t.Fatalf("expected positive TTFB delay recorded after response bytes arrived")
+	if ob.scorer.hasMemberDelay("lazy-2") {
+		t.Fatalf("a real response must not create a synthetic URLTest delay")
 	}
 }
 
@@ -1074,7 +1086,7 @@ func TestAutoSelectLiveTrafficProtectsCancelledSocketsUdpAndLongUpload(t *testin
 	tol := uint16(15)
 	learnFalse := false
 	ob, err := NewAutoSelect(ctx, &stubAutoSelectRouter{}, log.NewNOPFactory().Logger(), "auto-live", AutoSelectOptions{
-		Outbounds:                 []string{"n1", "n2"},
+		Outbounds:                 outboundRefs("n1", "n2"),
 		SelectionMode:             SelectionModeLatency,
 		Tolerance:                 &tol,
 		InterruptExistConnections: true,
@@ -1200,7 +1212,7 @@ func TestAutoSelectScheduledProbeDefersSwitchDuringBulkTransferButFailsOverIfDea
 
 	tol := uint16(15)
 	ob, err := NewAutoSelect(ctx, &stubAutoSelectRouter{}, log.NewNOPFactory().Logger(), "auto-bulk", AutoSelectOptions{
-		Outbounds:                 []string{"n1", "n2"},
+		Outbounds:                 outboundRefs("n1", "n2"),
 		SelectionMode:             SelectionModeLatency,
 		Tolerance:                 &tol,
 		InterruptExistConnections: true,
@@ -1280,5 +1292,58 @@ func TestAutoSelectScheduledProbeDefersSwitchDuringBulkTransferButFailsOverIfDea
 	})
 	if ob.Now() != "n1" {
 		t.Fatalf("expected dead active node to fail over immediately even during bulk transfer, got %q", ob.Now())
+	}
+}
+
+func TestSiteMemorySwitchesAreIndependent(t *testing.T) {
+	for _, learn := range []bool{false, true} {
+		for _, remember := range []bool{false, true} {
+			mgr := &mockOutboundManager{items: map[string]adapter.Outbound{"m": newMockMember("m")}}
+			ob, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, log.NewNOPFactory().Logger(), "independent", AutoSelectOptions{
+				Outbounds: outboundRefs("m"), LearnFromConnections: &learn, SiteMemory: &remember, SiteMemoryMinutes: 5,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ob.passive == nil {
+				if learn || remember {
+					t.Fatal("missing tracker")
+				}
+				continue
+			}
+			now := time.Now()
+			ob.passive.nowFn = func() time.Time { return now }
+			ob.passive.RecordSuccess("m", "example.org", time.Second)
+			ob.passive.RecordFailure("m", "example.net")
+			if (ob.passive.PreferredSiteNode("example.org", now) == "m") != remember || ob.passive.ShouldAvoidSite("m", "example.net", now) != remember {
+				t.Fatal("site switch ignored")
+			}
+			_, success, fail := ob.passive.NodeStats("m", now)
+			if (success == 1 && fail == 1) != learn {
+				t.Fatal("learning switch ignored")
+			}
+			if ob.passive.LearnedSiteCount(now.Add(5*time.Minute)) != 0 {
+				t.Fatal("site retention exceeded")
+			}
+		}
+	}
+}
+
+func TestSwitchInterruptionOptIn(t *testing.T) {
+	mgr := &mockOutboundManager{items: map[string]adapter.Outbound{"m": newMockMember("m")}}
+	ob, err := NewAutoSelect(newAutoSelectTestContext(mgr), nil, log.NewNOPFactory().Logger(), "interrupt", AutoSelectOptions{
+		Outbounds: outboundRefs("m"), InterruptExistConnections: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, server := net.Pipe()
+	defer server.Close()
+	tracked := ob.interruptGroup.NewConn(client, true)
+	defer tracked.Close()
+	_ = server.SetReadDeadline(time.Now().Add(time.Second))
+	ob.onActiveNodeSwitched()
+	if _, err := server.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("expected interrupt to close stream, got %v", err)
 	}
 }

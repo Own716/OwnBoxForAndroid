@@ -180,10 +180,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:layout_weight="1"
-                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="start"
-                            android:maxLines="2"
                             android:text="@string/toolbox_speed_server_auto"
                             android:textAppearance="?attr/textAppearanceBody2" />
 
@@ -390,9 +388,7 @@
                                     android:id="@+id/metricDownload"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
-                                    android:maxLines="1"
                                     android:text="— Mbps"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -453,9 +449,7 @@
                                     android:id="@+id/metricUpload"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:ellipsize="end"
                                     android:fontFamily="sans-serif-medium"
-                                    android:maxLines="1"
                                     android:text="— Mbps"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />

@@ -54,16 +54,47 @@ class LiveSeries(val capacity: Int, val fields: Int) {
     }
 }
 
+/** Keep speed peaks and the first zero after traffic stops, even without a chart reader. */
+internal class ChartSampling {
+    @Volatile private var lastRead = -2_000L
+    private var lastSample = -30_000L
+    private var wasActive = false
+
+    fun onRead(now: Long) {
+        lastRead = now
+    }
+
+    @Synchronized
+    fun shouldSample(now: Long, active: Boolean, foreground: Boolean, wakeLock: Boolean = true): Boolean {
+        val idleInterval = when {
+            foreground -> 2_000L
+            wakeLock -> 15_000L
+            else -> 30_000L
+        }
+        val take = active || wasActive || now - lastRead < 2_000L || now - lastSample >= idleInterval
+        wasActive = active
+        if (take) lastSample = now
+        return take
+    }
+
+    @Synchronized
+    fun reset() {
+        lastSample = -30_000L
+        wasActive = false
+    }
+}
+
 /**
  * Keeps the last [CAPACITY] ticks of speed and core process metrics inside the :bg service process,
  * so opening the chart shows history immediately without requiring Clash API.
  */
 object LiveStatsRecorder {
+    internal val sampling = ChartSampling()
 
     const val CAPACITY = 600
 
     /** A tick later than this follows a background/doze pause: restart baseline instead of plotting an average. */
-    private const val GAP_MS = 20_000L
+    private const val GAP_MS = 40_000L
 
     /** A start within this of an in-place restart is recorded as a switch marker. */
     private const val SWITCH_MS = 30_000L
@@ -74,7 +105,7 @@ object LiveStatsRecorder {
 
     private class Marker(val t: Long, val kind: Int, val text: String)
 
-    private val session = Random.nextLong(1L, Long.MAX_VALUE)
+    private var session = Random.nextLong(1L, Long.MAX_VALUE)
     private val series = LiveSeries(CAPACITY, LiveStatsBatch.FIELDS)
     private val point = FloatArray(LiveStatsBatch.FIELDS)
     private val markers = ArrayList<Marker>()
@@ -85,9 +116,26 @@ object LiveStatsRecorder {
     private var restartedAt = 0L
     private var currentNodeName = ""
 
+    @Synchronized
+    fun clear() {
+        series.clear()
+        markers.clear()
+        sampling.reset()
+        serial = 0L
+        lastTick = 0L
+        lastCpuMs = 0L
+        restartedAt = 0L
+        currentNodeName = ""
+        var next = Random.nextLong(1L, Long.MAX_VALUE)
+        if (next == session) {
+            next = if (session == Long.MAX_VALUE - 1L) 1L else session + 1L
+        }
+        session = next
+    }
+
     /** Record one tick of the running core; rates are in bytes/sec. */
     @Synchronized
-    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?) {
+    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?, activeConns: Int) {
         val now = SystemClock.elapsedRealtime()
         val cpuMs = Process.getElapsedCpuTime()
         val wall = now - lastTick
@@ -98,7 +146,6 @@ object LiveStatsRecorder {
         if (gap) return
 
         val memBytes = box?.let { runCatching { it.getCoreMemoryBytes() }.getOrNull() } ?: 0L
-        val activeConns = box?.let { runCatching { it.getActiveConnectionCount() }.getOrNull() } ?: -1
 
         point[LiveStatsBatch.PROXY_DOWN] = proxyDown.toFloat()
         point[LiveStatsBatch.PROXY_UP] = proxyUp.toFloat()
@@ -192,6 +239,7 @@ object LiveStatsRecorder {
     @Synchronized
     fun batch(session: Long, after: Long): LiveStatsBatch {
         val now = SystemClock.elapsedRealtime()
+        sampling.onRead(now)
         settleRestart(now)
         pruneMarkers(now)
         val since = if (session == this.session) after else 0L

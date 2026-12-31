@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <string-array name="group_layout_entries">
+        <item>@string/layout_single_column</item>
+        <item>@string/layout_double_column</item>
+    </string-array>
+
     <string-array name="language_entries">
         <item>@string/follow_system</item>
         <item>English</item>
@@ -32,12 +37,14 @@
     </string-array>
 
     <string-array name="card_view_mode_entries">
-        <item>@string/card_view_mode_detailed</item>
-        <item>@string/card_view_mode_compact</item>
+        <item>@string/card_mode_one_line</item>
+        <item>@string/card_mode_simple</item>
+        <item>@string/card_mode_traffic</item>
     </string-array>
     <string-array name="card_view_mode_values" translatable="false">
-        <item>0</item>
-        <item>1</item>
+        <item>single</item>
+        <item>simple</item>
+        <item>totals</item>
     </string-array>
 
     <string-array name="bottom_bar_style_entries">
@@ -54,6 +61,12 @@
     <string-array name="int_array_2">
         <item>0</item>
         <item>1</item>
+    </string-array>
+
+    <string-array name="landing_ip_modes" translatable="false">
+        <item>@string/show_landing_ip</item>
+        <item>@string/landing_country_only</item>
+        <item>@string/landing_auto_off</item>
     </string-array>
 
     <string-array name="int_array_3">
@@ -83,6 +96,12 @@
         <item>@string/subscription_update_mode_direct_only</item>
     </string-array>
 
+    <string-array name="subscription_update_mode_overrides">
+        <item>@string/subscription_update_mode_follow_global</item>
+        <item>@string/subscription_update_mode_proxy_only</item>
+        <item>@string/subscription_update_mode_direct_only</item>
+    </string-array>
+
     <string-array name="speed_test_modes">
         <item>@string/speed_test_mode_download_upload</item>
         <item>@string/speed_test_mode_download</item>
@@ -94,6 +113,25 @@
         <item>download</item>
         <item>upload</item>
         <item>simple_download</item>
+    </string-array>
+
+    <string-array name="connection_test_timeout_entries">
+        <item>@string/connection_test_timeout_2s</item>
+        <item>@string/connection_test_timeout_3s</item>
+        <item>@string/connection_test_timeout_4s</item>
+        <item>@string/connection_test_timeout_5s</item>
+        <item>@string/connection_test_timeout_10s</item>
+        <item>@string/connection_test_timeout_15s</item>
+        <item>@string/connection_test_timeout_30s</item>
+    </string-array>
+    <string-array name="connection_test_timeout_values" translatable="false">
+        <item>2000</item>
+        <item>3000</item>
+        <item>4000</item>
+        <item>5000</item>
+        <item>10000</item>
+        <item>15000</item>
+        <item>30000</item>
     </string-array>
 
     <string-array name="bypass_private_route">
@@ -362,7 +400,7 @@
 
     <string-array name="outbound_entry">
         <item>@string/route_proxy</item>
-        <item>@string/route_bypass</item>
+        <item>@string/direct</item>
         <item>@string/route_block</item>
         <item>@string/route_profile</item>
     </string-array>
@@ -598,16 +636,16 @@
     </string-array>
 
     <string-array name="tun_implementation">
-        <item>gVisor (兼容模式)</item>
-        <item>System (兼容模式)</item>
-        <item>Mixed (兼容模式)</item>
-        <item>Sing-Tun (官方最新 TUN / 推荐)</item>
+        <item>@string/tun_gvisor_label</item>
+        <item>@string/tun_system_label</item>
+        <item>@string/tun_mixed_label</item>
+        <item>@string/tun_sing_label</item>
     </string-array>
 
     <string-array name="hysteria_protocol">
         <item>UDP</item>
-        <item>FakeTCP (Root Required)</item>
-        <item>WeChat Video</item>
+        <item>@string/msg_root_needed</item>
+        <item>@string/msg_wechat</item>
     </string-array>
 
     <string-array name="packet_encoding_entry">
@@ -627,12 +665,12 @@
 
     <string-array name="mtu_select_entries">
         <item>1360</item>
-        <item>1400 (推荐)</item>
+        <item>@string/mtu_recommended_entry</item>
         <item>1420</item>
         <item>1480</item>
         <item>1500</item>
         <item>9000</item>
-        <item>自定义输入 (1280–9000)…</item>
+        <item>@string/mtu_custom_entry</item>
     </string-array>
 
     <string-array name="mtu_select_values">
@@ -750,8 +788,8 @@
         <item>1</item>
         <item>2</item>
         <item>3</item>
-        <item>4 (推荐 / 兼容 v5)</item>
-        <item>5 (自动以 v4 模式兼容运行)</item>
+        <item>@string/msg_snell_four</item>
+        <item>@string/msg_snell_five</item>
         <item>6</item>
     </string-array>
 
@@ -765,7 +803,7 @@
     </string-array>
 
     <string-array name="snell_obfs_modes_entry">
-        <item>None</item>
+        <item>@string/msg_snell_none</item>
         <item>HTTP</item>
         <item>TLS</item>
     </string-array>
@@ -777,7 +815,7 @@
     </string-array>
 
     <string-array name="snell_network_entry">
-        <item>Auto</item>
+        <item>@string/msg_snell_auto</item>
         <item>TCP</item>
         <item>UDP</item>
     </string-array>
@@ -789,9 +827,9 @@
     </string-array>
 
     <string-array name="snell_v6_modes_entry">
-        <item>Default</item>
-        <item>Unshaped</item>
-        <item>Unsafe Raw</item>
+        <item>@string/msg_snell_default</item>
+        <item>@string/msg_snell_unshaped</item>
+        <item>@string/msg_snell_raw</item>
     </string-array>
 
     <string-array name="snell_v6_modes_value">
@@ -834,6 +872,11 @@
     <string-array name="empty_array">
     </string-array>
 
+    <string-array name="live_update_modes">
+        <item>@string/notification_standard</item>
+        <item>@string/live_update_card</item>
+        <item>@string/live_update_capsule</item>
+    </string-array>
     <string-array name="live_update_preset_entries">
         <item>@string/live_update_preset_group_first</item>
         <item>@string/live_update_preset_node_first</item>

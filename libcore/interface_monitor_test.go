@@ -300,3 +300,73 @@ func TestInterfaceMonitorSameInterfaceIPChangeTriggersResetAndCallbacks(t *testi
 		t.Fatalf("expected callback notification on same-iface IP change when reset enabled, got %v", events)
 	}
 }
+
+type stubMonitorBox struct {
+	BoxPlatformInterface
+	startedIDs []int64
+	closedIDs  []int64
+}
+
+func (s *stubMonitorBox) StartDefaultInterfaceMonitor(listener InterfaceUpdateListener) error {
+	s.startedIDs = append(s.startedIDs, listener.MonitorId())
+	return nil
+}
+
+func (s *stubMonitorBox) CloseDefaultInterfaceMonitor(listener InterfaceUpdateListener) error {
+	s.closedIDs = append(s.closedIDs, listener.MonitorId())
+	return nil
+}
+
+func TestInterfaceMonitorUniqueIdAndCloseStopsUpdates(t *testing.T) {
+	prevIntf := intfBox
+	defer func() { intfBox = prevIntf }()
+	prevReset := networkChangeResetConnections.Load()
+	defer networkChangeResetConnections.Store(prevReset)
+	networkChangeResetConnections.Store(false)
+
+	stub := &stubMonitorBox{}
+	intfBox = stub
+
+	wrapper := &boxPlatformInterfaceWrapper{}
+	var routerResetCalls atomic.Int32
+	wrapper.setRouterReset(func() {
+		routerResetCalls.Add(1)
+	})
+
+	mon1 := newInterfaceMonitor(wrapper, logger.NOP())
+	mon2 := newInterfaceMonitor(wrapper, logger.NOP())
+	if mon1.MonitorId() <= 0 || mon2.MonitorId() <= 0 || mon1.MonitorId() == mon2.MonitorId() {
+		t.Fatalf("expected distinct positive monitor IDs, got id1=%d id2=%d", mon1.MonitorId(), mon2.MonitorId())
+	}
+
+	var events []string
+	elem := mon1.RegisterCallback(func(defaultInterface *control.Interface, flags int) {
+		if defaultInterface == nil {
+			events = append(events, "nil")
+		} else {
+			events = append(events, defaultInterface.Name)
+		}
+	})
+	defer mon1.UnregisterCallback(elem)
+
+	if err := mon1.Start(); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	mon1.UpdateDefaultInterface("wlan0", 99998)
+	if !reflect.DeepEqual(events, []string{"wlan0"}) {
+		t.Fatalf("expected callback [wlan0] before close, got %v", events)
+	}
+
+	if err := mon1.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if !reflect.DeepEqual(stub.startedIDs, []int64{mon1.MonitorId()}) || !reflect.DeepEqual(stub.closedIDs, []int64{mon1.MonitorId()}) {
+		t.Fatalf("expected matching start/close monitor ID %d, started=%v closed=%v", mon1.MonitorId(), stub.startedIDs, stub.closedIDs)
+	}
+
+	mon1.UpdateDefaultInterface("rmnet0", 99999)
+	if !reflect.DeepEqual(events, []string{"wlan0"}) || routerResetCalls.Load() != 0 {
+		t.Fatalf("expected updates after Close to be ignored, events=%v resets=%d", events, routerResetCalls.Load())
+	}
+}
+

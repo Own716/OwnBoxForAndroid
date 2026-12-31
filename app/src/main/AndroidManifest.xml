@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -501,6 +502,12 @@
             android:name=".ui.WebDAVSettingsActivity"
             android:label="@string/webdav_settings"
             android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet" />
+
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.WallpaperSettingsActivity"
+            android:label="@string/wallpaper_title"
+            android:exported="false"
             android:theme="@style/Theme.SagerNet" />
 
         <activity

@@ -56,4 +56,5 @@ interface ISagerNetService {
   oneway void updateToolboxSpeedNotification(String requestId, boolean direct, long txRate, long rxRate);
   oneway void clearToolboxSpeedNotification(String requestId);
   int urlTestActiveAmneziaWG(long profileId, String url, int timeoutMs);
+  String refreshRuleSet(String tag, String url);
 }

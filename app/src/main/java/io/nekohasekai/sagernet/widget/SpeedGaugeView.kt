@@ -57,6 +57,30 @@ class SpeedGaugeView @JvmOverloads constructor(
     private var sweepPhase = 0f
     private var fractionAnimator: ValueAnimator? = null
     private var sweepAnimator: ValueAnimator? = null
+    private var isIndeterminate = false
+
+    private fun startSweepAnimator() {
+        if (sweepAnimator != null || !isAttachedToWindow || windowVisibility != VISIBLE || !isShown) return
+        sweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                sweepPhase = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun stopAnimators() {
+        fractionAnimator?.cancel()
+        sweepAnimator?.cancel()
+        fractionAnimator = null
+        sweepAnimator = null
+        fraction = targetFraction
+    }
 
     fun setReading(mbps: Double?, label: String, color: Int, indeterminate: Boolean = false) {
         val reading = mbps?.takeIf { it.isFinite() && it >= 0 }
@@ -67,20 +91,11 @@ class SpeedGaugeView @JvmOverloads constructor(
         }
         unitText = if (reading != null && reading >= 1000.0) label.replace("Mbps", "Gbps") else label
         tint = color
+        isIndeterminate = indeterminate
 
-        if (indeterminate && sweepAnimator == null) {
-            sweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 1400L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                interpolator = LinearInterpolator()
-                addUpdateListener {
-                    sweepPhase = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        } else if (!indeterminate) {
+        if (indeterminate) {
+            startSweepAnimator()
+        } else {
             sweepAnimator?.cancel()
             sweepAnimator = null
         }
@@ -89,14 +104,18 @@ class SpeedGaugeView @JvmOverloads constructor(
         if (abs(target - targetFraction) > 0.001f) {
             targetFraction = target
             fractionAnimator?.cancel()
-            fractionAnimator = ValueAnimator.ofFloat(fraction, target).apply {
-                duration = 220L
-                interpolator = DecelerateInterpolator()
-                addUpdateListener {
-                    fraction = it.animatedValue as Float
-                    invalidate()
+            if (isAttachedToWindow && windowVisibility == VISIBLE && isShown) {
+                fractionAnimator = ValueAnimator.ofFloat(fraction, target).apply {
+                    duration = 220L
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener {
+                        fraction = it.animatedValue as Float
+                        invalidate()
+                    }
+                    start()
                 }
-                start()
+            } else {
+                fraction = target
             }
         }
         invalidate()
@@ -109,12 +128,31 @@ class SpeedGaugeView @JvmOverloads constructor(
         return ((lower + (reading - scale[lower]) / (scale[upper] - scale[lower])) / scale.lastIndex).toFloat()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) {
+            if (isIndeterminate) startSweepAnimator()
+        } else {
+            stopAnimators()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            if (isIndeterminate) startSweepAnimator()
+        } else {
+            stopAnimators()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (isIndeterminate) startSweepAnimator()
+    }
+
     override fun onDetachedFromWindow() {
-        fractionAnimator?.cancel()
-        sweepAnimator?.cancel()
-        fractionAnimator = null
-        sweepAnimator = null
-        fraction = targetFraction
+        stopAnimators()
         super.onDetachedFromWindow()
     }
 

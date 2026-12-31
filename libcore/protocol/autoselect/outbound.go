@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/common/interrupt"
 	singUrltest "github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
@@ -26,6 +28,7 @@ import (
 
 var (
 	_ adapter.Outbound                      = (*AutoSelect)(nil)
+	_ adapter.IPOnlyOutbound                = (*AutoSelect)(nil)
 	_ adapter.ConnectionHandler             = (*AutoSelect)(nil)
 	_ adapter.PacketConnectionHandler       = (*AutoSelect)(nil)
 	_ adapter.InterfaceUpdateListener       = (*AutoSelect)(nil)
@@ -131,6 +134,9 @@ type AutoSelect struct {
 	history            *singUrltest.HistoryStorage
 	interruptGroup     *interrupt.Group
 	dialFailMu         sync.Mutex
+	saveMu             sync.Mutex
+	lastSavedState     persistedGroupState
+	hasLastSavedState  bool
 	dialFails          map[string]dialFailState
 	noRespFails        map[string]dialFailState
 	lastTrafficMu      sync.RWMutex
@@ -139,7 +145,10 @@ type AutoSelect struct {
 	transferMeters     map[string]*nodeTransferMeter
 	stallTimeout       time.Duration
 	nowFn              func() time.Time
+	initialDelays      map[string]uint16
+	deferredScorerInit bool
 	started            atomic.Bool
+	closed             atomic.Bool
 }
 
 func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options AutoSelectOptions) (*AutoSelect, error) {
@@ -150,101 +159,83 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	if outboundMgr == nil {
 		return nil, E.New("missing outbound manager")
 	}
+	tags, err := customUrltest.BindOutboundReferences(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
+	}
+	hasParamOutbound := slices.ContainsFunc(options.Outbounds, func(ref option.OutboundReference) bool {
+		return len(ref.Parameters) > 0
+	})
+
 	history := service.PtrFromContext[singUrltest.HistoryStorage](ctx)
 	if history == nil {
 		history = singUrltest.NewHistoryStorage()
 	}
 
 	cfg := options.normalized()
-	var passive *passiveTracker
-	if cfg.learnFromConnections {
-		passive = newPassiveTracker(defaultSiteStickyTTL)
+	hasParamTier := false
+	if len(options.Tiers) > 0 {
+		boundTiers := make([][]string, len(options.Tiers))
+		for i, tierRefs := range options.Tiers {
+			if len(tierRefs) == 0 {
+				continue
+			}
+			boundTiers[i] = make([]string, len(tierRefs))
+			for j, ref := range tierRefs {
+				if len(ref.Parameters) > 0 {
+					hasParamTier = true
+				}
+				if err := adapter.BindOutboundReference(ctx, ref, &boundTiers[i][j]); err != nil {
+					return nil, E.Cause(err, "tiers[", i, "][", j, "]")
+				}
+			}
+		}
+		cfg.tiers = boundTiers
 	}
 
+	var passive *passiveTracker
+	if cfg.learnFromConnections || cfg.siteTTL > 0 {
+		passive = newPassiveTracker(cfg.siteTTL)
+		passive.siteOnly = !cfg.learnFromConnections
+	}
+
+	var initialDelays map[string]uint16
+	if len(options.InitialDelays) > 0 {
+		initialDelays = make(map[string]uint16, len(options.InitialDelays))
+		for memberTag, delay := range options.InitialDelays {
+			initialDelays[memberTag] = delay
+		}
+	}
+
+	// Share the exact backing slice `tags` with Adapter.Dependencies() so
+	// OutboundManager.resolveReferences() updates both in place before Start().
 	g := &AutoSelect{
-		Adapter:        outbound.NewAdapter(TypeAutoSelect, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
-		ctx:            ctx,
-		router:         router,
-		outbound:       outboundMgr,
-		connection:     service.FromContext[adapter.ConnectionManager](ctx),
-		logger:         logger,
-		cfg:            cfg,
-		tags:           append([]string(nil), options.Outbounds...),
-		outbounds:      make(map[string]adapter.Outbound, len(options.Outbounds)),
-		scorer:         newScorer(options.Outbounds, cfg),
-		passive:        passive,
-		history:        history,
-		interruptGroup: interrupt.NewGroup(),
+		Adapter:            outbound.NewAdapter(TypeAutoSelect, tag, []string{N.NetworkTCP, N.NetworkUDP}, tags),
+		ctx:                ctx,
+		router:             router,
+		outbound:           outboundMgr,
+		connection:         service.FromContext[adapter.ConnectionManager](ctx),
+		logger:             logger,
+		cfg:                cfg,
+		tags:               tags,
+		outbounds:          make(map[string]adapter.Outbound, len(tags)),
+		passive:            passive,
+		history:            history,
+		interruptGroup:     interrupt.NewGroup(),
 		dialFails:          make(map[string]dialFailState),
 		noRespFails:        make(map[string]dialFailState),
 		lastTrafficSuccess: make(map[string]time.Time),
-		transferMeters:     make(map[string]*nodeTransferMeter, len(options.Outbounds)),
+		transferMeters:     make(map[string]*nodeTransferMeter, len(tags)),
 		stallTimeout:       customUrltest.DefaultFirstByteStallTimeout,
 		nowFn:              time.Now,
+		initialDelays:      initialDelays,
 	}
 
-	g.resolveOutboundsLocked()
-	now := g.now()
-	validMembers := make(map[string]bool, len(options.Outbounds))
-	for _, memberTag := range options.Outbounds {
-		if memberTag != "" {
-			validMembers[memberTag] = true
-		}
-	}
-
-	persistedLoaded := false
-	if persisted, ok := loadPersistedGroupState(cfg.cacheKey, now); ok {
-		modeMatches := persisted.SelectionMode == cfg.selectionMode ||
-			(persisted.SelectionMode == "" && cfg.selectionMode == SelectionModeLatency)
-		activeToRestore := ""
-		if modeMatches {
-			activeToRestore = persisted.ActiveTag
-		}
-		persistedLoaded = g.scorer.restorePersisted(activeToRestore, persisted.Delays, now)
-		if history != nil {
-			for memberTag, delay := range persisted.Delays {
-				if delay > 0 && validMembers[memberTag] {
-					history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
-						Time:  now,
-						Delay: delay,
-					})
-				}
-			}
-		}
-		if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
-			g.passive.ImportSites(persisted.Sites, validMembers, now)
-		}
-	}
-
-	if len(options.InitialDelays) > 0 {
-		for memberTag, delay := range options.InitialDelays {
-			if delay > 0 && (!persistedLoaded || !g.scorer.hasMemberDelay(memberTag)) {
-				g.scorer.recordSample(memberTag, delay, nil, now)
-				if history != nil {
-					history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
-						Time:  now,
-						Delay: delay,
-					})
-				}
-			}
-		}
-	}
-
-	// Fill any remaining un-seeded members from sing-box's runtime HistoryStorage.
-	if history != nil {
-		seededDelays := make(map[string]uint16)
-		for _, memberTag := range options.Outbounds {
-			if h := history.LoadURLTestHistory(memberTag); h != nil && h.Delay > 0 && now.Sub(h.Time) <= persistedMaxAge {
-				seededDelays[memberTag] = h.Delay
-			}
-		}
-		if len(seededDelays) > 0 && g.scorer.activeTagSnapshot() == "" {
-			g.scorer.restorePersisted("", seededDelays, now)
-		}
-	}
-
-	if g.scorer.activeTagSnapshot() == "" {
-		g.scorer.evaluate(now, g.passive)
+	if hasParamOutbound || hasParamTier {
+		g.deferredScorerInit = true
+		g.scorer = newScorer(nil, cfg)
+	} else {
+		g.initScorerState()
 	}
 
 	pauseMgr := service.FromContext[pause.Manager](ctx)
@@ -264,6 +255,95 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	g.prober.recentTrafficSuccessFn = g.hasRecentTrafficSuccess
 	g.prober.isBulkTransferActiveFn = g.isBulkTransferActive
 	return g, nil
+}
+
+func (g *AutoSelect) initScorerState() {
+	g.resolveOutboundsLocked()
+	g.scorer = newScorer(g.tags, g.cfg)
+	g.scorer.liveData = g.hasRecentLiveData
+	now := g.now()
+	validMembers := make(map[string]bool, len(g.tags))
+	for _, memberTag := range g.tags {
+		if memberTag != "" {
+			validMembers[memberTag] = true
+		}
+	}
+
+	persistedLoaded := false
+	if persisted, ok := loadPersistedGroupState(g.cfg.cacheKey, now); ok {
+		modeMatches := persisted.SelectionMode == g.cfg.selectionMode ||
+			(persisted.SelectionMode == "" && g.cfg.selectionMode == SelectionModeLatency)
+		activeToRestore := ""
+		if modeMatches {
+			activeToRestore = persisted.ActiveTag
+			if g.cfg.selectionMode == SelectionModeLatency {
+				if validMembers[persisted.LastGoodTag] {
+					g.scorer.lastGoodTag = persisted.LastGoodTag
+					activeToRestore = persisted.LastGoodTag
+				}
+				if validMembers[persisted.FastestTag] && persisted.Delays[persisted.FastestTag] > 0 {
+					g.scorer.fastestTag = persisted.FastestTag
+					activeToRestore = persisted.FastestTag
+				}
+			}
+		}
+		persistedLoaded = g.scorer.restorePersisted(activeToRestore, persisted.Delays, now)
+		if g.history != nil {
+			for memberTag, delay := range persisted.Delays {
+				if delay > 0 && validMembers[memberTag] {
+					g.history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
+						Time:  now,
+						Delay: delay,
+					})
+				}
+			}
+		}
+		if g.cfg.siteTTL == 0 && len(persisted.Sites) > 0 {
+			persisted.Sites = nil
+			savePersistedGroupState(g.cfg.cacheKey, persisted)
+		} else if modeMatches && g.passive != nil && len(persisted.Sites) > 0 {
+			g.passive.ImportSites(persisted.Sites, validMembers, now)
+		}
+		g.saveMu.Lock()
+		g.lastSavedState = clonePersistedGroupState(persisted)
+		g.hasLastSavedState = true
+		g.saveMu.Unlock()
+	}
+
+	if len(g.initialDelays) > 0 {
+		for memberTag, delay := range g.initialDelays {
+			if delay > 0 && (!persistedLoaded || !g.scorer.hasMemberDelay(memberTag)) {
+				g.scorer.recordSample(memberTag, delay, nil, now)
+				if g.history != nil {
+					g.history.StoreURLTestHistory(memberTag, &adapter.URLTestHistory{
+						Time:  now,
+						Delay: delay,
+					})
+				}
+			}
+		}
+	}
+
+	// Fill any remaining un-seeded members from sing-box's runtime HistoryStorage.
+	if g.history != nil {
+		seededDelays := make(map[string]uint16)
+		for _, memberTag := range g.tags {
+			if h := g.history.LoadURLTestHistory(memberTag); h != nil && h.Delay > 0 && now.Sub(h.Time) <= persistedMaxAge {
+				seededDelays[memberTag] = h.Delay
+			}
+		}
+		if len(seededDelays) > 0 && g.scorer.activeTagSnapshot() == "" {
+			g.scorer.restorePersisted("", seededDelays, now)
+		}
+	}
+
+	if g.scorer.activeTagSnapshot() == "" {
+		g.scorer.evaluate(now, g.passive)
+	}
+	if g.prober != nil {
+		g.prober.scorer = g.scorer
+		g.prober.cfg = g.cfg
+	}
 }
 
 func (g *AutoSelect) now() time.Time {
@@ -300,9 +380,50 @@ func (g *AutoSelect) outboundByTag(tag string) adapter.Outbound {
 	return nil
 }
 
-func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {
+// The router decides whether to discard resolved IPs before AutoSelect chooses
+// a site-specific member or retries a failed dial. Preserve IPs if any eligible
+// fallback needs them. Do not expose Selected: that would bypass our dialer.
+func (g *AutoSelect) IPOnly(metadata *adapter.InboundContext) bool {
+	return needsResolvedIP(g, metadata, 0)
+}
+
+func needsResolvedIP(ob adapter.Outbound, metadata *adapter.InboundContext, depth int) bool {
+	if ob == nil || !common.Contains(ob.Network(), metadata.Network) {
+		return false
+	}
+	if depth >= 16 {
+		return true
+	}
+	switch member := ob.(type) {
+	case *AutoSelect:
+		if tag := member.PinnedOutbound(); tag != "" {
+			return needsResolvedIP(member.outboundByTag(tag), metadata, depth+1)
+		}
+		for _, tag := range member.tags {
+			if needsResolvedIP(member.outboundByTag(tag), metadata, depth+1) {
+				return true
+			}
+		}
+	case adapter.OutboundGroup:
+		return needsResolvedIP(member.Selected(metadata.Network), metadata, depth+1)
+	case adapter.FlowOutbound:
+		return true
+	case adapter.IPOnlyOutbound:
+		return member.IPOnly(metadata)
+	}
+	return false
+}
+
+func (g *AutoSelect) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	switch stage {
 	case adapter.StartStateStart:
+		seen := make(map[string]bool, len(g.tags))
+		for _, memberTag := range g.tags {
+			if seen[memberTag] {
+				return E.New("duplicate tag in outbound group[", g.Tag(), "]: ", memberTag)
+			}
+			seen[memberTag] = true
+		}
 		g.outboundsMu.Lock()
 		for _, memberTag := range g.tags {
 			detour, loaded := g.outbound.Outbound(memberTag)
@@ -313,37 +434,58 @@ func (g *AutoSelect) Start(stage adapter.StartStage, _ *adapter.Scope) error {
 			g.outbounds[memberTag] = detour
 		}
 		g.outboundsMu.Unlock()
+		if g.deferredScorerInit {
+			g.initScorerState()
+			g.deferredScorerInit = false
+		}
 	case adapter.StartStateStarted:
+		if g.closed.Load() {
+			return nil
+		}
 		g.started.Store(true)
 		g.prober.Start(g.ctx)
+		if scope != nil {
+			scope.Add(g.Close)
+		}
 	}
 	return nil
 }
 
+const (
+	persistedSkipMaxDelayDiff uint16 = 15
+	persistedSkipMaxAge              = 15 * time.Minute
+)
+
 func (g *AutoSelect) saveState() {
+	g.saveStateWithMode(false)
+}
+
+func (g *AutoSelect) saveStateWithMode(force bool) {
 	if g == nil || g.cfg.cacheKey == "" || g.scorer == nil {
 		return
 	}
-	activeTag, delays := g.scorer.exportState()
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
+	state := g.scorer.exportState()
 	now := g.now()
-	var sites []persistedSiteRecord
 	if g.passive != nil {
-		sites = g.passive.ExportSites(now)
+		state.Sites = g.passive.ExportSites(now)
 	}
-	if activeTag == "" && len(delays) == 0 && len(sites) == 0 {
+	state.SavedAtMs = now.UnixMilli()
+	if !force && shouldSkipPersistedWrite(g.lastSavedState, state, g.hasLastSavedState, persistedSkipMaxDelayDiff, persistedSkipMaxAge) {
 		return
 	}
-	savePersistedGroupState(g.cfg.cacheKey, persistedGroupState{
-		ActiveTag:     activeTag,
-		SelectionMode: g.cfg.selectionMode,
-		Delays:        delays,
-		Sites:         sites,
-		SavedAtMs:     now.UnixMilli(),
-	})
+	savePersistedGroupState(g.cfg.cacheKey, state)
+	g.lastSavedState = clonePersistedGroupState(state)
+	g.hasLastSavedState = true
 }
 
 func (g *AutoSelect) Close() error {
-	g.saveState()
+	if g.closed.Swap(true) {
+		return nil
+	}
+	g.started.Store(false)
+	g.saveStateWithMode(true)
 	if g.prober != nil {
 		g.prober.Close()
 	}
@@ -369,6 +511,9 @@ func (g *AutoSelect) Now() string {
 }
 
 func (g *AutoSelect) PerformUpdateCheck() {
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() {
+		return // only completed probe rounds can optimize a live carrier
+	}
 	g.scorer.evaluate(g.now(), g.passive)
 }
 
@@ -506,11 +651,7 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		if g.passive != nil {
 			g.passive.ClearLearned()
 		}
-		g.dialFailMu.Lock()
-		g.dialFails = make(map[string]dialFailState)
-		g.noRespFails = make(map[string]dialFailState)
-		g.dialFailMu.Unlock()
-		g.scorer.evaluate(g.now(), g.passive)
+		g.saveStateWithMode(true)
 		if g.history != nil {
 			g.history.NotifyUpdated()
 		}
@@ -533,7 +674,10 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		g.router.ResetNetwork()
 	}
 	g.handleSwitchInterrupt()
-	go g.saveState()
+	if tag != "" && g.started.Load() && g.prober != nil {
+		g.prober.ProbePinnedMemberAsync(tag)
+	}
+	go g.saveStateWithMode(true)
 	if g.history != nil {
 		g.history.NotifyUpdated()
 	}
@@ -544,15 +688,16 @@ func (g *AutoSelect) resetFailedOutbound(tag string) {
 	if tag == "" {
 		return
 	}
-	customUrltest.ResetFailedOutbound(g.ctx, g.outboundByTag(tag))
+	ob := g.outboundByTag(tag)
+	if g.cfg.interruptOnSwitch {
+		customUrltest.ResetFailedOutbound(g.ctx, ob)
+	} else if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
+		// A transport reset can also close healthy multiplexed streams.
+		keeper.CloseIdleConnections()
+	}
 }
 
 func (g *AutoSelect) onActiveNodeSwitched() {
-	if g.passive != nil {
-		if active := g.scorer.activeTagSnapshot(); active != "" {
-			g.passive.InvalidateSitesForOtherNodes(active)
-		}
-	}
 	prevTag, _, reason := g.scorer.lastTransition()
 	isFailover := strings.Contains(reason, "failover") || reason == "dial recovered"
 	if isFailover && prevTag != "" {
@@ -561,18 +706,11 @@ func (g *AutoSelect) onActiveNodeSwitched() {
 	if g.router != nil {
 		g.router.ResetNetwork()
 	}
-	g.interruptConnections(isFailover)
+	g.handleSwitchInterrupt()
 }
 
 func (g *AutoSelect) handleSwitchInterrupt() {
-	g.interruptConnections(false)
-}
-
-func (g *AutoSelect) interruptConnections(force bool) {
-	if g.interruptGroup == nil {
-		return
-	}
-	if force || g.cfg.interruptOnSwitch {
+	if g.cfg.interruptOnSwitch && g.interruptGroup != nil {
 		g.interruptGroup.Interrupt(true)
 	}
 }
@@ -603,6 +741,9 @@ func withAttemptTimeout(ctx context.Context, apply bool) (context.Context, conte
 }
 
 func (g *AutoSelect) isActiveFailureConfirmed(active string, now time.Time, threshold int) bool {
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() && g.prober != nil {
+		return false
+	}
 	if g.isDialRecentlyFailed(active, now, threshold) {
 		return true
 	}
@@ -630,6 +771,11 @@ func (g *AutoSelect) candidateFailurePredicate(now time.Time, threshold int) fun
 func (g *AutoSelect) promoteOnDialSuccess(tag string) {
 	now := g.now()
 	hadDialFail := g.resetDialFail(tag)
+	if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() {
+		// Lazy transports can open a socket without reaching the destination.
+		// Wait for the first response or a verified probe before promoting it.
+		return
+	}
 	threshold := g.failureThreshold()
 	if g.isNoRespRecentlyFailed(tag, now, threshold) {
 		return
@@ -670,7 +816,7 @@ func (g *AutoSelect) wrapDialConn(ctx context.Context, conn net.Conn, tag, siteH
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
 		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
-		if g.cfg.learnFromConnections && g.passive != nil {
+		if g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
@@ -701,7 +847,7 @@ func (g *AutoSelect) wrapDialPacketConn(ctx context.Context, pConn net.PacketCon
 		g.recordTrafficSuccess(nodeTag, now)
 		g.resetNoRespFail(nodeTag)
 		g.scorer.recordTrafficVerified(nodeTag, ttfb, now)
-		if g.cfg.learnFromConnections && g.passive != nil {
+		if g.passive != nil {
 			g.passive.RecordSuccess(nodeTag, destHost, ttfb)
 		}
 		g.promoteOnTrafficSuccess(nodeTag)
@@ -789,7 +935,7 @@ func (g *AutoSelect) dialColdStartRace(
 		}
 		if res.err != nil {
 			lastErr = res.err
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && countDialFailure(res.err) {
 				g.onDialAttemptFailed(res.tag, siteHost, now)
 			}
 		}
@@ -893,7 +1039,9 @@ func (g *AutoSelect) DialContext(ctx context.Context, network string, destinatio
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		g.onDialAttemptFailed(tag, siteHost, now)
+		if countDialFailure(err) {
+			g.onDialAttemptFailed(tag, siteHost, now)
+		}
 	}
 	if lastErr == nil {
 		return nil, errors.New("no available outbound in autoselect group")
@@ -958,12 +1106,19 @@ func (g *AutoSelect) ListenPacket(ctx context.Context, destination M.Socksaddr) 
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		g.onDialAttemptFailed(tag, siteHost, now)
+		if countDialFailure(err) {
+			g.onDialAttemptFailed(tag, siteHost, now)
+		}
 	}
 	if lastErr == nil {
 		return nil, errors.New("no available packet outbound in autoselect group")
 	}
 	return nil, lastErr
+}
+
+func countDialFailure(err error) bool {
+	var dnsErr *net.DNSError
+	return !errors.Is(err, context.Canceled) && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound)
 }
 
 func resetFailMapLocked(m map[string]dialFailState, tag string) bool {
@@ -1069,7 +1224,7 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 	g.dialFailMu.Unlock()
 
 	passiveFails := 0
-	if g.cfg.learnFromConnections && g.passive != nil {
+	if g.passive != nil {
 		g.passive.RecordFailure(tag, siteHost)
 		_, _, passiveFails = g.passive.NodeStats(tag, now)
 	}
@@ -1098,7 +1253,7 @@ func (g *AutoSelect) onPassiveFailure(tag, siteHost string) {
 
 func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 	passiveFails := 0
-	if g.cfg.learnFromConnections && g.passive != nil {
+	if g.passive != nil {
 		g.passive.RecordFailure(tag, siteHost)
 		_, _, passiveFails = g.passive.NodeStats(tag, now)
 	}
@@ -1108,6 +1263,14 @@ func (g *AutoSelect) onDialAttemptFailed(tag, siteHost string, now time.Time) {
 
 	threshold := g.failureThreshold()
 	if count >= threshold || passiveFails >= threshold {
+		// A failing website is not proof that the entire carrier has failed.
+		// Affected dials still try other members while the active probe runs.
+		if g.cfg.selectionMode == SelectionModeLatency && g.started.Load() && g.prober != nil {
+			if tag == g.scorer.activeTagSnapshot() {
+				g.prober.TriggerUrgentProbe(tag)
+			}
+			return
+		}
 		if g.scorer.switchFromConnectionFailure(tag, "dial failover", now, g.passive, func(candTag string) bool {
 			return g.isDialOrNoRespRecentlyFailed(candTag, now, threshold)
 		}) {

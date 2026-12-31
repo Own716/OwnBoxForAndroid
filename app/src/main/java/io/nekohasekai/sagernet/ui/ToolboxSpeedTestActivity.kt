@@ -531,6 +531,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             val formatted = formatServerDisplay(parsed)
             probedServerText = when {
                 parsed?.error == "no-mainland-server" -> getString(R.string.toolbox_speed_mainland_unavailable)
+                parsed?.error == "route-lost" -> getString(R.string.toolbox_speed_route_lost)
                 parsed == null || parsed.error.isNotBlank() -> getString(R.string.toolbox_speed_auto_unavailable)
                 formatted.isNotBlank() && !useProxy && (parsed?.serverDistanceKm ?: 0.0) >= 500.0 ->
                     getString(R.string.toolbox_speed_distant_candidate, formatted)
@@ -1667,6 +1668,7 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
             } else {
                 showRunFailure(when (state.error) {
                     "ratelimited" -> R.string.toolbox_speed_error_ratelimited
+                    "route-lost" -> R.string.toolbox_speed_route_lost
                     "blocked" -> R.string.toolbox_speed_error_blocked
                     "timeout" -> R.string.toolbox_speed_run_timeout
                     "no-mainland-server" -> R.string.toolbox_speed_mainland_unavailable
@@ -1729,7 +1731,11 @@ class ToolboxSpeedTestActivity : ThemedActivity(), SagerConnection.Callback {
         binding.metricLoadedLatency.isVisible = state.rpm > 0
         binding.metricJitter.text = if (state.jitter >= 0 && state.latency >= 0) "${"%.1f".format(state.jitter)} ms" else "— ms"
         if (state.bytes >= 10_240L) {
-            binding.speedBytesSummary.text = getString(R.string.toolbox_speed_data_used, ToolboxModels.formatBytes(state.bytes))
+            val dataUsed = getString(R.string.toolbox_speed_data_used, ToolboxModels.formatBytes(state.bytes))
+            binding.speedBytesSummary.text = if (state.phase == "done" && state.downloadPeak > 0) {
+                val up = if (state.uploadPeak > 0) "%.1f".format(state.uploadPeak) else "—"
+                getString(R.string.toolbox_speed_peaks, state.downloadPeak, up) + "\n" + dataUsed
+            } else dataUsed
             binding.speedBytesSummary.isVisible = true
         } else {
             binding.speedBytesSummary.isVisible = false

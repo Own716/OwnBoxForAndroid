@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
@@ -16,6 +18,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -23,6 +26,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -45,6 +49,7 @@ import io.nekohasekai.sagernet.utils.IpRiskReport
 import io.nekohasekai.sagernet.utils.IpRiskSeverity
 import io.nekohasekai.sagernet.utils.LandingIpInfo
 import io.nekohasekai.sagernet.utils.LandingIpManager
+import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.ToolboxModels
 import io.nekohasekai.sagernet.utils.ToolboxUiHelper
 import io.nekohasekai.sagernet.widget.RiskGradientBarView
@@ -147,7 +152,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             if (showingResults) {
                 startSearch(binding.queryInput.text?.toString().orEmpty())
             } else {
-                loadMyNetwork()
+                loadMyNetwork(manual = true)
             }
             return true
         }
@@ -269,8 +274,15 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         binding.sectionTitle.text = getString(R.string.toolbox_ip_lookup_mine)
     }
 
-    private fun loadMyNetwork() {
+    private fun loadMyNetwork(manual: Boolean = false) {
         mineJob?.cancel()
+        if (!manual && !DataStore.landingIpMode.automatic) {
+            val hint = getString(R.string.landing_auto_off)
+            proxyExitEntry = IpCardEntry(getString(R.string.toolbox_ip_lookup_proxy_exit), error = hint)
+            directExitEntry = IpCardEntry(getString(R.string.toolbox_ip_lookup_direct_exit), error = hint)
+            renderMyNetwork()
+            return
+        }
         proxyExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_proxy_exit), loading = true)
         directExitEntry = IpCardEntry(label = getString(R.string.toolbox_ip_lookup_direct_exit), loading = true)
         renderMyNetwork()
@@ -284,7 +296,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                         error = getString(R.string.toolbox_not_connected_hint),
                     )
                 } else {
-                    val res = LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true)
+                    val res = LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true, manual = manual)
                     val info = res.getOrNull()
                     if (info != null) {
                         IpCardEntry(
@@ -333,7 +345,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             buildIpCardView(
                 entry = proxyExitEntry,
                 isProxyEntry = true,
-                onRetry = { loadMyNetwork() },
+                onRetry = { loadMyNetwork(manual = true) },
                 onRiskToggle = { toggleRiskForMine(isProxy = true) },
             )
         )
@@ -341,7 +353,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             buildIpCardView(
                 entry = directExitEntry,
                 isProxyEntry = false,
-                onRetry = { loadMyNetwork() },
+                onRetry = { loadMyNetwork(manual = true) },
                 onRiskToggle = { toggleRiskForMine(isProxy = false) },
             )
         )
@@ -351,7 +363,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
     private fun toggleRiskForMine(isProxy: Boolean) {
         val current = if (isProxy) proxyExitEntry else directExitEntry
         if (current.riskLoading || current.ip.isEmpty()) return
-        if (current.riskReport != null) {
+        if (current.riskReport != null && (current.showRiskExpanded || current.riskReport.isFresh(System.currentTimeMillis()))) {
             val toggled = current.copy(showRiskExpanded = !current.showRiskExpanded)
             if (isProxy) proxyExitEntry = toggled else directExitEntry = toggled
             renderMyNetwork()
@@ -523,7 +535,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         if (idx !in currentResults.indices) return
         val item = currentResults[idx]
         if (item.riskLoading || item.ip.isEmpty()) return
-        if (item.riskReport != null) {
+        if (item.riskReport != null && (item.showRiskExpanded || item.riskReport.isFresh(System.currentTimeMillis()))) {
             currentResults[idx] = item.copy(showRiskExpanded = !item.showRiskExpanded)
             renderSearchResults()
             return
@@ -646,7 +658,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                 titleCol.addView(TextView(this).apply {
                     text = entry.error.ifBlank { getString(R.string.toolbox_ip_lookup_fetch_failed) }
                     textSize = 14f
-                    setTextColor(if (entry.error == getString(R.string.toolbox_not_connected_hint)) secondary
+                    setTextColor(if (entry.error == getString(R.string.toolbox_not_connected_hint) || entry.error == getString(R.string.landing_auto_off)) secondary
                         else io.nekohasekai.sagernet.utils.Theme.resolveReadableThemeColor(context, Color.parseColor("#EF4444")))
                     setPadding(0, dp2px(4), 0, 0)
                 })
@@ -658,16 +670,44 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             ToolboxModels.classifyIpAddress(entry.ip) == ToolboxModels.IpAddressClass.PUBLIC &&
             onRiskToggle != null
         ) {
-            topRow.addView(ImageButton(this).apply {
-                setImageResource(if (entry.showRiskExpanded) R.drawable.ic_baseline_shield_24 else R.drawable.solar_shield_linear)
-                imageTintList = ColorStateList.valueOf(if (entry.showRiskExpanded) primary else secondary)
-                background = ToolboxUiHelper.makePillDrawable(
-                    if (entry.showRiskExpanded) ColorUtils.setAlphaComponent(primary, 24) else Color.TRANSPARENT,
-                    dp2px(16).toFloat()
+            topRow.addView(Button(this, null, 0).apply {
+                val expanded = entry.showRiskExpanded
+                val action = getString(R.string.toolbox_ip_lookup_risk_btn)
+                val collapse = getString(R.string.ip_report_collapse)
+                text = when {
+                    entry.riskLoading -> getString(R.string.loading)
+                    expanded -> collapse
+                    else -> action
+                }
+                isAllCaps = false
+                contentDescription = if (entry.riskLoading) getString(R.string.toolbox_ip_lookup_risk_loading)
+                    else if (expanded) "$collapse · $action" else action
+                gravity = Gravity.CENTER
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                val fill = ColorUtils.setAlphaComponent(primary, if (expanded) 38 else 24)
+                val surface = ColorUtils.compositeColors(fill, card.cardBackgroundColor.defaultColor)
+                val tint = Theme.resolveReadableThemeColor(context, primary, surface)
+                setTextColor(tint)
+                val arrow = getDrawable(if (expanded) R.drawable.ic_baseline_keyboard_arrow_up_24
+                    else R.drawable.ic_baseline_keyboard_arrow_down_24)?.mutate()
+                arrow?.setTint(tint)
+                arrow?.setBounds(0, 0, dp2px(16), dp2px(16))
+                setCompoundDrawablesRelative(null, null, arrow, null)
+                compoundDrawablePadding = dp2px(2)
+                // Keep the IP in place while the label changes and leave room for large text.
+                minWidth = kotlin.math.ceil(maxOf(paint.measureText(action), paint.measureText(collapse))).toInt() +
+                    dp2px(38)
+                minHeight = dp2px(48)
+                val ripple = RippleDrawable(
+                    ColorStateList.valueOf(ColorUtils.setAlphaComponent(primary, 40)),
+                    ToolboxUiHelper.makePillDrawable(fill, dp2px(24).toFloat()),
+                    ToolboxUiHelper.makePillDrawable(Color.WHITE, dp2px(24).toFloat()),
                 )
-                contentDescription = getString(R.string.toolbox_ip_lookup_risk_btn)
-                layoutParams = LinearLayout.LayoutParams(dp2px(36), dp2px(36)).apply { marginEnd = dp2px(2) }
-                setPadding(dp2px(8), dp2px(8), dp2px(8), dp2px(8))
+                background = InsetDrawable(ripple, 0, dp2px(8), 0, dp2px(8))
+                setPaddingRelative(dp2px(12), dp2px(8), dp2px(8), dp2px(8))
+                isEnabled = !entry.riskLoading
+                isFocusable = true
                 setOnClickListener { onRiskToggle() }
             })
         }
@@ -688,7 +728,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             })
         } else if (entry.error.isNotBlank() && entry.error != getString(R.string.toolbox_not_connected_hint) && onRetry != null) {
             topRow.addView(TextView(this).apply {
-                text = getString(R.string.retry)
+                text = getString(if (entry.error == getString(R.string.landing_auto_off)) R.string.landing_check else R.string.retry)
                 textSize = 12f
                 setTextColor(primary)
                 background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(primary, 24), dp2px(12).toFloat())
@@ -730,8 +770,8 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
                     ),
                 )
             }
-            if (isProxyEntry && info.riskScore > 0) {
-                val badgeText = "${info.typeLabel} · ${info.levelLabel} (${info.riskScore})"
+            if (isProxyEntry && info.typeLabel.isNotBlank()) {
+                val badgeText = ipLabel(info.typeLabel)
                 rootCol.addView(
                     buildKvLine(
                         getString(R.string.toolbox_ip_lookup_type),
@@ -808,77 +848,93 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         secondary: Int,
         primaryText: Int,
     ) {
-        val displayScore = risk.scamalyticsScore ?: risk.score
-        val displaySeverity = if (risk.scamalyticsScore != null) {
-            when {
-                displayScore < 25 -> IpRiskSeverity.LOW
-                displayScore < 50 -> IpRiskSeverity.MEDIUM
-                displayScore < 75 -> IpRiskSeverity.HIGH
-                else -> IpRiskSeverity.VERY_HIGH
-            }
-        } else {
-            risk.severity
-        }
-        val riskColor = Color.parseColor(displaySeverity.colorHex)
-        val severityLabel = when (displaySeverity) {
-            IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
-            IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
-            IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
-            IpRiskSeverity.VERY_HIGH -> getString(R.string.toolbox_ip_risk_very_high)
-        }
-
-        // Score label + big number + pill badge
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headerRow.addView(TextView(this).apply {
-            text = "$displayScore"
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(riskColor)
-        })
-        headerRow.addView(TextView(this).apply {
-            text = " / 100"
-            textSize = 13f
-            setTextColor(secondary)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        headerRow.addView(TextView(this).apply {
-            text = severityLabel
+        val rating = risk.displayRating
+        val displayScore = rating?.value
+        val displaySeverity = rating?.severity
+        val heading = if (rating?.isFraud == false) R.string.toolbox_ip_lookup_risk_score else R.string.landing_ip_fraud_score
+        rootCol.addView(TextView(this).apply {
+            text = if (rating == null) getString(R.string.landing_ip_fraud_score) + " · —"
+                else getString(heading) + " · " + rating.source
+            if (risk.hasConflictingResults) append("\n" + getString(R.string.ip_report_disagreement))
             textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(riskColor)
-            background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(riskColor, 28), dp2px(10).toFloat())
-            setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
+            setTextColor(secondary)
+            if (risk.sources.isNotEmpty()) {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_baseline_info_24, 0)
+                androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(this, ColorStateList.valueOf(secondary))
+                minimumHeight = dp2px(44)
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    MaterialAlertDialogBuilder(this@IpLookupActivity)
+                        .setTitle(R.string.landing_ip_fraud_note_title)
+                        .setMessage(ipBreakdown(risk))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
         })
-        rootCol.addView(headerRow)
 
-        // Gradient bar
-        rootCol.addView(RiskGradientBarView(this).apply {
-            setScore(displayScore, riskColor)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
-                topMargin = dp2px(6)
+        if (displayScore != null && displaySeverity != null) {
+            val riskColor = Color.parseColor(displaySeverity.colorHex)
+            val severityLabel = when (displaySeverity) {
+                IpRiskSeverity.LOW -> getString(R.string.toolbox_ip_risk_low)
+                IpRiskSeverity.MEDIUM -> getString(R.string.toolbox_ip_risk_medium)
+                IpRiskSeverity.HIGH -> getString(R.string.toolbox_ip_risk_high)
+                IpRiskSeverity.VERY_HIGH -> getString(R.string.toolbox_ip_risk_very_high)
             }
-        })
-        val axisRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp2px(10)
+
+            // Score label + big number + pill badge
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            addView(TextView(context).apply {
-                text = getString(R.string.toolbox_ip_risk_low)
-                textSize = 11f
+            headerRow.addView(TextView(this).apply {
+                text = "$displayScore"
+                textSize = 26f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(riskColor)
+            })
+            headerRow.addView(TextView(this).apply {
+                text = " / 100"
+                textSize = 13f
                 setTextColor(secondary)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(TextView(context).apply {
-                text = getString(R.string.toolbox_ip_risk_high)
-                textSize = 11f
-                setTextColor(secondary)
+            headerRow.addView(TextView(this).apply {
+                text = severityLabel
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(riskColor)
+                background = ToolboxUiHelper.makePillDrawable(ColorUtils.setAlphaComponent(riskColor, 28), dp2px(10).toFloat())
+                setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
             })
+            rootCol.addView(headerRow)
+
+            // Gradient bar
+            rootCol.addView(RiskGradientBarView(this).apply {
+                setScore(displayScore, riskColor)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp2px(22)).apply {
+                    topMargin = dp2px(6)
+                }
+            })
+            val axisRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp2px(10)
+                }
+                addView(TextView(context).apply {
+                    text = getString(R.string.toolbox_ip_risk_low)
+                    textSize = 11f
+                    setTextColor(secondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(context).apply {
+                    text = getString(R.string.toolbox_ip_risk_high)
+                    textSize = 11f
+                    setTextColor(secondary)
+                })
+            }
+            rootCol.addView(axisRow)
         }
-        rootCol.addView(axisRow)
 
         // Hosting / Proxy status
         val dcHit = risk.checks.any { it.group == IpRiskGroup.DATACENTER && it.key == "Datacenter" && it.hit == true }
@@ -888,21 +944,22 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             textSize = 12f
             setTextColor(secondary)
         })
-        val badgeText: String
-        val badgeColor: Int
-        when {
-            resHit -> {
-                badgeText = getString(R.string.toolbox_ip_risk_res_proxy)
-                badgeColor = Color.parseColor("#D97706")
+        val labels = buildList {
+            if (risk.isBroadcastIp == false) add(getString(R.string.landing_ip_native_ip))
+            if (risk.isBroadcastIp == true) add(getString(R.string.landing_ip_broadcast_ip))
+            risk.isResidentialIp?.let { residential ->
+                add(getString(if (residential) R.string.panel_ip_residential else R.string.panel_ip_non_residential))
             }
-            dcHit -> {
-                badgeText = getString(R.string.toolbox_ip_risk_datacenter)
-                badgeColor = Color.parseColor("#6366F1")
+            for (check in risk.checks.filter { it.group == IpRiskGroup.DATACENTER }) {
+                add(ipCheckText(check))
             }
-            else -> {
-                badgeText = "\u2713 ${getString(R.string.toolbox_ip_risk_native_ip)}"
-                badgeColor = Color.parseColor("#16A34A")
-            }
+        }
+        val badgeText = labels.joinToString(" · ").ifBlank { getString(R.string.unknown) }
+        val badgeColor = when {
+            resHit -> Color.parseColor("#D97706")
+            dcHit -> Color.parseColor("#6366F1")
+            risk.isBroadcastIp == false -> Color.parseColor("#16A34A")
+            else -> secondary
         }
         rootCol.addView(TextView(this).apply {
             text = badgeText
@@ -921,7 +978,7 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
         val blacklists = risk.checks.filter { it.group == IpRiskGroup.BLACKLIST }
         if (blacklists.isNotEmpty()) {
             rootCol.addView(TextView(this).apply {
-                text = getString(R.string.toolbox_ip_risk_blacklist)
+                text = getString(R.string.toolbox_ip_risk_blacklist) + " · " + ipBlacklistSummary(blacklists)
                 textSize = 12f
                 setTextColor(secondary)
             })
@@ -969,30 +1026,16 @@ class IpLookupActivity : ThemedActivity(), SagerConnection.Callback {
             } else {
                 ColorUtils.setAlphaComponent(primaryText, 10)
             }
-            val pill = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val pill = TextView(this).apply {
                 background = ToolboxUiHelper.makePillDrawable(bgColor, dp2px(12).toFloat())
                 setPadding(dp2px(10), dp2px(5), dp2px(10), dp2px(5))
-            }
-            pill.addView(View(this).apply {
-                background = if (hit) {
-                    ToolboxUiHelper.makeCircleDrawable(dotColor)
-                } else {
-                    ToolboxUiHelper.makeCircleDrawable(
-                        Color.TRANSPARENT,
-                        ColorUtils.setAlphaComponent(secondary, 150),
-                        dp2px(1).coerceAtLeast(2),
-                    )
-                }
-                layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply { marginEnd = dp2px(6) }
-            })
-            pill.addView(TextView(this).apply {
-                text = item.label
+                text = ipCheckText(item, compact = true)
+                contentDescription = ipCheckText(item)
                 textSize = 12f
                 typeface = if (hit) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (hit) dotColor else secondary)
-            })
+                setTextColor(if (hit) Theme.resolveReadableThemeColor(context, dotColor,
+                    ColorUtils.compositeColors(bgColor, getColor(R.color.md3_surface))) else secondary)
+            }
             group.addView(pill)
         }
         return group

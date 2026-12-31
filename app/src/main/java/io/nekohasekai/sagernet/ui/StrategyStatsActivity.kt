@@ -1,29 +1,41 @@
 package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.StrategyGroupSnapshot
 import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot
+import io.nekohasekai.sagernet.bg.StrategyMemberSnapshot.LatencyState
 import io.nekohasekai.sagernet.bg.StrategySnapshot
 import io.nekohasekai.sagernet.bg.StrategySnapshotHelper
 import io.nekohasekai.sagernet.database.DataStore
@@ -41,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
@@ -48,7 +61,28 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         const val EXTRA_PROFILE_ID = "profile_id"
         const val EXTRA_GROUP_ID = "group_id"
         private const val PAYLOAD_TIME = "time"
-        private const val PAYLOAD_GROUP_META = "group_meta"
+
+        private fun bindLatency(view: TextView, member: StrategyMemberSnapshot, checking: Boolean) {
+            val context = view.context
+            when (val state = member.latencyState(checking)) {
+                LatencyState.UNAVAILABLE -> {
+                    view.setText(R.string.unavailable)
+                    view.setTextColor(context.getColour(R.color.material_red_500))
+                }
+                LatencyState.MEASURED -> {
+                    view.text = context.getString(R.string.strategy_latency_ms, member.delay)
+                    view.setTextColor(StrategySnapshot.resolveLatencyColor(context, member.delay))
+                }
+                else -> {
+                    view.setText(when (state) {
+                        LatencyState.CHECKING -> R.string.strategy_member_checking
+                        LatencyState.NO_DELAY -> R.string.strategy_no_delay
+                        else -> R.string.strategy_untested
+                    })
+                    view.setTextColor(context.getColorAttr(android.R.attr.textColorSecondary))
+                }
+            }
+        }
     }
 
     private lateinit var binding: ActivityStrategyStatsBinding
@@ -57,6 +91,8 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
     private var currentSnapshot: StrategyGroupSnapshot? = null
     private var snapshotReceivedAtMs: Long = 0L
+    private var refreshJob: Job? = null
+    private var actionVersion = 0L
     private var tickerJob: Job? = null
     private var groupNamesJob: Job? = null
     private var checkingNow = false
@@ -80,21 +116,51 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.recyclerStrategyMembers) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.strategyContent) { v, insets ->
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.updatePadding(bottom = navBars.bottom + dp2px(16))
+            v.updatePadding(left = navBars.left, right = navBars.right, bottom = navBars.bottom + dp2px(8))
             insets
         }
 
+        val accent = getColorAttr(R.attr.colorPrimary)
+        binding.locateIcon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ColorUtils.setAlphaComponent(accent, 22))
+        }
+        binding.btnCheckAll.backgroundTintList = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(ColorUtils.setAlphaComponent(accent, 12), ColorUtils.setAlphaComponent(accent, 32)),
+        )
+        // Keep the summary fixed unless a short window or large text leaves less than two rows.
+        binding.summaryBar.addOnLayoutChangeListener { bar, _, _, _, _, _, _, _, _ ->
+            val content = binding.strategyContent
+            val room = content.height - content.paddingBottom - bar.height
+            val params = binding.summaryCard.layoutParams as AppBarLayout.LayoutParams
+            val flags = if (room < dp2px(104)) {
+                AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
+            } else 0
+            if (params.scrollFlags != flags) {
+                params.scrollFlags = flags
+                binding.summaryCard.layoutParams = params
+                if (flags == 0) binding.summaryBar.setExpanded(true, false)
+            }
+        }
+        binding.locateMember.setOnClickListener { locateCurrentMember() }
         memberAdapter = StrategyMemberAdapter(::onMemberClicked)
         binding.recyclerStrategyMembers.apply {
             layoutManager = LinearLayoutManager(this@StrategyStatsActivity)
             adapter = memberAdapter
             itemAnimator = null
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) alignFirstRow(recyclerView)
+                }
+            })
         }
 
         sortByLatency = DataStore.getStrategyStatsSortByLatency()
         binding.btnToggleSort.setOnClickListener {
+            if (currentSnapshot?.latencyOnly != false) return@setOnClickListener
             sortByLatency = !sortByLatency
             DataStore.setStrategyStatsSortByLatency(sortByLatency)
             updateSortButtonState()
@@ -102,7 +168,6 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
         binding.btnCheckAll.setOnClickListener { triggerCheckAll() }
         binding.btnRestoreAuto.setOnClickListener { triggerRestoreAuto() }
-        updateSortButtonState()
 
         connection.connect(this, this)
     }
@@ -157,6 +222,11 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
         }
     }
 
+    override fun onStart() {
+        connection.updateConnectionId(SagerConnection.CONNECTION_ID_STRATEGY_FOREGROUND)
+        super.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         activityVisible = true
@@ -166,9 +236,15 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
     override fun onPause() {
         activityVisible = false
+        refreshJob?.cancel()
         tickerJob?.cancel()
         tickerJob = null
         super.onPause()
+    }
+
+    override fun onStop() {
+        connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -189,10 +265,11 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 if (checkingNow || pinUpdating) continue
                 val snap = currentSnapshot
                 val countdownHitZero = snap != null && snap.nextCheckSec > 0 && remainingNextCheckSec(snap) <= 0
-                if (tickCount % 3 == 0 || countdownHitZero) {
+                val coreChecking = snap?.checking == true
+                if (coreChecking || tickCount % 3 == 0 || countdownHitZero) {
                     refreshSnapshot()
                 } else if (snap != null) {
-                    renderHeader(snap)
+                    renderTimes(snap)
                     val itemCount = memberAdapter.itemCount
                     if (itemCount > 0) {
                         memberAdapter.notifyItemRangeChanged(0, itemCount, PAYLOAD_TIME)
@@ -228,264 +305,257 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             renderEmpty()
             return
         }
-        lifecycleScope.launch {
+        if (!activityVisible || checkingNow || pinUpdating || refreshJob?.isActive == true) return
+        refreshJob = lifecycleScope.launch {
             val raw = withContext(Dispatchers.IO) {
-                runCatching { service.getActiveStrategySnapshotJson() }.getOrNull().orEmpty()
+                runCatching { service.getActiveStrategySnapshotJson() }.getOrNull()
             }
+            if (raw == null && currentSnapshot != null) return@launch
             val snap = StrategySnapshot.parse(raw)
-            if (snap == null) {
-                renderEmpty()
-            } else {
-                snapshotReceivedAtMs = System.currentTimeMillis()
-                renderSnapshot(snap)
-            }
+            if (snap == null) renderEmpty() else renderSnapshot(snap)
         }
     }
 
     private fun triggerCheckAll() {
         val service = connection.service ?: return
-        if (checkingNow || !DataStore.serviceState.started) return
+        val group = currentSnapshot ?: return
+        if (checkingNow || group.checking || pinUpdating || !DataStore.serviceState.started) return
+        refreshJob?.cancel()
+        val version = ++actionVersion
         checkingNow = true
         updateCheckButtonState(coreChecking = true)
         lifecycleScope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
-                    runCatching { service.checkActiveStrategyNowJson() }.getOrNull().orEmpty()
+                val snap = withContext(Dispatchers.IO) {
+                    StrategySnapshot.parse(runCatching { service.checkActiveStrategyNowJson() }.getOrNull())
                 }
-                val snap = StrategySnapshot.parse(raw)
-                if (snap != null) {
-                    snapshotReceivedAtMs = System.currentTimeMillis()
-                    renderSnapshot(snap)
+                // A later lock or a service change supersedes this check's snapshot.
+                if (version != actionVersion || service !== connection.service) return@launch
+                if (snap == null || snap.strategyKey != group.strategyKey) {
+                    Toast.makeText(this@StrategyStatsActivity, R.string.strategy_check_failed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                renderSnapshot(snap)
+                if (!snap.checking) {
                     val total = snap.totalCount.coerceAtLeast(snap.members.size)
-                    val avail = snap.availableCount.coerceIn(0, total)
-                    Toast.makeText(
-                        this@StrategyStatsActivity,
-                        getString(R.string.strategy_check_done, total, avail),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    refreshSnapshot()
+                    val result = getString(R.string.strategy_check_done, total, snap.availableCount.coerceIn(0, total))
+                    Toast.makeText(this@StrategyStatsActivity, result, Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 checkingNow = false
                 updateCheckButtonState(coreChecking = currentSnapshot?.checking == true)
+                if (version != actionVersion) refreshSnapshot()
             }
         }
     }
 
     private fun onMemberClicked(member: StrategyMemberSnapshot) {
-        val service = connection.service ?: return
-        if (pinUpdating || !DataStore.serviceState.started) return
         if (member.profileId <= 0L) {
             Toast.makeText(this, R.string.strategy_pin_failed, Toast.LENGTH_SHORT).show()
             return
         }
+        val group = currentSnapshot ?: return
+        if (pinUpdating || group.pinnedProfileId == member.profileId) return
+        if (group.members.none { it.profileId == member.profileId && it.tag == member.tag }) {
+            Toast.makeText(this, R.string.strategy_missing_member, Toast.LENGTH_SHORT).show()
+            return
+        }
+        updatePin(member.profileId, getString(R.string.strategy_pin_applied, member.name))
+    }
+
+    private fun triggerRestoreAuto() = updatePin(0L, getString(R.string.strategy_pin_restored))
+
+    private fun triggerClearLearned() =
+        updatePin(StrategySnapshotHelper.ACTION_CLEAR_LEARNED, getString(R.string.strategy_learned_cleared))
+
+    private fun updatePin(profileId: Long, successMessage: String) {
+        val service = connection.service ?: return
+        val group = currentSnapshot ?: return
+        if (pinUpdating || !DataStore.serviceState.started) return
+        refreshJob?.cancel()
+        val version = ++actionVersion
         pinUpdating = true
+        binding.btnRestoreAuto.isEnabled = false
+        updateCheckButtonState(group.checking)
         lifecycleScope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
-                    runCatching { service.pinActiveStrategyMember(member.profileId) }.getOrNull().orEmpty()
+                val snap = withContext(Dispatchers.IO) {
+                    StrategySnapshot.parse(runCatching { service.pinActiveStrategyMember(profileId) }.getOrNull())
                 }
-                val snap = StrategySnapshot.parse(raw)
-                if (snap != null && snap.pinnedProfileId == member.profileId) {
-                    snapshotReceivedAtMs = System.currentTimeMillis()
-                    renderSnapshot(snap)
-                    Toast.makeText(
-                        this@StrategyStatsActivity,
-                        getString(R.string.strategy_pin_applied, member.name),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    if (snap != null) {
-                        snapshotReceivedAtMs = System.currentTimeMillis()
-                        renderSnapshot(snap)
+                if (version != actionVersion || service !== connection.service) return@launch
+                val confirmed = snap != null && snap.strategyKey == group.strategyKey && when (profileId) {
+                    StrategySnapshotHelper.ACTION_CLEAR_LEARNED -> true
+                    0L -> !snap.isPinned
+                    else -> snap.pinnedProfileId == profileId
+                }
+                if (snap != null && snap.strategyKey == group.strategyKey) renderSnapshot(snap)
+                if (confirmed && profileId > 0L) {
+                    binding.summaryBar.setExpanded(true, true)
+                    lifecycleScope.launch {
+                        delay(700L)
+                        if (version == actionVersion && activityVisible && !pinUpdating) {
+                            refreshSnapshot()
+                        }
                     }
-                    Toast.makeText(
-                        this@StrategyStatsActivity,
-                        R.string.strategy_pin_failed,
-                        Toast.LENGTH_SHORT,
-                    ).show()
                 }
+                val message = when {
+                    confirmed -> successMessage
+                    profileId > 0L -> getString(R.string.strategy_pin_failed)
+                    else -> getString(R.string.strategy_action_unconfirmed)
+                }
+                Toast.makeText(this@StrategyStatsActivity, message, Toast.LENGTH_SHORT).show()
             } finally {
                 pinUpdating = false
-            }
-        }
-    }
-
-    private fun triggerRestoreAuto() {
-        val service = connection.service ?: return
-        if (pinUpdating || !DataStore.serviceState.started) return
-        pinUpdating = true
-        lifecycleScope.launch {
-            try {
-                val raw = withContext(Dispatchers.IO) {
-                    runCatching { service.pinActiveStrategyMember(0L) }.getOrNull().orEmpty()
-                }
-                val snap = StrategySnapshot.parse(raw)
-                if (snap != null) {
-                    snapshotReceivedAtMs = System.currentTimeMillis()
-                    renderSnapshot(snap)
-                } else {
-                    refreshSnapshot()
-                }
-                Toast.makeText(
-                    this@StrategyStatsActivity,
-                    if (snap != null && !snap.isPinned) R.string.strategy_pin_restored
-                    else R.string.strategy_action_unconfirmed,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } finally {
-                pinUpdating = false
-            }
-        }
-    }
-
-    private fun triggerClearLearned() {
-        val service = connection.service ?: return
-        if (pinUpdating || !DataStore.serviceState.started) return
-        pinUpdating = true
-        lifecycleScope.launch {
-            try {
-                val raw = withContext(Dispatchers.IO) {
-                    runCatching {
-                        service.pinActiveStrategyMember(StrategySnapshotHelper.ACTION_CLEAR_LEARNED)
-                    }.getOrNull().orEmpty()
-                }
-                val snap = StrategySnapshot.parse(raw)
-                if (snap != null) {
-                    snapshotReceivedAtMs = System.currentTimeMillis()
-                    renderSnapshot(snap)
-                } else {
-                    refreshSnapshot()
-                }
-                Toast.makeText(
-                    this@StrategyStatsActivity,
-                    if (snap != null) R.string.strategy_learned_cleared
-                    else R.string.strategy_action_unconfirmed,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } finally {
-                pinUpdating = false
+                binding.btnRestoreAuto.isEnabled = true
+                updateCheckButtonState(currentSnapshot?.checking == true)
+                if (version != actionVersion) refreshSnapshot()
             }
         }
     }
 
     private fun renderEmpty() {
+        actionVersion++
+        refreshJob?.cancel()
         currentSnapshot = null
         supportActionBar?.subtitle = null
-        binding.textStrategyHeadline.setText(R.string.strategy_not_running)
-        binding.textStrategyCounts.text = ""
-        binding.textStrategyCounts.visibility = View.GONE
-        binding.textStrategySubtitle.text = ""
-        binding.textStrategySubtitle.visibility = View.GONE
-        binding.btnToggleSort.visibility = View.GONE
-        binding.btnRestoreAuto.visibility = View.GONE
-        binding.btnCheckAll.isEnabled = false
-        binding.btnCheckAll.setText(R.string.strategy_check_all)
-        binding.textStrategyEmpty.visibility = View.VISIBLE
-        binding.recyclerStrategyMembers.visibility = View.GONE
+        binding.strategyContent.isVisible = false
+        binding.textStrategyEmpty.isVisible = true
+        binding.textStrategyEmpty.setText(R.string.strategy_not_running)
         memberAdapter.submitList(emptyList())
         invalidateOptionsMenu()
     }
 
-    private fun remainingNextCheckSec(snap: StrategyGroupSnapshot): Int {
-        if (snap.nextCheckSec <= 0 || snapshotReceivedAtMs <= 0L) return snap.nextCheckSec
-        val elapsedSec = ((System.currentTimeMillis() - snapshotReceivedAtMs) / 1000L).toInt().coerceAtLeast(0)
-        return (snap.nextCheckSec - elapsedSec).coerceAtLeast(0)
+    private fun renderTimes(snap: StrategyGroupSnapshot) {
+        val now = System.currentTimeMillis()
+        val details = mutableListOf<String>()
+        if (snap.lastSwitchMs > 0L) {
+            val time = StrategySnapshot.formatRelativeTime(this, snap.lastSwitchMs, now)
+            details += getString(R.string.strategy_switched, time)
+        }
+        if (snap.isPinned) {
+            details += getString(R.string.strategy_auto_paused)
+        } else if (snap.lastSwitchMs > 0L) {
+            val reason = when (val raw = snap.switchReason.trim()) {
+                "cached resume" -> getString(R.string.strategy_cached_resume)
+                "auto resumed" -> getString(R.string.strategy_auto_resumed)
+                "dial recovered" -> getString(R.string.strategy_dial_recovered)
+                "best available" -> getString(R.string.strategy_best_available)
+                "failover" -> getString(R.string.strategy_failed_over)
+                else -> raw
+            }
+            if (reason.isNotBlank()) details += reason
+        }
+        if (snap.localOffline) details += getString(R.string.strategy_header_offline_suffix).trim()
+        if (snap.learnEnabled) details += getString(R.string.strategy_meta_learned_sites, snap.learnedSiteCount)
+        binding.textStrategySubtitle.isVisible = details.isNotEmpty()
+        binding.textStrategySubtitle.text = details.joinToString(" · ")
+        val last = StrategySnapshot.formatRelativeTime(this, snap.lastCheckMs, now)
+        binding.lastCheck.text = getString(R.string.strategy_last_checked, last)
+        val remaining = remainingNextCheckSec(snap)
+        binding.nextCheck.text = when {
+            snap.checking || checkingNow -> getString(R.string.strategy_checking)
+            remaining > 0 -> getString(R.string.strategy_next_check, remaining)
+            else -> getString(R.string.strategy_waiting)
+        }
     }
 
-    private fun renderHeader(snap: StrategyGroupSnapshot) {
-        val nowMs = System.currentTimeMillis()
-        val total = snap.totalCount.coerceAtLeast(snap.members.size)
-        val avail = snap.availableCount.coerceIn(0, total)
-        val activeDisplay = (snap.pinnedName.takeIf { snap.isPinned && it.isNotBlank() } ?: snap.activeName)
-            .ifBlank { snap.pinnedTag.takeIf { snap.isPinned && it.isNotBlank() } ?: snap.activeTag }
-
-        val headlineBase = when {
-            snap.isPinned && activeDisplay.isNotBlank() ->
-                getString(R.string.strategy_header_pinned_use, activeDisplay, total, avail)
-            activeDisplay.isNotBlank() ->
-                getString(R.string.strategy_header_auto_use, activeDisplay, total, avail)
-            else -> {
-                val modeCode = snap.strategyType.ifBlank { "autoselect" }
-                val modeLabel = StrategySnapshot.formatStrategyLabel(this, modeCode, snap.selectionMode, snap.balanceEnabled)
-                getString(R.string.strategy_overview_running, modeLabel, modeCode)
-            }
-        }
-        val switchSuffix = if (snap.lastSwitchMs > 0L) {
-            getString(R.string.strategy_header_switched_suffix, StrategySnapshot.formatRelativeTime(this, snap.lastSwitchMs, nowMs))
-        } else {
-            ""
-        }
-        val offlineSuffix = if (snap.localOffline) getString(R.string.strategy_header_offline_suffix) else ""
-        binding.textStrategyHeadline.text = headlineBase + switchSuffix + offlineSuffix
-
-        binding.textStrategyCounts.visibility = View.VISIBLE
-        binding.textStrategyCounts.text = getString(R.string.strategy_header_counts, total, avail)
-
-        val parts = ArrayList<String>(4)
-        parts.add(getString(R.string.strategy_meta_last_check, StrategySnapshot.formatRelativeTime(this, snap.lastCheckMs, nowMs)))
-        val nextSec = remainingNextCheckSec(snap)
-        if (nextSec > 0) {
-            parts.add(getString(R.string.strategy_meta_next_check, nextSec))
-        }
-        if (snap.learnEnabled) {
-            parts.add(getString(R.string.strategy_meta_learned_sites, snap.learnedSiteCount))
-        }
-        if (snap.lastSwitchMs > 0L) {
-            val switchRel = StrategySnapshot.formatRelativeTime(this, snap.lastSwitchMs, nowMs)
-            val reasonText = snap.switchReason.trim()
-            parts.add(
-                if (reasonText.isNotBlank()) {
-                    getString(R.string.strategy_meta_last_switch, switchRel, reasonText)
-                } else {
-                    getString(R.string.strategy_meta_last_switch_no_reason, switchRel)
-                }
-            )
-        }
-        binding.textStrategySubtitle.visibility = View.VISIBLE
-        binding.textStrategySubtitle.text = parts.joinToString(" ")
+    private fun remainingNextCheckSec(snap: StrategyGroupSnapshot): Int {
+        val elapsed = (SystemClock.elapsedRealtime() - snapshotReceivedAtMs) / 1000L
+        return (snap.nextCheckSec - elapsed).coerceAtLeast(0L).toInt()
     }
 
     private fun renderSnapshot(snap: StrategyGroupSnapshot) {
+        snapshotReceivedAtMs = SystemClock.elapsedRealtime()
         currentSnapshot = snap
         supportActionBar?.subtitle = StrategySnapshot.formatToolbarSubtitle(this, snap.groupName)
+        binding.strategyContent.isVisible = true
+        binding.textStrategyEmpty.isVisible = false
+        binding.btnRestoreAuto.isVisible = snap.isPinned
+        binding.emptyMembers.isVisible = snap.members.isEmpty()
+        binding.recyclerStrategyMembers.isVisible = snap.members.isNotEmpty()
+        binding.textStrategyCounts.text = snap.countsText(this)
+        binding.textStrategyMode.setText(if (snap.isPinned) R.string.strategy_manual_mode else R.string.strategy_auto_mode)
 
-        renderHeader(snap)
-
-        binding.btnRestoreAuto.visibility = if (snap.isPinned) View.VISIBLE else View.GONE
+        val member = snap.displayedMember()
+        val name = if (snap.isPinned) snap.pinnedName else snap.activeName
+        val tag = if (snap.isPinned) snap.pinnedTag else snap.activeTag
+        val display = name.ifBlank { member?.name.orEmpty() }.ifBlank { tag }.ifBlank {
+            StrategySnapshot.formatStrategyLabel(this, snap.strategyType, snap.selectionMode, snap.balanceEnabled)
+        }
+        binding.textStrategyHeadline.text = display
+        binding.currentDelay.isVisible = member != null
+        binding.locateIcon.isVisible = member != null
+        binding.locateMember.isEnabled = member != null
         updateSortButtonState()
-        updateCheckButtonState(coreChecking = snap.checking)
+        updateCheckButtonState(snap.checking)
         renderMemberList(snap)
         invalidateOptionsMenu()
     }
 
     private fun updateSortButtonState() {
-        val snap = currentSnapshot
-        val showSort = snap != null && snap.members.size > 1
-        binding.btnToggleSort.visibility = if (showSort) View.VISIBLE else View.GONE
+        val snap = currentSnapshot ?: return
+        val toggle = !snap.latencyOnly && snap.members.size > 1
+        binding.btnToggleSort.isVisible = toggle
+        binding.orderLabel.isVisible = !toggle
+        binding.orderLabel.text = SpannableStringBuilder().apply {
+            val title = getString(R.string.strategy_nodes)
+            append(title)
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, 0)
+            if (snap.latencyOnly) {
+                append("  ").append(getString(R.string.strategy_latency_order))
+                setSpan(ForegroundColorSpan(getColorAttr(android.R.attr.textColorSecondary)), title.length, length, 0)
+            }
+        }
         binding.btnToggleSort.setText(
             if (sortByLatency) R.string.strategy_sort_latency_asc else R.string.strategy_sort_default
         )
     }
 
     private fun renderMemberList(snap: StrategyGroupSnapshot) {
-        val hasMembers = snap.members.isNotEmpty()
-        binding.textStrategyEmpty.visibility = if (hasMembers) View.GONE else View.VISIBLE
-        binding.recyclerStrategyMembers.visibility = if (hasMembers) View.VISIBLE else View.GONE
-
         ensureMemberGroupNamesLoaded(snap.members)
-        val sortMode = if (sortByLatency) {
-            StrategySnapshot.MemberDisplaySort.LATENCY_ASC
-        } else {
-            StrategySnapshot.MemberDisplaySort.DEFAULT_ORDER
+        val members = snap.membersForDisplay(sortByLatency)
+        // Include the rank in the diff so a moved row never keeps its previous number.
+        memberAdapter.submitList(members.withIndex().toList())
+    }
+
+    private fun alignFirstRow(list: RecyclerView) {
+        if (!list.canScrollVertically(1)) return
+        val first = list.getChildAt(0) ?: return
+        if (first.top >= 0 || first.height >= list.height) return
+        val offset = if (first.bottom < -first.top) first.bottom else first.top
+        list.scrollBy(0, offset)
+    }
+
+    private fun locateCurrentMember() {
+        val target = currentSnapshot?.displayedMember() ?: return
+        val index = memberAdapter.currentList.indexOfFirst {
+            it.value.tag == target.tag && it.value.profileId == target.profileId
         }
-        val effectiveMode = snap.selectionMode.ifBlank { snap.strategyType }
-        val sortedMembers = StrategySnapshot.sortMembersForDisplay(snap.members, sortMode, effectiveMode)
-        val previousMembers = memberAdapter.currentList
-        memberAdapter.submitList(sortedMembers)
-        if (hasMembers && previousMembers == sortedMembers) {
-            memberAdapter.notifyItemRangeChanged(0, sortedMembers.size, PAYLOAD_TIME)
+        if (index < 0) {
+            Toast.makeText(this, R.string.strategy_missing_member, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val list = binding.recyclerStrategyMembers
+        list.stopScroll()
+        val manager = list.layoutManager as LinearLayoutManager
+        fun centerAndHighlight() {
+            val latest = memberAdapter.currentList.getOrNull(index)?.value ?: return
+            if (latest.tag != target.tag || latest.profileId != target.profileId) return
+            val row = list.findViewHolderForAdapterPosition(index)?.itemView ?: return
+            val visible = Rect()
+            if (!list.getLocalVisibleRect(visible)) return
+            val offset = visible.top + ((visible.height() - row.height) / 2).coerceAtLeast(0)
+            list.scrollBy(0, row.top - offset)
+            if (visible.height() >= 2 * row.height) alignFirstRow(list)
+            row.isPressed = true
+            row.postDelayed({ row.isPressed = false }, 550L)
+        }
+        if (manager.findViewByPosition(index) != null) {
+            centerAndHighlight()
+        } else {
+            // Measure the actual row before centering: long names can occupy multiple lines.
+            list.doOnNextLayout { centerAndHighlight() }
+            manager.scrollToPositionWithOffset(index, 0)
         }
     }
 
@@ -516,35 +586,50 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
 
     private fun updateCheckButtonState(coreChecking: Boolean) {
         val busy = checkingNow || coreChecking
-        binding.btnCheckAll.isEnabled = DataStore.serviceState.started && currentSnapshot != null && !busy
+        currentSnapshot?.let { snap ->
+            renderTimes(snap)
+            val display = binding.textStrategyHeadline.text
+            binding.locateMember.contentDescription = snap.displayedMember()?.let { member ->
+                bindLatency(binding.currentDelay, member, busy)
+                getString(R.string.strategy_locate, display, binding.currentDelay.text)
+            } ?: display
+        }
+        memberAdapter.checking = busy
+        binding.btnCheckAll.isEnabled = DataStore.serviceState.started && currentSnapshot != null && !busy && !pinUpdating
         binding.btnCheckAll.setText(if (busy) R.string.strategy_checking else R.string.strategy_check_all)
     }
 
     private class StrategyMemberAdapter(
         private val onClick: (StrategyMemberSnapshot) -> Unit,
-    ) : ListAdapter<StrategyMemberSnapshot, StrategyMemberAdapter.ViewHolder>(DIFF_CALLBACK) {
+    ) : ListAdapter<IndexedValue<StrategyMemberSnapshot>, StrategyMemberAdapter.ViewHolder>(DIFF_CALLBACK) {
 
         private var groupNameByProfileId: Map<Long, String> = emptyMap()
+        var checking = false
+            set(value) {
+                if (field == value) return
+                field = value
+                if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+            }
 
         fun updateGroupNames(names: Map<Long, String>) {
             if (groupNameByProfileId == names) return
             groupNameByProfileId = names
             if (itemCount > 0) {
-                notifyItemRangeChanged(0, itemCount, PAYLOAD_GROUP_META)
+                notifyItemRangeChanged(0, itemCount)
             }
         }
 
         companion object {
-            private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<StrategyMemberSnapshot>() {
+            private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<IndexedValue<StrategyMemberSnapshot>>() {
                 override fun areItemsTheSame(
-                    oldItem: StrategyMemberSnapshot,
-                    newItem: StrategyMemberSnapshot,
-                ): Boolean = oldItem.tag == newItem.tag && oldItem.profileId == newItem.profileId
+                    oldItem: IndexedValue<StrategyMemberSnapshot>,
+                    newItem: IndexedValue<StrategyMemberSnapshot>,
+                ) = oldItem.value.tag == newItem.value.tag && oldItem.value.profileId == newItem.value.profileId
 
                 override fun areContentsTheSame(
-                    oldItem: StrategyMemberSnapshot,
-                    newItem: StrategyMemberSnapshot,
-                ): Boolean = oldItem == newItem
+                    oldItem: IndexedValue<StrategyMemberSnapshot>,
+                    newItem: IndexedValue<StrategyMemberSnapshot>,
+                ) = oldItem == newItem
             }
         }
 
@@ -559,25 +644,22 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 val textSecondaryColor = context.getColorAttr(android.R.attr.textColorSecondary)
                 val redColor = context.getColour(R.color.material_red_500)
 
-                binding.textMemberIndex.text = (position + 1).toString()
-                binding.textMemberName.text = item.name
-                binding.textMemberName.setTextColor(
-                    if (item.pinned || item.active) primaryColor else textPrimaryColor
+                val highlighted = item.pinned || item.active
+                binding.root.setBackgroundColor(
+                    if (highlighted) ColorUtils.setAlphaComponent(primaryColor, 16) else Color.TRANSPARENT
                 )
+                binding.currentStripe.isVisible = highlighted
+                binding.memberDivider.isVisible = position > 0 && !highlighted
+                binding.textMemberIndex.text = (position + 1).toString()
+                binding.textMemberIndex.setTextColor(if (highlighted) primaryColor else textSecondaryColor)
+                binding.textMemberName.text = item.name
+                binding.textMemberName.setTypeface(null, if (highlighted) Typeface.BOLD else Typeface.NORMAL)
+                binding.textMemberName.setTextColor(if (highlighted) primaryColor else textPrimaryColor)
 
-                binding.imgMemberPin.visibility = if (item.pinned) View.VISIBLE else View.GONE
-
-                if (item.pinned) {
-                    binding.textMemberBadge.visibility = View.VISIBLE
-                    binding.textMemberBadge.setText(R.string.strategy_badge_pinned)
-                    applyBadgeBackground(binding.textMemberBadge, primaryColor)
-                } else {
-                    binding.textMemberBadge.visibility = View.GONE
-                }
-
-                bindGroupOnly(item)
-
-                val subtitleKind = StrategySnapshot.resolveMemberSubtitleKind(item)
+                val subtitleKind = if (item.pinned && !item.isUnavailable && item.delay <= 0) {
+                    // A pin without a check result does not prove that traffic is flowing.
+                    StrategySnapshot.MemberSubtitleKind.NONE
+                } else StrategySnapshot.resolveMemberSubtitleKind(item)
                 val fluctuationText = if (StrategySnapshot.shouldShowPartialFailureWarning(item)) {
                     context.getString(R.string.strategy_role_frequent_fluctuations, item.checkCount, item.failCount)
                 } else {
@@ -609,74 +691,44 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                     StrategySnapshot.MemberSubtitleKind.PARTIAL_FAILURES -> fluctuationText
                     StrategySnapshot.MemberSubtitleKind.NONE -> ""
                 }
+                val meta = SpannableStringBuilder(groupNameByProfileId[item.profileId].orEmpty())
+                if (item.pinned) {
+                    if (meta.isNotEmpty()) meta.append(" · ")
+                    val start = meta.length
+                    meta.append(context.getString(R.string.strategy_badge_pinned))
+                    meta.setSpan(ForegroundColorSpan(primaryColor), start, meta.length, 0)
+                    meta.setSpan(StyleSpan(Typeface.BOLD), start, meta.length, 0)
+                }
                 if (subtitleText.isNotBlank()) {
-                    binding.textMemberError.visibility = View.VISIBLE
-                    binding.textMemberError.text = subtitleText
-                    binding.textMemberError.setTextColor(
-                        if (subtitleKind == StrategySnapshot.MemberSubtitleKind.SUSPECT || subtitleKind == StrategySnapshot.MemberSubtitleKind.FAILED) {
-                            redColor
-                        } else {
-                            textSecondaryColor
-                        }
-                    )
-                } else {
-                    binding.textMemberError.visibility = View.GONE
+                    if (meta.isNotEmpty()) meta.append(" · ")
+                    val start = meta.length
+                    meta.append(subtitleText)
+                    val color = when (subtitleKind) {
+                        StrategySnapshot.MemberSubtitleKind.SUSPECT,
+                        StrategySnapshot.MemberSubtitleKind.FAILED -> redColor
+                        StrategySnapshot.MemberSubtitleKind.CARRYING_TRAFFIC -> primaryColor
+                        else -> textSecondaryColor
+                    }
+                    meta.setSpan(ForegroundColorSpan(color), start, meta.length, 0)
                 }
-
-                when {
-                    item.isUnavailable -> {
-                        binding.textMemberDelay.setText(R.string.unavailable)
-                        binding.textMemberDelay.setTextColor(redColor)
-                    }
-
-                    item.delay > 0 -> {
-                        binding.textMemberDelay.text = context.getString(R.string.strategy_latency_ms, item.delay)
-                        binding.textMemberDelay.setTextColor(
-                            StrategySnapshot.resolveLatencyColor(context, item.delay)
-                        )
-                    }
-
-                    else -> {
-                        binding.textMemberDelay.setText(R.string.strategy_untested)
-                        binding.textMemberDelay.setTextColor(textSecondaryColor)
-                    }
-                }
-
+                binding.textMemberMeta.text = meta
+                binding.textMemberMeta.isVisible = meta.isNotEmpty()
+                bindLatency(binding.textMemberDelay, item, checking)
                 bindTimeOnly(item)
-                binding.rowRoot.setOnClickListener { onClick(item) }
-            }
-
-            fun bindGroupOnly(item: StrategyMemberSnapshot) {
-                val groupName = groupNameByProfileId[item.profileId]?.takeIf { it.isNotBlank() }
-                if (groupName != null) {
-                    binding.textMemberGroup.visibility = View.VISIBLE
-                    binding.textMemberGroup.text = groupName
-                } else {
-                    binding.textMemberGroup.visibility = View.GONE
-                    binding.textMemberGroup.text = ""
-                }
+                binding.root.setOnClickListener { onClick(item) }
             }
 
             fun bindTimeOnly(item: StrategyMemberSnapshot) {
                 val context = binding.root.context
                 binding.textMemberTime.text = when {
-                    item.lastCheckMs <= 0L -> context.getString(R.string.strategy_time_never)
-                    !item.isUnavailable && item.delay > 0 -> context.getString(
-                        R.string.strategy_member_time_ok,
-                        StrategySnapshot.formatRelativeTime(context, item.lastCheckMs),
-                    )
+                    item.lastCheckMs <= 0L -> ""
+                    item.isUnavailable || item.delay <= 0 -> StrategySnapshot.formatRelativeTime(context, item.lastCheckMs)
                     else -> context.getString(
-                        R.string.strategy_member_time_fail,
+                        R.string.strategy_checked_ok,
                         StrategySnapshot.formatRelativeTime(context, item.lastCheckMs),
                     )
                 }
-            }
-
-            private fun applyBadgeBackground(view: View, primaryColor: Int) {
-                view.background = GradientDrawable().apply {
-                    setColor(ColorUtils.setAlphaComponent(primaryColor, 28))
-                    cornerRadius = dp2px(6).toFloat()
-                }
+                binding.textMemberTime.isVisible = binding.textMemberTime.text.isNotEmpty()
             }
         }
 
@@ -686,18 +738,22 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                 parent,
                 false,
             )
+            // Distribute spare pixels over whole rows, keeping wrap_content for larger labels.
+            val height = parent.height
+            val minHeight = binding.root.minimumHeight
+            if (minHeight > 0 && height >= 4 * minHeight) {
+                binding.root.minimumHeight = (height.toFloat() / (height / minHeight)).roundToInt()
+            }
             return ViewHolder(binding)
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(getItem(position), position)
+            holder.bind(getItem(position).value, position)
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
-            if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_TIME || it == PAYLOAD_GROUP_META }) {
-                val item = getItem(position)
-                if (PAYLOAD_TIME in payloads) holder.bindTimeOnly(item)
-                if (PAYLOAD_GROUP_META in payloads) holder.bindGroupOnly(item)
+            if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_TIME }) {
+                holder.bindTimeOnly(getItem(position).value)
                 return
             }
             super.onBindViewHolder(holder, position, payloads)

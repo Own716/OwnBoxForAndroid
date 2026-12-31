@@ -2,8 +2,12 @@ package io.nekohasekai.sagernet.group
 
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
+import io.nekohasekai.sagernet.database.DEFAULT_SUBSCRIPTION_UA
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 import io.nekohasekai.sagernet.database.SubscriptionBean
+import io.nekohasekai.sagernet.database.applyUserAgentIfUnlocked
+import io.nekohasekai.sagernet.database.savedSubscriptionUserAgent
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import moe.matsuri.nb4a.Protocols
 import org.junit.Assert.*
@@ -13,13 +17,46 @@ import java.io.ByteArrayOutputStream
 class SubscriptionIncrementalUpdateTest {
 
     @Test
+    fun savedDefaultsSurviveRepeatedReadsIncludingFormerMigrationTargets() {
+        for (ua in listOf("ClashMetaForAndroid/2.11.5.Meta", "sing-box/1.15.0", "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)", "MyClient/42")) {
+            assertEquals(ua, savedSubscriptionUserAgent(savedSubscriptionUserAgent(ua)))
+        }
+        assertEquals("OwnBox/Android/27.1 (Prefer ClashMeta Format)", savedSubscriptionUserAgent(null))
+        assertEquals("OwnBox/Android/27.1 (Prefer ClashMeta Format)", savedSubscriptionUserAgent("   "))
+    }
+
+    @Test
+    fun subscriptionUaPresetsStartWithDefaultAndExcludeLegacyNekoBox() {
+        assertEquals(DEFAULT_SUBSCRIPTION_UA, SUBSCRIPTION_UA_PRESETS.first())
+        assertTrue("ClashMetaForAndroid/2.11.5.Meta" in SUBSCRIPTION_UA_PRESETS)
+        assertTrue(SUBSCRIPTION_UA_PRESETS.none { it.contains("NekoBox", ignoreCase = true) })
+    }
+
+    @Test
+    fun explicitBatchChangeSkipsLockedAndUnchangedSubscriptions() {
+        val sub = SubscriptionBean().apply {
+            customUserAgent = "sing-box/1.15.0"
+            lockUserAgent = true
+        }
+        assertFalse(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertEquals("sing-box/1.15.0", sub.customUserAgent)
+        sub.lockUserAgent = false
+        assertTrue(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertEquals("Other/1", sub.customUserAgent)
+        assertFalse(sub.applyUserAgentIfUnlocked("Other/1"))
+        assertFalse(sub.applyUserAgentIfUnlocked(""))
+        sub.customUserAgent = ""
+        assertTrue(sub.applyUserAgentIfUnlocked("sing-box/1.15.0"))
+        assertEquals("sing-box/1.15.0", sub.customUserAgent)
+    }
+
+    @Test
     fun subscriptionBeanV5SerializationRoundTrip() {
         val bean = SubscriptionBean().apply {
             type = 0
             link = "https://example.com/sub"
             forceResolve = true
             deduplication = true
-            updateWhenConnectedOnly = false
             customUserAgent = "OwnBox/3.1.4"
             autoUpdate = true
             autoUpdateDelay = 720
@@ -43,6 +80,7 @@ class SubscriptionIncrementalUpdateTest {
         restored.deserializeFromBuffer(`in`)
 
         assertEquals(bean.link, restored.link)
+        assertEquals(bean.customUserAgent, restored.customUserAgent)
         assertEquals(true, restored.lockUserAgent)
         assertEquals(true, restored.retainValidNodes)
         assertEquals(bean.autoUpdateDelay, restored.autoUpdateDelay)
@@ -59,7 +97,7 @@ class SubscriptionIncrementalUpdateTest {
         out.writeString("https://example.com/v4") // link
         out.writeBoolean(false) // forceResolve
         out.writeBoolean(false) // deduplication
-        out.writeBoolean(false) // updateWhenConnectedOnly
+        out.writeBoolean(true) // Old connected-only setting, ignored without shifting the UA
         out.writeString("legacy-ua") // customUserAgent
         out.writeBoolean(true) // autoUpdate
         out.writeInt(1440) // autoUpdateDelay
@@ -77,6 +115,10 @@ class SubscriptionIncrementalUpdateTest {
         restored.deserializeFromBuffer(`in`)
 
         assertEquals("https://example.com/v4", restored.link)
+        assertEquals("legacy-ua", restored.customUserAgent)
+        assertTrue(restored.canUpdateAutomatically(0, connected = false))
+        assertEquals(SubscriptionRoute.PROXY_FIRST, restored.updateMode(0).route(true))
+        assertFalse(restored.canUpdateAutomatically(1, connected = false))
         assertEquals(true, restored.lockUserAgent)
         // Must safely default to false on v4
         assertEquals(false, restored.retainValidNodes)

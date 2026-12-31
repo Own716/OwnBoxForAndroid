@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,20 +28,23 @@ func (p *protectServer) Close() error {
 
 // serveProtect 监听 unix socket path（位于 no_backup 目录下）。
 // listen 失败时返回 nil（调用方按不可 protect 降级处理）。
-func serveProtect(path string, callback func(fd int)) io.Closer {
+func serveProtect(path string, callback func(fd int) error) io.Closer {
 	_ = os.Remove(path)
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		log.Println("serveProtect listen failed:", err)
 		return nil
 	}
-	_ = os.Chmod(path, 0666)
+	if err := os.Chmod(path, 0600); err != nil {
+		listener.Close()
+		return nil
+	}
 	server := &protectServer{listener: listener, done: make(chan struct{})}
 	go server.loop(callback)
 	return server
 }
 
-func (p *protectServer) loop(callback func(fd int)) {
+func (p *protectServer) loop(callback func(fd int) error) {
 	defer close(p.done)
 	for {
 		conn, err := p.listener.AcceptUnix()
@@ -48,25 +52,28 @@ func (p *protectServer) loop(callback func(fd int)) {
 			return // listener 已关闭
 		}
 		// 并发处理：串行时 JNI protect 回调逐一排队，主进程
-		// sendFdToProtect 的 100ms 超时容易失败 → fd 未 protect，
+		// sendFdToProtect 的 2s 超时容易失败 → fd 未 protect，
 		// 测速流量回环进 tun（真机日志可见 tun-in 收到测试包）。
 		go handleProtectConn(conn, callback)
 	}
 }
 
-func handleProtectConn(conn *net.UnixConn, callback func(fd int)) {
+func handleProtectConn(conn *net.UnixConn, callback func(fd int) error) {
 	defer conn.Close()
 	// 并发 goroutine 中兜底：单次 protect 失败（如 VPN 关闭中 JNI 回调异常）
 	// 不应击垮整个 :bg 进程。
 	defer func() {
 		if r := recover(); r != nil {
-			log.Println("protect: handler panic:", r)
+			log.Println("protect: platform callback failed")
 		}
 	}()
 
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		return
+	}
 	buf := make([]byte, 1)
 	oob := make([]byte, unix.CmsgSpace(4))
-	_, oobn, _, _, err := conn.ReadMsgUnix(buf, oob)
+	n, oobn, flags, _, err := conn.ReadMsgUnix(buf, oob)
 	if err != nil {
 		log.Println("protect: read msg failed:", err)
 		return
@@ -76,19 +83,22 @@ func handleProtectConn(conn *net.UnixConn, callback func(fd int)) {
 		log.Println("protect: parse control message failed:", err)
 		return
 	}
-	fds, err := unix.ParseUnixRights(&messages[0])
-	if err != nil || len(fds) == 0 {
-		log.Println("protect: parse unix rights failed:", err)
-		return
-	}
+	var fds []int
 	defer func() {
 		for _, fd := range fds {
 			_ = unix.Close(fd)
 		}
 	}()
-
-	callback(fds[0])
-
-	// ack：客户端（sendFdToProtect）等待 1 字节响应
-	_, _ = conn.Write([]byte{1})
+	for i := range messages {
+		rights, err := unix.ParseUnixRights(&messages[i])
+		if err != nil {
+			return
+		}
+		fds = append(fds, rights...)
+	}
+	ack := byte(0)
+	if n == 1 && buf[0] == 1 && flags&unix.MSG_CTRUNC == 0 && len(fds) == 1 && callback(fds[0]) == nil {
+		ack = 1
+	}
+	_, _ = conn.Write([]byte{ack})
 }

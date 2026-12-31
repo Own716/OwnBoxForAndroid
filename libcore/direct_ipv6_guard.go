@@ -9,6 +9,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/dns"
 	sbLog "github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing/service"
 
 	mDNS "github.com/miekg/dns"
 )
@@ -20,6 +21,7 @@ func SetDirectNetworkIPv6Available(available bool) {
 	if customDirect.SetNetworkIPv6Available(available) {
 		log.Println("SetDirectNetworkIPv6Available: state flipped ->", available, "clearing main DNS cache")
 		clearMainInstanceDNSCache()
+		ResetUrlTestDNSCache()
 	}
 }
 
@@ -37,11 +39,12 @@ func clearMainInstanceDNSCache() {
 }
 
 type directIPv6GuardTransport struct {
+	policy *customDirect.Policy
 	adapter.DNSTransport
 }
 
-func newDirectIPv6GuardTransport(inner adapter.DNSTransport) adapter.DNSTransport {
-	return &directIPv6GuardTransport{DNSTransport: inner}
+func newDirectIPv6GuardTransport(ctx context.Context, inner adapter.DNSTransport) adapter.DNSTransport {
+	return &directIPv6GuardTransport{DNSTransport: inner, policy: service.FromContext[*customDirect.Policy](ctx)}
 }
 
 func (t *directIPv6GuardTransport) suppressedResponse(message *mDNS.Msg) *mDNS.Msg {
@@ -49,10 +52,11 @@ func (t *directIPv6GuardTransport) suppressedResponse(message *mDNS.Msg) *mDNS.M
 		return nil
 	}
 	q := message.Question[0]
-	if q.Qtype == mDNS.TypeAAAA && customDirect.ShouldSuppressDirectAAAA() {
+	policy := t.policy.Current()
+	if q.Qtype == mDNS.TypeAAAA && policy.SuppressAAAA() {
 		return dns.FixedResponse(message.Id, q, nil, 5)
 	}
-	if q.Qtype == mDNS.TypeA && customDirect.ShouldSuppressDirectA() {
+	if q.Qtype == mDNS.TypeA && policy.SuppressA() {
 		return dns.FixedResponse(message.Id, q, nil, 5)
 	}
 	return nil
@@ -84,7 +88,11 @@ func registerDirectGuardedTransport[Options any](
 			return nil, err
 		}
 		if tag == "dns-direct" {
-			return newDirectIPv6GuardTransport(inner), nil
+			wrapped := inner
+			if urlTestInfo := urlTestDNSFromContext(ctx); urlTestInfo != nil {
+				wrapped = newURLTestCachedDNSTransport(ctx, transportType, options, inner, urlTestInfo)
+			}
+			return newDirectIPv6GuardTransport(ctx, wrapped), nil
 		}
 		return inner, nil
 	})

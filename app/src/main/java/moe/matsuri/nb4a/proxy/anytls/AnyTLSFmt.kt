@@ -96,6 +96,9 @@ fun AnyTLSBean.toUri(): String {
     if (!sni.isNullOrBlank()) {
         builder.addQueryParameter("sni", sni)
     }
+    if (!alpn.isNullOrBlank()) {
+        builder.addQueryParameter("alpn", alpn.listByLineOrComma().joinToString(","))
+    }
     if (!utlsFingerprint.isNullOrBlank()) {
         builder.addQueryParameter("fp", utlsFingerprint)
     }
@@ -108,21 +111,41 @@ fun AnyTLSBean.toUri(): String {
     return builder.toLink("anytls")
 }
 
+private fun okhttp3.HttpUrl.queryParamAnyIgnoreCase(vararg names: String): String? {
+    for (candidate in names) {
+        for (i in 0 until querySize) {
+            if (queryParameterName(i).equals(candidate, ignoreCase = true)) {
+                return queryParameterValue(i)
+            }
+        }
+    }
+    return null
+}
+
 fun parseAnytls(url: String): AnyTLSBean {
     // https://github.com/anytls/anytls-go/blob/main/docs/uri_scheme.md
-    val link = url.replace("anytls://", "https://").toHttpUrlOrNull() ?: error(
+    val link = url.replaceFirst(Regex("^anytls://", RegexOption.IGNORE_CASE), "https://")
+        .toHttpUrlOrNull() ?: error(
         "invalid anytls link $url"
     )
     return AnyTLSBean().apply {
         serverAddress = link.host
         serverPort = link.port
         name = link.fragment
-        password = link.username
-        sni = link.queryParameter("sni") ?: ""
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
+        password = if (link.password.isNotEmpty()) {
+            "${link.username}:${link.password}"
+        } else {
+            link.username
         }
-        link.queryParameter("fp")?.let {
+        sni = link.queryParamAnyIgnoreCase("sni", "peer", "servername") ?: ""
+        link.queryParamAnyIgnoreCase("insecure", "allowInsecure", "allow_insecure", "skip-cert-verify")?.also {
+            val flag = it.trim().lowercase()
+            allowInsecure = flag == "1" || flag == "true"
+        }
+        link.queryParamAnyIgnoreCase("alpn")?.takeIf { it.isNotBlank() }?.let { raw ->
+            alpn = raw.split(',').mapNotNull { it.trim().takeIf(String::isNotEmpty) }.joinToString("\n")
+        }
+        link.queryParamAnyIgnoreCase("fp", "fingerprint")?.let {
             utlsFingerprint = it
         }
         link.queryParameter("pbk")?.let {

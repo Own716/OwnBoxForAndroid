@@ -52,6 +52,12 @@ open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao) :
         fireChangeListener(key)
     }
 
+    fun putLongs(entries: Map<String, Long>) {
+        if (entries.isEmpty()) return
+        kvPairDao.putAll(entries.map { (key, value) -> KeyValuePair(key).put(value) })
+        entries.keys.forEach { fireChangeListener(it) }
+    }
+
     override fun putString(key: String, value: String?) = if (value == null) remove(key) else {
         kvPairDao.put(KeyValuePair(key).put(value))
         fireChangeListener(key)

@@ -111,18 +111,19 @@ class ColorPickerPreference @JvmOverloads constructor(
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
 
+        val themeId = DataStore.appTheme
         (holder.findViewById(android.R.id.summary) as? TextView)?.apply {
-            text = themeName(DataStore.appTheme)
+            text = themeName(themeId)
             visibility = View.VISIBLE
         }
         val widgetFrame = holder.findViewById(android.R.id.widget_frame) as LinearLayout
         widgetFrame.removeAllViews()
 
-        val displayColor = when {
-            Theme.isBlackTheme(context) -> Color.BLACK
-            Theme.isWhiteTheme(context) -> Color.WHITE
-            Theme.isLightGrayTheme(context) -> Color.parseColor("#F5F5F7")
-            else -> resolveSwatchColor(DataStore.appTheme)
+        val displayColor = when (Theme.resolveEffectiveThemeId(themeId, Theme.usingNightMode(context))) {
+            Theme.BLACK -> Color.BLACK
+            Theme.WHITE -> Color.WHITE
+            Theme.LIGHT_GRAY -> Color.parseColor("#F5F5F7")
+            else -> resolveSwatchColor(themeId)
         }
 
         val factor = context.resources.displayMetrics.density

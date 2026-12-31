@@ -6,11 +6,9 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.Editable
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import android.text.TextWatcher
 import android.text.format.Formatter
-import android.text.style.ForegroundColorSpan
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +17,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.PopupMenu
@@ -30,6 +29,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
@@ -59,7 +59,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Proxy
 import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
@@ -108,6 +107,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     companion object {
         const val ARG_INITIAL_SEARCH = "initial_search"
+        private val DIRECT_TAGS = setOf("direct", "bypass", "block", "reject")
         private const val FILTER_ALL = "ALL"
         private const val FILTER_PROXY = "PROXY"
         private const val FILTER_DIRECT = "DIRECT"
@@ -148,13 +148,15 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         .readTimeout(2, TimeUnit.SECONDS)
         .build()
 
-    private lateinit var btnTabActive: Chip
-    private lateinit var btnTabClosed: Chip
-    private lateinit var btnPauseResume: ImageView
+    private lateinit var btnTabActive: RadioButton
+    private lateinit var btnTabClosed: RadioButton
+    private lateinit var btnPauseResume: MaterialButton
     private lateinit var btnCloseAll: MaterialButton
-    private lateinit var tvTotalTraffic: TextView
+    private lateinit var tvDownTotal: TextView
+    private lateinit var tvUpTotal: TextView
     private lateinit var tvPausedBadge: TextView
-    private lateinit var tvTotalSpeed: TextView
+    private lateinit var tvDownSpeed: TextView
+    private lateinit var tvUpSpeed: TextView
     private lateinit var tvSortSelector: TextView
     private lateinit var btnSortOrder: ImageView
     private lateinit var etSearch: EditText
@@ -165,7 +167,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     private lateinit var tvEmpty: TextView
 
     private val adapter = ConnectionsAdapter()
-    private val appInfoCache = ConcurrentHashMap<String, Pair<String, Drawable?>>()
+    private val appInfoCache = LruCache<String, Pair<String, Drawable?>>(128)
 
     @Volatile
     private var prevTrafficSnapshot: Map<String, Triple<Long, Long, Long>> = emptyMap()
@@ -178,6 +180,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     private var totalUploadSpeed = 0L
     private var totalDownloadSpeed = 0L
 
+    private var filterJob: Job? = null
     private var pollJob: Job? = null
     private var showClosed = false
     private var isPaused = false
@@ -204,9 +207,11 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         btnTabClosed = view.findViewById(R.id.btn_tab_closed)
         btnPauseResume = view.findViewById(R.id.btn_pause_resume)
         btnCloseAll = view.findViewById(R.id.btn_close_all)
-        tvTotalTraffic = view.findViewById(R.id.tv_total_traffic)
+        tvDownTotal = view.findViewById(R.id.tv_down_total)
+        tvUpTotal = view.findViewById(R.id.tv_up_total)
         tvPausedBadge = view.findViewById(R.id.tv_paused_badge)
-        tvTotalSpeed = view.findViewById(R.id.tv_total_speed)
+        tvDownSpeed = view.findViewById(R.id.tv_down_speed)
+        tvUpSpeed = view.findViewById(R.id.tv_up_speed)
         tvSortSelector = view.findViewById(R.id.tv_sort_selector)
         btnSortOrder = view.findViewById(R.id.btn_sort_order)
         etSearch = view.findViewById(R.id.et_search)
@@ -219,6 +224,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         recyclerConnections.layoutManager = LinearLayoutManager(requireContext())
         recyclerConnections.adapter = adapter
         recyclerConnections.itemAnimator = null
+        SeamlessAppBarHelper.attach(view, view.findViewById(R.id.appbar))
+        currentFilterChipKeys = emptyList()
+        updateTotalStatsUi()
+        placePanelActions(view, toolbar)
         ViewCompat.setOnApplyWindowInsetsListener(recyclerConnections, ListListener)
 
         btnTabActive.text = getString(R.string.connections_tab_active, 0)
@@ -254,7 +263,13 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
 
         btnCloseAll.setOnClickListener {
-            handleBulkAction()
+            val pending = filterJob
+            if (pending?.isActive == true) {
+                viewScope()?.launch {
+                    pending.join()
+                    if (filterJob === pending && !pending.isCancelled) handleBulkAction()
+                }
+            } else handleBulkAction()
         }
 
         tvSortSelector.setOnClickListener { anchor ->
@@ -319,7 +334,15 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         stopPolling()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Keep displayed rows (including a paused snapshot), release unused icons.
+        appInfoCache.trimToSize(32)
+    }
+
     override fun onDestroyView() {
+        appInfoCache.evictAll()
+        recyclerConnections.adapter = null
         runCatching { openDetailDialog?.dismiss() }
         openDetailDialog = null
         openDetailId = null
@@ -358,10 +381,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     }
 
     private fun updatePauseUi() {
-        btnPauseResume.setImageResource(
+        btnPauseResume.setIconResource(
             if (isPaused) R.drawable.ic_baseline_play_arrow_24 else R.drawable.ic_baseline_pause_24
         )
-        btnPauseResume.contentDescription = getString(
+        btnPauseResume.setText(
             if (isPaused) R.string.connections_resume else R.string.connections_pause
         )
         tvPausedBadge.isVisible = isPaused
@@ -369,8 +392,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     private fun updateSortOrderIcon() {
         btnSortOrder.setImageResource(
-            if (sortDescending) R.drawable.ic_baseline_keyboard_arrow_down_24
-            else R.drawable.ic_baseline_keyboard_arrow_up_24
+            if (sortDescending) R.drawable.ic_baseline_arrow_downward_24
+            else R.drawable.ic_baseline_arrow_upward_24
         )
     }
 
@@ -395,9 +418,10 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
     }
 
     private fun updateRegexButtonUi() {
-        btnRegexToggle.setTextColor(
-            if (isRegexEnabled) resolvePrimaryAttrColor() else resolveSecondaryTextColor()
-        )
+        btnRegexToggle.isSelected = isRegexEnabled
+        btnRegexToggle.setTextColor(ContextCompat.getColor(
+            requireContext(), if (isRegexEnabled) R.color.panel_accent else R.color.panel_muted
+        ))
         btnRegexToggle.alpha = if (isRegexEnabled) 1.0f else 0.7f
     }
 
@@ -406,10 +430,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         btnTabClosed.text = getString(R.string.connections_tab_closed, closedConnections.size)
         if (showClosed) {
             btnTabClosed.isChecked = true
+            btnTabClosed.revealInStrip()
             btnCloseAll.setText(R.string.connections_clear_history)
             btnCloseAll.isEnabled = closedConnections.isNotEmpty()
         } else {
             btnTabActive.isChecked = true
+            btnTabActive.revealInStrip()
             btnCloseAll.setText(R.string.connections_close_all)
             btnCloseAll.isEnabled = activeConnections.isNotEmpty()
         }
@@ -423,7 +449,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             if (closedConnections.isEmpty()) return
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_clear_history)
-                .setMessage("确定要清空当前已记录的 ${closedConnections.size} 条历史连接吗？")
+                .setMessage(getString(R.string.msg_clear_history, closedConnections.size))
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     viewScope()?.launch(Dispatchers.IO) {
                         runCatching { service?.clearClosedConnections() }
@@ -446,8 +472,8 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
         if (filteredIds.isNotEmpty() && filteredIds.size < allActive.size) {
             val options = arrayOf(
-                "仅断开当前筛选的 ${filteredIds.size} 条连接",
-                "断开全部 ${allActive.size} 条活跃连接",
+                getString(R.string.msg_close_filtered, filteredIds.size),
+                getString(R.string.msg_close_active, allActive.size),
             )
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_close_all)
@@ -462,7 +488,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         } else {
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.connections_close_all)
-                .setMessage("确定要断开当前全部 ${allActive.size} 条活跃连接吗？")
+                .setMessage(getString(R.string.msg_confirm_close, allActive.size))
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     closeAllActive(service)
                 }
@@ -528,7 +554,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             pkg = runCatching { pm.getPackagesForUid(uid)?.firstOrNull() }.getOrNull().orEmpty()
         }
         if (pkg.isEmpty()) {
-            val fallbackName = if (uid >= 0) "UID $uid" else "系统 / 本机内核"
+            val fallbackName = if (uid >= 0) "UID $uid" else getString(R.string.msg_system)
             return Triple(fallbackName, "", null)
         }
         appInfoCache[pkg]?.let { cached ->
@@ -541,7 +567,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         val icon = runCatching {
             pm.getApplicationIcon(pkg)
         }.getOrNull()
-        appInfoCache[pkg] = label to icon
+        appInfoCache.put(pkg, label to icon)
         return Triple(label, pkg, icon)
     }
 
@@ -602,7 +628,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             val isActive = obj.optBoolean("active", defaultActive)
             val network = obj.optString("network").ifBlank { "TCP" }.uppercase()
             val protocol = obj.optString("protocol").trim()
-            val rawHost = obj.optString("host").ifBlank { "未知目标" }
+            val rawHost = obj.optString("host").ifBlank { getString(R.string.msg_unknown_host) }
             val port = obj.optInt("port", 0)
             val fullHost = if (port > 0) {
                 if (rawHost.contains(":") && !rawHost.startsWith("[")) "[$rawHost]:$port" else "$rawHost:$port"
@@ -687,7 +713,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                     outboundType = outboundType,
                     startMs = startMs,
                     closedMs = closedMs,
-                    rawJson = runCatching { obj.toString(2) }.getOrDefault(obj.toString()),
+                    rawJson = runCatching { obj.toString(2) }.getOrElse { obj.toString() },
                 )
             )
         }
@@ -777,7 +803,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                             val inboundType = meta?.optString("type")?.trim().orEmpty().ifBlank { "tun" }
                             val rawHost = meta?.optString("host")?.takeIf { it.isNotBlank() }
                                 ?: meta?.optString("destinationIP")?.takeIf { it.isNotBlank() }
-                                ?: "未知目标"
+                                ?: getString(R.string.msg_unknown_host)
                             val port = meta?.optString("destinationPort")?.toIntOrNull() ?: 0
                             val fullHost = if (port > 0) {
                                 if (rawHost.contains(":") && !rawHost.startsWith("[")) "[$rawHost]:$port" else "$rawHost:$port"
@@ -852,7 +878,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                                     outboundType = "",
                                     startMs = startMs,
                                     closedMs = 0L,
-                                    rawJson = runCatching { obj.toString(2) }.getOrDefault(obj.toString()),
+                                    rawJson = runCatching { obj.toString(2) }.getOrElse { obj.toString() },
                                 )
                             )
                         }
@@ -908,39 +934,30 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         val ctx = context ?: return
         val downStr = Formatter.formatFileSize(ctx, totalDownload)
         val upStr = Formatter.formatFileSize(ctx, totalUpload)
-        tvTotalTraffic.text = "累计 ▼ $downStr  ▲ $upStr"
-
-        val downSpd = "${Formatter.formatFileSize(ctx, totalDownloadSpeed)}/s"
-        val upSpd = "${Formatter.formatFileSize(ctx, totalUploadSpeed)}/s"
-        val sb = SpannableStringBuilder()
-        val s1 = sb.length
-        sb.append("▼ $downSpd")
-        sb.setSpan(ForegroundColorSpan(COLOR_GREEN), s1, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        sb.append("  ")
-        val s2 = sb.length
-        sb.append("▲ $upSpd")
-        sb.setSpan(ForegroundColorSpan(COLOR_BLUE), s2, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tvTotalSpeed.text = sb
+        tvDownTotal.text = getString(R.string.panel_total, downStr)
+        tvUpTotal.text = getString(R.string.panel_total, upStr)
+        tvDownSpeed.text = "${Formatter.formatFileSize(ctx, totalDownloadSpeed)}/s"
+        tvUpSpeed.text = "${Formatter.formatFileSize(ctx, totalUploadSpeed)}/s"
     }
 
     private fun isDirectItem(item: ConnectionItem): Boolean {
         val head = item.chainsList.firstOrNull()?.lowercase().orEmpty()
         val tail = item.outbound.lowercase()
-        return head in setOf("direct", "bypass", "block", "reject") ||
-            tail in setOf("direct", "bypass", "block", "reject") ||
+        return head in DIRECT_TAGS ||
+            tail in DIRECT_TAGS ||
             item.outboundType.equals("direct", ignoreCase = true)
     }
 
     private fun rebuildFilterChipsIfNeeded() {
         val ctx = context ?: return
-        val source = if (showClosed) activeConnections + closedConnections else activeConnections
+        val source = if (showClosed) activeConnections.asSequence() + closedConnections.asSequence()
+            else activeConnections.asSequence()
         val dynamicOutbounds = source
             .mapNotNull { item ->
                 val head = item.chainsList.firstOrNull()?.trim().orEmpty()
-                if (head.isEmpty() || head.lowercase() in setOf("direct", "bypass", "block", "reject")) null else head
+                if (head.isEmpty() || head.lowercase() in DIRECT_TAGS) null else head
             }
-            .distinct()
-            .sorted()
+            .toSortedSet()
 
         val desired = ArrayList<Pair<String, String>>(5 + dynamicOutbounds.size).apply {
             add(FILTER_ALL to getString(R.string.connections_filter_all))
@@ -965,7 +982,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         var checkedChipId = View.NO_ID
 
         for ((key, label) in desired) {
-            val chip = inflater.inflate(R.layout.item_doc_category_chip, chipGroupFilter, false) as Chip
+            val chip = inflater.inflate(R.layout.item_panel_filter, chipGroupFilter, false) as Chip
             chip.id = View.generateViewId()
             chip.tag = key
             chip.text = label
@@ -978,9 +995,11 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         if (checkedChipId != View.NO_ID) {
             chipGroupFilter.check(checkedChipId)
         }
+        chipGroupFilter.findViewById<Chip>(checkedChipId)?.revealInStrip()
         chipGroupFilter.setOnCheckedStateChangeListener { group, checkedIds ->
             val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val chip = group.findViewById<Chip>(id) ?: return@setOnCheckedStateChangeListener
+            chip.revealInStrip()
             val newKey = chip.tag as? String ?: FILTER_ALL
             if (newKey != selectedFilterKey) {
                 selectedFilterKey = newKey
@@ -991,7 +1010,31 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
 
     private fun applyFilter() {
         val base = if (showClosed) closedConnections else activeConnections
+        val key = selectedFilterKey
+        val query = filterKeyword
+        val regexEnabled = isRegexEnabled
+        val sort = sortField
+        val descending = sortDescending
+        filterJob?.cancel()
+        filterJob = viewLifecycleOwner.lifecycleScope.launch {
+            val sorted = withContext(Dispatchers.Default) {
+                filterConnections(base, key, query, regexEnabled, sort, descending)
+            }
+            currentFiltered = sorted
+            tvEmpty.setText(when {
+                !DataStore.serviceState.started -> R.string.msg_vpn_off
+                showClosed -> R.string.connections_history_empty
+                else -> R.string.connections_empty
+            })
+            tvEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+            adapter.submitList(sorted)
+        }
+    }
 
+    private fun filterConnections(
+        base: List<ConnectionItem>, selectedFilterKey: String, filterKeyword: String,
+        isRegexEnabled: Boolean, sortField: SortField, sortDescending: Boolean,
+    ): List<ConnectionItem> {
         val byCategory = when {
             selectedFilterKey == FILTER_ALL -> base
             selectedFilterKey == FILTER_PROXY -> base.filter { !isDirectItem(it) }
@@ -1046,18 +1089,7 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             SortField.UPLOAD -> compareBy<ConnectionItem>({ it.upload }, { it.startMs })
             SortField.HOST -> compareBy<ConnectionItem>({ it.host.lowercase() }, { it.startMs })
         }
-        val sorted = if (sortDescending) bySearch.sortedWith(comparator.reversed()) else bySearch.sortedWith(comparator)
-        currentFiltered = sorted
-
-        if (!DataStore.serviceState.started) {
-            tvEmpty.text = "VPN 未连接，连接后即可实时查看分流连接"
-        } else if (showClosed) {
-            tvEmpty.setText(R.string.connections_history_empty)
-        } else {
-            tvEmpty.setText(R.string.connections_empty)
-        }
-        tvEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
-        adapter.submitList(sorted)
+        return bySearch.sortedWith(if (sortDescending) comparator.reversed() else comparator)
     }
 
     private fun formatRelativeTime(item: ConnectionItem): String {
@@ -1068,15 +1100,15 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             } else {
                 0L
             }
-            return if (durSec > 0L) "已关闭 · ${durSec}s" else "已关闭"
+            return if (durSec > 0L) getString(R.string.msg_closed_seconds, durSec) else getString(R.string.dashboard_tab_closed)
         }
-        if (item.startMs <= 0L) return "刚刚"
+        if (item.startMs <= 0L) return getString(R.string.strategy_time_just_now)
         val diffSec = ((now - item.startMs) / 1000L).coerceAtLeast(0L)
         return when {
-            diffSec < 5L -> "刚刚"
-            diffSec < 60L -> "${diffSec} 秒前"
-            diffSec < 3600L -> "${diffSec / 60L} 分钟前"
-            else -> "${diffSec / 3600L} 小时前"
+            diffSec < 5L -> getString(R.string.strategy_time_just_now)
+            diffSec < 60L -> getString(R.string.msg_seconds_ago, diffSec)
+            diffSec < 3600L -> getString(R.string.msg_minutes_ago, diffSec / 60L)
+            else -> getString(R.string.msg_hours_ago, diffSec / 3600L)
         }
     }
 
@@ -1161,61 +1193,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             override fun onTabReselected(tab: TabLayout.Tab?) {}
         })
 
-        fun renderDetail(item: ConnectionItem) {
-            currentItem = item
-            val safeCtx = context ?: return
-
-            detailId.text = item.id
-            detailStatus.text = if (item.active) "活跃连接" else "已关闭"
-            detailStatus.setTextColor(if (item.active) COLOR_GREEN else resolveSecondaryTextColor())
-
-            val typeLabel = buildString {
-                append(item.inboundType.ifBlank { "tun" })
-                append(" | ")
-                append(item.network.lowercase())
-                if (item.protocol.isNotBlank()) {
-                    append(" (").append(item.protocol).append(")")
-                }
-            }
-            detailType.text = typeLabel
-            detailTime.text = formatRelativeTime(item)
-            detailRule.text = item.rule
-
-            if (item.icon != null) {
-                detailAppIcon.setImageDrawable(item.icon)
-            } else {
-                detailAppIcon.setImageResource(R.drawable.ic_navigation_apps)
-            }
-            detailProcess.text = buildString {
-                append(item.appName)
-                if (item.processPath.isNotBlank() && item.processPath != item.appName) {
-                    append(" · ").append(item.processPath)
-                }
-            }
-
-            detailSourceIp.text = item.sourceIp.ifBlank { "-" }
-            detailSourcePort.text = if (item.sourcePort > 0) item.sourcePort.toString() else "-"
-            detailHost.text = item.host
-            detailDestIp.text = item.destinationIp.ifBlank { "-" }
-            detailIpVersion.text = item.ipVersion.ifBlank { "-" }
-
-            detailDownload.text = Formatter.formatFileSize(safeCtx, item.download)
-            detailUpload.text = Formatter.formatFileSize(safeCtx, item.upload)
-            detailDownloadSpeed.text = "${Formatter.formatFileSize(safeCtx, item.downloadSpeed)}/s"
-            detailUploadSpeed.text = "${Formatter.formatFileSize(safeCtx, item.uploadSpeed)}/s"
-
-            detailChains.text = item.chainsDisplay
-            detailOutbound.text = if (item.outboundType.isNotBlank()) {
-                "${item.outbound} (${item.outboundType.uppercase()})"
-            } else {
-                item.outbound.ifBlank { "-" }
-            }
-
+        fun renderChain(item: ConnectionItem, safeCtx: android.content.Context) {
             // Tab 2: Proxy Chain view
             val chipInflater = LayoutInflater.from(safeCtx)
             detailProxyChips.removeAllViews()
             item.chainsList.forEachIndexed { idx, hop ->
-                val chip = chipInflater.inflate(R.layout.item_doc_category_chip, detailProxyChips, false) as Chip
+                val chip = chipInflater.inflate(R.layout.item_panel_filter, detailProxyChips, false) as Chip
                 chip.isCheckable = false
                 chip.isClickable = false
                 chip.isChecked = idx == item.chainsList.lastIndex
@@ -1262,39 +1245,98 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                 detailProxyHopsContainer.addView(card)
             }
 
-            addHopCard("入站：${item.inboundType.ifBlank { "tun" }}", "协议：${item.network}${if (item.protocol.isNotBlank()) " / ${item.protocol}" else ""}", false)
+            addHopCard(getString(R.string.msg_inbound, item.inboundType.ifBlank { "tun" }), getString(R.string.msg_protocol, item.network, if (item.protocol.isNotBlank()) " / ${item.protocol}" else ""), false)
             item.chainsList.forEachIndexed { idx, hop ->
                 val isLast = idx == item.chainsList.lastIndex
                 val sub = if (isLast && item.outboundType.isNotBlank()) {
-                    "最终出站 · 协议类型：${item.outboundType.uppercase()}"
+                    getString(R.string.msg_final_type, item.outboundType.uppercase())
                 } else if (isLast) {
-                    "最终出站"
+                    getString(R.string.msg_final_out)
                 } else {
-                    "策略组 / 中继路由第 ${idx + 1} 跳"
+                    getString(R.string.msg_relay_hop, idx + 1)
                 }
                 addHopCard("↳ $hop", sub, isLast)
             }
+        }
+
+        fun renderDetail(item: ConnectionItem) {
+            val previous = currentItem
+            currentItem = item
+            val safeCtx = context ?: return
+
+            detailId.text = item.id
+            detailStatus.text = if (item.active) getString(R.string.msg_active) else getString(R.string.dashboard_tab_closed)
+            detailStatus.setTextColor(if (item.active) COLOR_GREEN else resolveSecondaryTextColor())
+
+            val typeLabel = buildString {
+                append(item.inboundType.ifBlank { "tun" })
+                append(" | ")
+                append(item.network.lowercase())
+                if (item.protocol.isNotBlank()) {
+                    append(" (").append(item.protocol).append(")")
+                }
+            }
+            detailType.text = typeLabel
+            detailTime.text = formatRelativeTime(item)
+            detailRule.text = item.rule
+
+            if (item.icon != null) {
+                detailAppIcon.setImageDrawable(item.icon)
+            } else {
+                detailAppIcon.setImageResource(R.drawable.ic_navigation_apps)
+            }
+            detailProcess.text = buildString {
+                append(item.appName)
+                if (item.processPath.isNotBlank() && item.processPath != item.appName) {
+                    append(" · ").append(item.processPath)
+                }
+            }
+
+            detailSourceIp.text = item.sourceIp.ifBlank { "-" }
+            detailSourcePort.text = if (item.sourcePort > 0) item.sourcePort.toString() else "-"
+            detailHost.text = item.host
+            detailDestIp.text = item.destinationIp.ifBlank { "-" }
+            detailIpVersion.text = item.ipVersion.ifBlank { "-" }
+
+            val downSpeed = Formatter.formatFileSize(safeCtx, item.downloadSpeed)
+            val upSpeed = Formatter.formatFileSize(safeCtx, item.uploadSpeed)
+            detailDownload.text = Formatter.formatFileSize(safeCtx, item.download)
+            detailUpload.text = Formatter.formatFileSize(safeCtx, item.upload)
+            detailDownloadSpeed.text = "$downSpeed/s"
+            detailUploadSpeed.text = "$upSpeed/s"
+
+            detailChains.text = item.chainsDisplay
+            detailOutbound.text = if (item.outboundType.isNotBlank()) {
+                "${item.outbound} (${item.outboundType.uppercase()})"
+            } else {
+                item.outbound.ifBlank { "-" }
+            }
+
+            if (detailProxyHopsContainer.childCount == 0 || previous.chainsList != item.chainsList ||
+                previous.inboundType != item.inboundType || previous.network != item.network ||
+                previous.protocol != item.protocol || previous.outboundType != item.outboundType
+            ) renderChain(item, safeCtx)
 
             detailProxyTrafficSummary.text =
-                "实时速度：▼ ${Formatter.formatFileSize(safeCtx, item.downloadSpeed)}/s  " +
-                    "▲ ${Formatter.formatFileSize(safeCtx, item.uploadSpeed)}/s  ·  " +
-                    "累计：▼ ${Formatter.formatFileSize(safeCtx, item.download)}  " +
-                    "▲ ${Formatter.formatFileSize(safeCtx, item.upload)}"
+                getString(R.string.msg_live_rate, downSpeed) + "  " +
+                    "▲ $upSpeed/s  ·  " +
+                    getString(R.string.msg_total_data, detailDownload.text) + "  " +
+                    "▲ ${detailUpload.text}"
 
             // Tab 3: Raw JSON
-            detailRawJson.text = item.rawJson
+            if (detailRawJson.text != item.rawJson) detailRawJson.text = item.rawJson
 
             btnCloseConn.isVisible = item.active
 
             // Trigger on-demand geo lookup once per destination IP
             val destIp = item.destinationIp
             if (destIp.isBlank()) {
-                detailGeoIpAsn.text = "暂无解析 IP 归属信息"
+                detailGeoIpAsn.text = getString(R.string.msg_no_geo)
                 detailGeoLocation.isVisible = false
                 detailGeoOrg.isVisible = false
             } else if (geoLoadedForIp != destIp) {
                 geoLoadedForIp = destIp
-                detailGeoIpAsn.text = "$destIp（正在查询归属信息...）"
+                detailGeoIpAsn.text = getString(R.string.msg_geo_loading, destIp)
                 detailGeoLocation.isVisible = false
                 detailGeoOrg.isVisible = false
                 viewScope()?.launch {
@@ -1302,12 +1344,12 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
                     if (!isAdded || !dialog.isShowing || currentItem.destinationIp != destIp) return@launch
                     if (geo == null) {
                         detailGeoIpAsn.text = destIp
-                        detailGeoLocation.text = "归属查询超时或暂不可用"
+                        detailGeoLocation.text = getString(R.string.msg_geo_timeout)
                         detailGeoLocation.isVisible = true
                         detailGeoOrg.isVisible = false
                     } else {
                         detailGeoIpAsn.text = if (geo.asn.isNotBlank()) "${geo.ip} (${geo.asn})" else geo.ip
-                        detailGeoLocation.text = geo.location
+                        detailGeoLocation.text = ctx.ipLabel(geo.location)
                         detailGeoLocation.isVisible = geo.location.isNotBlank()
                         detailGeoOrg.text = geo.org
                         detailGeoOrg.isVisible = geo.org.isNotBlank()
@@ -1344,22 +1386,22 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
         btnCopy.setOnClickListener {
             val copyItems = linkedMapOf<String, String>()
-            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != "未知目标") {
-                copyItems["主机地址 (${currentItem.host})"] = currentItem.rawHost
+            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != getString(R.string.msg_unknown_host)) {
+                copyItems[getString(R.string.msg_copy_host, currentItem.host)] = currentItem.rawHost
             }
             if (currentItem.destinationIp.isNotBlank()) {
-                copyItems["目标 IP (${currentItem.destinationIp})"] = currentItem.destinationIp
+                copyItems[getString(R.string.msg_copy_ip, currentItem.destinationIp)] = currentItem.destinationIp
             }
             if (currentItem.packageName.isNotBlank()) {
-                copyItems["应用包名 (${currentItem.packageName})"] = currentItem.packageName
+                copyItems[getString(R.string.msg_copy_package, currentItem.packageName)] = currentItem.packageName
             }
             if (currentItem.rule.isNotBlank()) {
-                copyItems["命中规则"] = currentItem.rule
+                copyItems[getString(R.string.msg_matched_rule)] = currentItem.rule
             }
             if (currentItem.chainsDisplay.isNotBlank()) {
-                copyItems["代理链路"] = currentItem.chainsDisplay
+                copyItems[getString(R.string.msg_copy_chain)] = currentItem.chainsDisplay
             }
-            copyItems["连接 ID"] = currentItem.id
+            copyItems[getString(R.string.msg_copy_id)] = currentItem.id
             val labels = copyItems.keys.toTypedArray()
             val values = copyItems.values.toTypedArray()
             MaterialAlertDialogBuilder(ctx)
@@ -1373,29 +1415,29 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
         }
         btnCreateRule.setOnClickListener {
             val ruleChoices = ArrayList<Pair<String, Intent>>()
-            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != "未知目标" && !currentItem.rawHost.isIpAddress()) {
+            if (currentItem.rawHost.isNotBlank() && currentItem.rawHost != getString(R.string.msg_unknown_host) && !currentItem.rawHost.isIpAddress()) {
                 ruleChoices.add(
-                    "按域名创建：${currentItem.rawHost}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_domain, currentItem.rawHost) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_DOMAIN, currentItem.rawHost)
                     }
                 )
             }
             if (currentItem.destinationIp.isNotBlank() && currentItem.destinationIp.isIpAddress()) {
                 ruleChoices.add(
-                    "按目标 IP 创建：${currentItem.destinationIp}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_ip, currentItem.destinationIp) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_IP, currentItem.destinationIp)
                     }
                 )
             }
             if (currentItem.packageName.isNotBlank()) {
                 ruleChoices.add(
-                    "按应用创建：${currentItem.appName}" to Intent(ctx, RouteSettingsActivity::class.java).apply {
+                    getString(R.string.msg_by_app, currentItem.appName) to Intent(ctx, RouteSettingsActivity::class.java).apply {
                         putExtra(RouteSettingsActivity.EXTRA_PACKAGE_NAME, currentItem.packageName)
                     }
                 )
             }
             if (ruleChoices.isEmpty()) {
-                Toast.makeText(ctx, "该连接无可预填的规则条件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, getString(R.string.msg_empty_rule), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val labels = ruleChoices.map { it.first }.toTypedArray()
@@ -1447,17 +1489,19 @@ class ConnectionsFragment : ToolbarFragment(R.layout.layout_connections) {
             chains.text = item.chainsDisplay
 
             val ctx = itemView.context
-            download.text = "▼ ${Formatter.formatFileSize(ctx, item.download)}"
-            upload.text = "▲ ${Formatter.formatFileSize(ctx, item.upload)}"
+            download.text = "↓ ${Formatter.formatFileSize(ctx, item.download)}"
+            upload.text = "↑ ${Formatter.formatFileSize(ctx, item.upload)}"
 
             if (item.active && (item.downloadSpeed > 0L || item.uploadSpeed > 0L)) {
                 val mainSpd = if (item.downloadSpeed >= item.uploadSpeed) {
-                    "▼ ${Formatter.formatFileSize(ctx, item.downloadSpeed)}/s"
+                    "↓ ${Formatter.formatFileSize(ctx, item.downloadSpeed)}/s"
                 } else {
-                    "▲ ${Formatter.formatFileSize(ctx, item.uploadSpeed)}/s"
+                    "↑ ${Formatter.formatFileSize(ctx, item.uploadSpeed)}/s"
                 }
                 speed.text = mainSpd
-                speed.setTextColor(if (item.downloadSpeed >= item.uploadSpeed) COLOR_GREEN else COLOR_BLUE)
+                speed.setTextColor(
+                    if (item.downloadSpeed >= item.uploadSpeed) download.currentTextColor else upload.currentTextColor
+                )
                 speed.isVisible = true
             } else {
                 speed.isVisible = false

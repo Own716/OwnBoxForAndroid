@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">查看节点 JSON</string>
+    <string name="node_json_hint">节点 JSON · 复制时会包含密码等敏感信息</string>
+    <string name="node_json_show">显示明文</string>
+    <string name="node_json_hide">隐藏明文</string>
+    <string name="node_json_copy">复制 JSON</string>
+    <string name="node_json_error">此节点无法单独导出为 JSON</string>
+    <string name="wallpaper_title">首页壁纸</string>
+    <string name="wallpaper_on">已开启 · 仅配置首页生效</string>
+    <string name="wallpaper_off">已关闭 · 可选择本地图片</string>
+    <string name="wallpaper_enable">启用壁纸</string>
+    <string name="wallpaper_scope">仅在配置首页显示</string>
+    <string name="wallpaper_choose">选择图片</string>
+    <string name="wallpaper_replace">更换图片</string>
+    <string name="wallpaper_position">重新居中</string>
+    <string name="wallpaper_crop">裁剪壁纸</string>
+    <string name="wallpaper_recrop">重新裁剪</string>
+    <string name="wallpaper_zoom">缩放</string>
+    <string name="wallpaper_frame">首页比例 · %1$d × %2$d</string>
+    <string name="wallpaper_drag">拖动图片或双指缩放，首页只显示框内区域。</string>
+    <string name="wallpaper_cropped">点预览图可重新裁剪，保存后应用到配置首页。</string>
+    <string name="wallpaper_local">从相册或文件中选择图片，只保存在本机。</string>
+    <string name="wallpaper_effects">显示效果</string>
+    <string name="wallpaper_fade">背景淡化</string>
+    <string name="wallpaper_blur">背景模糊</string>
+    <string name="wallpaper_opacity">卡片不透明度</string>
+    <string name="wallpaper_reset">恢复默认效果</string>
+    <string name="wallpaper_remove">移除壁纸</string>
+    <string name="wallpaper_remove_hint">移除 OwnBox 中的壁纸，并恢复默认效果？相册原图会保留。</string>
+    <string name="wallpaper_error">无法读取图片，请选择 64 MB 以内的其他图片</string>
+    <string name="wallpaper_save_error">壁纸保存失败</string>
+    <string name="wallpaper_preview">首页预览</string>
+</resources>

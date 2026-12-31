@@ -1,180 +1,159 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="12dp"
-    android:layout_marginVertical="4dp"
-    android:clickable="true"
-    android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="?attr/colorSurface"
-    app:cardCornerRadius="@dimen/card_corner_radius"
-    app:cardElevation="0dp"
-    app:strokeColor="@color/card_stroke"
-    app:strokeWidth="1dp">
-
+    android:focusable="true"
+    android:clickable="true">
+    <ImageView
+        android:id="@+id/conn_app_icon"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="14dp"
+        android:importantForAccessibility="no" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="10dp">
-
-        <ImageView
-            android:id="@+id/conn_app_icon"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_navigation_apps" />
-
-        <LinearLayout
-            android:layout_width="0dp"
+        android:layout_marginStart="62dp"
+        android:layout_marginEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="13dp"
+        android:orientation="vertical">
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="match_parent"
+            android:orientation="horizontal"
+            android:minHeight="24dp"
+            android:paddingEnd="36dp"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/conn_app_name"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/conn_app_name"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold"
-                    tools:text="Google Chrome" />
-
+                android:textColor="@color/panel_ink"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
                 <TextView
                     android:id="@+id/conn_network"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_spinner_dropdown"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="1dp"
-                    android:textColor="?attr/primaryOrTextPrimary"
-                    android:textSize="10sp"
-                    android:textStyle="bold"
-                    tools:text="tun/tun-in | TCP" />
-
+                    android:textColor="@color/panel_muted"
+                    android:textSize="11sp"
+                    android:maxWidth="112dp"
+                    android:ellipsize="end"
+                    android:maxLines="2" />
                 <TextView
                     android:id="@+id/conn_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="10.5sp"
-                    tools:text="几秒前" />
-
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/conn_host"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="middle"
-                android:maxLines="1"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="13sp"
-                tools:text="api.github.com:443" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/conn_rule"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="?android:attr/textColorSecondary"
+                    android:layout_marginStart="12dp"
+                    android:textColor="@color/panel_muted"
                     android:textSize="11sp"
-                    tools:text="rule_set=geoip:cn => route(bypass)" />
-
+                    android:maxWidth="64dp" />
+            </LinearLayout>
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
+        <TextView
+            android:id="@+id/conn_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/panel_ink"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:layout_marginTop="6dp"
+            android:maxLines="2"
+            android:ellipsize="end" />
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp">
+            <TextView
+                android:id="@+id/conn_rule"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:textColor="@color/panel_muted"
+                android:textSize="12sp"
+                android:ellipsize="end"
+                android:maxLines="1" />
+            <TextView
+                android:id="@+id/conn_chains"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/panel_accent"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end" />
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
+        <io.nekohasekai.sagernet.ui.ConnectionLineLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="5dp">
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
                 <TextView
                     android:id="@+id/conn_download"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="#10B981"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    tools:text="▼ 6.25 KB" />
-
+                    android:textColor="@color/panel_teal"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
                 <TextView
                     android:id="@+id/conn_upload"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="#3B82F6"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    tools:text="▲ 1.28 KB" />
-
+                    android:layout_marginStart="24dp"
+                    android:textColor="@color/panel_blue"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/conn_speed"
+                android:layout_width="wrap_content"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/conn_chains"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="?attr/primaryOrTextPrimary"
-                    android:textSize="11sp"
-                    tools:text="新加坡策略组 » Singapore 04" />
-
-                <TextView
-                    android:id="@+id/conn_speed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="#10B981"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold"
-                    android:visibility="gone"
-                    tools:text="▼ 12 KB/s"
-                    tools:visibility="visible" />
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/conn_close_btn"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="6dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/delete"
-            android:padding="6dp"
-            android:src="@drawable/ic_navigation_close"
-            app:tint="?android:attr/textColorSecondary" />
-
+                android:layout_marginStart="8dp"
+                android:layout_gravity="end"
+                android:gravity="end"
+                android:textColor="@color/panel_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </io.nekohasekai.sagernet.ui.ConnectionLineLayout>
     </LinearLayout>
-
-</com.google.android.material.card.MaterialCardView>
+    <ImageView
+        android:id="@+id/conn_close_btn"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="6dp"
+        app:srcCompat="@drawable/ic_navigation_close"
+        app:tint="@color/panel_muted"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
+        android:padding="13dp"
+        android:contentDescription="@string/connections_close_one" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_gravity="bottom"
+        android:background="@color/panel_line" />
+</FrameLayout>

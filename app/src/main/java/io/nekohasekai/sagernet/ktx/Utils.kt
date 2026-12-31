@@ -306,8 +306,15 @@ fun Fragment.needReload() {
 }
 
 fun Fragment.needRestart() {
+    // The snackbar belongs to the activity and can outlive this settings page.
+    val host = activity ?: return
+    if (host.isFinishing || host.isDestroyed) return
+    var applied = false
     snackbar(R.string.need_restart).setAction(R.string.apply) {
-        triggerFullRestart(requireContext())
+        if (!applied && !host.isFinishing && !host.isDestroyed) {
+            applied = true
+            triggerFullRestart(host)
+        }
     }.show()
 }
 

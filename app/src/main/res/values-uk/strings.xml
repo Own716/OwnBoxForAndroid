@@ -40,6 +40,7 @@
     <string name="group_status_proxies">%d проксі</string>
     <string name="group_status_proxies_subscription">%d проксі | Оновлено %s</string>
     <string name="group_no_difference">%s: Немає різниці</string>
+    <string name="group_order_changed">%s: Змінився лише порядок вузлів.</string>
     <string name="group_updated">%s: Оновлено %d проксі</string>
     <string name="group_show_diff">Різниця</string>
     <string name="group_diff">Різниця (%s)</string>
@@ -93,7 +94,7 @@
     <string name="enable_dns_routing">Увімкнути маршрутизацію DNS</string>
     <string name="dns_routing_message">Вирішуйте домени в обхідних маршрутах за допомогою Direct DNS. Будьте в курсі можливих витоків DNS</string>
     <string name="enable_fakedns">Увімкнути FakeDNS</string>
-    <string name="fakedns_message">Може призвести до перезапуску інших програм для повторного підключення до мережі після зупинки проксі</string>
+    <string name="fakedns_message">Повертає тимчасову IP-адресу та відновлює домен під час підключення. Після зупинки проксі може знадобитися перезапуск деяких програм.</string>
     <string name="dns_hosts">Переписування домену</string>
     <string name="port_local_dns">Локальний порт DNS</string>
     <string name="require_transproxy">Увімкнути вхідний сигнал Transproxy</string>
@@ -434,7 +435,7 @@
     <string name="destination_override">Перевизначити призначення</string>
     <string name="destination_override_summary">Використовувати перехоплений домен для перезапису адреси призначення, а не лише для маршрутизації</string>
     <string name="resolve_destination">Визначати призначення</string>
-    <string name="resolve_destination_summary">Якщо адреса призначення є доменом, вона передається далі на основі стратегії IPv6 (конфліктує з FakeDNS)</string>
+    <string name="resolve_destination_summary">Заздалегідь визначає реальну IP-адресу домену згідно з налаштуваннями IPv6 для перевірки правил за IP. Використання з FakeDNS може збільшити кількість запитів і змінити маршрут.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">Файли Pcap будуть збережені в %s</string>
     <string name="naive_insecure_concurrency">Небезпечна паралельність</string>
@@ -452,7 +453,7 @@
     <string name="backup_rules">Правила маршрутизації</string>
     <string name="backup_settings">Налаштування</string>
     <string name="backup_summary">Якщо налаштування маршрутизації не будуть збережені разом з конфігураціями, власні вихідні з\'єднання будуть втрачені.</string>
-    <string name="backup_not_file">Не є файлом резервної копії: очікувався .json, але отримано %s</string>
+    <string name="backup_not_file">Виберіть резервну копію у форматі .json або .zip замість %s.</string>
     <string name="backup_not_throne_desktop">Це не резервна копія Throne для ПК: очікувався .thrbackup, але %s</string>
     <string name="action_import_throne_desktop">Імпорт із Throne для ПК</string>
     <string name="backup_import_throne_desktop_summary">Імпорт профілів, маршрутів і налаштувань із .thrbackup Throne для ПК. Користувацькі піктограми ігноруються. Наявні дані вибраних категорій буде перезаписано.</string>
@@ -463,7 +464,7 @@
     <string name="packet_encoding">Кодування пакетів</string>
     <string name="acquire_wake_lock">Захоплювати WakeLock</string>
     <string name="release_wake_lock">Відпускати WakeLock</string>
-    <string name="acquire_wake_lock_summary">Не давати процесору заснути</string>
+    <string name="acquire_wake_lock_summary">Утримувати CPU та Wi-Fi активними при вимкненому екрані, щоб запобігти обривам і зупинці фонового завантаження (збільшує витрати батареї в режимі очікування; рекомендовано виключення з оптимізації батареї)</string>
     <string name="action_switch">Перемкнути</string>
     <string name="tuic_udp_relay_mode">Режим ретрансляції UDP</string>
     <string name="tuic_congestion_controller">Контролер перевантаження</string>

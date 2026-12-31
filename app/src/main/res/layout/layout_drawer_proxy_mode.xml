@@ -23,7 +23,7 @@
         android:textStyle="bold" />
 
     <!-- Row 1: Smart Routing & Global Mode Segmented Toggle -->
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.AdaptiveActionRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="42dp"
@@ -39,7 +39,6 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:minHeight="42dp"
-            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_active"
             android:clickable="true"
@@ -63,9 +62,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:ellipsize="end"
                 android:gravity="center"
-                android:maxLines="2"
                 android:text="@string/mode_smart_routing"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textSize="12.5sp"
@@ -78,7 +75,6 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:minHeight="42dp"
-            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:background="@drawable/bg_proxy_mode_btn_inactive"
             android:clickable="true"
@@ -102,15 +98,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:ellipsize="end"
                 android:gravity="center"
-                android:maxLines="2"
                 android:text="@string/mode_global_proxy"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
     <!-- Row 2: 分应用代理 -->
     <LinearLayout
@@ -138,49 +132,54 @@
             android:src="@drawable/ic_navigation_apps"
             app:tint="?android:attr/textColorPrimary" />
 
-        <TextView
-            android:id="@+id/text_app_proxy"
+        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
-            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="@string/proxied_apps"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <!-- Status Chip -->
-        <LinearLayout
-            android:id="@+id/chip_app_proxy"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_status_connected"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp">
+            android:gravity="center_vertical">
 
             <TextView
-                android:id="@+id/status_text_app_proxy"
-                android:layout_width="wrap_content"
+                android:id="@+id/text_app_proxy"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/status_enabled"
-                android:textColor="#34D399"
-                android:textSize="11sp"
+                android:layout_weight="1"
+                android:text="@string/proxied_apps"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <View
-                android:id="@+id/status_dot_app_proxy"
-                android:layout_width="6dp"
-                android:layout_height="6dp"
-                android:layout_marginStart="5dp"
-                android:background="@drawable/bg_chip_status_connected" />
-        </LinearLayout>
+            <!-- Status Chip -->
+            <LinearLayout
+                android:id="@+id/chip_app_proxy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_chip_status_connected"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="3dp">
+
+                <TextView
+                    android:id="@+id/status_text_app_proxy"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/status_enabled"
+                    android:textColor="#34D399"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/status_dot_app_proxy"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/bg_chip_status_connected" />
+            </LinearLayout>
+        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
     </LinearLayout>
 
     <!-- Row 3: 自定义路由 -->
@@ -209,49 +208,54 @@
             android:src="@drawable/ic_hardware_router"
             app:tint="?android:attr/textColorPrimary" />
 
-        <TextView
-            android:id="@+id/text_custom_route"
+        <io.nekohasekai.sagernet.widget.AdaptiveActionRow
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
-            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="@string/custom_route"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <!-- Status Chip -->
-        <LinearLayout
-            android:id="@+id/chip_custom_route"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_status_disconnected"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp">
+            android:gravity="center_vertical">
 
             <TextView
-                android:id="@+id/status_text_custom_route"
-                android:layout_width="wrap_content"
+                android:id="@+id/text_custom_route"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/status_disabled"
-                android:textColor="#94A3B8"
-                android:textSize="11sp"
+                android:layout_weight="1"
+                android:text="@string/custom_route"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <View
-                android:id="@+id/status_dot_custom_route"
-                android:layout_width="6dp"
-                android:layout_height="6dp"
-                android:layout_marginStart="5dp"
-                android:background="@drawable/bg_chip_status_disconnected" />
-        </LinearLayout>
+            <!-- Status Chip -->
+            <LinearLayout
+                android:id="@+id/chip_custom_route"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_chip_status_disconnected"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="3dp">
+
+                <TextView
+                    android:id="@+id/status_text_custom_route"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/status_disabled"
+                    android:textColor="#94A3B8"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/status_dot_custom_route"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/bg_chip_status_disconnected" />
+            </LinearLayout>
+        </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
     </LinearLayout>
 
 </LinearLayout>

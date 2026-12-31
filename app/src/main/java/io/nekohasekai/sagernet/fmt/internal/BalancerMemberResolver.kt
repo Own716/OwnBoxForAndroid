@@ -23,7 +23,12 @@ object BalancerMemberResolver {
         val countryMatchMode: String = BalancerBean.COUNTRY_MATCH_SMART,
         val selectionMode: String = BalancerBean.SELECTION_LATENCY,
         val tiers: List<BalancerBean.PriorityTier> = emptyList(),
+        val excludedCountries: Set<String> = emptySet(),
+        val includedCountries: Set<String> = emptySet(),
+        val collectFilterCandidates: Boolean = false,
     )
+
+    data class FilterCandidate(val name: String, val country: String)
 
     data class ResolutionResult(
         val members: List<ProxyEntity> = emptyList(),
@@ -36,6 +41,12 @@ object BalancerMemberResolver {
         val memberTierIndices: Map<Long, Int> = emptyMap(),
         val matchedCandidateCount: Int = members.size,
         val availableCount: Int = members.count { it.status != 2 && it.status != 3 },
+        // Only the editor needs the pool before exclusions, including previously hidden nodes.
+        val inclusionCandidates: List<FilterCandidate> = emptyList(),
+        val inclusionMatchedCount: Int = 0,
+        val filteredByInclusion: Boolean = false,
+        val exclusionCandidates: List<FilterCandidate> = emptyList(),
+        val excludedCount: Int = 0,
     ) {
         val totalCount: Int get() = members.size
         val hasRegexError: Boolean get() = excludeRegexInvalid || includeRegexInvalid || tierRegexInvalid
@@ -43,8 +54,7 @@ object BalancerMemberResolver {
 
     private data class CompiledTier(
         val groupId: Long,
-        val hasRegexText: Boolean,
-        val regex: Regex?,
+        val rule: NodeNameFilter,
     )
 
     fun assignTierIndices(
@@ -56,26 +66,21 @@ object BalancerMemberResolver {
         }
         var anyInvalid = false
         val compiled = tiers.map { t ->
-            val filter = t.nameFilter.orEmpty()
-            val hasText = filter.isNotBlank()
-            val regex = if (hasText) {
-                runCatching { Regex(filter) }.getOrNull().also {
-                    if (it == null) anyInvalid = true
-                }
-            } else {
-                null
-            }
-            CompiledTier(groupId = t.groupId, hasRegexText = hasText, regex = regex)
+            val rule = NodeNameFilter(BalancerCountries.parse(t.countries), t.nameFilter.orEmpty())
+            if (rule.invalidRegex) anyInvalid = true
+            CompiledTier(t.groupId, rule)
         }
+        val needsCountry = tiers.any { !it.countries.isNullOrBlank() }
         val fallbackTier = tiers.size
         val map = LinkedHashMap<Long, Int>(entities.size)
         for (entity in entities) {
             val name = entity.displayName()
+            val code = if (needsCountry) BalancerCountries.identify(name) else ""
             var matched = fallbackTier
             for (i in compiled.indices) {
                 val ct = compiled[i]
                 if (ct.groupId > 0L && entity.groupId != ct.groupId) continue
-                if (ct.hasRegexText && (ct.regex == null || !ct.regex.containsMatchIn(name))) continue
+                if ((ct.rule.active || ct.rule.invalidRegex) && !ct.rule.matches(name, code)) continue
                 matched = i
                 break
             }
@@ -116,6 +121,8 @@ object BalancerMemberResolver {
                     else -> BalancerBean.SELECTION_LATENCY
                 },
                 tiers = balancer.tiers?.mapNotNull { it?.copy() } ?: emptyList(),
+                excludedCountries = BalancerCountries.parse(balancer.excludedCountries),
+                includedCountries = BalancerCountries.parse(balancer.includedCountries),
             ),
             groupProfilesProvider = groupProfilesProvider,
             entitiesByIdsProvider = entitiesByIdsProvider,
@@ -131,27 +138,10 @@ object BalancerMemberResolver {
         @Suppress("UNUSED_PARAMETER")
         ipCountryProvider: ((ProxyEntity) -> NodeCountryResolver.IpCountryHint?)? = null,
     ): ResolutionResult {
-        var includeRegex: Regex? = null
-        var includeInvalid = false
-        if (spec.nameInclude.isNotBlank()) {
-            val parsed = runCatching { Regex(spec.nameInclude) }.getOrNull()
-            if (parsed == null) {
-                includeInvalid = true
-            } else {
-                includeRegex = parsed
-            }
-        }
-
-        var excludeRegex: Regex? = null
-        var excludeInvalid = false
-        if (spec.nameExclude.isNotBlank()) {
-            val parsed = runCatching { Regex(spec.nameExclude) }.getOrNull()
-            if (parsed == null) {
-                excludeInvalid = true
-            } else {
-                excludeRegex = parsed
-            }
-        }
+        val inclusions = NodeNameFilter(spec.includedCountries, spec.nameInclude)
+        val exclusions = NodeNameFilter(spec.excludedCountries, spec.nameExclude)
+        val groupPreview = if (spec.collectFilterCandidates) ArrayList<FilterCandidate>() else null
+        var filteredByInclusion = false
 
         fun isEligibleMember(entity: ProxyEntity): Boolean {
             if (entity.id == spec.selfId && spec.selfId > 0L) return false
@@ -196,11 +186,12 @@ object BalancerMemberResolver {
                     continue
                 }
                 val name = entity.displayName()
-                if (includeRegex != null && !includeRegex.containsMatchIn(name)) {
-                    seenIds.remove(entity.id)
-                    continue
-                }
-                if (excludeRegex != null && excludeRegex.containsMatchIn(name)) {
+                val country = if (groupPreview != null || spec.includedCountries.isNotEmpty()) {
+                    BalancerCountries.identify(name)
+                } else ""
+                groupPreview?.add(FilterCandidate(name, country))
+                if (inclusions.active && !inclusions.matches(name, country)) {
+                    filteredByInclusion = true
                     seenIds.remove(entity.id)
                     continue
                 }
@@ -221,6 +212,18 @@ object BalancerMemberResolver {
             }
         }
 
+        // Apply after group/explicit deduplication, before ordering or assigning tiers.
+        val preview = if (spec.collectFilterCandidates) ArrayList<FilterCandidate>(candidates.size) else null
+        val originalCount = candidates.size
+        val identifyCountries = preview != null || spec.excludedCountries.isNotEmpty()
+        if (identifyCountries || spec.nameExclude.isNotBlank()) {
+            candidates.removeAll { entity ->
+                val name = entity.displayName()
+                val code = if (identifyCountries) BalancerCountries.identify(name) else ""
+                preview?.add(FilterCandidate(name, code))
+                exclusions.matches(name, code)
+            }
+        }
         val matchedCandidateCount = candidates.size
         val availableCount = candidates.count { it.status != 2 && it.status != 3 }
 
@@ -267,13 +270,18 @@ object BalancerMemberResolver {
             members = finalMembers,
             groupMatchedCount = groupMatchedCount,
             extraAddedCount = extraAddedCount,
-            excludeRegexInvalid = excludeInvalid,
-            includeRegexInvalid = includeInvalid,
+            excludeRegexInvalid = exclusions.invalidRegex,
+            includeRegexInvalid = inclusions.invalidRegex,
+            inclusionCandidates = groupPreview.orEmpty(),
+            inclusionMatchedCount = fromGroupIds.size,
+            filteredByInclusion = filteredByInclusion,
             tierRegexInvalid = tierRegexInvalid,
             tierCounts = tierCounts,
             memberTierIndices = memberTierIndices,
             matchedCandidateCount = matchedCandidateCount,
             availableCount = availableCount,
+            exclusionCandidates = preview.orEmpty(),
+            excludedCount = originalCount - matchedCandidateCount,
         )
     }
 

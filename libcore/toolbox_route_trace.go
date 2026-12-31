@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/common/srs"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/service"
 )
 
 const routeTraceMaxSteps = 1000
@@ -416,7 +418,16 @@ func summarizeDefaultRule(d option.DefaultRule) (string, string) {
 		parts = append(parts, "net="+strings.Join(d.Network, ","))
 	}
 	if len(parts) == 0 {
-		parts = append(parts, "other")
+		if isUnconditionalDefaultRule(d) && d.RuleAction.Action == C.RuleActionTypeResolve {
+			kind = "resolve"
+			if srv := strings.TrimSpace(d.RuleAction.ResolveOptions.Server); srv != "" {
+				parts = append(parts, "resolve · "+srv)
+			} else {
+				parts = append(parts, "resolve")
+			}
+		} else {
+			parts = append(parts, "other")
+		}
 	}
 	if d.Invert {
 		parts = append(parts, "[invert]")
@@ -429,6 +440,100 @@ func previewStrings(list []string, limit int) string {
 		return strings.Join(list, ",")
 	}
 	return strings.Join(list[:limit], ",") + ",…"
+}
+
+func (b *BoxInstance) hasFakeIPServer() bool {
+	if b == nil || b.dnsOptions == nil {
+		return false
+	}
+	for _, s := range b.dnsOptions.Servers {
+		if strings.EqualFold(s.Type, C.DNSTypeFakeIP) {
+			return true
+		}
+	}
+	return false
+}
+
+func isUnconditionalDefaultRule(d option.DefaultRule) bool {
+	empty := option.RawDefaultRule{Invert: d.RawDefaultRule.Invert}
+	return reflect.DeepEqual(d.RawDefaultRule, empty)
+}
+
+func headlessRulesMatchOnlyIP(rules []option.HeadlessRule) bool {
+	if len(rules) == 0 {
+		return false
+	}
+	for _, rule := range rules {
+		switch rule.Type {
+		case "", C.RuleTypeDefault:
+			d := rule.DefaultOptions
+			hasDomain := len(d.Domain) > 0 || len(d.DomainSuffix) > 0 || len(d.DomainKeyword) > 0 || len(d.DomainRegex) > 0
+			hasIP := len(d.IPCIDR) > 0
+			if hasDomain || !hasIP {
+				return false
+			}
+		case C.RuleTypeLogical:
+			if !headlessRulesMatchOnlyIP(rule.LogicalOptions.Rules) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func (b *BoxInstance) ruleSetMatchesOnlyIP(tag string) bool {
+	if b != nil {
+		if inline, ok := b.inlineRuleSets[tag]; ok {
+			return headlessRulesMatchOnlyIP(inline.Rules)
+		}
+		if p, ok := b.ruleSetPaths[tag]; ok && p != "" {
+			if rules, err := loadHeadlessRulesFromFile(p); err == nil {
+				return headlessRulesMatchOnlyIP(rules)
+			}
+		}
+	}
+	lower := strings.ToLower(strings.TrimSpace(tag))
+	return lower != "geoip:private" && lower != "geoip-private" && (strings.HasPrefix(lower, "geoip:") || strings.HasPrefix(lower, "geoip-"))
+}
+
+func (b *BoxInstance) resolveRouteTraceDomain(ctx context.Context, host string, options option.RouteActionResolve) ([]netip.Addr, bool, float64, error) {
+	if b == nil || b.dnsRouter == nil {
+		return nil, false, 0, fmt.Errorf("DNS router unavailable")
+	}
+	opts := adapter.DNSQueryOptions{Strategy: C.DomainStrategy(options.Strategy)}
+	if options.Server != "" {
+		if b.rulesContext != nil {
+			if mgr := service.FromContext[adapter.DNSTransportManager](b.rulesContext); mgr != nil {
+				opts.Transport, _ = mgr.Transport(options.Server)
+			}
+		}
+		if opts.Transport == nil {
+			return nil, false, 0, fmt.Errorf("DNS server not found: %s", options.Server)
+		}
+	}
+	resolveStart := time.Now()
+	resolveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	addrs, err := b.dnsRouter.Lookup(resolveCtx, host, opts)
+	cancel()
+	elapsedMs := float64(time.Since(resolveStart).Microseconds()) / 1000.0
+	if err != nil {
+		return nil, false, elapsedMs, err
+	}
+	if len(addrs) == 0 {
+		return nil, false, elapsedMs, fmt.Errorf("empty DNS result")
+	}
+	ips := make([]netip.Addr, 0, len(addrs))
+	isFake := false
+	for _, a := range addrs {
+		u := a.Unmap()
+		ips = append(ips, u)
+		if isFakeIPAddr(u) {
+			isFake = true
+		}
+	}
+	return ips, isFake, elapsedMs, nil
 }
 
 func (b *BoxInstance) matchRuleSetTag(tag string, host string, ips []netip.Addr, network string, port int) bool {
@@ -454,6 +559,8 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 		d := rule.DefaultOptions
 		hasMatchable := false
 		allOK := true
+		hasFailedIP := false
+		hasFailedNonIP := false
 
 		if len(d.Network) > 0 {
 			hasMatchable = true
@@ -466,6 +573,7 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 			}
 			if !ok {
 				allOK = false
+				hasFailedNonIP = true
 			}
 		}
 		if len(d.Domain) > 0 || len(d.DomainSuffix) > 0 || len(d.DomainKeyword) > 0 || len(d.DomainRegex) > 0 {
@@ -476,6 +584,7 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 				matchDomainRegex(host, d.DomainRegex)
 			if !hit {
 				allOK = false
+				hasFailedNonIP = true
 			}
 		}
 		if len(d.IPCIDR) > 0 {
@@ -495,6 +604,7 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 			}
 			if !ipHit {
 				allOK = false
+				hasFailedIP = true
 			}
 		}
 		if d.IPIsPrivate {
@@ -508,18 +618,24 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 			}
 			if !privHit {
 				allOK = false
+				hasFailedIP = true
 			}
 		}
 		if len(d.Port) > 0 || len(d.PortRange) > 0 {
 			hasMatchable = true
 			if !matchPortList(port, d.Port, d.PortRange) {
 				allOK = false
+				hasFailedNonIP = true
 			}
 		}
 		if len(d.RuleSet) > 0 {
 			hasMatchable = true
 			rsHit := false
+			allIPOnly := true
 			for _, tag := range d.RuleSet {
+				if !b.ruleSetMatchesOnlyIP(tag) {
+					allIPOnly = false
+				}
 				if b.matchRuleSetTag(tag, host, ips, network, port) {
 					rsHit = true
 					break
@@ -527,11 +643,22 @@ func (b *BoxInstance) evalRouteRule(rule option.Rule, host string, ips []netip.A
 			}
 			if !rsHit {
 				allOK = false
+				if allIPOnly {
+					hasFailedIP = true
+				} else {
+					hasFailedNonIP = true
+				}
 			}
 		}
 
 		if !hasMatchable {
+			if isUnconditionalDefaultRule(d) {
+				return !d.Invert, ""
+			}
 			return false, "context-only"
+		}
+		if len(ips) == 0 && host != "" && !allOK && hasFailedIP && !hasFailedNonIP && !d.Invert {
+			return false, "no-ip"
 		}
 		res := allOK
 		if d.Invert {
@@ -609,6 +736,16 @@ func (b *BoxInstance) resolveOutboundChain(tag string, network string) []routeTr
 	return chain
 }
 
+func (b *BoxInstance) resolveOutboundReferenceTag(ref option.OutboundReference) string {
+	if len(ref.Parameters) > 0 && b != nil && b.Box != nil && b.Outbound() != nil {
+		var resolved string
+		if err := b.Outbound().BindReference(ref, &resolved); err == nil && resolved != "" {
+			return resolved
+		}
+	}
+	return ref.Tag
+}
+
 func ruleActionSummary(action option.RuleAction) (string, string, bool) {
 	act := action.Action
 	if act == "" {
@@ -649,39 +786,38 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 		return res
 	}
 
-	ips := make([]netip.Addr, 0, 4)
+	rules := b.routeOptions.Rules
+	res.TotalRules = len(rules)
+	var ips []netip.Addr
+	// No lookup requested is a normal no-ip skip. A failed lookup cannot
+	// establish an outbound, even if the configuration has a default route.
+	resolve := func(options option.RouteActionResolve) bool {
+		resolved, isFake, elapsedMs, err := b.resolveRouteTraceDomain(ctx, host, options)
+		res.ResolveTimeMs += elapsedMs
+		if err != nil {
+			res.ResolveError = err.Error()
+			res.Error = "resolve_failed"
+			return false
+		}
+		ips = resolved
+		for _, ip := range ips {
+			res.ResolvedIPs = append(res.ResolvedIPs, ip.String())
+		}
+		res.IsFakeIP = isFake
+		res.DstIP = ips[0].String()
+		return true
+	}
 	if parsedIP.IsValid() {
 		ips = append(ips, parsedIP.Unmap())
 		res.DstIP = parsedIP.Unmap().String()
 		res.IsFakeIP = isFakeIPAddr(parsedIP)
 	} else {
 		res.Host = host
-		if b.dnsRouter != nil {
-			resolveStart := time.Now()
-			resolveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			addrs, err := b.dnsRouter.Lookup(resolveCtx, host, adapter.DNSQueryOptions{})
-			cancel()
-			res.ResolveTimeMs = float64(time.Since(resolveStart).Microseconds()) / 1000.0
-			if err != nil {
-				res.ResolveError = err.Error()
-			} else {
-				for _, a := range addrs {
-					u := a.Unmap()
-					ips = append(ips, u)
-					res.ResolvedIPs = append(res.ResolvedIPs, u.String())
-					if isFakeIPAddr(u) {
-						res.IsFakeIP = true
-					}
-				}
-				if len(ips) > 0 {
-					res.DstIP = ips[0].String()
-				}
-			}
+		if !b.hasFakeIPServer() && b.dnsRouter != nil && !resolve(option.RouteActionResolve{}) {
+			return res
 		}
 	}
 
-	rules := b.routeOptions.Rules
-	res.TotalRules = len(rules)
 	matchStart := time.Now()
 
 	matchedOutbound := ""
@@ -703,7 +839,19 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 		}
 
 		actName, outTag, isTerminal := ruleActionSummary(action)
+		switch actName {
+		case C.RuleActionTypeRoute:
+			outTag = b.resolveOutboundReferenceTag(action.RouteOptions.Outbound)
+		case C.RuleActionTypeBypass:
+			outTag = b.resolveOutboundReferenceTag(action.BypassOptions.Outbound)
+		}
 		hit, skipped := b.evalRouteRule(rule, res.Host, ips, netName, port)
+		if hit && actName == C.RuleActionTypeResolve && res.Host != "" && len(ips) == 0 {
+			if !resolve(action.ResolveOptions) {
+				res.MatchTimeMs = float64(time.Since(matchStart).Microseconds()) / 1000.0
+				return res
+			}
+		}
 		if hit && !isTerminal {
 			skipped = "non-terminal:" + actName
 			hit = false
@@ -740,7 +888,7 @@ func (b *BoxInstance) runRouteTrace(ctx context.Context, params routeTraceParams
 	res.MatchTimeMs = float64(time.Since(matchStart).Microseconds()) / 1000.0
 	if res.Matched == nil {
 		res.FinalFallback = true
-		matchedOutbound = b.routeOptions.Final
+		matchedOutbound = b.resolveOutboundReferenceTag(b.routeOptions.Final)
 		if matchedOutbound == "" && b.Box != nil && b.Outbound() != nil && b.Outbound().Default() != nil {
 			matchedOutbound = b.Outbound().Default().Tag()
 		}

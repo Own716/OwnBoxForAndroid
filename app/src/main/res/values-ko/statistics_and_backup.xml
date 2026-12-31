@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">트래픽 기록 재개</string>
+    <string name="resume_traffic_history_detail">일별, 노드별, 앱별 트래픽을 이 기기에 기록합니다. 기록만 다시 끄는 별도 스위치는 없습니다. 계속할까요?</string>
+    <string name="webdav_redirect_error">지원하지 않는 WebDAV 리디렉션입니다(HTTP %1$d). 최종 WebDAV 디렉터리 주소를 입력하세요.</string>
+</resources>

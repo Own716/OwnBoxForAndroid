@@ -4,7 +4,11 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.EditText
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
+import io.nekohasekai.sagernet.ktx.onIoDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.preference.Preference
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -124,20 +128,18 @@ class ModeSettingsFragment : BaseSettingsPreferenceFragment() {
         }
     }
 
-    private fun updateLanSharingSummary() {
-        if (lanSharingPref == null) return
-        val enabled = DataStore.allowAccess
-        if (enabled) {
-            val localIp = getLocalIps()
-            val port = DataStore.mixedPort
-            lanSharingPref?.summary = getString(R.string.lan_sharing_enabled_sum, localIp, port)
-        } else {
-            lanSharingPref?.summary = getString(R.string.lan_sharing_disabled_sum)
-        }
-    }
+    private var summaryJob: Job? = null
 
     override fun onResume() {
         super.onResume()
-        updateLanSharingSummary()
+        val pref = lanSharingPref ?: return
+        summaryJob?.cancel()
+        summaryJob = viewLifecycleOwner.lifecycleScope.launch {
+            val details = onIoDispatcher {
+                if (DataStore.allowAccess) getLocalIps() to DataStore.mixedPort else null
+            }
+            pref.summary = if (details == null) getString(R.string.lan_sharing_disabled_sum)
+                else getString(R.string.lan_sharing_enabled_sum, details.first, details.second)
+        }
     }
 }

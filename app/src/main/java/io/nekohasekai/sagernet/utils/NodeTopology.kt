@@ -11,46 +11,45 @@ internal object NodeTopology {
     private const val MAX_ROWS = 48
 
     fun configured(root: Node, front: Long, landing: Long, find: (Long) -> Node?): List<Hop> {
-        val seenChains = mutableSetOf<Long>()
+        val path = mutableSetOf<Long>()
         var budget = MAX_ROWS
         var truncated = false
-        fun visit(node: Node?, depth: Int): List<Hop> {
+        fun visit(node: Node?, depth: Int, origin: Origin): List<Hop> {
             if (budget <= 0) {
                 truncated = true
                 return emptyList()
             }
             budget--
             if (node == null) return listOf(Hop(null, null, Origin.MISSING))
-            if (node.kind != Kind.CHAIN) return listOf(Hop(node.id, node.kind, Origin.CONFIGURED))
+            if (origin != Origin.CONFIGURED && node.id == root.id) return listOf(Hop(null, null, Origin.CYCLE))
+            if (node.kind != Kind.CHAIN) return listOf(Hop(node.id, node.kind, origin))
             if (depth >= MAX_DEPTH) {
                 truncated = true
                 return emptyList()
             }
-            if (!seenChains.add(node.id)) return listOf(Hop(null, null, Origin.CYCLE))
             if (node.children.isEmpty()) return listOf(Hop(null, null, Origin.MISSING))
-            // Core resolves each nested chain in logical outbound order first;
-            // a final reversal yields the physical dial order seen from the device.
-            val logical = mutableListOf<Hop>()
+            if (!path.add(node.id)) return listOf(Hop(null, null, Origin.CYCLE))
+            val hops = mutableListOf<Hop>()
             for (id in node.children) {
                 if (budget <= 0) {
                     truncated = true
                     break
                 }
-                logical.addAll(visit(find(id), depth + 1))
+                hops.addAll(visit(find(id), depth + 1, origin))
             }
-            return logical.asReversed()
+            path.remove(node.id)
+            return hops
         }
 
-        val physical = visit(root, 0).asReversed().toMutableList()
-        val ids = physical.mapNotNullTo(mutableSetOf()) { it.id }
-        fun inherited(id: Long, origin: Origin): Hop? {
-            if (id <= 0 || !ids.add(id)) return null
-            val node = find(id) ?: return Hop(null, null, origin)
-            val kind = if (node.kind == Kind.CHAIN) Kind.OPAQUE else node.kind
-            return Hop(id, kind, origin)
+        val physical = visit(root, 0, Origin.CONFIGURED).toMutableList()
+        val ids = physical.mapNotNullTo(mutableSetOf(root.id)) { it.id }
+        fun inherited(id: Long, origin: Origin): List<Hop> {
+            if (id <= 0L) return emptyList()
+            if (root.kind != Kind.STRATEGY && !ids.add(id)) return emptyList()
+            return visit(find(id), 0, origin)
         }
-        inherited(front, Origin.GROUP_FRONT)?.let { physical.add(0, it) }
-        inherited(landing, Origin.GROUP_LANDING)?.let { physical.add(it) }
+        physical.addAll(0, inherited(front, Origin.GROUP_FRONT))
+        physical.addAll(inherited(landing, Origin.GROUP_LANDING))
         if (truncated) physical.add(Hop(null, null, Origin.TRUNCATED))
         return physical
     }

@@ -61,6 +61,8 @@
     <string name="group_show_diff">Fark</string>
     <string name="group_updated">%s: %d vekil sunucu güncellendi</string>
     <string name="group_no_difference">%s: Farklılık yok</string>
+    <string name="group_order_changed">%s: Yalnızca düğüm sırası değişti.</string>
+    <string name="backup_not_file">%s yerine .json veya .zip biçiminde bir yedek dosyası seçin.</string>
     <string name="group_status_proxies_subscription">%d Vekil Sunucu | %s güncellendi</string>
     <string name="group_status_proxies">%d Vekil Sunucu</string>
     <string name="group_status_empty_subscription">Henüz güncellenmedi</string>
@@ -93,7 +95,7 @@
     <string name="require_transproxy">Transproxy Gelenini Etkinleştir</string>
     <string name="port_local_dns">Yerel DNS Bağlantı Noktası</string>
     <string name="dns_hosts">Etki alanı yeniden yazma</string>
-    <string name="fakedns_message">Proxy durdurulduktan sonra ağa yeniden bağlanmak için diğer uygulamaların yeniden başlatılmasına neden olabilir</string>
+    <string name="fakedns_message">Geçici bir IP döndürür ve bağlantı kurulurken alan adını geri yükler. Proxy durdurulduktan sonra bazı uygulamaları yeniden başlatmanız gerekebilir.</string>
     <string name="enable_fakedns">Sahte DNS aktivasyonu</string>
     <string name="dns_routing_message">Doğrudan DNS ile geçiş yollarındaki etki alanlarını çözümleyin. Potansiyel DNS sızıntılarının farkında olun</string>
     <string name="certificates">Sertifikalar</string>
@@ -374,7 +376,7 @@
     <string name="wireguard_psk">Eş Ön Paylaşımlı Anahtarı</string>
     <string name="wireguard_public_key">Eş Umumi Anahtarı</string>
     <string name="wireguard_local_address">Yerel Adres</string>
-    <string name="resolve_destination_summary">Eğer hedef adres bir alan adıysa, IPv6 stratejisine göre iletilir.</string>
+    <string name="resolve_destination_summary">IP kurallarını uygulamak için alan adının gerçek IP adresini IPv6 ayarlarına göre önceden sorgular. FakeDNS ile birlikte kullanıldığında sorgu sayısı artabilir ve yönlendirme değişebilir.</string>
     <string name="resolve_destination">Hedefi Çözümle</string>
     <string name="destination_override_summary">Sadece yönlendirme için değil, hedef adresi geçersiz kılmak için de yakalanmış alan adını kullan</string>
     <string name="destination_override">Hedefi Geçersiz Kıl</string>

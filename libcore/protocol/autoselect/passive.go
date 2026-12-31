@@ -40,6 +40,7 @@ type avoidKey struct {
 type passiveTracker struct {
 	mu            sync.RWMutex
 	siteStickyTTL time.Duration
+	siteOnly      bool
 	nowFn         func() time.Time
 
 	nodes     map[string]*passiveNodeStats
@@ -85,30 +86,30 @@ func (p *passiveTracker) RecordSuccess(nodeTag, destHost string, ttfb time.Durat
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	st := p.getNodeLocked(nodeTag)
-	st.recent = append(st.recent, true)
-	if len(st.recent) > recentOutcomeWindow {
-		st.recent = append([]bool(nil), st.recent[len(st.recent)-recentOutcomeWindow:]...)
-	}
-	st.consecutiveFails = 0
-
-	if ttfb > 0 {
-		ms := float64(ttfb) / float64(time.Millisecond)
-		if ms < 1 {
-			ms = 1
+	if !p.siteOnly {
+		st := p.getNodeLocked(nodeTag)
+		st.recent = append(st.recent, true)
+		if len(st.recent) > recentOutcomeWindow {
+			st.recent = append([]bool(nil), st.recent[len(st.recent)-recentOutcomeWindow:]...)
 		}
-		if st.ttfbEMA == 0 {
-			st.ttfbEMA = ms
-		} else {
-			st.ttfbEMA = 0.3*ms + 0.7*st.ttfbEMA
-		}
-	}
+		st.consecutiveFails = 0
 
-	if siteKey != "" {
+		if ttfb > 0 {
+			ms := float64(ttfb) / float64(time.Millisecond)
+			if ms < 1 {
+				ms = 1
+			}
+			if st.ttfbEMA == 0 {
+				st.ttfbEMA = ms
+			} else {
+				st.ttfbEMA = 0.3*ms + 0.7*st.ttfbEMA
+			}
+		}
+
+	}
+	if p.siteStickyTTL > 0 && siteKey != "" {
 		delete(p.siteAvoid, avoidKey{siteKey: siteKey, nodeTag: nodeTag})
-		if p.siteStickyTTL > 0 {
-			p.rememberSiteLocked(siteKey, nodeTag, now)
-		}
+		p.rememberSiteLocked(siteKey, nodeTag, now)
 	}
 }
 
@@ -122,16 +123,28 @@ func (p *passiveTracker) RecordFailure(nodeTag, destHost string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	st := p.getNodeLocked(nodeTag)
-	st.recent = append(st.recent, false)
-	if len(st.recent) > recentOutcomeWindow {
-		st.recent = append([]bool(nil), st.recent[len(st.recent)-recentOutcomeWindow:]...)
-	}
-	st.consecutiveFails++
-	st.lastFailAt = now
+	if !p.siteOnly {
+		st := p.getNodeLocked(nodeTag)
+		st.recent = append(st.recent, false)
+		if len(st.recent) > recentOutcomeWindow {
+			st.recent = append([]bool(nil), st.recent[len(st.recent)-recentOutcomeWindow:]...)
+		}
+		st.consecutiveFails++
+		st.lastFailAt = now
 
-	if siteKey != "" {
-		p.siteAvoid[avoidKey{siteKey: siteKey, nodeTag: nodeTag}] = now.Add(siteAvoidDuration)
+	}
+	if p.siteStickyTTL > 0 && siteKey != "" {
+		if len(p.siteAvoid) >= maxSiteMemoryEntries {
+			for key, until := range p.siteAvoid {
+				if !now.Before(until) {
+					delete(p.siteAvoid, key)
+				}
+			}
+		}
+		key := avoidKey{siteKey: siteKey, nodeTag: nodeTag}
+		if _, known := p.siteAvoid[key]; known || len(p.siteAvoid) < maxSiteMemoryEntries {
+			p.siteAvoid[key] = now.Add(min(siteAvoidDuration, p.siteStickyTTL))
+		}
 		if el, ok := p.siteMap[siteKey]; ok {
 			entry := el.Value.(*siteEntry)
 			if entry.nodeTag == nodeTag {
@@ -246,29 +259,9 @@ func (p *passiveTracker) ClearLearned() {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.nodes = make(map[string]*passiveNodeStats)
 	p.siteList.Init()
 	p.siteMap = make(map[string]*list.Element)
 	p.siteAvoid = make(map[avoidKey]time.Time)
-}
-
-// InvalidateSitesForOtherNodes removes site-sticky bindings pointing to nodes other than keepTag,
-// while preserving failure stats and per-site avoid records.
-func (p *passiveTracker) InvalidateSitesForOtherNodes(keepTag string) {
-	if p == nil {
-		return
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for el := p.siteList.Front(); el != nil; {
-		next := el.Next()
-		entry := el.Value.(*siteEntry)
-		if entry.nodeTag != keepTag {
-			p.siteList.Remove(el)
-			delete(p.siteMap, entry.siteKey)
-		}
-		el = next
-	}
 }
 
 func (p *passiveTracker) ExportSites(now time.Time) []persistedSiteRecord {

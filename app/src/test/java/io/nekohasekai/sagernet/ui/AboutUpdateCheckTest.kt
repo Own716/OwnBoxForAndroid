@@ -110,7 +110,10 @@ class AboutUpdateCheckTest {
 
     @Test
     fun fallbackUrlsAndMetadataResolution_prioritizeUncachedRawAndChannelKeys() {
-        val urls = AboutFragment.AboutContent.buildFallbackMetadataUrls(123456L)
+        val urls = AboutFragment.AboutContent.buildFallbackMetadataUrls(123456L, preview = false)
+        val previewUrls = AboutFragment.AboutContent.buildFallbackMetadataUrls(123456L, preview = true)
+        assertEquals(3, previewUrls.size)
+        assertTrue(previewUrls.all { it.contains("beta1-1.15/nb4a.properties?t=123456") })
         assertEquals(3, urls.size)
         assertTrue(urls[0].startsWith("https://raw.githubusercontent.com/Own716/OwnBoxForAndroid/main/nb4a.properties?t=123456"))
         assertTrue(urls.all { it.contains("t=123456") })

@@ -1,0 +1,34 @@
+<resources>
+    <string name="upd_manual">Check for updates</string>
+    <string name="upd_checking">Checking for updates</string>
+    <string name="upd_current">Current version %1$s</string>
+    <string name="upd_notes">What’s new</string>
+    <string name="upd_more">Show all changes</string>
+    <string name="upd_less">Show less</string>
+    <string name="upd_download">Download now</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_downloading">Downloading update</string>
+    <string name="upd_background">In background</string>
+    <string name="upd_verifying">Verifying update</string>
+    <string name="upd_ready">Ready to install</string>
+    <string name="upd_verified">Package and signature verified</string>
+    <string name="upd_install">Install now</string>
+    <string name="upd_warning">Updating may interrupt your VPN connection.</string>
+    <string name="upd_denied">Allow OwnBox to install apps in system settings, then return here to continue.</string>
+    <string name="upd_permission">Allow installs</string>
+    <string name="upd_failed">Download failed</string>
+    <string name="upd_failed_check">Couldn’t check for updates</string>
+    <string name="upd_problem">Can’t reach GitHub. Try another network or connect a proxy and retry.</string>
+    <string name="upd_problem_download">Check your network and free space, then retry. If GitHub is unreachable, try connecting a proxy.</string>
+    <string name="upd_rejected">Verification failed</string>
+    <string name="upd_mismatch">The package is incomplete or incompatible with the installed app. Installation was blocked.</string>
+    <string name="upd_unavailable">No matching update for the installed architecture (%1$s). Download stopped.</string>
+    <string name="upd_github">View on GitHub</string>
+    <string name="upd_system">Couldn’t open the system installer. Check your installation permissions and retry.</string>
+    <string name="upd_no_newer">No newer stable release</string>
+    <string name="upd_remaining">%1$s left</string>
+    <string name="upd_preview">Preview</string>
+    <string name="upd_stable">Stable</string>
+    <string name="upd_latest">Up to date</string>
+    <string name="upd_queued">Preparing download…</string>
+</resources>

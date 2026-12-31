@@ -40,7 +40,7 @@ class VpnSettingsFragment : BaseSettingsPreferenceFragment() {
             summaryProvider = null
             value = io.nekohasekai.sagernet.TunImplementation.SING_TUN.toString()
             isEnabled = false
-            summary = "Sing-Tun (官方最新原生协议栈)"
+            summary = getString(R.string.tun_native_summary)
         }
     }
 

@@ -33,11 +33,12 @@
         app:summary="@string/balancer_explicit_nodes_empty"
         app:title="@string/balancer_explicit_nodes" />
 
-    <EditTextPreference
+    <Preference
+        app:persistent="false"
         android:order="4000"
         app:icon="@drawable/ic_baseline_filter_list_24"
         app:key="balancerNameInclude"
-        app:title="@string/balancer_name_include" />
+        app:title="@string/node_filter_include" />
 
     <moe.matsuri.nb4a.ui.SimpleMenuPreference
         android:order="5000"
@@ -94,10 +95,11 @@
         app:key="balancerCatUseWhich"
         app:title="@string/balancer_cat_use_which">
 
-        <EditTextPreference
+        <Preference
             app:iconSpaceReserved="false"
             app:key="balancerNameExclude"
-            app:title="@string/balancer_name_exclude" />
+            app:persistent="false"
+            app:title="@string/balancer_exclusions" />
 
     </PreferenceCategory>
 
@@ -137,6 +139,21 @@
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:iconSpaceReserved="false"
+            app:key="balancerSiteMemory"
+            app:summary="@string/balancer_site_memory_summary"
+            app:title="@string/balancer_site_memory" />
+
+        <EditTextPreference
+            app:defaultValue="60"
+            app:dependency="balancerSiteMemory"
+            app:dialogMessage="@string/balancer_site_memory_range"
+            app:iconSpaceReserved="false"
+            app:key="balancerSiteMemoryMinutes"
+            app:title="@string/balancer_site_sticky_minutes" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
             app:isPreferenceVisible="false"
             app:key="balancerFallbackAutoRevert"
             app:summary="@string/balancer_fallback_auto_revert_summary"
@@ -154,6 +171,18 @@
             app:iconSpaceReserved="false"
             app:key="balancerTestUrl"
             app:title="@string/balancer_test_url_title" />
+
+        <EditTextPreference
+            app:dialogMessage="@string/balancer_probe_timeout_hint"
+            app:iconSpaceReserved="false"
+            app:key="balancerProbeTimeoutSec"
+            app:title="@string/balancer_probe_timeout_title" />
+
+        <EditTextPreference
+            app:dialogMessage="@string/balancer_probe_concurrency_hint"
+            app:iconSpaceReserved="false"
+            app:key="balancerProbeConcurrency"
+            app:title="@string/balancer_probe_concurrency_title" />
 
     </PreferenceCategory>
 

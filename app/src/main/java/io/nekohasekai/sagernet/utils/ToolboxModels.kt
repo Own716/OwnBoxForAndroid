@@ -149,6 +149,8 @@ data class SpeedTestStateModel(
     val serial: Long = 0L,
     val serverDistanceKm: Double? = null,
     val requestId: String = "",
+    val downloadPeak: Double = 0.0,
+    val uploadPeak: Double = 0.0,
 )
 
 data class SpeedTestServerModel(
@@ -602,6 +604,8 @@ object ToolboxModels {
                 upload = obj.optDouble("upload", 0.0),
                 downloadLatency = obj.optDouble("download-latency", -1.0),
                 uploadLatency = obj.optDouble("upload-latency", -1.0),
+                downloadPeak = obj.optDouble("download-peak", 0.0),
+                uploadPeak = obj.optDouble("upload-peak", 0.0),
                 bytes = obj.optLong("bytes", 0L),
                 samples = samples,
                 error = obj.optString("error", ""),
@@ -773,8 +777,12 @@ object ToolboxModels {
         sb.appendLine("下载速度: ${"%.2f".format(state.download)} Mbps")
         val upload = if (state.upload > 0) "${"%.2f".format(state.upload)} Mbps" else "—"
         sb.appendLine("上传速度: $upload")
+        if (state.downloadPeak > 0) sb.appendLine("下载峰值 (1 s): ${"%.2f".format(state.downloadPeak)} Mbps")
+        if (state.uploadPeak > 0) sb.appendLine("上传峰值 (1 s): ${"%.2f".format(state.uploadPeak)} Mbps")
         if (state.latency >= 0) {
-            sb.appendLine("空载延迟: ${"%.1f".format(state.latency)} ms · 抖动: ${"%.1f".format(state.jitter)} ms")
+            sb.append("空载延迟: ${"%.1f".format(state.latency)} ms")
+            if (state.jitter >= 0) sb.append(" · 抖动: ${"%.1f".format(state.jitter)} ms")
+            sb.appendLine()
         }
         if (state.downloadLatency >= 0 || state.uploadLatency >= 0) {
             val dl = if (state.downloadLatency >= 0) "${"%.1f".format(state.downloadLatency)} ms" else "-"
@@ -1097,6 +1105,12 @@ object ToolboxModels {
         val sb = StringBuilder()
         sb.appendLine("路由规则追踪 (${res.network.uppercase()}:${res.port})")
         sb.appendLine("目标: ${res.target}")
+        if (res.error == "resolve_failed" || res.resolveError.isNotBlank()) {
+            return sb.append("域名解析失败，无法确定分流结果。").toString()
+        }
+        if (res.steps.any { it.skipped == "no-ip" }) {
+            sb.appendLine("匹配时没有真实 IP，已跳过需要 IP 的规则。")
+        }
         if (res.resolvedIps.isNotEmpty()) {
             sb.appendLine("解析 IP: ${res.resolvedIps.joinToString(", ")}${if (res.isFakeIp) " (Fake-IP)" else ""}")
         }

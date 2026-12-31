@@ -35,7 +35,7 @@ class ServiceStartupAndToggleResilienceContractTest {
     @Test
     fun baseServiceBoundsStopAndCloseAndTracksStuckStopping() {
         val src = source("src/main/java/io/nekohasekai/sagernet/bg/BaseService.kt")
-        assertTrue(src.contains("ConcurrentHashMap<ISagerNetServiceCallback, Int>()"))
+        assertTrue(src.contains("ConcurrentHashMap<IBinder, Int>()"))
         assertTrue(src.contains("stoppingSinceElapsedMs"))
         assertTrue(src.contains("forced-recovery-stuck-stopping"))
         assertTrue(src.contains("withTimeoutOrNull(5000L)"))
@@ -127,13 +127,15 @@ class ServiceStartupAndToggleResilienceContractTest {
     }
 
     @Test
-    fun sagerNetRunsStartupMigrationsOffMainThread() {
+    fun appStartupMigratesProfilesOffMainThreadWithoutRewritingUserAgents() {
         val src = source("src/main/java/io/nekohasekai/sagernet/SagerNet.kt")
         val mainProcBlock = src
             .substringAfter("if (isMainProcess) {")
             .substringBefore("if (BuildConfig.DEBUG) {")
         val asyncBlock = mainProcBlock.substringAfter("runOnDefaultDispatcher {")
-        assertTrue(asyncBlock.contains("DataStore.migrateSubscriptionUserAgents()"))
+        assertFalse(src.contains("migrateSubscriptionUserAgents("))
+        assertFalse(src.contains("updateUnlockedSubscriptionUserAgents("))
+        assertFalse(src.contains("defaultSubscriptionUserAgent ="))
         assertTrue(asyncBlock.contains("DataStore.migrateProfilesOnAppUpdate()"))
     }
 

@@ -8,6 +8,29 @@ import org.junit.Test
 class ContributorRepositoryTest {
 
     @Test
+    fun profilesUseAccountHandlesAndOpenTelegramDetails() {
+        val entries = parseContributorsJson(
+            """[
+                {"name":"Own716","telegram":"@Own716"},
+                {"name":"TIGGER","github":"TGCome"},
+                {"name":"Both","github":"gh-user","telegram":"tg_user"},
+                {"name":"No account"},
+                {"name":"Bad","github":"x/redirect","telegram":"x&text=hello","url":"https://github.com.evil.com/a"},
+                {"name":"From URL","url":"https://t.me/Example_User"}
+            ]"""
+        )
+        val tg = entries[0].profiles().single()
+        assertEquals("Telegram", tg.platform)
+        assertEquals("tg://resolve?domain=Own716&profile", tg.appUri)
+        assertEquals("https://t.me/Own716?profile", tg.url)
+        assertEquals("https://github.com/TGCome", entries[1].profiles().single().url)
+        assertEquals(listOf("GitHub", "Telegram"), entries[2].profiles().map { it.platform })
+        assertTrue(entries[3].profiles().isEmpty())
+        assertTrue(entries[4].profiles().isEmpty())
+        assertEquals("https://t.me/Example_User?profile", entries[5].profiles().single().url)
+    }
+
+    @Test
     fun parseContributorsJsonHandlesGitHubTelegramUrlAndNicknameEntries() {
         val raw = """
             {

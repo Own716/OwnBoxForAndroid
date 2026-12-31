@@ -11,7 +11,7 @@ object CountryFlagUtils {
     fun getFlag(name: String): String? {
         if (hasFlag(name)) return null
 
-        val upper = name.uppercase()
+        val upper = RegionExtractor.stripNonRegionMetadata(name).uppercase()
 
         return when {
             containsAny(upper, "香港", "HK", "HONG KONG", "HONGKONG") -> "🇭🇰"

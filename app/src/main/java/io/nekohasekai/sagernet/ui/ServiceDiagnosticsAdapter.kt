@@ -16,9 +16,11 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.utils.ServiceCategory
 import io.nekohasekai.sagernet.utils.ServiceStatusItem
 import io.nekohasekai.sagernet.utils.ServiceTestState
-import io.nekohasekai.sagernet.utils.Theme
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 
 class ServiceDiagnosticsAdapter(
+    private val context: android.content.Context,
     private val allItems: MutableList<ServiceStatusItem>,
     private val onStatsChanged: ((unlocked: Int, blocked: Int, other: Int) -> Unit)? = null,
     private val onItemClick: (ServiceStatusItem) -> Unit,
@@ -28,11 +30,6 @@ class ServiceDiagnosticsAdapter(
         private const val TYPE_HEADER = 0
         private const val TYPE_ITEM = 1
 
-        private const val COLOR_GREEN = 0xFF10B981.toInt()
-        private const val COLOR_RED = 0xFFEF4444.toInt()
-        private const val COLOR_ORANGE = 0xFFF59E0B.toInt()
-        private const val COLOR_BLUE = 0xFF3B82F6.toInt()
-        private const val COLOR_GRAY = 0xFF9CA3AF.toInt()
     }
 
     sealed class DisplayEntry {
@@ -63,13 +60,7 @@ class ServiceDiagnosticsAdapter(
 
     fun filterByCategory(category: ServiceCategory) {
         currentCategory = category
-        rebuildDisplayEntries()
-        notifyDataSetChanged()
-    }
-
-    fun updateItem(item: ServiceStatusItem) {
-        rebuildDisplayEntries()
-        notifyDataSetChanged()
+        updateAll()
     }
 
     fun updateAll() {
@@ -104,10 +95,10 @@ class ServiceDiagnosticsAdapter(
         if (unlockedList.isNotEmpty()) {
             displayEntries.add(
                 DisplayEntry.Header(
-                    title = "已完成 (${unlockedList.size})",
+                    title = context.getString(R.string.msg_complete, unlockedList.size),
                     count = unlockedList.size,
                     iconRes = R.drawable.ic_baseline_check_circle_24,
-                    color = COLOR_GREEN
+                    color = R.color.panel_teal
                 )
             )
             for (item in unlockedList) {
@@ -119,10 +110,10 @@ class ServiceDiagnosticsAdapter(
         if (blockedList.isNotEmpty()) {
             displayEntries.add(
                 DisplayEntry.Header(
-                    title = "未解锁 (${blockedList.size})",
+                    title = context.getString(R.string.msg_blocked, blockedList.size),
                     count = blockedList.size,
                     iconRes = R.drawable.ic_baseline_cancel_24,
-                    color = COLOR_RED
+                    color = R.color.panel_danger
                 )
             )
             for (item in blockedList) {
@@ -133,16 +124,16 @@ class ServiceDiagnosticsAdapter(
         // 3. Other Group (待检测 / 其他)
         if (otherList.isNotEmpty()) {
             val title = if (otherList.all { it.state == ServiceTestState.IDLE }) {
-                "待检测 (${otherList.size})"
+                context.getString(R.string.msg_pending, otherList.size)
             } else {
-                "待检测 / 其他 (${otherList.size})"
+                context.getString(R.string.msg_pending_other, otherList.size)
             }
             displayEntries.add(
                 DisplayEntry.Header(
                     title = title,
                     count = otherList.size,
                     iconRes = R.drawable.ic_baseline_info_24,
-                    color = COLOR_ORANGE
+                    color = R.color.panel_amber
                 )
             )
             for (item in otherList) {
@@ -172,7 +163,11 @@ class ServiceDiagnosticsAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val entry = displayEntries[position]) {
             is DisplayEntry.Header -> (holder as HeaderViewHolder).bind(entry)
-            is DisplayEntry.Item -> (holder as ItemViewHolder).bind(entry.service)
+            is DisplayEntry.Item -> (holder as ItemViewHolder).bind(
+                entry.service,
+                displayEntries.getOrNull(position - 1) !is DisplayEntry.Item,
+                displayEntries.getOrNull(position + 1) !is DisplayEntry.Item
+            )
         }
     }
 
@@ -184,15 +179,17 @@ class ServiceDiagnosticsAdapter(
 
         fun bind(header: DisplayEntry.Header) {
             ivIcon.setImageResource(header.iconRes)
-            ivIcon.setColorFilter(header.color)
+            val color = ContextCompat.getColor(itemView.context, header.color)
+            ivIcon.setColorFilter(color)
             tvTitle.text = header.title
-            tvTitle.setTextColor(header.color)
+            tvTitle.setTextColor(color)
         }
     }
 
     inner class ItemViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootCard = itemView.findViewById<MaterialCardView>(R.id.card_service_root)
-        private val viewIconBg = itemView.findViewById<View>(R.id.view_icon_bg)
+        private val layoutRowBg = itemView.findViewById<LinearLayout>(R.id.layout_service_row_bg)
+        private val viewRowDivider = itemView.findViewById<View>(R.id.view_row_divider)
         private val icon = itemView.findViewById<ImageView>(R.id.service_icon)
         private val tvName = itemView.findViewById<TextView>(R.id.tv_service_name)
         private val tvSub = itemView.findViewById<TextView>(R.id.tv_service_sub)
@@ -202,54 +199,52 @@ class ServiceDiagnosticsAdapter(
         private val tvBadge = itemView.findViewById<TextView>(R.id.tv_service_badge)
         private val btnRefresh = itemView.findViewById<FrameLayout>(R.id.btn_item_refresh)
 
-        fun bind(item: ServiceStatusItem) {
+        fun bind(item: ServiceStatusItem, first: Boolean, last: Boolean) {
             val context = itemView.context
             val density = context.resources.displayMetrics.density
 
-            tvName.text = item.name
+            tvName.text = if (item.id == "bilibili") context.getString(R.string.msg_bilitv) else item.name
             icon.setImageResource(item.iconRes)
-            tvSub.text = item.subtitle
+            tvSub.text = if (item.state == ServiceTestState.TESTING) context.getString(R.string.panel_testing) else item.subtitle
 
-            val isNight = Theme.usingNightMode(context)
-            val isWhite = Theme.isWhiteTheme(context)
-            val isLightGray = Theme.isLightGrayTheme(context)
-
-            val cardBg = when {
-                isNight -> Color.parseColor("#1B1B1E")
-                isWhite -> Color.parseColor("#FCFCFD")
-                isLightGray -> Color.WHITE
-                else -> null
-            }
-            if (cardBg != null) {
-                rootCard.setCardBackgroundColor(cardBg)
-            }
-            val strokeColor = when {
-                isNight -> Color.parseColor("#29292E")
-                isWhite || isLightGray -> Color.parseColor("#EBECF0")
-                else -> null
-            }
-            if (strokeColor != null) {
-                rootCard.strokeColor = strokeColor
-            }
-
-            // Circle icon background
-            val circleDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (isNight) Color.parseColor("#28282D") else Color.parseColor("#EAECEF"))
-            }
-            viewIconBg.background = circleDrawable
+            tvSub.isVisible = item.state != ServiceTestState.IDLE
+            val radius = 16f * density
+            rootCard.shapeAppearanceModel = rootCard.shapeAppearanceModel.toBuilder()
+                .setTopLeftCornerSize(if (first) radius else 0f)
+                .setTopRightCornerSize(if (first) radius else 0f)
+                .setBottomLeftCornerSize(if (last) radius else 0f)
+                .setBottomRightCornerSize(if (last) radius else 0f)
+                .build()
+            layoutRowBg.setBackgroundResource(
+                when {
+                    first && last -> R.drawable.bg_diag_group_single
+                    first -> R.drawable.bg_diag_group_top
+                    last -> R.drawable.bg_diag_group_bottom
+                    else -> R.drawable.bg_diag_group_middle
+                }
+            )
+            viewRowDivider.isVisible = !last
+            btnRefresh.contentDescription = context.getString(R.string.panel_test_scope, tvName.text)
+            btnRefresh.isEnabled = item.state != ServiceTestState.TESTING
 
             fun createBadge(color: Int): GradientDrawable {
-                val alphaColor = Color.argb(
-                    21,
+                val fillColor = Color.argb(
+                    24,
+                    Color.red(color),
+                    Color.green(color),
+                    Color.blue(color)
+                )
+                val strokeColor = Color.argb(
+                    44,
                     Color.red(color),
                     Color.green(color),
                     Color.blue(color)
                 )
                 return GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 12f * density
-                    setColor(alphaColor)
+                    cornerRadius = 999f * density
+                    setColor(fillColor)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
             }
 
@@ -265,41 +260,41 @@ class ServiceDiagnosticsAdapter(
                 ServiceTestState.TESTING -> {
                     viewStatusDot.visibility = View.GONE
                     pbBadgeTesting.visibility = View.VISIBLE
-                    tvBadge.text = "检测中"
-                    tvBadge.setTextColor(COLOR_BLUE)
-                    layoutStatusBadge.background = createBadge(COLOR_BLUE)
+                    tvBadge.setText(R.string.panel_testing)
+                    tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_blue))
+                    layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_blue))
                 }
                 ServiceTestState.AVAILABLE -> {
                     viewStatusDot.visibility = View.VISIBLE
                     pbBadgeTesting.visibility = View.GONE
-                    setDot(COLOR_GREEN)
-                    tvBadge.text = "已完成"
-                    tvBadge.setTextColor(COLOR_GREEN)
-                    layoutStatusBadge.background = createBadge(COLOR_GREEN)
+                    setDot(ContextCompat.getColor(context, R.color.panel_teal))
+                    tvBadge.setText(R.string.panel_done)
+                    tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_teal))
+                    layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_teal))
                 }
                 ServiceTestState.RESTRICTED -> {
                     viewStatusDot.visibility = View.VISIBLE
                     pbBadgeTesting.visibility = View.GONE
-                    setDot(COLOR_ORANGE)
-                    tvBadge.text = "地区受限"
-                    tvBadge.setTextColor(COLOR_ORANGE)
-                    layoutStatusBadge.background = createBadge(COLOR_ORANGE)
+                    setDot(ContextCompat.getColor(context, R.color.panel_amber))
+                    tvBadge.text = context.getString(R.string.msg_regional)
+                    tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_amber))
+                    layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_amber))
                 }
                 ServiceTestState.UNAVAILABLE -> {
                     viewStatusDot.visibility = View.VISIBLE
                     pbBadgeTesting.visibility = View.GONE
-                    setDot(COLOR_RED)
-                    tvBadge.text = "未解锁"
-                    tvBadge.setTextColor(COLOR_RED)
-                    layoutStatusBadge.background = createBadge(COLOR_RED)
+                    setDot(ContextCompat.getColor(context, R.color.panel_danger))
+                    tvBadge.setText(R.string.panel_blocked)
+                    tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_danger))
+                    layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_danger))
                 }
                 ServiceTestState.IDLE -> {
                     viewStatusDot.visibility = View.VISIBLE
                     pbBadgeTesting.visibility = View.GONE
-                    setDot(COLOR_GRAY)
-                    tvBadge.text = "-"
-                    tvBadge.setTextColor(COLOR_GRAY)
-                    layoutStatusBadge.background = createBadge(COLOR_GRAY)
+                    setDot(ContextCompat.getColor(context, R.color.panel_muted))
+                    tvBadge.setText(R.string.panel_wait)
+                    tvBadge.setTextColor(ContextCompat.getColor(context, R.color.panel_muted))
+                    layoutStatusBadge.background = createBadge(ContextCompat.getColor(context, R.color.panel_muted))
                 }
             }
 

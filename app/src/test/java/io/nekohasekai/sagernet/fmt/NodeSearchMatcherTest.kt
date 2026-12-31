@@ -19,6 +19,7 @@ class NodeSearchMatcherTest {
             this.name = name
             this.serverAddress = address
             this.serverPort = 1080
+            initializeDefaultValues()
         }
         return ProxyEntity(
             id = id,
@@ -62,6 +63,16 @@ class NodeSearchMatcherTest {
         assertTrue(NodeSearchMatcher.matchesProfileSearch(untested, "GP", nameOnly = true, hideUnavailable = true))
         assertFalse(NodeSearchMatcher.matchesProfileSearch(timeout, "GP", nameOnly = true, hideUnavailable = true))
         assertFalse(NodeSearchMatcher.matchesProfileSearch(error, "GP", nameOnly = true, hideUnavailable = true))
+    }
+
+    @Test
+    fun reusedTokensKeepNameOnlyAndSingleMemberBoundaries() {
+        val tokens = NodeSearchMatcher.tokenizeQuery("  JP  \t  Fast  ")
+        val node = entity(1, "JP", "fast.example")
+        assertTrue(NodeSearchMatcher.matchesProfileSearch(node, tokens, false, false))
+        assertFalse(NodeSearchMatcher.matchesProfileSearch(node, tokens, true, false))
+        assertFalse(NodeSearchMatcher.matchesGroupSearch("JP", listOf("Fast", "JP"), tokens))
+        assertTrue(NodeSearchMatcher.matchesGroupSearch("", listOf("FAST jp"), tokens))
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.os.*
 import android.app.ActivityManager
 import android.widget.Toast
@@ -19,12 +20,14 @@ import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.v2ray.encryptionHint
 import io.nekohasekai.sagernet.ktx.*
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
+import io.nekohasekai.sagernet.route.RouteTargetException
 import io.nekohasekai.sagernet.utils.NodeTopology
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,6 +73,24 @@ class BaseService {
         var smartAutoStopController: SmartAutoStopController? = null
 
         var lastScreenOffTime = 0L
+        private var lastWake = 0L
+        private var resetPending = false
+
+        private fun handleWake(longSleep: Boolean, screenOn: Boolean = false) {
+            if (!state.connected || manualStopRequested || isSmartStopped) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastWake == 0L || now - lastWake >= 5_000L) {
+                lastWake = now
+                if (longSleep) proxy?.box?.wake()
+                DefaultNetworkListener.refreshAfterWake()
+                // SCREEN_ON is signalled by ServiceNotification after it resumes delivery.
+                if (!screenOn) proxy?.looper?.triggerWakeup()
+            }
+            if (resetPending) {
+                resetPending = false
+                if (DataStore.wakeResetConnections) Libcore.resetAllConnections(true)
+            }
+        }
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -109,12 +130,10 @@ class BaseService {
                             // Pausing TUN inbound during Doze blocks background push notifications & sync,
                             // causing disconnects and socket timeouts when phone is idle for hours.
                             // Instead, only run a memory trim while keeping TUN/network completely alive.
+                            resetPending = true
                             Libcore.forceGc()
                         } else {
-                            proxy?.box?.wake()
-                            if (DataStore.wakeResetConnections) {
-                                Libcore.resetAllConnections(true)
-                            }
+                            handleWake(longSleep = true)
                         }
                     }
                 }
@@ -143,9 +162,20 @@ class BaseService {
                 Action.SWITCH_PERFORMANCE_MODE -> {
                     val enabled = DataStore.performancePriorityMode
                     Logs.i("BaseService: SWITCH_PERFORMANCE_MODE received, enabled=$enabled")
+                    proxy?.looper?.updatePerformanceMode(enabled)
                     if (!enabled) {
                         Libcore.forceGc()
                         System.gc()
+                    }
+                }
+
+                Action.SWITCH_TRAFFIC_HISTORY -> {
+                    val enabled = intent.getBooleanExtra(Action.EXTRA_ENABLED, DataStore.trafficHistoryEnabled)
+                    Logs.i("BaseService: SWITCH_TRAFFIC_HISTORY received, enabled=$enabled")
+                    proxy?.looper?.updateTrafficHistoryEnabled(enabled)
+                    if (!enabled) {
+                        TrafficStatsRecorder.clearSession()
+                        LiveStatsRecorder.clear()
                     }
                 }
 
@@ -155,6 +185,7 @@ class BaseService {
                     // causing Telegram/WeChat to get stuck in "Connecting..." when switching apps or unlocking.
                     // Keep TUN/network completely alive without unnecessary GC thrashing.
                     // Record timestamp for smart passive wake-up: 0 background overhead, 0 extra power drain.
+                    resetPending = true
                     lastScreenOffTime = android.os.SystemClock.elapsedRealtime()
                 }
 
@@ -165,19 +196,11 @@ class BaseService {
                     } else {
                         0L
                     }
-                    if (elapsedSinceOff >= 30_000L) {
-                        lastScreenOffTime = 0L
-                        proxy?.box?.wake()
-                    }
-                    proxy?.looper?.triggerWakeup()
-                    runOnDefaultDispatcher {
-                        proxy?.looper?.postLastSnapshotSpeed()
-                    }
-                    // 短息屏与正常亮屏绝不打断现有存活连接，保护后台 Telegram 媒体流、音乐与通话；
-                    // 仅当用户显式配置 wakeResetConnections 时才主动重置。
-                    if (DataStore.wakeResetConnections) {
-                        Libcore.resetAllConnections(true)
-                    }
+                    lastScreenOffTime = 0L
+                    handleWake(
+                        longSleep = elapsedSinceOff >= 30_000L,
+                        screenOn = intent.action == Intent.ACTION_SCREEN_ON,
+                    )
                 }
 
                 Action.CLOSE -> service.stopRunner()
@@ -217,31 +240,45 @@ class BaseService {
 
     class Binder(private var data: Data? = null) : ISagerNetService.Stub(), CoroutineScope,
         AutoCloseable {
+        private val callbackLock = Any()
+
         private val callbacks = object : RemoteCallbackList<ISagerNetServiceCallback>() {
             override fun onCallbackDied(callback: ISagerNetServiceCallback?, cookie: Any?) {
                 super.onCallbackDied(callback, cookie)
                 if (callback != null) {
-                    callbackIdMap.remove(callback)
+                    synchronized(callbackLock) {
+                        callbackIdMap.remove(callback.asBinder())
+                    }
                 }
             }
         }
 
-        val callbackIdMap = ConcurrentHashMap<ISagerNetServiceCallback, Int>()
+        val callbackIdMap = ConcurrentHashMap<IBinder, Int>()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
         override fun getState(): Int = (data?.state ?: State.Idle).ordinal
         override fun getProfileName(): String = data?.proxy?.displayProfileName ?: "Idle"
 
+        fun hasForegroundCallback(): Boolean =
+            callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
+
+        fun callbackIdOf(cb: ISagerNetServiceCallback): Int? =
+            callbackIdMap[cb.asBinder()]
+
         override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
             if (id == SagerConnection.CONNECTION_ID_RESTART_BG) {
                 Runtime.getRuntime().exit(0)
                 return
             }
-            if (!callbackIdMap.contains(cb)) {
-                callbacks.register(cb)
+            val token = cb.asBinder()
+            synchronized(callbackLock) {
+                if (callbackIdMap.containsKey(token)) {
+                    callbackIdMap[token] = id
+                } else if (callbacks.register(cb)) {
+                    callbackIdMap[token] = id
+                }
             }
-            callbackIdMap[cb] = id
             if (id == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                 data?.proxy?.looper?.triggerWakeup()
             }
@@ -266,9 +303,23 @@ class BaseService {
             }
         }
 
+        suspend fun broadcastSelectorUpdate(id: Long) {
+            broadcast { cb ->
+                when (callbackIdOf(cb)) {
+                    SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND,
+                    SagerConnection.CONNECTION_ID_TILE,
+                    SagerConnection.CONNECTION_ID_STRATEGY_FOREGROUND,
+                    -> cb.cbSelectorUpdate(id)
+                }
+            }
+        }
+
         override fun unregisterCallback(cb: ISagerNetServiceCallback) {
-            callbackIdMap.remove(cb)
-            callbacks.unregister(cb)
+            val token = cb.asBinder()
+            synchronized(callbackLock) {
+                callbackIdMap.remove(token)
+                callbacks.unregister(cb)
+            }
         }
 
         override fun resetTraffic(profileIds: LongArray) {
@@ -278,15 +329,16 @@ class BaseService {
         }
 
         override fun urlTest(): Int {
-            if (data?.proxy?.box == null) {
-                error("core not started")
-            }
+            val proxy = data?.proxy ?: error("core not started")
+            val box = proxy.box ?: error("core not started")
+            val bean = proxy.profile.vmessBean
             try {
-                return Libcore.urlTest(
-                    data!!.proxy!!.box, DataStore.connectionTestURL, DataStore.connectionTestTimeout
-                )
+                return Libcore.urlTest(box, DataStore.connectionTestURL, DataStore.connectionTestTimeout)
             } catch (e: Exception) {
-                error(Protocols.genFriendlyMsg(e.readableMessage))
+                val message = e.readableMessage
+                val hint = bean?.encryptionHint(message)
+                val friendly = Protocols.genFriendlyMsg(message)
+                error(if (hint == null) friendly else "$friendly · ${SagerNet.application.getString(hint.message)}")
             }
         }
 
@@ -490,7 +542,7 @@ class BaseService {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
             val box = currentData.proxy?.box ?: return
-            runCatching { box.clearClosedConnections() }
+            runCatching { box.clearClosedConnections(currentData.proxy?.looper?.recordHistory == true) }
         }
 
         override fun queryActiveDnsJson(paramsJson: String): String {
@@ -581,6 +633,12 @@ class BaseService {
                 .getOrElse { """{"error":"failed"}""" }
         }
 
+        override fun refreshRuleSet(tag: String, url: String): String {
+            val box = data?.takeIf { it.state == State.Connected }?.proxy?.box ?: return "VPN unavailable"
+            return runCatching { Libcore.refreshRuleSet(box, tag, url) }
+                .fold({ "" }, { it.readableMessage })
+        }
+
         override fun listLocalRuleSetsJson(): String {
             val box = if (data?.state == State.Connected) data?.proxy?.box else null
             return runCatching { Libcore.listLocalRuleSetsJSON(box) }
@@ -617,11 +675,14 @@ class BaseService {
         private fun drainActiveBoxAppTraffic() {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
-            currentData.proxy?.box?.let { box ->
-                runCatching { box.drainAppTrafficDeltaJSON() }.getOrNull()?.let { json ->
+            val proxy = currentData.proxy ?: return
+            if (proxy.looper?.recordHistory != true) return
+            proxy.box.let { box ->
+                runCatching { box.sampleTrafficReport() }.onFailure { Logs.w(it) }
+                runCatching { box.drainAppTrafficDeltaJSON(false) }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
-                runCatching { box.consumeToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
+                runCatching { box.drainToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordToolboxDeltasJson(json)
                 }
             }
@@ -633,6 +694,7 @@ class BaseService {
         }
 
         override fun flushTrafficStats() {
+            if (!DataStore.trafficHistoryEnabled) return
             drainActiveBoxAppTraffic()
             TrafficStatsRecorder.flushToDb(force = true)
         }
@@ -666,8 +728,10 @@ class BaseService {
         }
 
         override fun close() {
-            callbacks.kill()
-            callbackIdMap.clear()
+            synchronized(callbackLock) {
+                callbacks.kill()
+                callbackIdMap.clear()
+            }
             cancel()
             data = null
         }
@@ -732,9 +796,7 @@ class BaseService {
                                     proxy.looper?.triggerWakeup()
                                     data.notification?.refresh(newTitle)
                                     runCatching { io.nekohasekai.sagernet.widget.OwnBoxWidgetProvider.updateWidgets(SagerNet.application) }
-                                    data.binder.broadcast { cb ->
-                                        cb.cbSelectorUpdate(newProfileId)
-                                    }
+                                    data.binder.broadcastSelectorUpdate(newProfileId)
                                 }
                             }
                             return
@@ -865,12 +927,8 @@ class BaseService {
                 recordCleanupFailure("proxy-close", error)
             }
 
-            try {
-                wakeLock?.release()
-            } catch (error: Throwable) {
+            releaseWakeLock()?.let { error ->
                 recordCleanupFailure("wake-lock-release", error)
-            } finally {
-                wakeLock = null
             }
 
             try {
@@ -1234,13 +1292,19 @@ class BaseService {
         }
 
         var wakeLock: PowerManager.WakeLock?
+        var wifiLock: WifiManager.WifiLock?
         fun acquireWakeLock()
 
+        fun releaseWakeLock(): Throwable? {
+            val cpuErr = WakeLockHelper.releaseCpuWakeLock(wakeLock)
+            wakeLock = null
+            val wifiErr = WakeLockHelper.releaseWifiLock(wifiLock)
+            wifiLock = null
+            return cpuErr ?: wifiErr
+        }
+
         suspend fun lateInit() {
-            wakeLock?.apply {
-                release()
-                wakeLock = null
-            }
+            releaseWakeLock()
 
             if (DataStore.acquireWakeLock) {
                 acquireWakeLock()
@@ -1301,6 +1365,7 @@ class BaseService {
                     }
                     addAction(Action.RESET_UPSTREAM_CONNECTIONS)
                     addAction(Action.SWITCH_PERFORMANCE_MODE)
+                    addAction(Action.SWITCH_TRAFFIC_HISTORY)
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_USER_PRESENT)
@@ -1364,12 +1429,11 @@ class BaseService {
                         data.proxy = null
                         return@runOnMainDispatcher
                     }
-                    data.changeState(State.Connected)
                     data.cacheRecoveryAttempts = 0
                     data.networkSwitchRetryAttempts = 0
-
                     (this@Interface as? VpnService)?.notifyUnderlyingNetworkReady()
                         ?: DataStore.vpnService?.updateUnderlyingNetwork()
+                    data.changeState(State.Connected)
                     if (DataStore.ipv6Mode == IPv6Mode.ONLY &&
                         !NetworkIPv6Detector.inspectDefaultPhysicalNetwork().hasPublicIPv6
                     ) {
@@ -1418,6 +1482,12 @@ class BaseService {
                 } catch (exc: Throwable) {
                     if (data.proxy !== proxy) {
                         runOnDefaultDispatcher { runCatching { proxy.close() } }
+                        return@runOnMainDispatcher
+                    }
+                    if (exc is RouteTargetException) {
+                        // A rule name must never trigger the cache or network recovery heuristics.
+                        if (data.connectingJob === coroutineContext[Job]) data.connectingJob = null
+                        stopRunner(false, exc.serviceMessage)
                         return@runOnMainDispatcher
                     }
                     val msg = exc.readableMessage

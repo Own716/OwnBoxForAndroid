@@ -20,7 +20,9 @@
     <string name="about_platform">运行平台</string>
     <string name="about_version">版本</string>
     <string name="contributors_title">贡献者</string>
-    <string name="contributors_hint">左右拖动 · 点按头像查看详情</string>
+    <string name="contributors_hint">左右拖动 · 点按头像查看主页与详情</string>
+    <string name="contributor_open_profile">访问 %1$s 主页 ↗</string>
+    <string name="contributor_profile_unavailable">无法打开贡献者主页</string>
     <string name="contributors_refresh">刷新</string>
     <string name="contributors_refreshing">刷新中…</string>
     <string name="contributors_refreshed">贡献者名单已更新</string>
@@ -41,9 +43,10 @@
     <string name="group_status_empty">空</string>
     <string name="group_status_empty_subscription">从未更新</string>
     <string name="group_status_proxies">%d 个配置</string>
-    <string name="group_status_proxies_subscription">%d 个配置 | 更新于 %s</string>
+    <string name="group_status_proxies_subscription">%1$d 个配置 | 更新于 %2$s</string>
     <string name="group_no_difference">%s: 没有变化</string>
-    <string name="group_updated">%s: 更新了 %d 个节点</string>
+    <string name="group_order_changed">%s：节点顺序已调整，配置内容未变。</string>
+    <string name="group_updated">%1$s: 更新了 %2$d 个节点</string>
     <string name="group_show_diff">变化</string>
     <string name="group_delete_confirm_prompt">您确定要删除这个分组吗\?</string>
     <string name="group_delete_confirm_detail">确定要删除分组“%1$s”（共 %2$d 个节点）吗\?</string>
@@ -103,7 +106,7 @@
     <string name="lan_sharing_auth_enabled">已开启认证</string>
     <string name="lan_sharing_not_detected">未检测到</string>
     <string name="lan_sharing_devices_category">正在使用代理</string>
-    <string name="lan_sharing_no_devices">暂无设备正在使用代理</string>
+    <string name="lan_sharing_no_devices">暂无设备</string>
     <string name="lan_sharing_devices_count">%1$d 台设备正在使用</string>
     <string name="lan_sharing_no_devices_hint">请在连接热点或同一 Wi-Fi 的其他设备上设置代理主机与端口，发起网络请求后将在此实时显示</string>
     <string name="lan_sharing_device_hotspot">热点客户端</string>
@@ -304,6 +307,8 @@
     <string name="ss_cat">Shadowsocks 设置</string>
     <string name="insecure">不安全</string>
     <string name="deprecated">已废弃</string>
+    <string name="collapse_tile_panel">点击快捷磁贴后收起控制中心</string>
+    <string name="collapse_tile_panel_sum">关闭后，连接或断开时保留面板。需要 VPN 授权时仍会收起。</string>
     <string name="show_direct_speed">显示直连的速度</string>
     <string name="show_direct_speed_sum">在通知中也显示不经过代理的流量速度</string>
     <string name="select_profile">选择配置</string>
@@ -447,21 +452,25 @@
     <string name="default_subscription_user_agent">默认订阅 User-Agent</string>
     <string name="subscription_send_hwid_headers">发送设备与 HWID 信息</string>
     <string name="subscription_send_hwid_headers_summary">更新订阅时附带 x-hwid、x-device-os、x-ver-os 与 x-device-model 请求头，以适配 Remnawave / Marzban / 3X-UI 等限制设备数的面板</string>
-    <string name="subscription_update_connection_mode">订阅更新连接方式</string>
-    <string name="subscription_update_mode_auto">优先代理，失败自动直连</string>
+    <string name="subscription_update_connection_mode">订阅更新方式</string>
+    <string name="subscription_update_scope">%1$s\n适用于手动、启动时和定时更新</string>
+    <string name="update_subscriptions_on_launch">启动时更新所有订阅</string>
+    <string name="update_subscriptions_on_launch_summary">每次启动 OwnBox 时静默更新一次，从后台返回时不重复更新。</string>
+    <string name="subscription_update_mode_auto">优先代理，连接失败时直连</string>
     <string name="subscription_update_mode_proxy_only">仅通过代理</string>
     <string name="subscription_update_mode_direct_only">仅直连（绕开代理）</string>
     <string name="subscription_proxy_only_not_connected">当前设置为仅通过代理更新订阅，请先连接代理</string>
     <string name="subscription_hwid_not_supported">该订阅服务端已开启设备限制，请前往「设置 → 进阶设置」开启「发送设备与 HWID 信息」后重试</string>
     <string name="subscription_hwid_max_devices_reached">该订阅已达服务端允许的最大设备绑定上限，请在面板后台解绑旧设备后重试</string>
     <string name="select_ua_preset">预设 User-Agent</string>
+    <string name="ua_preset_custom">自定义</string>
     <string name="custom_ua_hint">输入自定义 User-Agent</string>
     <string name="update_existing_subscriptions_ua">同时更新所有已保存的订阅</string>
     <string name="reset_to_default">恢复默认</string>
     <string name="ua_updated_toast">已更新默认订阅 User-Agent</string>
     <string name="confirm">确认</string>
     <string name="missing_plugin">缺少插件</string>
-    <string name="profile_requiring_plugin">配置 %s 需要插件 %s, 但找不到.</string>
+    <string name="profile_requiring_plugin">配置 %1$s 需要插件 %2$s, 但找不到.</string>
     <string name="action_learn_more">了解更多</string>
     <string name="action_download">下载</string>
     <string name="install_from_play_store">从 Play Store 安装</string>
@@ -476,7 +485,7 @@
     <string name="update_subscription_warning">代理未连接, 您确定要继续更新吗\?</string>
     <string name="group_filter">筛选</string>
     <string name="subscription_used">已用 %s</string>
-    <string name="subscription_traffic">已用 %s / 剩余 %s</string>
+    <string name="subscription_traffic">已用 %1$s / 剩余 %2$s</string>
     <string name="subscription_import">导入订阅</string>
     <string name="subscription_import_message">确认要导入订阅 %s？如果来源不可信, 您的 IP 和行为将被泄露.</string>
     <string name="profile_import">导入配置</string>
@@ -492,7 +501,7 @@
     <string name="enable_dns_routing">启用 DNS 路由</string>
     <string name="dns_routing_message">使用直连 DNS 解析绕过路由中的 domains. 注意潜在的 DNS 泄漏</string>
     <string name="enable_fakedns">启用 FakeDNS</string>
-    <string name="fakedns_message">可能导致其他应用程序在代理停止后需要重新启动以重新连接到网络</string>
+    <string name="fakedns_message">用临时 IP 保留域名信息，连接时再还原域名。停止代理后，部分应用可能需要重启才能联网。</string>
     <string name="dns_hosts">域名重写</string>
     <string name="dns_hosts_dialog_message">一行一个，# 开头代表注释。示例：\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="apps">应用</string>
@@ -513,8 +522,8 @@
     <string name="group_order_origin">原始</string>
     <string name="group_order_by_name">以名称</string>
     <string name="group_order_by_delay">以延时</string>
-    <string name="plugin_exists_but_on_shit_system">配置 %s 需要插件
-        %s，但你的专有设备供应商（通常也是监视资本主义巨头和恶意软件制造商）篡改了你的安卓系统，使该插件无法使用。</string>
+    <string name="plugin_exists_but_on_shit_system">配置 %1$s 需要插件
+        %2$s，但你的专有设备供应商（通常也是监视资本主义巨头和恶意软件制造商）篡改了你的安卓系统，使该插件无法使用。</string>
     <string name="shadowsocks_plugin_v2ray">V2Ray （Shadowsocks Android 插件）</string>
     <string name="shadowsocks_plugin_simple_obfs">Simple Obfs （Shadowsocks Android 插件）</string>
     <string name="menu_traffic">流量</string>
@@ -543,7 +552,7 @@
     <string name="wireguard_local_address">本地地址</string>
     <string name="wireguard_public_key">节点公钥</string>
     <string name="wireguard_psk">节点预共享密钥</string>
-    <string name="resolve_destination_summary">如果目标地址是一个域, 则根据 IPv6 策略传出（与 FakeDNS 冲突）</string>
+    <string name="resolve_destination_summary">按 IPv6 设置提前查询域名的真实 IP，供 IP 规则匹配。与 FakeDNS 同时开启时，可能增加查询次数并改变分流结果。</string>
     <string name="resolve_destination">解析目标地址</string>
     <string name="destination_override_summary">使用探测的域来覆盖目标地址, 而不是仅用于路由</string>
     <string name="destination_override">覆盖目标地址</string>
@@ -572,7 +581,7 @@
     <string name="backup_import">导入</string>
     <string name="backup_summary">包含节点分组、路由规则、分应用名单与完整高级设置，换机或重装时可一键无损还原。</string>
     <string name="backup_settings">设置</string>
-    <string name="backup_not_file">不是一个备份文件，预期 .json，但 %s</string>
+    <string name="backup_not_file">请选择 .json 或 .zip 格式的备份文件，当前文件为 %s。</string>
     <string name="backup_not_throne_desktop">不是 Throne 电脑版备份文件，预期 .thrbackup，但 %s</string>
     <string name="backup_rules">路由规则</string>
     <string name="nat_result_hint">NAT 测试结果</string>
@@ -584,17 +593,19 @@
     <string name="backup_import_throne_desktop_summary">从 Throne 电脑版 .thrbackup 导入配置档、路由与设置（忽略自定义图标）。勾选的类别将覆盖本地现有数据。</string>
     <string name="action_copy">复制</string>
     <string name="action_open">打开</string>
-    <string name="please_update">您的 APP (%s) 太旧了喵，%s 再不更新就没的用了喵～</string>
-    <string name="please_update_force">您的 APP (%s) 版本过旧，已于 %s 停止工作，请立即升级。</string>
+    <string name="please_update">您的 APP (%1$s) 太旧了喵，%2$s 再不更新就没的用了喵～</string>
+    <string name="please_update_force">您的 APP (%1$s) 版本过旧，已于 %2$s 停止工作，请立即升级。</string>
     <string name="connection_test_delete_unavailable">清理不可用配置</string>
-    <string name="hide_unavailable_profiles">自动隐藏失效节点</string>
-    <string name="hide_unavailable_profiles_sum">延迟测试失败或超时的节点将在列表中自动软隐藏，重新测试联通后自动恢复</string>
+    <string name="hide_unavailable_profiles">自动隐藏失效配置</string>
+    <string name="hide_unavailable_profiles_sum">测速失败的配置会隐藏，仍参加下次全组测速，测通后自动恢复。</string>
     <string name="packet_encoding">包编码</string>
     <string name="action_switch">切换</string>
     <string name="action_reset">重置</string>
     <string name="acquire_wake_lock">获取唤醒锁</string>
     <string name="release_wake_lock">释放唤醒锁</string>
-    <string name="acquire_wake_lock_summary">保持 CPU 开启</string>
+    <string name="acquire_wake_lock_summary">息屏持续保活：保持 CPU 与 Wi-Fi 活跃，防止锁屏断流或后台下载归零（会增加待机耗电，建议配合系统「忽略电池优化」）</string>
+    <string name="acquire_wake_lock_battery_opt_message">为防止手机锁屏后系统强制冻结后台导致断流，建议同时将 OwnBox 加入系统的「忽略电池优化 / 电池无限制」白名单。</string>
+    <string name="acquire_wake_lock_battery_opt_action">前往设置</string>
     <string name="performance_priority_mode">性能优先模式</string>
     <string name="performance_priority_mode_summary">开启后内核不限内存，速度更快但后台 RAM 占用增大；关闭时 Go 运行时积极回收内存（推荐默认关闭）</string>
     <string name="hide_from_recent_apps">从最近任务中隐藏</string>
@@ -624,7 +635,7 @@
     <string name="dashboard_preset_zashboard">Zashboard (现代推荐 · 界面精美)</string>
     <string name="dashboard_preset_yacd">内置 Yacd (官方离线 · 极速轻量)</string>
     <string name="dashboard_preset_custom">自定义链接 (手动输入或粘贴)</string>
-    <string name="dashboard_url_hint">仪表盘 URL (HTTP / HTTPS)</string>
+    <string name="dashboard_url_hint">面板网址</string>
     <string name="dashboard_url_tips">支持输入任意兼容 Clash API 的 Web 仪表盘。已放行混合协议与跨域，打开即自动连接本地内核。</string>
     <string name="dashboard_reset_default">重置默认</string>
     <string name="dashboard_switched_toast">已切换仪表盘并重新加载</string>
@@ -639,7 +650,7 @@
     <string name="dashboard_manage_title">Sing-box 仪表盘管理</string>
     <string name="dashboard_add_title">添加自定义仪表盘</string>
     <string name="dashboard_edit_title">编辑仪表盘</string>
-    <string name="dashboard_name_hint">仪表盘名称 (例如: 自建 Zashboard / MetaCubeXD)</string>
+    <string name="dashboard_name_hint">面板名称</string>
     <string name="dashboard_test_btn">测试连接</string>
     <string name="dashboard_testing">正在测试连接...</string>
     <string name="dashboard_delete_confirm">确定删除此自定义仪表盘吗？</string>
@@ -677,9 +688,9 @@
     <string name="sniff_routing">探测结果用于路由判断</string>
     <string name="sniff_override">探测结果用于目标地址</string>
     <string name="resolve_server">根据 IPv6 策略解析服务器地址</string>
-    <string name="auto_select_proxy_apps">自动选择需要代理的应用</string>
+    <string name="auto_select_proxy_apps">自动选择代理应用</string>
     <string name="auto_select_proxy_apps_message">自动选择需要代理的应用，这将清除您当前的选择。</string>
-    <string name="auto_select_bypass_apps">自动选择需要绕过的应用</string>
+    <string name="auto_select_bypass_apps">自动选择直连应用</string>
     <string name="auto_select_action_replace">覆盖重置</string>
     <string name="auto_select_action_append">追加选择</string>
     <string name="auto_select_opt_intl_browsers">国际浏览器及变体（Chrome / Edge / Canary / Firefox 等）</string>
@@ -703,7 +714,7 @@
     <string name="group_not_subscription">组类型不是订阅</string>
     <string name="allow_insecure_on_request_sum">更新订阅的时候允许不安全的连接</string>
     <string name="global_allow_insecure">总是跳过 TLS 证书验证</string>
-    <string name="fragment_settings">分片设置</string>
+    <string name="fragment_settings">TLS 分片设置</string>
     <string name="enable_tls_fragment">启用TLS Client Hello分片</string>
     <string name="fragment_length">分片包长（最小-最大）</string>
     <string name="fragment_interval">分片间隔（最小-最大）</string>
@@ -743,8 +754,8 @@
     <string name="ruleset_update_interval_summary">远程 RuleSet 自动更新的时间间隔。例如：1h、30m、3600s。设为 0 表示禁用自动更新</string>
     <string name="ruleset_prefix_error">Ruleset格式错误: 必须以rsip:或rssite:开头</string>
     <string name="clear_cache">清理缓存</string>
-    <string name="clear_cache_summary">清理应用缓存文件，解决一些异常问题</string>
-    <string name="clear_cache_confirm">确定要清理缓存吗？</string>
+    <string name="clear_cache_summary">清理临时文件和日志，可选清理远程规则集</string>
+    <string name="clear_cache_confirm">清理临时文件和日志，保留节点、订阅和路由设置。</string>
     <string name="clear_cache_success">缓存已清理</string>
     <string name="clear_cache_failed">清理缓存失败: %s</string>
     <string name="dual_network_acceleration">双网络加速</string>
@@ -757,12 +768,17 @@
     <string name="card_style_classic">经典</string>
     <string name="card_style_stroke">描边</string>
     <string name="card_view_mode">显示模式</string>
+    <string name="card_mode_one_line">紧凑（单行）</string>
+    <string name="card_mode_simple">简洁（隐藏累计流量）</string>
+    <string name="card_mode_traffic">详细（显示累计流量）</string>
     <string name="card_view_mode_detailed">详细</string>
     <string name="card_view_mode_compact">简洁</string>
     <string name="show_balancer_summary">显示策略组摘要</string>
     <string name="show_balancer_summary_sum">在策略组卡片中显示节点数量与当前落地节点（例如：节点 8 · 日本 02）</string>
     <string name="show_chain_summary">显示链式代理摘要</string>
     <string name="show_chain_summary_sum">在链式代理卡片中显示节点链路（例如：前置 → 落地）</string>
+    <string name="show_profile_traffic">显示节点流量统计</string>
+    <string name="show_profile_traffic_sum">在节点和策略组卡片上显示累计上传/下载流量（关闭后不影响通知栏网速与流量图表）</string>
     <string name="action_view_chain">查看链路</string>
     <string name="chain_detail_title">链路详情</string>
     <string name="chain_detail_subtitle_hops">共 %1$d 跳 · 入口 → 落地</string>
@@ -826,6 +842,13 @@
     <string name="route_preset_title">分流规则一键预设</string>
     <string name="preset_bypass_cn_apps">预设：常用国内应用直连白名单 (微信/支付宝/淘宝/抖音等)</string>
     <string name="preset_proxy_foreign_apps">预设：常用海外应用走代理 (Telegram/YouTube/Twitter/ChatGPT等)</string>
+    <string name="google_preset_play">Google Play 下载修复</string>
+    <string name="google_preset_fcm">Google FCM 消息推送</string>
+    <string name="google_preset_overlap">“%1$s” 可能匹配相同流量。要把预设放在顶部吗？原有规则及其相对顺序将保留。</string>
+    <string name="google_preset_prepend">添加到顶部</string>
+    <string name="google_preset_exists">已有相同规则，请检查它的出口和顺序</string>
+    <string name="google_preset_disabled">相同规则已关闭，可在列表中手动开启</string>
+    <string name="google_preset_failed">添加预设失败</string>
     <string name="preset_applied_toast">预设分流规则已成功添加</string>
     <string name="preset_cn_apps">勾选常用国内应用</string>
     <string name="preset_foreign_apps">勾选常用海外应用</string>
@@ -995,7 +1018,7 @@
     <string name="landing_ip_asn">ASN 归属</string>
     <string name="landing_ip_query_time">查询耗时</string>
     <string name="landing_ip_querying">正在查询落地 IP...</string>
-    <string name="landing_ip_failed">查询失败: 节点不可达</string>
+    <string name="landing_ip_failed">落地 IP 查询失败，请单独测试节点连通性</string>
     <string name="copy">复制</string>
     <string name="retest">重新检测</string>
     <string name="done">完成</string>
@@ -1037,7 +1060,17 @@
     <string name="traffic_total_upload">总上传</string>
     <string name="traffic_total_download">总下载</string>
     <string name="show_landing_ip">显示落地 IP</string>
-    <string name="show_landing_ip_sum">在主页状态栏显示连接节点的出网落地 IP 及归属地</string>
+    <string name="landing_ip_display">落地 IP 显示方式</string>
+    <string name="landing_country_only">仅显示国旗和归属地</string>
+    <string name="landing_auto_off">不显示，关闭自动查询</string>
+    <string name="landing_tap_query">点此查询落地 IP</string>
+    <string name="route_smart_country">智能分流 · %1$s</string>
+    <string name="route_inactive">下方自定义规则暂不生效。</string>
+    <string name="route_custom_active">自定义分流 · 已启用的规则按列表顺序匹配</string>
+    <string name="route_country_missing">未找到有效的地区域名库，仍按内置后缀和 IP 规则分流。</string>
+    <string name="route_geosite_missing">域名分类 %1$s 不存在或为空，请检查规则库。</string>
+    <string name="route_geosite_alias">当前规则库使用 %1$s</string>
+    <string name="landing_check">查询</string>
     <string name="balancer_type_list">节点列表</string>
     <string name="balancer_type_group">分组筛选</string>
     <string name="balancer_type_mixed">分组 + 额外节点 (混搭)</string>
@@ -1065,7 +1098,7 @@
     <string name="strategy_action_unconfirmed">暂未确认操作成功，请重试。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已锁定</string>
-    <string name="strategy_latency_ms">%d 毫秒</string>
+    <string name="strategy_latency_ms">%d ms</string>
     <string name="strategy_untested">未检查</string>
     <string name="strategy_time_never">尚未检查</string>
     <string name="strategy_time_just_now">刚刚</string>
@@ -1229,6 +1262,13 @@
     <string name="rr_protocol">协议</string>
     <string name="rr_inbound">入站标签</string>
     <string name="rr_ip_version">IP 版本</string>
+    <string name="rr_dns_server">DNS 解析器</string>
+    <string name="rr_dns_server_default_direct">跟随默认（直连 DNS）</string>
+    <string name="rr_dns_server_local">系统 DNS（dns-local）</string>
+    <string name="rr_dns_server_default_proxy">跟随默认（FakeDNS）</string>
+    <string name="rr_dns_server_default_proxy_remote">跟随默认（远程 DNS）</string>
+    <string name="rr_dns_server_remote">远程 DNS（dns-remote）</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s（仅对域名、域名规则集或仅应用规则生效）</string>
     <string name="rr_ip_is_private">私有 IP</string>
     <string name="rr_source_ip_is_private">私有源 IP</string>
     <string name="rr_invert">反转匹配结果</string>
@@ -1259,9 +1299,9 @@
     <string name="picker_selected">已选择 %1$d 项</string>
     <string name="search_rule_sets">搜索规则集...</string>
     <string name="rule_set_catalog_empty">规则集列表为空，请点击右上角菜单刷新。</string>
-    <string name="rule_set_add_url">添加远程规则集 URL</string>
+    <string name="rule_set_add_url">添加远程规则集</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">请输入有效的 .srs 文件的 http:// 或 https:// 地址</string>
+    <string name="rule_set_add_url_invalid">请检查每行链接，使用不含账号和密码的 HTTPS 地址。</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">不在内置规则集列表中</string>
     <string name="rule_set_refresh_catalog">刷新远程规则集列表</string>
@@ -1280,8 +1320,8 @@
     <string name="rule_set_unit_hours">小时 (h)</string>
     <string name="route_update_rule_sets">立即更新远程规则集</string>
     <string name="route_rule_sets_running">正在更新远程规则集…</string>
-    <string name="route_rule_sets_update_done">已更新 %1$d 个远程规则集 · 规则库共 %2$d 项</string>
-    <string name="route_rule_sets_update_partial">已更新 %1$d 个规则集（规则库共 %2$d 项）。\n\n部分出错：\n%3$s</string>
+    <string name="route_rule_sets_update_done">已更新 %1$d 个远程规则集</string>
+    <string name="route_rule_sets_update_partial">已更新 %1$d 个规则集。以下项目更新失败，已有的可用副本会保留。\n\n%2$s</string>
     <string name="route_rule_network_type">网络类型</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">移动数据</string>
@@ -1356,6 +1396,9 @@
 
     <!-- Live Update & Notification -->
     <string name="live_update">实况通知岛 (Live Update)</string>
+    <string name="notification_standard">普通通知</string>
+    <string name="live_update_card">仅实况通知</string>
+    <string name="live_update_capsule">实况通知和灵动胶囊</string>
     <string name="live_update_sum">在状态栏与锁屏以动态灵动岛/实况胶囊形式展示实时连接与流量状态</string>
     <string name="live_update_channel">实况通知</string>
     <string name="live_update_show_capsule">收起时显示灵动胶囊</string>
@@ -1366,7 +1409,7 @@
     <string name="live_update_preset_minimal_ip">极简 IP 模式（胶囊节点与 IP + 实时网速）</string>
     <string name="live_update_preset_full_stats">全能监控模式（策略组 + 节点 + 网速 + IP + 流量时长）</string>
     <string name="live_update_preset_custom">完全自定义</string>
-    <string name="live_update_collapsed_format">收起时标题模板 (灵动胶囊)</string>
+    <string name="live_update_collapsed_format">收起时标题模板</string>
     <string name="live_update_collapsed_format_sum">状态栏胶囊/收起状态显示的文字。支持 {group}、{profile}、{country}、{ip} 等</string>
     <string name="live_update_title_format">展开时主标题模板</string>
     <string name="live_update_title_format_sum">下拉通知栏与锁屏卡片的主标题。支持 {group}、{profile}、{country}、{ip} 等</string>
@@ -1378,7 +1421,7 @@
     <string name="live_update_preview_summary_format">收起胶囊：%1$s\n展开卡片：%2$s | %3$s | %4$s</string>
     <string name="live_update_preview_summary_format_no_sub">收起胶囊：%1$s\n展开卡片：%2$s | %3$s</string>
     <string name="live_update_preview_dialog_title">实况通知岛预览与变量说明</string>
-    <string name="live_update_preview_dialog_message">当前渲染效果预览：\n\n【收起时 (状态栏灵动胶囊)】\n%1$s\n\n【展开时 (通知栏卡片)】\n主标题：%2$s\n详细内容：%3$s\n次要摘要：%4$s\n\n支持的变量占位符：\n\n节点信息\n• {profile} ：当前连接节点名称（策略组下自动对应选中的实际节点）\n• {group} ：策略组或节点所属订阅/分组名称\n• {ip} ：当前节点的 IP 地址（测试出站 IP 或服务器连接地址）\n• {country} 或 {location} ：当前 IP 所在地点/归属国家（如：日本、香港、美国）\n• {country_en} ：当前 IP 归属国家英文名（如：Japan、Singapore、Hong Kong）\n• {country_code} 或 {cc} ：两位大写国家/地区缩写（如：JP、SG、HK、US）\n• {flag} ：对应国家/地区国旗图标（如：🇯🇵、🇸🇬、🇭🇰）\n• {server} ：节点服务器域名或连接地址\n\n实时速度\n• {down} ：实时下载速度（自动带单位）\n• {up} ：实时上传速度（自动带单位）\n\n累计流量与连接\n• {traffic_down} ：本次连接已接收总流量\n• {traffic_up} ：本次连接已发送总流量\n• {traffic_total} ：本次连接总消耗流量\n• {duration} ：连接持续运行时长\n• {protocol} ：节点出站协议类型\n• {latency} ：节点延迟\n• {direct_down} ：直连下载速度\n• {direct_up} ：直连上传速度</string>
+    <string name="live_update_preview_dialog_message">当前渲染效果预览：\n\n【收起时】\n%1$s\n\n【展开时 (通知栏卡片)】\n主标题：%2$s\n详细内容：%3$s\n次要摘要：%4$s\n\n支持的变量占位符：\n\n节点信息\n• {profile} ：当前连接节点名称（策略组下自动对应选中的实际节点）\n• {group} ：策略组或节点所属订阅/分组名称\n• {ip} ：当前节点的 IP 地址（测试出站 IP 或服务器连接地址）\n• {country} 或 {location} ：当前 IP 所在地点/归属国家（如：日本、香港、美国）\n• {country_en} ：当前 IP 归属国家英文名（如：Japan、Singapore、Hong Kong）\n• {country_code} 或 {cc} ：两位大写国家/地区缩写（如：JP、SG、HK、US）\n• {flag} ：对应国家/地区国旗图标（如：🇯🇵、🇸🇬、🇭🇰）\n• {server} ：节点服务器域名或连接地址\n\n实时速度\n• {down} ：实时下载速度（自动带单位）\n• {up} ：实时上传速度（自动带单位）\n\n累计流量与连接\n• {traffic_down} ：本次连接已接收总流量\n• {traffic_up} ：本次连接已发送总流量\n• {traffic_total} ：本次连接总消耗流量\n• {duration} ：连接持续运行时长\n• {protocol} ：节点出站协议类型\n• {latency} ：节点延迟\n• {direct_down} ：直连下载速度\n• {direct_up} ：直连上传速度</string>
     <string name="cag_notification">通知</string>
     <string name="notification_actions">通知按钮</string>
     <string name="notification_actions_too_many">最多选择 3 个按钮</string>
@@ -1426,7 +1469,7 @@
     <string name="settings_cat_basic">基础体验</string>
     <string name="settings_cat_core_network">核心引擎与网络</string>
     <string name="settings_cat_advanced">进阶与诊断</string>
-    <string name="settings_ui_summary">主题外观、卡片样式、底栏样式与触觉反馈</string>
+    <string name="settings_ui_summary">外观、卡片样式、语言与触觉反馈</string>
     <string name="settings_vpn_summary">自动连接、分应用代理、绕过局域网</string>
     <string name="settings_mode_summary">运行模式、混合端口与局域网共享</string>
     <string name="settings_core_summary">智能分流地区、流量探测与规则更新</string>
@@ -1439,7 +1482,7 @@
     <string name="cag_advanced_diagnostics">诊断与系统管理</string>
     <string name="rule_set_delete_url_confirm">确定移除自定义规则集“%s”？</string>
     <string name="rule_set_deleted">已移除 %s</string>
-    <string name="rule_set_add_url_batch_hint">支持单条或多条链接（每行一条或逗号分隔），全面兼容 .srs 与 .json 格式。</string>
+    <string name="rule_set_add_url_batch_hint">粘贴 .srs 或 .json 的 HTTPS 地址，每行一条。下载时使用原地址。</string>
     <string name="rule_set_added_count">已成功添加 %d 条规则集</string>
     <string name="app_proxy_updated_restart">分应用代理已更新并重启连接…</string>
     <string name="action_paste">粘贴</string>
@@ -1510,7 +1553,7 @@
     <string name="balancer_selection_mode">选择方式</string>
     <string name="balancer_selection_latency">最快最稳</string>
     <string name="balancer_selection_priority">按优先级顺序</string>
-    <string name="balancer_selection_latency_sum">最快最稳：始终使用所有配置中测量结果最佳的那个。</string>
+    <string name="balancer_selection_latency_sum">优先使用延迟较低的可用节点。当前节点正常时，只有其他节点的延迟优势超过切换容差，才会自动切换，避免频繁切换造成网络波动。</string>
     <string name="balancer_selection_priority_sum">按优先级顺序：优先使用最高顺位层级中的最优可用配置，层内不可用时自动逐层回退。</string>
     <string name="balancer_balance_enabled">在最佳配置之间分配流量</string>
     <string name="balancer_balance_enabled_off_sum">默认关闭：一个配置承载全部流量，其余待命。开启后可将流量分散到已确认可用的配置上。</string>
@@ -1548,7 +1591,7 @@
     <string name="balancer_interrupt_on_failback">移回时断开连接</string>
     <string name="balancer_interrupt_on_failback_sum">仅优先级顺序生效。关：已打开的连接留在原配置上，只有新连接移到更高顺位。开：所有连接立即移动。</string>
     <string name="balancer_learn_from_connections">从真实连接中学习</string>
-    <string name="balancer_learn_from_connections_sum">记住每个网站上次可用的配置，并暂时避开对它失败的配置（约 10 分钟后自动恢复尝试）；当当前使用中配置连续建立真实连接失败时也会主动切换备用配置，不影响分流规则、检查间隔或切换容差。</string>
+    <string name="balancer_learn_from_connections_sum">用真实连接结果评估节点质量。关闭后仍保留基础故障切换。</string>
     <string name="balancer_site_sticky_minutes">网站选择记忆时长</string>
     <string name="balancer_balance_mode_title">模式</string>
     <string name="balancer_balance_mode_timed">按时间轮换 (保持会话稳定)</string>
@@ -1556,6 +1599,13 @@
     <string name="balancer_balance_interval">轮换间隔（秒）</string>
     <string name="balancer_test_url_title">测试 URL</string>
     <string name="balancer_test_url_default">全局延迟测试 URL (%s)</string>
+    <string name="balancer_probe_timeout_title">检测超时</string>
+    <string name="balancer_probe_timeout_hint">单节点检测超时时间（1–15 秒）。留空或填 0 表示跟随全局测试设置。</string>
+    <string name="balancer_probe_timeout_default">跟随全局（%s 秒）</string>
+    <string name="balancer_probe_timeout_default_fallback">故障转移默认（%d 秒）</string>
+    <string name="balancer_probe_concurrency_title">检测并发数</string>
+    <string name="balancer_probe_concurrency_hint">同时检测的节点数量（1–16）。留空或填 0 表示跟随全局并发（安全上限 12）。</string>
+    <string name="balancer_probe_concurrency_default">跟随全局（%d）</string>
     <string name="balancer_connectivity_url">连通性 URL</string>
     <string name="balancer_connectivity_url_unset">未设置：使用系统的网络状态</string>
     <string name="balancer_unit_profiles">%d 个配置</string>
@@ -1572,7 +1622,7 @@
     <string name="strategy_header_counts">%1$d个配置: %2$d个可用</string>
     <string name="strategy_meta_last_check">上次检查轮次%s。</string>
     <string name="strategy_meta_next_check">%d秒后下次检查。</string>
-    <string name="strategy_meta_learned_sites">正在从真实连接中学习: %d个网站记住了配置。</string>
+    <string name="strategy_meta_learned_sites">已记住 %d 个网站的节点</string>
     <string name="strategy_meta_last_switch">上次切换%1$s(%2$s)。</string>
     <string name="strategy_meta_last_switch_no_reason">上次切换%s。</string>
     <string name="strategy_role_carrying_traffic">正在承载流量</string>
@@ -1625,6 +1675,15 @@
     <string name="invert_selection">反选</string>
     <string name="batch_speed_test_confirm_title">运行速度测试 (%d)？</string>
     <string name="batch_speed_test_confirm_message">确定要对选中的 %d 个节点运行速度测试吗？测试可能消耗较多流量，各节点将依次通过其自身代理进行测试。</string>
+    <string name="batch_export_selected">导出配置（所选）</string>
+    <string name="batch_export_selected_count">导出配置（已选 %d 项）</string>
+    <string name="msg_copied_selected">已将已选 %1$s 个配置导出到剪贴板</string>
+    <string name="batch_url_test">URL 测试所选</string>
+    <string name="batch_tcp_ping">TCP Ping 测试所选</string>
+    <string name="batch_speed_test">速度测试所选</string>
+    <string name="batch_clear_results_completed">已清理 %d 个节点的测试结果</string>
+    <string name="batch_clear_traffic_completed">已清空 %d 个节点的流量统计</string>
+    <string name="batch_delete_selected">删除所选节点</string>
 
     <!-- DNS 预设与现代协议 -->
     <string name="remote_dns_presets">选择常用远程 DNS 预设</string>
@@ -1653,6 +1712,8 @@
     <string name="connections_close_all">断开全部</string>
     <string name="enable_connections_monitor">启用分流连接</string>
     <string name="enable_connections_monitor_summary">开启后在左侧边栏显示「分流连接」入口（无需开启 Clash API，仅查看时按需刷新，关闭后自动隐藏）</string>
+    <string name="enable_traffic_charts">启用流量图表</string>
+    <string name="enable_traffic_charts_summary">开启后在左侧边栏显示「流量图表」并记录流量统计与实时图表；关闭后立即停止统计并隐藏入口（不影响通知栏实时网速）</string>
     <string name="connections_tab_active">活跃 %d</string>
     <string name="connections_tab_closed">历史 %d</string>
     <string name="connections_clear_history">清空历史</string>
@@ -1748,7 +1809,7 @@
     <string name="motion_step_3">3档</string>
     <string name="motion_step_4">4档</string>
     <string name="motion_step_5">5档</string>
-    <string name="select_search_nodes_hint">搜索节点名称（如 GP、日本、日本 专线）</string>
+    <string name="select_search_nodes_hint">搜索节点名称</string>
     <string name="select_hide_unavailable">隐藏不可用</string>
     <string name="select_matched_count">共 %d 个</string>
     <string name="select_all_current">全选当前 (%d)</string>
@@ -1771,7 +1832,7 @@
     <string name="toolbox_traceroute_summary">逐跳探测本机到目标的网络路径、延迟与丢包</string>
     <string name="toolbox_dns_query">DNS 查询</string>
     <string name="toolbox_dns_query_summary">按当前规则、系统 DNS 或自定义服务器解析域名</string>
-    <string name="toolbox_target_hint">目标域名或 IP</string>
+    <string name="toolbox_target_hint">IP / 主机</string>
     <string name="toolbox_protocol_label">探测协议</string>
     <string name="toolbox_port_hint">端口</string>
     <string name="toolbox_count_hint">次数</string>
@@ -1888,7 +1949,7 @@
     <string name="toolbox_speed_error_blocked">当前路径无法连接测速节点或被拦截</string>
     <string name="toolbox_iperf_role_client">客户端模式</string>
     <string name="toolbox_iperf_role_server">服务端模式</string>
-    <string name="toolbox_iperf_host_hint">目标设备 IP 或域名</string>
+    <string name="toolbox_iperf_host_hint">IP / 主机</string>
     <string name="toolbox_iperf_dir_up">上传 (发送)</string>
     <string name="toolbox_iperf_dir_down">下载 (接收)</string>
     <string name="toolbox_iperf_bw_label">带宽</string>
@@ -1943,7 +2004,7 @@
 
     <string name="toolbox_ip_lookup">IP 全能查</string>
     <string name="toolbox_ip_lookup_summary">双出口对照、域名/IP 归属地、ASN 与风险评分查询</string>
-    <string name="toolbox_ip_lookup_hint">输入 IP、域名或网址…</string>
+    <string name="toolbox_ip_lookup_hint">IP、域名或网址</string>
     <string name="toolbox_ip_lookup_search_btn">查询</string>
     <string name="toolbox_ip_lookup_mine">我的网络</string>
     <string name="toolbox_ip_lookup_proxy_exit">代理出口</string>
@@ -1973,7 +2034,7 @@
     <string name="toolbox_route_trace_summary">模拟并逐条追踪当前路由分流与 DNS 规则命中及最终出站链路</string>
     <string name="toolbox_route_trace_tab_route">路由追踪</string>
     <string name="toolbox_route_trace_tab_dns">DNS 追踪</string>
-    <string name="toolbox_route_trace_hint">输入目标域名、IP 或网址…</string>
+    <string name="toolbox_route_trace_hint">IP、域名或网址</string>
     <string name="toolbox_route_trace_proto_port">协议与目标端口</string>
     <string name="toolbox_route_trace_hero_empty">输入目标，点右侧箭头开始追踪</string>
     <string name="toolbox_route_trace_hero_sub_empty">将按内核实际顺序评估规则，展示命中的规则序号与出站链路</string>
@@ -2070,7 +2131,7 @@
     <string name="toolbox_age_apply_encrypt">用于加密</string>
     <string name="toolbox_age_apply_decrypt">用于解密</string>
     <string name="toolbox_age_local_notice">所有操作都在本机完成，私钥不会被保存或上传</string>
-    <string name="toolbox_age_secret_hint">输入或生成 AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_secret_hint">AGE-SECRET-KEY-…</string>
     <string name="toolbox_age_public_hint">生成的或推导出的 age1… 公钥</string>
     <string name="toolbox_age_pick_file_btn">文件</string>
 
@@ -2291,6 +2352,7 @@
     <string name="toolbox_speed_stopping">正在停止…</string>
     <string name="toolbox_speed_upload_incomplete">上传测速未完成，已保留下载结果</string>
     <string name="toolbox_speed_protocol_help">测速服务器或线路不支持所选协议时，会使用可用协议并显示实际结果。</string>
+    <string name="toolbox_speed_peaks">1 秒峰值 · ↓ %1$.1f · ↑ %2$s Mbps</string>
     <string name="toolbox_speed_auto_unavailable">自动选服失败，可开始测速重试或手动选服</string>
     <string name="toolbox_speed_exit_message">停止后保留已显示的读数，本次测速不会加入历史记录。</string>
     <string name="toolbox_speed_partial">部分完成</string>
@@ -2317,4 +2379,62 @@
     <string name="toolbox_speed_search_web_detail">在浏览器里查看测速网的国内测点</string>
     <string name="dns_leak_direct_dns">本机 DNS　%1$s</string>
     <string name="dns_leak_direct_egress">本机出口 IP　%1$s</string>
+    <string name="balancer_site_memory">网站记忆</string>
+    <string name="balancer_site_memory_summary">按网站记住本组可用节点，暂时避开对该网站失效的节点。关闭并应用后清除本组网站记忆。</string>
+    <string name="balancer_site_memory_range">请输入 1 至 1440 分钟</string>
+    <string name="egress_ip_unavailable">出口 IP 未查到，点此重试</string>
+    <string name="preview_hidden_profiles">临时显示已隐藏配置</string>
+    <string name="no_failed_profiles">没有需要隐藏的失效配置</string>
+    <string name="already_hidden_profiles">失效配置已隐藏</string>
+    <string name="hidden_profiles_count">已隐藏 %d 个失效配置，复测成功后恢复</string>
+    <string name="all_profiles_hidden">已隐藏全部 %d 个配置，复测成功后自动恢复</string>
+    <string name="vmess_auto_eof_hint">当前 VMess 使用 TLS 和自动加密。可尝试将加密方式改为 aes-128-gcm 或 chacha20-poly1305。</string>
+    <string name="vless_encryption_unsupported">当前内核不支持 VLESS Encryption。参数会保留，但连接时不生效。</string>
+    <string name="clear_cache_action">清理</string>
+    <string name="clear_remote_rules">同时清理远程规则集</string>
+    <string name="clear_remote_rules_hint">下次连接时重新下载。手动导入的规则和离线库会保留。</string>
+    <string name="clear_remote_rules_connected">当前连接不会中断。下次连接前清理并重新下载，保留本地规则和离线库。</string>
+    <string name="clear_remote_rules_done">已清理缓存和远程规则集，下次连接时重新下载</string>
+    <string name="clear_remote_rules_pending">普通缓存已清理，远程规则集将在下次连接前清理</string>
+    <string name="clear_remote_rules_failed">远程规则集清理未完成，请稍后重试</string>
+    <string name="rule_set_unavailable">规则集 %1$s 暂不可用，部分分流规则可能未生效。请在自定义路由中重试更新。</string>
+    <string name="route_rule_sets_none">已启用的规则中没有需要更新的远程规则集</string>
+    <string name="rule_set_item_actions">更多操作</string>
+    <string name="rule_set_copy_url">复制链接</string>
+    <string name="rule_set_copy_name">复制名称</string>
+    <string name="rule_set_copy_source_url">复制源链接</string>
+    <string name="rule_set_copied">已复制</string>
+    <string name="rule_set_edit_url">编辑远程规则集</string>
+    <string name="rule_set_edit_url_invalid">请输入单条有效的 HTTPS 地址（不含账号和密码）。</string>
+    <string name="rule_set_url_exists">该规则集地址已存在</string>
+    <string name="rule_set_edit_sync_other_rules">立即同步修改其他 %1$d 条路由的地址。取消勾选则不改动其他路由。</string>
+    <string name="rule_set_unreferenced">未引用</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="other">%1$d 条路由引用</item>
+    </plurals>
+    <string name="rule_set_in_use">此规则集仍在使用</string>
+    <string name="rule_set_remove_references">以下路由仍引用此规则集（含已停用的路由）\n\n%1$s\n\n请先在这些路由中取消勾选并保存，再移除此规则集。</string>
+    <string name="rule_set_check_failed">无法核对路由引用，未移除规则集。</string>
+    <string name="rule_set_delete_failed">无法删除本地规则集文件。</string>
+    <string name="rule_set_updated">已更新规则集</string>
+    <string name="rule_set_delete_url_confirm_detail">确定移除自定义规则集“%1$s”？\n\n%2$s</string>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_clear">清空搜索</string>
+    <string name="settings_search_results">搜索结果（%1$d）</string>
+    <string name="settings_search_empty">没有找到相关设置</string>
+    <string name="settings_search_retry">试试其他关键词</string>
+    <string name="latency_tcp_skipped_hint">%1$d 个节点没有可单独测试的 TCP 入口，已跳过并保留原结果。可用 URL 测试检查这些节点。</string>
+    <string name="connection_test_timeout_title">延迟测试超时</string>
+    <string name="connection_test_timeout_2s">2 秒</string>
+    <string name="connection_test_timeout_3s">3 秒</string>
+    <string name="connection_test_timeout_4s">4 秒（默认）</string>
+    <string name="connection_test_timeout_5s">5 秒</string>
+    <string name="connection_test_timeout_10s">10 秒</string>
+    <string name="connection_test_timeout_15s">15 秒</string>
+    <string name="connection_test_timeout_30s">30 秒</string>
+    <string name="status_rule_inactive">未启用规则</string>
+    <string name="route_custom_empty">当前未启用任何规则 · 流量默认走当前节点（可开启下方规则，或在侧栏切回智能分流）</string>
+    <string name="toolbox_route_trace_no_ip">未获取到真实 IP，已跳过该规则</string>
+    <string name="toolbox_route_trace_resolve_failed">域名解析失败，无法确定分流结果。</string>
+    <string name="toolbox_route_trace_continue">继续匹配后续规则</string>
 </resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">ノードの JSON を表示</string>
+    <string name="node_json_hint">ノード JSON · コピーにはパスワードなどの機密情報が含まれます</string>
+    <string name="node_json_show">表示</string>
+    <string name="node_json_hide">隠す</string>
+    <string name="node_json_copy">JSON をコピー</string>
+    <string name="node_json_error">このノードは単独で JSON に書き出せません</string>
+    <string name="wallpaper_title">ホームの壁紙</string>
+    <string name="wallpaper_on">オン · 設定プロファイルのホームのみ</string>
+    <string name="wallpaper_off">オフ · 端末の画像を選択できます</string>
+    <string name="wallpaper_enable">壁紙を使う</string>
+    <string name="wallpaper_scope">設定プロファイルのホームだけに表示</string>
+    <string name="wallpaper_choose">画像を選択</string>
+    <string name="wallpaper_replace">画像を変更</string>
+    <string name="wallpaper_position">中央に戻す</string>
+    <string name="wallpaper_crop">壁紙の切り抜き</string>
+    <string name="wallpaper_recrop">再調整</string>
+    <string name="wallpaper_zoom">ズーム</string>
+    <string name="wallpaper_frame">ホーム · %1$d × %2$d</string>
+    <string name="wallpaper_drag">ドラッグで移動、ピンチで拡大縮小。枠内だけが表示されます。</string>
+    <string name="wallpaper_cropped">プレビューをタップして調整し、保存するとホームに反映されます。</string>
+    <string name="wallpaper_local">端末から画像を選択します。画像はこの端末だけに保存されます。</string>
+    <string name="wallpaper_effects">表示効果</string>
+    <string name="wallpaper_fade">背景の淡さ</string>
+    <string name="wallpaper_blur">ぼかし</string>
+    <string name="wallpaper_opacity">カードの不透明度</string>
+    <string name="wallpaper_reset">効果をリセット</string>
+    <string name="wallpaper_remove">壁紙を削除</string>
+    <string name="wallpaper_remove_hint">OwnBox の壁紙を削除し、効果をリセットしますか？ 元の写真は残ります。</string>
+    <string name="wallpaper_error">画像を読み込めません。64 MB 以下の別の画像を選択してください</string>
+    <string name="wallpaper_save_error">壁紙を保存できません</string>
+    <string name="wallpaper_preview">ホームのプレビュー</string>
+</resources>

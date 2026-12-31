@@ -387,11 +387,13 @@ object DnsLeakTester {
         )
     }
 
-    private fun fetchEgressInfo(useProxy: Boolean): Pair<String, String>? {
-        executeGet("https://cloudflare.com/cdn-cgi/trace", useProxy)?.let { body ->
+    private suspend fun fetchEgressInfo(useProxy: Boolean): Pair<String, String>? {
+        suspend fun query(url: String) = if (useProxy) LandingIpManager.probeEgress(url) else executeGet(url, false)
+
+        query("https://cloudflare.com/cdn-cgi/trace")?.let { body ->
             parseCloudflareTrace(body)?.let { return it }
         }
-        executeGet("https://api.ip.sb/geoip", useProxy)?.let { body ->
+        query("https://api.ip.sb/geoip")?.let { body ->
             val parsed = runCatching {
                 val json = JSONObject(body)
                 val ip = json.optString("ip").trim()

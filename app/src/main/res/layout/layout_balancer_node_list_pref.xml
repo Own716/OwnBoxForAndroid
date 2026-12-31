@@ -39,7 +39,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="1px"
                 android:alpha="0.16"
-                android:background="?android:attr/textColorSecondary" />
+                android:background="?attr/colorOnSurface" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/node_recycler_view"

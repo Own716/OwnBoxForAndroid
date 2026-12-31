@@ -87,9 +87,9 @@
 
 OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不提供代理节点**。用户需要自行准备合法、可信的服务配置。
 
-### [v26.12.12 正式版](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.12.12)
+### [v27.1.1 正式版](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v27.1.1)
 
-本版使用 **sing-box v1.15.0-beta.1**，新增独立的 AmneziaWG 引擎和内置 ShadowsocksR 支持。网速测试可以一键切换直连与当前代理，规则匹配追踪可解释域名和 IP 的路由结果。首页首个分组向右滑即可打开侧栏，进入「关于」可查看内核详情、贡献者及开源许可。
+本版内置 **sing-box v1.15.0-beta.6**，新增首页壁纸与 0%–100% 透明度调节、设置搜索、多选批量导出与更多菜单、底部浮动测速面板、落地 IP 三档显示、三档卡片显示模式、应用内检查更新及按订阅/策略组精细控制，大幅降低后台功耗并同步更新 71 篇内置使用教程。
 
 [下载最新正式版](https://github.com/Own716/OwnBoxForAndroid/releases/latest) · [查看全部版本](https://github.com/Own716/OwnBoxForAndroid/releases)
 
@@ -213,7 +213,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
   Get the current official build from [GitHub Releases](https://github.com/Own716/OwnBoxForAndroid/releases/latest). Choose the APK matching your device ABI. The repository's current formal release page provides ARM64, armeabi-v7a, x86_64 and x86 packages.
 
-  [Stable release v26.12.12](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v26.12.12) uses **sing-box v1.15.0-beta.1**. Swipe right from the first group to open the drawer. The redesigned About screen shows the installed version, active update channel, core details, contributors and license.
+  [Stable release v27.1.1](https://github.com/Own716/OwnBoxForAndroid/releases/tag/v27.1.1) uses **sing-box v1.15.0-beta.6**, adding customizable home wallpaper & opacity, Settings search, multi-select batch export & overflow actions, a floating latency test panel, 3-mode exit IP and card display controls, in-app updates, lower background power usage, and 71 updated in-app guides.
 
   ### Important notes
 

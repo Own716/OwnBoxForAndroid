@@ -74,7 +74,7 @@ type V2RayXHTTPDownloadOptions struct {
 	V2RayXHTTPBaseOptions
 	option.ServerOptions
 	option.OutboundTLSOptionsContainer
-	Detour string `json:"detour,omitempty"`
+	Detour option.OutboundReference `json:"detour,omitzero"`
 }
 
 func (c *V2RayXHTTPBaseOptions) GetNormalizedSessionPlacement() string {
@@ -194,6 +194,19 @@ func (c *V2RayXHTTPBaseOptions) GetNormalizedQuery() string {
 		query = pathAndQuery[1]
 	}
 	return query
+}
+
+func (c *V2RayXHTTPBaseOptions) ApplyRequestHeadersAndPadding(req *http.Request) {
+	if req == nil {
+		return
+	}
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	for k, v := range c.Headers {
+		req.Header.Add(k, v)
+	}
+	c.ApplyPadding(req)
 }
 
 func (c *V2RayXHTTPBaseOptions) GetRequestHeader(rawURL string) http.Header {

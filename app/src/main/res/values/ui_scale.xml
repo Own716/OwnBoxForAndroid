@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_size_preview">Live Preview</string>
+    <string name="ui_size_global">Global Scaling</string>
+    <string name="ui_size_ignore">Ignore System Font Scaling</string>
+    <string name="ui_size_ignore_hint">Use 100% as the base font size, regardless of your system settings.</string>
+    <string name="ui_size_minimal">Minimal\n85%</string>
+    <string name="ui_size_compact">Compact\n90%</string>
+    <string name="ui_size_standard">Standard\n100%</string>
+    <string name="ui_size_large">Large\n110%</string>
+    <string name="ui_size_ui">UI &amp; Icon Size</string>
+    <string name="ui_size_ui_hint">Scale all text, icons, buttons and spacing.</string>
+    <string name="ui_size_text">Text Size</string>
+    <string name="ui_size_text_hint">Adjust text size without resizing icons or buttons.</string>
+    <string name="ui_size_sections">Fine-Tune by Section</string>
+    <string name="ui_size_title">Toolbar Title</string>
+    <string name="ui_size_title_hint">Adjust the OwnBox name and page titles.</string>
+    <string name="ui_size_icons">Toolbar Icons</string>
+    <string name="ui_size_icons_hint">Resize the search, add, test and menu icons.</string>
+    <string name="ui_size_tabs">Group Tabs</string>
+    <string name="ui_size_tabs_hint">Adjust the text and height of the subscription tabs.</string>
+    <string name="ui_size_drawer">Sidebar</string>
+    <string name="ui_size_drawer_hint">Adjust the icons, text and row height in the sidebar.</string>
+    <string name="ui_size_node">Node Cards &amp; Buttons</string>
+    <string name="ui_size_node_hint">Scale node names, protocols, latency, action icons and spacing.</string>
+    <string name="ui_size_bottom">Status Bar &amp; Connect Button</string>
+    <string name="ui_size_bottom_hint">Scale speeds, latency, exit IP text and the paper plane button.</string>
+    <string name="ui_size_reset">Reset to 100%</string>
+    <string name="ui_size_apply">Save &amp; Apply</string>
+    <string name="ui_size_group">Default Group</string>
+    <string name="ui_size_subscription">Main Subscription (24)</string>
+    <string name="ui_size_routing">Sidebar · Routing &amp; Rules</string>
+    <string name="ui_size_hk">🇭🇰 Hong Kong IEPL 01</string>
+    <string name="ui_size_https">HTTPS Handshake</string>
+    <string name="ui_size_latency">168 ms</string>
+</resources>

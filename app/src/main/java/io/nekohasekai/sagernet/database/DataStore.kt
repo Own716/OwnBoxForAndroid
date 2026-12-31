@@ -28,9 +28,33 @@ import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import moe.matsuri.nb4a.TempDatabase
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
+
+internal const val DEFAULT_SUBSCRIPTION_UA = "OwnBox/Android/27.1 (Prefer ClashMeta Format)"
+
+internal val SUBSCRIPTION_UA_PRESETS = listOf(
+    DEFAULT_SUBSCRIPTION_UA,
+    "ClashMetaForAndroid/2.11.5.Meta",
+    "clash-meta",
+    "v2rayNG/1.9.39",
+    "v2rayN/7.8.2",
+    "sing-box/1.15.0",
+    "Throne/1.0.0",
+    "Surge",
+)
+
+internal fun savedSubscriptionUserAgent(value: String?): String =
+    value?.takeIf { it.isNotBlank() } ?: DEFAULT_SUBSCRIPTION_UA
+
+internal fun SubscriptionBean.applyUserAgentIfUnlocked(target: String): Boolean {
+    if (lockUserAgent == true || target.isBlank() || customUserAgent == target) return false
+    customUserAgent = target
+    return true
+}
 
 object DataStore : OnPreferenceDataStoreChangeListener {
 
@@ -48,10 +72,42 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var currentProfile by configurationStore.long(Key.PROFILE_CURRENT)
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
-    var selectedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() } // "ungrouped" group id = 1
+
+    private class GroupSelection(val id: Long)
+    private val pendingHomeGroup = AtomicReference<GroupSelection?>(null)
+    private val groupWriteLock = Any()
+    private var persistedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() }
+
+    var selectedGroup: Long
+        get() = pendingHomeGroup.get()?.id ?: persistedGroup
+        set(value) {
+            synchronized(groupWriteLock) {
+                pendingHomeGroup.set(null)
+                persistedGroup = value
+            }
+        }
+
+    // Imports must see the settled tab immediately. Only the newest queued selection may write.
+    internal fun saveHomeGroup(id: Long) {
+        if (id <= 0L) return
+        val selection = GroupSelection(id)
+        pendingHomeGroup.set(selection)
+        runOnIoDispatcher {
+            synchronized(groupWriteLock) {
+                if (pendingHomeGroup.get() !== selection) return@synchronized
+                try {
+                    if (configurationStore.getLong(Key.PROFILE_GROUP) != id) persistedGroup = id
+                } catch (e: Exception) {
+                    Logs.e(e)
+                } finally {
+                    pendingHomeGroup.compareAndSet(selection, null)
+                }
+            }
+        }
+    }
 
     // only in bg process
-    var vpnService: VpnService? = null
+    @Volatile var vpnService: VpnService? = null
     @Volatile var baseService: BaseService.Interface? = null
 
     // Widgets and Quick Settings live in :bg. Only the running service can confirm a connection.
@@ -61,10 +117,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // main
 
-    var runningTest = false
+    @Volatile var runningTest = false
 
     fun currentGroupId(): Long {
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             val exists = SagerDatabase.groupDao.getById(currentSelected)
             if (exists != null) return currentSelected
@@ -80,7 +136,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     fun currentGroup(): ProxyGroup {
         var group: ProxyGroup? = null
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             group = SagerDatabase.groupDao.getById(currentSelected)
         }
@@ -118,6 +174,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var profileViewMode by configurationStore.stringToInt(Key.PROFILE_VIEW_MODE) { 0 }
     var showBalancerSummary by configurationStore.boolean(Key.SHOW_BALANCER_SUMMARY) { true }
     var showChainSummary by configurationStore.boolean(Key.SHOW_CHAIN_SUMMARY) { true }
+    var showProfileTraffic by configurationStore.boolean(Key.SHOW_PROFILE_TRAFFIC) { true }
     var activeLeafProfileId by configurationStore.long("activeLeafProfileId") { 0L }
     var activeLeafProfileName by configurationStore.string("activeLeafProfileName") { "" }
     var activeBalancerId by configurationStore.long("activeBalancerId") { 0L }
@@ -171,6 +228,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var allowAccess by configurationStore.boolean(Key.ALLOW_ACCESS)
     var speedInterval by configurationStore.stringToInt(Key.SPEED_INTERVAL) { 1000 }
+    val collapseTilePanel by configurationStore.boolean(Key.COLLAPSE_TILE_PANEL)
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
     var liveUpdateEnabled by configurationStore.boolean(Key.LIVE_UPDATE_ENABLED)
     var liveUpdateShowCapsule by configurationStore.boolean(Key.LIVE_UPDATE_SHOW_CAPSULE) { true }
@@ -232,55 +290,61 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     val mixedInboundPass: String get() = if (mixedInboundAuthed) mixedPassword else ""
 
     var defaultSubscriptionUserAgent: String
-        get() {
-            val stored = configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, "")
-            return if (!stored.isNullOrBlank()) stored else "ClashMetaForAndroid/2.11.5.Meta"
-        }
+        get() = savedSubscriptionUserAgent(configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT))
         set(value) = configurationStore.putString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, value)
 
     var subscriptionSendHwidHeaders by configurationStore.boolean(Key.SUBSCRIPTION_SEND_HWID_HEADERS) { false }
     var subscriptionUpdateConnectionMode by configurationStore.stringToInt(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE) { 0 }
+    var updateSubscriptionsOnLaunch by configurationStore.boolean(Key.UPDATE_SUBSCRIPTIONS_ON_LAUNCH) { false }
 
     var hideUnavailableProfiles by configurationStore.boolean(Key.HIDE_UNAVAILABLE_PROFILES) { false }
+    private var hiddenAfterTest by configurationStore.stringSet("hiddenAfterTest") { emptySet() }
 
-    private var migratedUaToClashMeta2115 by configurationStore.boolean("migratedUaToClashMeta2115") { false }
+    fun manuallyHiddenIds(): Set<Long> = hiddenAfterTest.mapNotNullTo(hashSetOf()) { it.toLongOrNull() }
 
-    fun migrateSubscriptionUserAgents(targetUa: String? = null, forceAll: Boolean = false) {
-        val compatDefaultUa = "ClashMetaForAndroid/2.11.5.Meta"
-        val legacyNekoUa = "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)"
-        val shouldMigrateOneTime = targetUa == null && !forceAll && !migratedUaToClashMeta2115
-        if (targetUa == null && !forceAll) {
-            val storedDefault = configurationStore.getString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, "")
-            if (storedDefault == "sing-box/1.15.0" || (shouldMigrateOneTime && storedDefault == legacyNekoUa)) {
-                configurationStore.putString(Key.DEFAULT_SUBSCRIPTION_USER_AGENT, compatDefaultUa)
-            }
-        }
-        val newUa = targetUa?.takeIf { it.isNotBlank() } ?: defaultSubscriptionUserAgent
+    @Synchronized
+    fun hideFailedTests(ids: Set<Long>): Set<Long> {
+        val before = manuallyHiddenIds()
+        val added = ids.intersect(SagerDatabase.proxyDao.failedTestIds().toSet()) - before
+        if (added.isNotEmpty()) hiddenAfterTest = (before + added).mapTo(hashSetOf()) { it.toString() }
+        return added
+    }
+
+    @Synchronized
+    fun restoreTestResults(undo: Set<Long> = emptySet()) {
+        val before = manuallyHiddenIds()
+        if (before.isEmpty()) return
+        val remaining = if (undo.isEmpty()) {
+            before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())
+        } else before - undo
+        if (remaining != before) hiddenAfterTest = remaining.mapTo(hashSetOf()) { it.toString() }
+    }
+
+    // Only the explicit "update existing subscriptions" action may replace per-group values.
+    fun updateUnlockedSubscriptionUserAgents(target: String) {
         try {
-            val groupDao = SagerDatabase.groupDao
-            val allGroups = groupDao.allGroups()
-            var changed = false
-            for (group in allGroups) {
-                val sub = group.subscription ?: continue
-                if (sub.lockUserAgent == true) continue
-                val ua = sub.customUserAgent
-                if (forceAll ||
-                    ua.isNullOrBlank() ||
-                    (targetUa == null && (ua == "sing-box/1.15.0" || (shouldMigrateOneTime && ua == legacyNekoUa)))
-                ) {
-                    sub.customUserAgent = newUa
-                    groupDao.updateGroup(group)
-                    changed = true
+            SagerDatabase.instance.runInTransaction {
+                val dao = SagerDatabase.groupDao
+                for (group in dao.allGroups()) {
+                    val sub = group.subscription ?: continue
+                    if (sub.applyUserAgentIfUnlocked(target)) dao.updateGroup(group)
                 }
             }
-            if (shouldMigrateOneTime) {
-                migratedUaToClashMeta2115 = true
-            }
-            if (changed) {
-                Logs.d("Updated subscription User-Agents to: $newUa")
-            }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Logs.w(e)
+        }
+    }
+
+    // A tile can be the first entry point after installing an update. Decide once, in
+    // either process, before the main process records the new version.
+    fun initTilePanelPreference() {
+        val key = Key.COLLAPSE_TILE_PANEL
+        if (configurationStore.getBoolean(key) != null) return
+        PublicDatabase.instance.runInTransaction {
+            if (configurationStore.getBoolean(key) == null) {
+                val upgrading = configurationStore.getInt("last_app_version_code", 0) > 0
+                configurationStore.putBoolean(key, upgrading)
+            }
         }
     }
 
@@ -333,6 +397,15 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         }
     }
 
+    // The selection is in a different Room database. Compare again under its
+    // own write lock so a later user selection always wins. Never nest locks.
+    internal fun clearRemovedSelection(expected: Long) {
+        if (expected <= 0L || SagerDatabase.proxyDao.getById(expected) != null) return
+        PublicDatabase.instance.runInTransaction {
+            if (selectedProxy == expected) selectedProxy = 0L
+        }
+    }
+
     fun initGlobal() {
         if (configurationStore.getString(Key.MIXED_PORT) == null) {
             mixedPort = mixedPort
@@ -365,8 +438,21 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var bypass by configurationStore.boolean(Key.BYPASS_MODE) { true }
     var individual by configurationStore.string(Key.INDIVIDUAL)
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
-    var showLandingIp by configurationStore.boolean(Key.SHOW_LANDING_IP) { true }
-    var hideLandingIpAddress by configurationStore.boolean("hide_landing_ip_address") { false }
+    // Fold the old detail switch into the home preference before anything renders.
+    fun migrateLandingIpMode() {
+        val hidden = configurationStore.getBoolean(Key.HIDE_LANDING_IP_ADDRESS) ?: return
+        landingIpMode = LandingIpMode.read(configurationStore.getString(Key.LANDING_IP_MODE), hidden) {
+            configurationStore.getBoolean(Key.SHOW_LANDING_IP, true)
+        }
+        configurationStore.remove(Key.HIDE_LANDING_IP_ADDRESS)
+    }
+
+    var landingIpMode: LandingIpMode
+        get() = LandingIpMode.read(configurationStore.getString(Key.LANDING_IP_MODE)) {
+            configurationStore.getBoolean(Key.SHOW_LANDING_IP, true)
+        }
+        set(value) = configurationStore.putString(Key.LANDING_IP_MODE, value.value)
+    val showLandingIp get() = landingIpMode == LandingIpMode.ADDRESS
     var landingIpDetailRiskMode by configurationStore.boolean("landing_ip_detail_risk_mode") { true }
 
     var uiIgnoreSystemFontScale by configurationStore.boolean(Key.UI_IGNORE_SYSTEM_FONT_SCALE) { false }
@@ -405,7 +491,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var connectionTestConcurrent by configurationStore.int(Key.CONNECTION_TEST_CONCURRENT) {
         SagerNet.application.getString(R.string.default_connection_test_concurrent).toInt()
     }
-    var connectionTestTimeout by configurationStore.int(Key.CONNECTION_TEST_TIMEOUT) { 3000 }
+    var connectionTestTimeout by configurationStore.int(Key.CONNECTION_TEST_TIMEOUT) { 4000 }
     var speedTestMode by configurationStore.string(Key.SPEED_TEST_MODE) {
         SagerNet.application.getString(R.string.default_speed_test_mode)
     }
@@ -430,7 +516,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         set(_) {
             configurationStore.putString(Key.TUN_IMPLEMENTATION, TunImplementation.SING_TUN.toString())
         }
-    var profileTrafficStatistics by configurationStore.boolean(Key.PROFILE_TRAFFIC_STATISTICS) { true }
+    // Keep the history opt-out across upgrades. Node totals and active counts follow speedInterval.
+    var trafficHistoryEnabled by configurationStore.boolean(Key.TRAFFIC_HISTORY) { true }
 
     var yacdURL by configurationStore.string("yacdURL") { "http://127.0.0.1:9090/ui" }
     var customDashboardListJson by configurationStore.string("customDashboardListJson") { "" }
@@ -539,6 +626,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerSelectionMode by profileCacheStore.string("balancerSelectionMode") { "latency" }
     var balancerTiers by profileCacheStore.string("balancerTiers") { "" }
     var balancerBalanceEnabled by profileCacheStore.boolean("balancerBalanceEnabled") { false }
+    var balancerIncludedCountries by profileCacheStore.string("balancerIncludedCountries") { "" }
+    var balancerExcludedCountries by profileCacheStore.string("balancerExcludedCountries") { "" }
     var balancerBalanceMode by profileCacheStore.string("balancerBalanceMode") { "timed_rotation" }
     var balancerBalanceIntervalSec by profileCacheStore.stringToInt("balancerBalanceIntervalSec") { 30 }
     var balancerCountryFilter by profileCacheStore.string("balancerCountryFilter") { "" }
@@ -548,9 +637,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerToleranceUnit by profileCacheStore.string("balancerToleranceUnit") { "ms" }
     var balancerInterruptOnSwitch by profileCacheStore.boolean("balancerInterruptOnSwitch") { false }
     var balancerLearnFromConnections by profileCacheStore.boolean("balancerLearnFromConnections") { true }
+    var balancerSiteMemory by profileCacheStore.boolean("balancerSiteMemory") { true }
+    var balancerSiteMemoryMinutes by profileCacheStore.stringToInt("balancerSiteMemoryMinutes") { 60 }
     var balancerFallbackAutoRevert by profileCacheStore.boolean("balancerFallbackAutoRevert") { true }
     var balancerFallbackMaxFails by profileCacheStore.stringToInt("balancerFallbackMaxFails") { 2 }
     var balancerTestUrl by profileCacheStore.string("balancerTestUrl") { "" }
+    var balancerProbeTimeoutSec by profileCacheStore.string("balancerProbeTimeoutSec") { "" }
+    var balancerProbeConcurrency by profileCacheStore.string("balancerProbeConcurrency") { "" }
     var balancerFrontProxy by profileCacheStore.long("balancerFrontProxyLong")
     var balancerLandingProxy by profileCacheStore.long("balancerLandingProxyLong")
     var balancerFrontProxyTmp by profileCacheStore.stringToInt("balancerFrontProxy")
@@ -573,6 +666,26 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         if (profileId <= 0L) return
         profileTestTsCache[profileId] = nowMs
         runCatching { configurationStore.putLong("profile_test_ts_$profileId", nowMs) }
+    }
+
+    fun recordProfileTestTimestampInMemory(profileId: Long, nowMs: Long = System.currentTimeMillis()): Long {
+        if (profileId <= 0L) return 0L
+        profileTestTsCache[profileId] = nowMs
+        return nowMs
+    }
+
+    fun flushProfileTestTimestamps(timestamps: Map<Long, Long>) {
+        if (timestamps.isEmpty()) return
+        val entries = LinkedHashMap<String, Long>(timestamps.size)
+        for ((profileId, ts) in timestamps) {
+            if (profileId > 0L && ts > 0L) {
+                profileTestTsCache[profileId] = ts
+                entries["profile_test_ts_$profileId"] = ts
+            }
+        }
+        if (entries.isNotEmpty()) {
+            runCatching { configurationStore.putLongs(entries) }
+        }
     }
 
     fun getProfileSpeedTestTimestampMs(profileId: Long): Long {
@@ -647,17 +760,18 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)
     var subscriptionForceResolve by profileCacheStore.boolean(Key.SUBSCRIPTION_FORCE_RESOLVE)
     var subscriptionDeduplication by profileCacheStore.boolean(Key.SUBSCRIPTION_DEDUPLICATION)
-    var subscriptionUpdateWhenConnectedOnly by profileCacheStore.boolean(Key.SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY)
+    var subscriptionUpdateModeOverride by profileCacheStore.stringToInt(Key.SUBSCRIPTION_UPDATE_MODE_OVERRIDE) { 0 }
     var subscriptionUserAgent by profileCacheStore.string(Key.SUBSCRIPTION_USER_AGENT)
     var subscriptionLockUserAgent by profileCacheStore.boolean(Key.SUBSCRIPTION_LOCK_USER_AGENT) { false }
     var subscriptionRetainValidNodes by profileCacheStore.boolean(Key.SUBSCRIPTION_RETAIN_VALID_NODES) { false }
     var subscriptionAutoUpdate by profileCacheStore.boolean(Key.SUBSCRIPTION_AUTO_UPDATE)
     var subscriptionAutoUpdateDelay by profileCacheStore.stringToInt(Key.SUBSCRIPTION_AUTO_UPDATE_DELAY) { 1440 }
     var subscriptionFilterMode by profileCacheStore.stringToInt(Key.SUBSCRIPTION_FILTER_MODE) { 0 }
+    var subscriptionFilterCountries by profileCacheStore.string("subscriptionFilterCountries") { "" }
     var subscriptionFilterRegex by profileCacheStore.string(Key.SUBSCRIPTION_FILTER_REGEX)
     var subscriptionServerDns by profileCacheStore.string(Key.SUBSCRIPTION_SERVER_DNS)
 
-    var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")
+    var rulesFirstCreate by configurationStore.boolean("rulesFirstCreate")
 
     // var enableTLSFragment by configurationStore.boolean(Key.ENABLE_TLS_FRAGMENT)
 

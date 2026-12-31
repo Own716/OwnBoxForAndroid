@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="node_json">نمایش JSON گره</string>
+    <string name="node_json_hint">JSON گره · هنگام کپی، گذرواژه‌ها و کلیدها نیز کپی می‌شوند</string>
+    <string name="node_json_show">نمایش</string>
+    <string name="node_json_hide">پنهان کردن</string>
+    <string name="node_json_copy">کپی JSON</string>
+    <string name="node_json_error">امکان خروجی JSON برای این گره به‌تنهایی وجود ندارد</string>
+    <string name="wallpaper_title">تصویر زمینهٔ خانه</string>
+    <string name="wallpaper_on">روشن · فقط در صفحهٔ اصلی پیکربندی</string>
+    <string name="wallpaper_off">خاموش · می‌توانید از دستگاه خود عکس انتخاب کنید</string>
+    <string name="wallpaper_enable">استفاده از تصویر زمینه</string>
+    <string name="wallpaper_scope">فقط در صفحهٔ اصلی پیکربندی</string>
+    <string name="wallpaper_choose">انتخاب عکس</string>
+    <string name="wallpaper_replace">تغییر عکس</string>
+    <string name="wallpaper_position">وسط‌چین</string>
+    <string name="wallpaper_crop">برش تصویر زمینه</string>
+    <string name="wallpaper_recrop">برش مجدد</string>
+    <string name="wallpaper_zoom">بزرگ‌نمایی</string>
+    <string name="wallpaper_frame">خانه · %1$d × %2$d</string>
+    <string name="wallpaper_drag">عکس را بکشید یا با دو انگشت بزرگ کنید. فقط داخل قاب نمایش داده می‌شود.</string>
+    <string name="wallpaper_cropped">برای برش مجدد، پیش‌نمایش را لمس کنید. برای اعمال در خانه، ذخیره کنید.</string>
+    <string name="wallpaper_local">عکس را از دستگاه خود انتخاب کنید. تصویر فقط در این دستگاه ذخیره می‌شود.</string>
+    <string name="wallpaper_effects">جلوه‌ها</string>
+    <string name="wallpaper_fade">محو کردن پس‌زمینه</string>
+    <string name="wallpaper_blur">تاری</string>
+    <string name="wallpaper_opacity">کدری کارت‌ها</string>
+    <string name="wallpaper_reset">بازنشانی جلوه‌ها</string>
+    <string name="wallpaper_remove">حذف تصویر زمینه</string>
+    <string name="wallpaper_remove_hint">تصویر زمینهٔ OwnBox حذف و جلوه‌ها بازنشانی شوند؟ اصل عکس باقی می‌ماند.</string>
+    <string name="wallpaper_error">تصویر باز نشد. عکس دیگری با حجم حداکثر ۶۴ مگابایت انتخاب کنید</string>
+    <string name="wallpaper_save_error">ذخیرهٔ تصویر زمینه ممکن نیست</string>
+    <string name="wallpaper_preview">پیش‌نمایش خانه</string>
+</resources>

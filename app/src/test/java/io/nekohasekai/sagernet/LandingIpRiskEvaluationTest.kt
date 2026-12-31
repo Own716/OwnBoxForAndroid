@@ -152,4 +152,18 @@ class LandingIpRiskEvaluationTest {
         )
         assertTrue(ids.containsAll(expected))
     }
+
+    @Test
+    fun testDataUnitsIgnoredByBalancerCountriesFlagsAndParseProfileRegion() {
+        assertEquals("", io.nekohasekai.sagernet.fmt.internal.BalancerCountries.identify("剩余流量：36.7 GB"))
+        assertEquals("", io.nekohasekai.sagernet.fmt.internal.BalancerCountries.identify("100GB 流量"))
+        assertEquals("GB", io.nekohasekai.sagernet.fmt.internal.BalancerCountries.identify("GB-01"))
+
+        assertEquals(Pair("🌐", "节点出口"), LandingIpManager.parseProfileRegion("剩余流量：36.7 GB"))
+        assertEquals(Pair("🇬🇧", "GB"), LandingIpManager.parseProfileRegion("GB-01"))
+
+        org.junit.Assert.assertNull(io.nekohasekai.sagernet.utils.CountryFlagUtils.getFlag("剩余流量：36.7 GB"))
+        org.junit.Assert.assertNull(io.nekohasekai.sagernet.utils.CountryFlagUtils.getFlag("36.7GB"))
+        assertEquals("🇬🇧", io.nekohasekai.sagernet.utils.CountryFlagUtils.getFlag("GB-01"))
+    }
 }

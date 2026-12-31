@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ProxyInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -17,6 +18,7 @@ import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
+import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.utils.Subnet
 import android.net.VpnService as BaseVpnService
 
@@ -45,40 +47,17 @@ class VpnService : BaseVpnService(),
     }
 
     override var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    override var wifiLock: WifiManager.WifiLock? = null
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        if (wakeLock == null) {
-            wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:vpn")
-                .apply { acquire() }
-        }
-        if (wifiLock == null) {
-            try {
-                val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                @Suppress("DEPRECATION")
-                wifiLock = wifiManager?.createWifiLock(
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                    "sagernet:vpn_wifi"
-                )?.apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            } catch (_: Throwable) {
-            }
-        }
+        wakeLock = WakeLockHelper.acquireCpuWakeLock(wakeLock, "sagernet:vpn")
+        wifiLock = WakeLockHelper.acquireWifiLock(this, wifiLock, "sagernet:vpn_wifi")
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override suspend fun killProcesses(): Throwable? {
-        try {
-            wifiLock?.let {
-                if (it.isHeld) it.release()
-            }
-        } catch (_: Throwable) {
-        } finally {
-            wifiLock = null
-        }
+        releaseWakeLock()
 
         val closingAt = android.os.SystemClock.elapsedRealtime()
         val currentConnection = conn
@@ -98,6 +77,7 @@ class VpnService : BaseVpnService(),
             cleanupError = error
         } finally {
             conn = null
+            OwnBoxVpnLease.release()
         }
         super.killProcesses()?.let { error ->
             if (cleanupError == null) {
@@ -204,15 +184,7 @@ class VpnService : BaseVpnService(),
         if (proxyApps || needBypassRootUid) {
             val individual = mutableSetOf<String>()
             val allApps by lazy {
-                packageManager.getInstalledPackages(PackageManager.GET_PERMISSIONS).filter {
-                    when (it.packageName) {
-                        packageName -> false
-                        "android" -> true
-                        else -> it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true
-                    }
-                }.map {
-                    it.packageName
-                }
+                PackageCache.loadSelectablePackageNames(packageManager, excludePackage = packageName)
             }
             if (proxyApps) {
                 individual.addAll(DataStore.individual.split('\n').filter { it.isNotBlank() })
@@ -270,11 +242,25 @@ class VpnService : BaseVpnService(),
 
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(metered)
-        conn = builder.establish() ?: throw NullConnectionException()
+        OwnBoxVpnLease.acquire(this)
+        try {
+            conn = builder.establish() ?: throw NullConnectionException()
+        } catch (e: Throwable) {
+            OwnBoxVpnLease.release()
+            throw e
+        }
+        hasAppliedUnderlyingNetwork = false
+        lastAppliedUnderlyingNetwork = null
         updateUnderlyingNetwork()
 
         return conn!!.fd
     }
+
+    @Volatile
+    private var hasAppliedUnderlyingNetwork = false
+
+    @Volatile
+    private var lastAppliedUnderlyingNetwork: android.net.Network? = null
 
     fun notifyUnderlyingNetworkReady() {
         updateUnderlyingNetwork()
@@ -289,16 +275,29 @@ class VpnService : BaseVpnService(),
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            val networks = SagerNet.underlyingNetwork?.let { arrayOf(it) }
-            builder?.setUnderlyingNetworks(networks) ?: setUnderlyingNetworks(networks)
+            val current = SagerNet.underlyingNetwork
+            if (builder == null) {
+                if (hasAppliedUnderlyingNetwork && lastAppliedUnderlyingNetwork == current) {
+                    return
+                }
+                setUnderlyingNetworks(current?.let { arrayOf(it) })
+                lastAppliedUnderlyingNetwork = current
+                hasAppliedUnderlyingNetwork = true
+            } else {
+                builder.setUnderlyingNetworks(current?.let { arrayOf(it) })
+            }
         }
     }
 
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
+        hasAppliedUnderlyingNetwork = false
+        lastAppliedUnderlyingNetwork = null
         detachService()
+        releaseWakeLock()
         DataStore.vpnService = null
+        OwnBoxVpnLease.release()
         runCatching { data.smartAutoStopController?.stop() }
         data.smartAutoStopController = null
         super.onDestroy()

@@ -18,13 +18,16 @@ import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import androidx.preference.PreferenceDataStore
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -56,16 +59,37 @@ object SmoothMotion {
     val smoothOutInterpolator = PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f)
     val smoothInInterpolator = PathInterpolator(0.4f, 0.0f, 1.0f, 1.0f)
 
+    // Cache only the preference, never the system animator switch or a screen.
+    private object LevelPreference : OnPreferenceDataStoreChangeListener {
+        @Volatile private var cached: Int? = null
+
+        init {
+            DataStore.configurationStore.registerChangeListener(this)
+        }
+
+        fun read(): Int = cached ?: synchronized(this) {
+            cached ?: DataStore.motionEffectLevel.coerceIn(0, 5).also { cached = it }
+        }
+
+        override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            if (key == Key.MOTION_EFFECT_LEVEL) synchronized(this) { cached = null }
+        }
+    }
+
     fun level(): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
             return 0
         }
-        return runCatching { DataStore.motionEffectLevel }.getOrDefault(3).coerceIn(0, 5)
+        return runCatching { LevelPreference.read() }.getOrDefault(3)
     }
 
     fun isEnabled(): Boolean = level() > 0
 
-    fun params(lvl: Int = level()): MotionParams = when (lvl.coerceIn(1, 5)) {
+    private val presets = Array(5) { buildParams(it + 1) }
+
+    fun params(lvl: Int = level()): MotionParams = presets[lvl.coerceIn(1, 5) - 1]
+
+    private fun buildParams(lvl: Int): MotionParams = when (lvl) {
         1 -> MotionParams(
             pressCardScaleX = 0.976f,
             pressCardScaleY = 0.976f,
@@ -621,6 +645,7 @@ object SmoothMotion {
             for (i in 0 until childCount) {
                 getChildAt(i).translationY = overscrollOffsetPx
             }
+            io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.onOverscrollChanged(this)
             invalidate()
         }
 
@@ -763,13 +788,13 @@ object SmoothMotion {
 
     fun ViewPager2.attachSmoothPageTransformer() {
         setPageTransformer { page, position ->
-            if (!isEnabled()) {
+            val lvl = level()
+            if (lvl == 0) {
                 page.scaleX = 1f
                 page.scaleY = 1f
                 page.alpha = 1f
                 return@setPageTransformer
             }
-            val lvl = level()
             val absPos = abs(position).coerceIn(0f, 1f)
             val scaleDrop = 0.015f + lvl * 0.006f
             val scale = 1f - absPos * scaleDrop

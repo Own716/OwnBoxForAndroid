@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import io.nekohasekai.sagernet.ui.typeLabel
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.settings.enableMultiLineTitles
 
 import android.annotation.SuppressLint
@@ -25,6 +27,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceDataStore
@@ -43,6 +46,7 @@ import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.widget.ListListener
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import kotlin.properties.Delegates
 
@@ -122,7 +126,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         val bean = createEntity().applyDefaultValues()
                         bean.init()
                         createdType = runCatching {
-                            io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).displayType()
+                            io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).typeLabel(this@ProfileSettingsActivity)
                         }.getOrNull()
                     } else {
                         if (proxyEntity == null) {
@@ -136,7 +140,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     }
 
                     if (this@ProfileSettingsActivity !is BalancerSettingsActivity) {
-                        val type = createdType ?: proxyEntity?.displayType()
+                        val type = createdType ?: proxyEntity?.typeLabel(this@ProfileSettingsActivity)
                         if (!type.isNullOrBlank()) onMainDispatcher {
                             supportActionBar?.title = getString(if (editingId == 0L) R.string.ui_add_type else R.string.ui_edit_type, type)
                         }
@@ -151,7 +155,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     onMainDispatcher {
                         Toast.makeText(
                             this@ProfileSettingsActivity,
-                            "配置加载失败: ${e.readableMessage}",
+                            getString(R.string.msg_profile_error, e.readableMessage),
                             Toast.LENGTH_LONG
                         ).show()
                         finish()
@@ -190,7 +194,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             onMainDispatcher {
                 Toast.makeText(
                     this@ProfileSettingsActivity,
-                    "保存配置失败: ${e.readableMessage}",
+                    getString(R.string.msg_save_error, e.readableMessage),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -201,19 +205,19 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_config_menu, menu)
-        menu.findItem(R.id.action_delete)?.isVisible = intent.getLongExtra(EXTRA_PROFILE_ID, 0L) != 0L
-        menu.findItem(R.id.action_move)?.apply {
-            if (DataStore.editingId != 0L // not new profile
-                && SagerDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group
-                && SagerDatabase.groupDao.allGroups()
-                    .filter { it.type == GroupType.BASIC }.size > 1 // have other basic group
-            ) isVisible = true
-        }
-        menu.findItem(R.id.action_create_shortcut)?.apply {
-            if (Build.VERSION.SDK_INT >= 26 && DataStore.editingId != 0L) {
-                isVisible = true // not new profile
+        val existing = intent.getLongExtra(EXTRA_PROFILE_ID, 0L) != 0L
+        menu.findItem(R.id.action_delete)?.isVisible = existing
+        if (existing) menu.findItem(R.id.action_move)?.let { move ->
+            lifecycleScope.launch {
+                move.isVisible = onIoDispatcher {
+                    val id = proxyEntity?.groupId ?: return@onIoDispatcher false
+                    val groups = SagerDatabase.groupDao.allGroups()
+                    groups.any { it.id == id && it.type == GroupType.BASIC } &&
+                        groups.any { it.id != id && it.type == GroupType.BASIC }
+                }
             }
         }
+        menu.findItem(R.id.action_create_shortcut)?.isVisible = existing && Build.VERSION.SDK_INT >= 26
         // shared menu item
         menu.findItem(R.id.action_custom_outbound_json)?.isVisible = this !is BalancerSettingsActivity
         menu.findItem(R.id.action_custom_config_json)?.isVisible = true
@@ -381,13 +385,14 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
             R.id.action_move -> {
                 val activity = requireActivity() as ProfileSettingsActivity<*>
-                val view = LinearLayout(context).apply {
-                    val ent = activity.proxyEntity!!
-                    orientation = LinearLayout.VERTICAL
-
-                    SagerDatabase.groupDao.allGroups()
-                        .filter { it.type == GroupType.BASIC && it.id != ent.groupId }
-                        .forEach { group ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val ent = onIoDispatcher { activity.proxyEntity } ?: return@launch
+                    val groups = onIoDispatcher {
+                        SagerDatabase.groupDao.allGroups().filter { it.type == GroupType.BASIC && it.id != ent.groupId }
+                    }
+                    val view = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        groups.forEach { group ->
                             LayoutGroupItemBinding.inflate(layoutInflater, this, true).apply {
                                 edit.isVisible = false
                                 options.isVisible = false
@@ -409,11 +414,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                                 }
                             }
                         }
+                    }
+                    MaterialAlertDialogBuilder(activity).setView(ScrollView(activity).apply { addView(view) }).show()
                 }
-                val scrollView = ScrollView(context).apply {
-                    addView(view)
-                }
-                MaterialAlertDialogBuilder(activity).setView(scrollView).show()
                 true
             }
 

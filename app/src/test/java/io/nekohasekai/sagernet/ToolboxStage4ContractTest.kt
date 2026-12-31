@@ -42,6 +42,24 @@ class ToolboxStage4ContractTest {
     }
 
     @Test
+    fun routeTraceDistinguishesSkippedIpRulesFromFailedLookups() {
+        val skipped = requireNotNull(ToolboxModels.parseRouteTraceResult(
+            """{"target":"test.example","steps":[{"skipped":"no-ip"}],"finalFallback":true,"finalOutbound":"proxy"}""",
+        ))
+        val report = ToolboxModels.formatRouteTraceReport(skipped)
+        assertTrue(report.contains("跳过"))
+        assertTrue(report.contains("proxy"))
+
+        val failed = requireNotNull(ToolboxModels.parseRouteTraceResult(
+            """{"target":"test.example","error":"resolve_failed","resolveError":"timeout"}""",
+        ))
+        assertEquals("resolve_failed", failed.error)
+        val failureReport = ToolboxModels.formatRouteTraceReport(failed)
+        assertTrue(failureReport.contains("解析失败"))
+        assertTrue(!failureReport.contains("默认兜底"))
+    }
+
+    @Test
     fun parseDnsTraceAndRuleSetLookup() {
         val dnsRaw = """
             {

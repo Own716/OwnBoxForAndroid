@@ -12,14 +12,12 @@ import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.motion.SmoothMenuPopup
 import io.nekohasekai.sagernet.ui.motion.SmoothMotion
 import io.nekohasekai.sagernet.ui.motion.SmoothMotion.attachSmoothPress
-import java.util.WeakHashMap
 
 object MenuScrimHelper {
 
     const val TOOLBAR_TOKEN = "toolbar_menu"
 
     private var activeHandle: SmoothMenuPopup.Handle? = null
-    private val toolbarListeners = WeakHashMap<Toolbar, Toolbar.OnMenuItemClickListener>()
 
     fun dismissActive() {
         activeHandle?.dismiss()
@@ -73,9 +71,8 @@ object MenuScrimHelper {
         activity: MainActivity,
         onMenuItemClick: Toolbar.OnMenuItemClickListener? = null,
     ) {
-        if (onMenuItemClick != null) {
-            toolbarListeners[toolbar] = onMenuItemClick
-        }
+        // The listener can be a Fragment that owns the toolbar. Keep it off global roots.
+        toolbar.setTag(R.id.motion_tag_toolbar_listener, onMenuItemClick)
         toolbar.post {
             for (i in 0 until toolbar.childCount) {
                 val child = toolbar.getChildAt(i)
@@ -93,7 +90,7 @@ object MenuScrimHelper {
         onMenuItemClick: Toolbar.OnMenuItemClickListener? = null,
     ) {
         if (onMenuItemClick != null) {
-            toolbarListeners[toolbar] = onMenuItemClick
+            toolbar.setTag(R.id.motion_tag_toolbar_listener, onMenuItemClick)
         }
         for (i in 0 until amv.childCount) {
             val btn = amv.getChildAt(i)
@@ -101,7 +98,7 @@ object MenuScrimHelper {
             btn.attachSmoothPress(0.90f)
 
             val id = btn.id
-            if ((id == R.id.action_misc || id == R.id.action_add) &&
+            if ((id == R.id.action_misc || id == R.id.action_add || id == R.id.action_batch_misc) &&
                 btn.getTag(R.id.motion_tag_toolbar_hooked) != true
             ) {
                 btn.setTag(R.id.motion_tag_toolbar_hooked, true)
@@ -123,7 +120,9 @@ object MenuScrimHelper {
                         menu = sub,
                         gravity = Gravity.END,
                         onItemSelected = { item ->
-                            toolbarListeners[toolbar]?.onMenuItemClick(item) ?: false
+                            val listener = toolbar.getTag(R.id.motion_tag_toolbar_listener)
+                                as? Toolbar.OnMenuItemClickListener
+                            listener?.onMenuItemClick(item) ?: false
                         },
                         preferDirectCallback = false,
                         onDismiss = {

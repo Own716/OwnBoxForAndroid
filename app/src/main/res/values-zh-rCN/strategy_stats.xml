@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="strategy_auto_mode">自动选择使用</string>
+    <string name="strategy_manual_mode">已手动锁定</string>
+    <string name="strategy_member_checking">检查中</string>
+    <string name="strategy_no_delay">暂无延迟</string>
+    <string name="strategy_counts">%1$d 个配置 · %2$d 个可用</string>
+    <string name="strategy_switched">上次切换　%1$s</string>
+    <string name="strategy_last_checked">上次检查轮次  %1$s</string>
+    <string name="strategy_next_check">下次检查  %1$d 秒后</string>
+    <string name="strategy_waiting">等待更新</string>
+    <string name="strategy_auto_paused">自动切换已暂停</string>
+    <string name="strategy_nodes">节点列表</string>
+    <string name="strategy_latency_order">按延迟升序</string>
+    <string name="strategy_locate">定位到 %1$s，%2$s</string>
+    <string name="strategy_missing_member">当前节点已不在列表中</string>
+    <string name="strategy_check_failed">检查失败，请点“立即全部检查”重试</string>
+    <string name="strategy_empty_members">该策略组暂无节点</string>
+    <string name="strategy_cached_resume">恢复上次使用的节点</string>
+    <string name="strategy_auto_resumed">已恢复自动选择</string>
+    <string name="strategy_dial_recovered">连接已恢复</string>
+    <string name="strategy_best_available">选择最佳可用节点</string>
+    <string name="strategy_failed_over">故障切换</string>
+    <string name="strategy_checked_ok">正常 · %1$s</string>
+</resources>

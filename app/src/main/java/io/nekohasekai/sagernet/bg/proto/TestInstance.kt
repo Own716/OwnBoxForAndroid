@@ -7,18 +7,27 @@ import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.buildConfig
+import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ktx.tryResume
-import io.nekohasekai.sagernet.ktx.tryResumeWithException
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import io.nekohasekai.sagernet.ktx.tryResume as resumeOnce
+import io.nekohasekai.sagernet.ktx.tryResumeWithException as failOnce
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.suspendCoroutine
+import java.util.concurrent.atomic.AtomicReference
 
-class TestInstance(profile: ProxyEntity, val link: String, private val timeout: Int) :
+class TestInstance(
+    profile: ProxyEntity,
+    val link: String,
+    private val timeout: Int,
+    private val networkCapabilitiesSnapshot: NetworkIPv6Detector.NetworkIpCapabilities? = null,
+) :
     BoxInstance(profile) {
 
     private val traceId = traceSequence.incrementAndGet()
@@ -29,15 +38,20 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
     }
 
     suspend fun doTest(): Int {
-        return suspendCoroutine { c ->
+        return suspendCancellableCoroutine { c ->
+            val probing = AtomicReference<libcore.BoxInstance?>()
             val totalStarted = SystemClock.elapsedRealtime()
             processes = GuardedProcessPool {
                 Logs.w("URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName stage=plugin-exit elapsed=${SystemClock.elapsedRealtime() - totalStarted}ms error=${it.readableMessage}")
-                c.tryResumeWithException(it)
+                c.failOnce(it)
             }
-            runOnDefaultDispatcher {
+            val worker = runOnIoDispatcher {
                 var stage = "init"
+                var resultLatency: Int? = null
+                var resultError: Exception? = null
+                var canceled: CancellationException? = null
                 try {
+                    if (!c.isActive) return@runOnIoDispatcher
                     trace(
                         "begin",
                         "mode=isolated-box currentProfile=${DataStore.currentProfile} " +
@@ -47,11 +61,13 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     )
                     var started = SystemClock.elapsedRealtime()
                     init()
+                    ensureActive()
                     trace("init", "ok elapsed=${SystemClock.elapsedRealtime() - started}ms")
 
                     stage = "launch"
                     started = SystemClock.elapsedRealtime()
                     launch()
+                    ensureActive()
                     trace(
                         "launch",
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms plugins=${processes.processCount}"
@@ -77,20 +93,27 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     stage = "core-urltest"
                     started = SystemClock.elapsedRealtime()
                     trace("core-urltest", "begin")
+                    probing.set(box)
+                    ensureActive()
                     val latency = Libcore.urlTest(box, link, timeout)
                     trace(
                         "core-urltest",
                         "ok elapsed=${SystemClock.elapsedRealtime() - started}ms latency=${latency}ms"
                     )
-                    c.tryResume(latency)
+                    resultLatency = latency
+                } catch (e: CancellationException) {
+                    canceled = e
                 } catch (e: Exception) {
-                    Logs.w(
-                        "URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName " +
-                                "stage=$stage failed totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms " +
-                                "error=${e.readableMessage}"
-                    )
-                    c.tryResumeWithException(e)
+                    if (c.isActive) {
+                        Logs.w(
+                            "URLTestTrace ktId=$traceId profileId=${profile.id} profile=$traceName " +
+                                    "stage=$stage failed totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms " +
+                                    "error=${e.readableMessage}"
+                        )
+                        resultError = e
+                    }
                 } finally {
+                    probing.set(null)
                     val closeStarted = SystemClock.elapsedRealtime()
                     runCatching { close() }
                         .onFailure {
@@ -105,6 +128,16 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                                 "totalElapsed=${SystemClock.elapsedRealtime() - totalStarted}ms"
                     )
                 }
+                when {
+                    canceled != null -> c.cancel(canceled)
+                    resultError != null -> c.failOnce(resultError)
+                    resultLatency != null -> c.resumeOnce(resultLatency)
+                }
+            }
+            c.invokeOnCancellation {
+                worker.cancel()
+                // Signal the request only. The worker owns close(), including partial starts.
+                probing.get()?.cancelUrlTest()
             }
         }
     }
@@ -125,7 +158,17 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
         // 测速实例用 NewTestSingBoxInstance：不注册 PlatformLogWriter，
         // 官方内核不再强制创建 CacheFile/ClashServer（见 libcore/box.go 批注）。
         val started = SystemClock.elapsedRealtime()
-        box = Libcore.newTestSingBoxInstance(config.config, LocalResolverImpl)
+        // Generated configs use the same policy that selected the DNS rules. Full
+        // custom JSON has its own resolvers and keeps the original loading path.
+        val policy = config.testDnsPolicy
+        box = if (policy == null) {
+            Libcore.newTestSingBoxInstance(config.config, LocalResolverImpl)
+        } else {
+            val network = networkCapabilitiesSnapshot ?: NetworkIPv6Detector.inspectDefaultPhysicalNetwork()
+            Libcore.newTestSingBoxInstanceWithPolicy(
+                config.config, LocalResolverImpl, policy.mode, policy.strategy, network.hasPublicIPv6,
+            )
+        }
         trace("create-box", "ok elapsed=${SystemClock.elapsedRealtime() - started}ms")
     }
 

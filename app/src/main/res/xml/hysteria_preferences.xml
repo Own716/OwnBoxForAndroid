@@ -76,11 +76,11 @@
             app:key="serverCertificates"
             app:title="@string/certificates"
             app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
+        <io.nekohasekai.sagernet.ui.profile.Hy2PinPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="serverPinSha256"
             app:title="@string/cert_pin_sha256"
-            app:useSimpleSummaryProvider="true" />
+            app:widgetLayout="@layout/hy2_pin_fetch" />
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="serverAllowInsecure"

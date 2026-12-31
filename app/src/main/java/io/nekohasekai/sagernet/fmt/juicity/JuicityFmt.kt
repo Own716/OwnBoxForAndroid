@@ -56,7 +56,7 @@ fun JuicityBean.toUri(): String {
     return builder.toLink("juicity")
 }
 
-fun buildSingBoxOutboundJuicityBean(bean: JuicityBean): Outbound_JuicityOptions {
+fun buildSingBoxOutboundJuicityBean(bean: JuicityBean, applyGlobalTls: Boolean = true): Outbound_JuicityOptions {
     return Outbound_JuicityOptions().apply {
         type = "juicity"
         server = bean.serverAddress
@@ -70,7 +70,7 @@ fun buildSingBoxOutboundJuicityBean(bean: JuicityBean): Outbound_JuicityOptions 
             if (bean.sni.isNotBlank()) {
                 server_name = bean.sni
             }
-            insecure = bean.allowInsecure || DataStore.globalAllowInsecure || bean.pinnedCertchainSha256.isNotBlank()
+            insecure = bean.allowInsecure || (applyGlobalTls && DataStore.globalAllowInsecure) || bean.pinnedCertchainSha256.isNotBlank()
         }
 
         if (bean.pinnedCertchainSha256.isNotBlank()) {

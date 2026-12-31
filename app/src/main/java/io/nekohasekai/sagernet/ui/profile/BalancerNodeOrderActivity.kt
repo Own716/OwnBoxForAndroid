@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import io.nekohasekai.sagernet.ui.typeLabel
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -462,7 +463,7 @@ class BalancerNodeOrderActivity : ThemedActivity() {
             (priorityIndex.parent as? View)?.isVisible = allowReorder
             dragHandle.isVisible = allowReorder
             bindIndex(position)
-            nodeProtocol.text = entity.displayType()
+            nodeProtocol.text = entity.typeLabel(nodeProtocol.context)
             nodeProtocol.setTextColor(ctx.getProtocolColor(entity.type))
 
             if (tiersList.isNotEmpty()) {

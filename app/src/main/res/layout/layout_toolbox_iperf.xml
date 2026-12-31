@@ -30,7 +30,8 @@
             <LinearLayout
                 android:id="@+id/iperfRoleTrack"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:padding="4dp">
@@ -181,7 +182,8 @@
                             <LinearLayout
                                 android:id="@+id/iperfProtoTrack"
                                 android:layout_width="0dp"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="34dp"
                                 android:layout_weight="1"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
@@ -227,7 +229,8 @@
                             <LinearLayout
                                 android:id="@+id/iperfDirTrack"
                                 android:layout_width="0dp"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="34dp"
                                 android:layout_weight="1"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
@@ -282,7 +285,8 @@
                             <LinearLayout
                                 android:id="@+id/iperfParallelTrack"
                                 android:layout_width="0dp"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="34dp"
                                 android:layout_weight="1"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
@@ -346,7 +350,8 @@
                             <LinearLayout
                                 android:id="@+id/iperfDurTrack"
                                 android:layout_width="0dp"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="34dp"
                                 android:layout_weight="1"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
@@ -412,7 +417,8 @@
                             <LinearLayout
                                 android:id="@+id/iperfBwTrack"
                                 android:layout_width="0dp"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="34dp"
                                 android:layout_weight="1"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
@@ -760,7 +766,9 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/iperfActionBtn"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:minHeight="52dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:text="@string/toolbox_iperf_start_client_cta"
             android:textAllCaps="false"
             android:textSize="15sp"

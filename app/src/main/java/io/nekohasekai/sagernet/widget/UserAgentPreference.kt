@@ -6,7 +6,6 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.TextView
@@ -18,6 +17,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SUBSCRIPTION_UA_PRESETS
 
 class UserAgentPreference
 @JvmOverloads constructor(
@@ -26,27 +26,14 @@ class UserAgentPreference
     )
 ) : Preference(context, attrs, defStyle) {
 
-    companion object {
-        val PRESETS = listOf(
-            "默认 (使用全局默认)",
-            "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
-            "sing-box/1.15.0",
-            "sing-box/1.14",
-            "sing-box/1.14.0",
-            "ClashMeta",
-            "Surge",
-            "v2rayN/7.8.2",
-            "Throne/1.0.0",
-            "NekoBox/Android/1.3.1 (sing-box v1.14.0)"
-        )
-    }
+    private val presets = listOf(context.getString(R.string.msg_ua_default)) + SUBSCRIPTION_UA_PRESETS
 
     init {
         key = Key.SUBSCRIPTION_USER_AGENT
     }
 
     override fun getSummary(): CharSequence? {
-        val lockPrefix = if (DataStore.subscriptionLockUserAgent) "[已锁定] " else ""
+        val lockPrefix = if (DataStore.subscriptionLockUserAgent) context.getString(R.string.msg_ua_lock) + " " else ""
         val custom = DataStore.subscriptionUserAgent?.trim()
         val ua = if (custom.isNullOrBlank()) {
             DataStore.defaultSubscriptionUserAgent
@@ -72,7 +59,8 @@ class UserAgentPreference
         switchLock.isChecked = DataStore.subscriptionLockUserAgent
 
         val adapter = object : ArrayAdapter<String>(
-            dialogContext, android.R.layout.simple_spinner_dropdown_item, PRESETS,
+            dialogContext, android.R.layout.simple_spinner_dropdown_item,
+            presets + dialogContext.getString(R.string.ua_preset_custom),
         ) {
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 return (super.getDropDownView(position, convertView, parent) as TextView).apply {
@@ -85,30 +73,8 @@ class UserAgentPreference
         }
         spinner.adapter = adapter
 
-        val presetIndex = PRESETS.indexOf(currentUa)
-        if (presetIndex >= 0) {
-            spinner.setSelection(presetIndex)
-        } else if (currentUa.isEmpty()) {
-            spinner.setSelection(0)
-        }
-
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            private var isFirst = true
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isFirst) {
-                    isFirst = false
-                    return
-                }
-                if (position == 0) {
-                    editUa.setText("")
-                } else if (position in PRESETS.indices) {
-                    val chosen = PRESETS[position]
-                    editUa.setText(chosen)
-                    editUa.setSelection(chosen.length)
-                }
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
+        // An empty group UA follows the global preference without persisting a copy.
+        bindUserAgentPresets(spinner, editUa, listOf("") + presets.drop(1))
 
         builder
             .setTitle(R.string.subscription_user_agent)

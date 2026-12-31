@@ -7,6 +7,7 @@ import androidx.preference.EditTextPreference
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SpeedTestSettings
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
@@ -16,6 +17,30 @@ class ObservatorySettingsFragment : BaseSettingsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         super.onCreatePreferences(savedInstanceState, rootKey)
+
+        val connectionTestTimeout = findPreference<SimpleMenuPreference>(Key.CONNECTION_TEST_TIMEOUT)
+        connectionTestTimeout?.let { pref ->
+            fun syncTimeoutDisplay(timeoutMs: Int) {
+                val valueStr = timeoutMs.toString()
+                val idx = pref.entryValues?.indexOfFirst { it.toString() == valueStr } ?: -1
+                if (idx >= 0) {
+                    pref.value = valueStr
+                    pref.summary = pref.entries?.getOrNull(idx) ?: "$timeoutMs ms"
+                } else {
+                    pref.value = null
+                    pref.summary = "$timeoutMs ms"
+                }
+            }
+            syncTimeoutDisplay(DataStore.connectionTestTimeout)
+            pref.setOnPreferenceChangeListener { _, newValue ->
+                val parsed = newValue?.toString()?.toIntOrNull()
+                if (parsed != null && parsed >= 1000) {
+                    DataStore.connectionTestTimeout = parsed
+                    syncTimeoutDisplay(parsed)
+                }
+                false
+            }
+        }
 
         val speedTestMode = findPreference<SimpleMenuPreference>(Key.SPEED_TEST_MODE)
         speedTestMode?.setOnPreferenceChangeListener { _, newValue ->

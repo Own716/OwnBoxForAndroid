@@ -36,6 +36,7 @@
     <string name="group_status_proxies">%d proxys</string> 
     <string name="group_status_proxies_subscription">%d proxys | Actualizado el %s</string> 
     <string name="group_no_difference">%s: Sin diferencia</string> 
+    <string name="group_order_changed">%s: Se ha actualizado el orden de los nodos sin cambiar su configuración.</string>
     <string name="group_updated">%s: %d proxys actualizados</string> 
     <string name="group_show_diff">Diferencia</string> 
     <string name="group_diff">Diferencia (%s)</string> 
@@ -89,7 +90,7 @@
     <string name="enable_dns_routing">Activar enrutamiento DNS</string>
     <string name="dns_routing_message">Resuelve dominios en rutas de omisión con el DNS directo. Tenga en cuenta las posibles fugas de DNS</string> 
     <string name="enable_fakedns">Activar DNS falso</string> 
-    <string name="fakedns_message">Puede hacer que sea necesario reiniciar otras aplicaciones para volver a conectarse a la red después de detener el proxy</string> 
+    <string name="fakedns_message">Devuelve una IP temporal y recupera el dominio al conectar. Es posible que debas reiniciar algunas aplicaciones tras detener el proxy.</string>
     <string name="dns_hosts">Reescritura de dominio</string> 
     <string name="port_local_dns">Puerto DNS local</string> 
     <string name="require_transproxy">Activar transproxy entrante</string> 
@@ -417,7 +418,7 @@
     <string name="destination_override">Anular destino</string> 
     <string name="destination_override_summary">Usa el dominio rastreado para sobrescribir la dirección de destino, no solo para el enrutamiento</string> 
     <string name="resolve_destination">Resolver destino</string> 
-    <string name="resolve_destination_summary">Si la dirección de destino es un dominio, se distribuye según la estrategia IPv6.</string> 
+    <string name="resolve_destination_summary">Consulta la IP real del dominio según los ajustes de IPv6 para aplicar las reglas de IP. Usar esta opción con FakeDNS puede generar más consultas y cambiar la ruta.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">Los archivos Pcap se guardarán en %s</string>
     <string name="naive_insecure_concurrency">Concurrencia insegura</string> 
@@ -437,7 +438,7 @@
     <string name="backup_rules">Reglas de enrutamiento</string> 
     <string name="backup_settings">Ajustes</string> 
     <string name="backup_summary">Si no se realiza un respaldo de los ajustes de enrutamiento con las configuraciones, se perderán las salidas personalizadas.</string> 
-    <string name="backup_not_file">No es un archivo de respaldo: excepto .json, pero %s</string> 
+    <string name="backup_not_file">Selecciona una copia de seguridad .json o .zip en lugar de %s.</string>
     <string name="backup_not_throne_desktop">No es una copia de Throne de escritorio: se esperaba .thrbackup, pero %s</string>
     <string name="action_import_throne_desktop">Importar desde Throne de escritorio</string>
     <string name="backup_import_throne_desktop_summary">Importa perfiles, rutas y ajustes desde un .thrbackup de Throne de escritorio. Se ignoran los iconos personalizados. Los datos existentes de las categorías seleccionadas se sobrescribirán.</string>
@@ -449,7 +450,7 @@
     <string name="packet_encoding">Codificación de paquetes</string>
     <string name="acquire_wake_lock">Adquirir WakeLock</string>
     <string name="release_wake_lock">Liberar WakeLock</string> 
-    <string name="acquire_wake_lock_summary">Mantener la CPU encendida</string> 
+    <string name="acquire_wake_lock_summary">Mantener activos la CPU y el Wi-Fi con la pantalla apagada para evitar cortes y descargas en segundo plano detenidas (aumenta el consumo en espera; se recomienda excluir de la optimización de batería)</string> 
     <string name="action_switch">Cambiar</string> 
  
     <string name="connection_test_delete_unavailable">Borrado no disponible</string> 

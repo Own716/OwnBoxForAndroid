@@ -41,6 +41,7 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:id="@+id/wallpaper_subscription_icon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:contentDescription="@null"
@@ -97,7 +98,7 @@
                             android:layout_height="wrap_content"
                             android:textColor="?android:attr/textColorSecondary"
                             android:textSize="10sp"
-                            android:text="剩余可用" />
+                            android:text="@string/msg_remaining" />
 
                         <TextView
                             android:id="@+id/tv_traffic_stat"
@@ -285,8 +286,8 @@
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="14sp" />
 
-            <LinearLayout
-                android:layout_width="wrap_content"
+            <io.nekohasekai.sagernet.widget.AdaptiveActionRow
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:gravity="center"
@@ -295,19 +296,33 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_empty_import_sub"
                     style="@style/Widget.Material3.Button"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:singleLine="false"
                     android:layout_height="wrap_content"
+                    android:hyphenationFrequency="none"
+                    android:letterSpacing="0"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textAllCaps="false"
                     android:text="@string/empty_profiles_import_sub" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_empty_add_node"
                     style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:singleLine="false"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
+                    android:layout_marginStart="8dp"
+                    android:hyphenationFrequency="none"
+                    android:letterSpacing="0"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textAllCaps="false"
                     android:text="@string/empty_profiles_add_node" />
 
-            </LinearLayout>
+            </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
         </LinearLayout>
 

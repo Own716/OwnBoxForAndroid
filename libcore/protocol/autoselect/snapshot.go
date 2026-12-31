@@ -95,6 +95,7 @@ func (g *AutoSelect) GroupSnapshot() customUrltest.GroupSnapshot {
 		members = append(members, customUrltest.MemberSnapshot{
 			Tag:         v.tag,
 			Delay:       displayDelay,
+			Available:   v.available,
 			Error:       v.err,
 			LastCheckMs: lastCheckMs,
 			Role:        role,
@@ -114,7 +115,7 @@ func (g *AutoSelect) GroupSnapshot() customUrltest.GroupSnapshot {
 	}
 
 	learnedCount := 0
-	if g.cfg.learnFromConnections && g.passive != nil {
+	if g.cfg.siteTTL > 0 && g.passive != nil {
 		learnedCount = g.passive.LearnedSiteCount(now)
 	}
 
@@ -135,7 +136,7 @@ func (g *AutoSelect) GroupSnapshot() customUrltest.GroupSnapshot {
 		SwitchReason:     switchReason,
 		NextCheckSec:     g.prober.NextCheckRemainingSec(now),
 		LearnedSiteCount: learnedCount,
-		LearnEnabled:     g.cfg.learnFromConnections,
+		LearnEnabled:     g.cfg.siteTTL > 0,
 		LocalOffline:     g.prober.IsLocalOffline(),
 		Members:          members,
 	}

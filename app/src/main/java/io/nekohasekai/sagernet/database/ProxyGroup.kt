@@ -114,6 +114,9 @@ data class ProxyGroup(
         @Query("SELECT * FROM proxy_groups WHERE id = :groupId")
         fun getById(groupId: Long): ProxyGroup?
 
+        @Query("UPDATE proxy_groups SET `order` = :sortOrder WHERE id = :groupId")
+        fun updateSortOrder(groupId: Long, sortOrder: Int)
+
         @Query("DELETE FROM proxy_groups WHERE id = :groupId")
         fun deleteById(groupId: Long): Int
 

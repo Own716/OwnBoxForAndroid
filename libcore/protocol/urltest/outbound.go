@@ -17,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/batch"
@@ -30,12 +31,34 @@ import (
 )
 
 type URLTestOptions struct {
-	Outbounds                 []string           `json:"outbounds" reference:"outbound"`
-	URL                       string             `json:"url,omitempty"`
-	Interval                  badoption.Duration `json:"interval,omitempty"`
-	Tolerance                 *uint16            `json:"tolerance,omitempty"`
-	IdleTimeout               badoption.Duration `json:"idle_timeout,omitempty"`
-	InterruptExistConnections bool               `json:"interrupt_exist_connections,omitempty"`
+	Outbounds                 []option.OutboundReference `json:"outbounds"`
+	URL                       string                     `json:"url,omitempty"`
+	Interval                  badoption.Duration         `json:"interval,omitempty"`
+	Tolerance                 *uint16                    `json:"tolerance,omitempty"`
+	IdleTimeout               badoption.Duration         `json:"idle_timeout,omitempty"`
+	InterruptExistConnections bool                       `json:"interrupt_exist_connections,omitempty"`
+}
+
+// BindOutboundReferences binds plain and parameterized outbound references into a
+// single backing slice so OutboundManager.resolveReferences updates tags in place.
+func BindOutboundReferences(ctx context.Context, references []option.OutboundReference) ([]string, error) {
+	if len(references) == 0 {
+		return nil, E.New("missing tags")
+	}
+	tags := make([]string, len(references))
+	seen := make(map[string]bool, len(references))
+	for i, reference := range references {
+		if len(reference.Parameters) == 0 {
+			if seen[reference.Tag] {
+				return nil, E.New("duplicate tag: ", reference.Tag)
+			}
+			seen[reference.Tag] = true
+		}
+		if err := adapter.BindOutboundReference(ctx, reference, &tags[i]); err != nil {
+			return nil, E.Cause(err, "outbounds[", i, "]")
+		}
+	}
+	return tags, nil
 }
 
 func RegisterURLTest(registry *outbound.Registry) {
@@ -67,6 +90,10 @@ type URLTest struct {
 }
 
 func NewURLTest(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options URLTestOptions) (adapter.Outbound, error) {
+	tags, err := BindOutboundReferences(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
+	}
 	tolerance := uint16(50)
 	if options.Tolerance != nil {
 		tolerance = *options.Tolerance
@@ -80,20 +107,17 @@ func NewURLTest(ctx context.Context, router adapter.Router, logger log.ContextLo
 		idleTimeout = C.DefaultURLTestIdleTimeout
 	}
 	outbound := &URLTest{
-		Adapter:                      outbound.NewAdapter(C.TypeURLTest, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
+		Adapter:                      outbound.NewAdapter(C.TypeURLTest, tag, []string{N.NetworkTCP, N.NetworkUDP}, tags),
 		ctx:                          ctx,
 		outbound:                     service.FromContext[adapter.OutboundManager](ctx),
 		connection:                   service.FromContext[adapter.ConnectionManager](ctx),
 		logger:                       logger,
-		tags:                         options.Outbounds,
+		tags:                         tags,
 		link:                         options.URL,
 		interval:                     interval,
 		tolerance:                    tolerance,
 		idleTimeout:                  idleTimeout,
 		interruptExternalConnections: options.InterruptExistConnections,
-	}
-	if len(outbound.tags) == 0 {
-		return nil, E.New("missing tags")
 	}
 	return outbound, nil
 }
@@ -464,6 +488,7 @@ type URLTestGroup struct {
 	ticker                       *time.Ticker
 	close                        chan struct{}
 	started                      atomic.Bool
+	closed                       atomic.Bool
 	lastActive                   common.TypedValue[time.Time]
 }
 
@@ -501,17 +526,23 @@ func NewURLTestGroup(ctx context.Context, outboundManager adapter.OutboundManage
 func (g *URLTestGroup) PostStart() {
 	g.access.Lock()
 	defer g.access.Unlock()
+	if g.closed.Load() {
+		return
+	}
 	g.started.Store(true)
 	g.lastActive.Store(time.Now())
 	go g.CheckOutbounds(g.ctx, false)
 }
 
 func (g *URLTestGroup) Touch() {
-	if !g.started.Load() {
+	if !g.started.Load() || g.closed.Load() {
 		return
 	}
 	g.access.Lock()
 	defer g.access.Unlock()
+	if g.closed.Load() {
+		return
+	}
 	if g.ticker != nil {
 		g.lastActive.Store(time.Now())
 		return
@@ -525,14 +556,23 @@ func (g *URLTestGroup) Touch() {
 func (g *URLTestGroup) Close() error {
 	g.access.Lock()
 	defer g.access.Unlock()
-	if g.ticker == nil {
-		return nil
+	g.closed.Store(true)
+	g.started.Store(false)
+	if g.ticker != nil {
+		g.ticker.Stop()
+		g.ticker = nil
+		if g.pause != nil && g.pauseCallback != nil {
+			g.pause.UnregisterCallback(g.pauseCallback)
+			g.pauseCallback = nil
+		}
 	}
-	g.ticker.Stop()
-	g.ticker = nil
-	g.pause.UnregisterCallback(g.pauseCallback)
-	g.pauseCallback = nil
-	close(g.close)
+	if g.close != nil {
+		select {
+		case <-g.close:
+		default:
+			close(g.close)
+		}
+	}
 	return nil
 }
 
@@ -872,7 +912,7 @@ func (g *URLTestGroup) Select(network string) (adapter.Outbound, bool) {
 			return currentSelected, true
 		}
 		// 容差判定：仅在最优节点比当前活跃节点快超过 tolerance 时才触发平滑切换
-		if currentDelay > bestDelay+g.tolerance {
+		if uint32(currentDelay) > uint32(bestDelay)+uint32(g.tolerance) {
 			return bestOutbound, true
 		}
 		// 微小抖动未超出 tolerance，保持当前活跃节点，避免频繁颠簸

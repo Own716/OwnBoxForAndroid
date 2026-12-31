@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RuleEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.fmt.shouldUseFakeDns
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
@@ -45,6 +46,8 @@ import io.nekohasekai.sagernet.widget.OutboundPreference
 import kotlinx.parcelize.Parcelize
 import moe.matsuri.nb4a.ui.EditConfigPreference
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import io.nekohasekai.sagernet.route.RouteTarget
+import io.nekohasekai.sagernet.route.referencesProfile
 import io.nekohasekai.sagernet.ui.route.RouteRulePreferences
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -321,7 +324,8 @@ class RouteSettingsActivity(
     suspend fun saveAndExit(allowCatchAll: Boolean = false) {
         if (!saving.compareAndSet(false, true)) return
         try {
-            if (!needSave()) {
+            val editingId = DataStore.editingId
+            if (!needSave() && editingId == 0L) {
                 onMainDispatcher {
                     MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.empty_route)
                         .setMessage(R.string.empty_route_notice)
@@ -331,10 +335,25 @@ class RouteSettingsActivity(
                 return
             }
 
-            val editingId = DataStore.editingId
             val candidate = (if (editingId == 0L) RuleEntity() else SagerDatabase.rulesDao.getById(editingId)?.copy())
                 ?: return
             candidate.serialize()
+            if (candidate.referencesProfile()) {
+                val target = ProfileManager.getProfile(candidate.outbound)?.let { RouteTarget.inspect(it) }
+                if (target == null || target.emptyGroup) {
+                    val reason = if (target == null) getString(R.string.rl_missing)
+                        else getString(R.string.route_target_group, target.name)
+                    onMainDispatcher {
+                        MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.rr_invalid)
+                            .setMessage(reason).setPositiveButton(android.R.string.ok, null).show()
+                    }
+                    return
+                }
+            }
+            if (!needSave()) {
+                onMainDispatcher { finish() }
+                return
+            }
             val allowPackageRule = DataStore.serviceMode == Key.MODE_VPN
             if (candidate.packages.isNotEmpty() && !allowPackageRule) {
                 onMainDispatcher { MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.rr_invalid)
@@ -367,16 +386,18 @@ class RouteSettingsActivity(
                 }
                 return
             }
-            if (candidate.outbound > 0 && RouteRuleEditor.needsOutbound(candidate.config, candidate.outbound) &&
-                ProfileManager.getProfile(candidate.outbound) == null) {
-                onMainDispatcher { MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.rr_invalid)
-                    .setMessage(R.string.rr_value_error).setPositiveButton(android.R.string.ok, null).show() }
-                return
-            }
             try {
                 // Constructor + close only: actual pinned core schema/Go RE2 validation, no Start(),
                 // TUN creation, DNS downloads or change to the running proxy instance.
-                libcore.Libcore.newTestSingBoxInstance(RouteRuleEditor.validationConfig(candidate), null).close()
+                val useFakeDns = shouldUseFakeDns(
+                    enableFakeDns = DataStore.enableFakeDns,
+                    forTest = false,
+                    serviceMode = DataStore.serviceMode,
+                    proxyApps = DataStore.proxyApps,
+                    bypass = DataStore.bypass,
+                )
+                val config = RouteRuleEditor.validationConfig(candidate, useFakeDns)
+                libcore.Libcore.newTestSingBoxInstance(config, null).close()
             } catch (e: Exception) {
                 onMainDispatcher { MaterialAlertDialogBuilder(this@RouteSettingsActivity).setTitle(R.string.rr_invalid)
                     .setMessage(getString(R.string.rr_core_error, e.message.orEmpty()))
@@ -431,6 +452,7 @@ class RouteSettingsActivity(
 
     override fun onDestroy() {
         DataStore.profileCacheStore.unregisterChangeListener(this)
+        rulePreferences = null
         super.onDestroy()
     }
 
@@ -438,7 +460,7 @@ class RouteSettingsActivity(
         if (key != Key.PROFILE_DIRTY) {
             DataStore.dirty = true
             runOnUiThread {
-                rulePreferences?.refresh()
+                if (!isFinishing && !isDestroyed) rulePreferences?.refresh()
             }
         }
     }

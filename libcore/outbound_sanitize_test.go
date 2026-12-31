@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"libcore/protocol/autoselect"
 	"libcore/protocol/juicity"
 	"libcore/protocol/loadbalance"
 	"libcore/protocol/mieru"
+	"libcore/protocol/urltest"
 
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
@@ -45,7 +47,7 @@ func TestSanitizeOutbounds(t *testing.T) {
 			Options: &option.WireGuardEndpointOptions{
 				ListenPort: 12345,
 				DialerOptions: option.DialerOptions{
-					Detour: "some-tag",
+					Detour: option.OutboundReference{Tag: "some-tag"},
 				},
 			},
 		},
@@ -76,7 +78,7 @@ func TestSanitizeOutbounds(t *testing.T) {
 			Type: "direct",
 			Options: &option.DirectOutboundOptions{
 				DialerOptions: option.DialerOptions{
-					Detour: "invalid-detour",
+					Detour: option.OutboundReference{Tag: "invalid-detour"},
 				},
 			},
 		},
@@ -99,21 +101,35 @@ func TestSanitizeOutbounds(t *testing.T) {
 		{
 			Type: "selector",
 			Options: &option.SelectorOutboundOptions{
-				Outbounds: []string{"tag1", "tag2", "tag1", "tag3", "tag2"},
-				Default:   "non-existent-tag",
+				Outbounds: []option.OutboundReference{
+					{Tag: "tag1"},
+					{Tag: "tag2"},
+					{Tag: "tag1"},
+					{Tag: "tag3"},
+					{Tag: "tag2"},
+				},
+				Default: option.OutboundReference{Tag: "non-existent-tag"},
 			},
 		},
 		{
 			Type: "urltest",
 			Options: &option.URLTestOutboundOptions{
-				Outbounds: []string{"t1", "t1", "t2"},
+				Outbounds: []option.OutboundReference{
+					{Tag: "t1"},
+					{Tag: "t1"},
+					{Tag: "t2"},
+				},
 			},
 		},
 		{
 			Type: "loadbalance",
 			Options: &loadbalance.LoadBalanceOptions{
 				URLTestOutboundOptions: option.URLTestOutboundOptions{
-					Outbounds: []string{"lb1", "lb2", "lb1"},
+					Outbounds: []option.OutboundReference{
+						{Tag: "lb1"},
+						{Tag: "lb2"},
+						{Tag: "lb1"},
+					},
 				},
 			},
 		},
@@ -168,8 +184,8 @@ func TestSanitizeOutbounds(t *testing.T) {
 
 	// Verify Direct Detour cleared
 	dirOpt := outbounds[6].Options.(*option.DirectOutboundOptions)
-	if dirOpt.Detour != "" {
-		t.Errorf("expected direct Detour to be empty, got %s", dirOpt.Detour)
+	if dirOpt.Detour.Tag != "" {
+		t.Errorf("expected direct Detour to be empty, got %s", dirOpt.Detour.Tag)
 	}
 
 	// Verify ShadowTLS TLS enabled and version defaulted
@@ -195,8 +211,8 @@ func TestSanitizeOutbounds(t *testing.T) {
 
 	// Verify Selector deduplicated and non-existent default cleared
 	selOpt := outbounds[10].Options.(*option.SelectorOutboundOptions)
-	if len(selOpt.Outbounds) != 3 || selOpt.Default != "" {
-		t.Errorf("expected selector 3 unique tags and empty default, got len=%d default=%s", len(selOpt.Outbounds), selOpt.Default)
+	if len(selOpt.Outbounds) != 3 || selOpt.Default.Tag != "" {
+		t.Errorf("expected selector 3 unique tags and empty default, got len=%d default=%+v", len(selOpt.Outbounds), selOpt.Default)
 	}
 
 	// Verify URLTest deduplicated
@@ -216,6 +232,38 @@ func TestSanitizeOutbounds(t *testing.T) {
 	cleanCfg := strings.ReplaceAll(sanitizeTunStack(cfg), `"stack": "go"`, `"stack":"go"`)
 	if cleanCfg != `{"inbounds":[{"type":"tun","stack":"go"},{"type":"tun","stack":"go"},{"type":"tun","stack":"go"}]}` {
 		t.Errorf("unexpected sanitizeTunStack output: %s", cleanCfg)
+	}
+}
+
+func TestSanitizeOutboundsPreservesDistinctParameterizedRefs(t *testing.T) {
+	jp := option.OutboundReference{Tag: " wg ", Parameters: []byte(`{"peer":"jp"}`)}
+	jpDup := option.OutboundReference{Tag: "wg", Parameters: []byte(` {"peer":"jp"} `)}
+	us := option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"us"}`)}
+	hk := option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"hk"}`)}
+
+	selMatch := &option.SelectorOutboundOptions{
+		Outbounds: []option.OutboundReference{jp, jpDup, us},
+		Default:   option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"us"}`)},
+	}
+	selMismatch := &option.SelectorOutboundOptions{
+		Outbounds: []option.OutboundReference{jp, us},
+		Default:   hk,
+	}
+	outbounds := []option.Outbound{
+		{Type: "selector", Options: selMatch},
+		{Type: "selector", Options: selMismatch},
+	}
+
+	sanitizeOutbounds(outbounds)
+
+	if len(selMatch.Outbounds) != 2 || selMatch.Outbounds[0].Tag != "wg" || string(selMatch.Outbounds[1].Parameters) != `{"peer":"us"}` {
+		t.Fatalf("expected distinct parameterized refs preserved and duplicate removed, got %+v", selMatch.Outbounds)
+	}
+	if selMatch.Default.Tag != "wg" || string(selMatch.Default.Parameters) != `{"peer":"us"}` {
+		t.Fatalf("expected matching parameterized default preserved, got %+v", selMatch.Default)
+	}
+	if selMismatch.Default.Tag != "" || len(selMismatch.Default.Parameters) != 0 {
+		t.Fatalf("expected mismatched parameterized default cleared, got %+v", selMismatch.Default)
 	}
 }
 
@@ -254,6 +302,9 @@ func TestSanitizeConfigOptions(t *testing.T) {
 				},
 			},
 		},
+		Endpoints: []option.Endpoint{
+			{Type: "wireguard", Tag: "wg"},
+		},
 		Outbounds: []option.Outbound{
 			{Type: "direct", Tag: "direct"},
 			{Type: "vless", Tag: "proxy"},
@@ -291,7 +342,7 @@ func TestSanitizeConfigOptions(t *testing.T) {
 			},
 		},
 		Route: &option.RouteOptions{
-			Final: "missing-outbound",
+			Final: option.OutboundReference{Tag: "missing-outbound"},
 			Rules: []option.Rule{
 				{
 					Type: constant.RuleTypeDefault,
@@ -299,7 +350,18 @@ func TestSanitizeConfigOptions(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: constant.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "proxy",
+								Outbound: option.OutboundReference{Tag: "proxy"},
+							},
+						},
+					},
+				},
+				{
+					Type: constant.RuleTypeDefault,
+					DefaultOptions: option.DefaultRule{
+						RuleAction: option.RuleAction{
+							Action: constant.RuleActionTypeRoute,
+							RouteOptions: option.RouteActionOptions{
+								Outbound: option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"jp"}`)},
 							},
 						},
 					},
@@ -310,7 +372,7 @@ func TestSanitizeConfigOptions(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: constant.RuleActionTypeBypass,
 							BypassOptions: option.RouteActionOptions{
-								Outbound: "orphan-out",
+								Outbound: option.OutboundReference{Tag: "orphan-out"},
 							},
 						},
 					},
@@ -342,10 +404,104 @@ func TestSanitizeConfigOptions(t *testing.T) {
 	if len(options.DNS.Rules) != 1 || options.DNS.Rules[0].DefaultOptions.RouteOptions.Server != "local-dns" {
 		t.Errorf("expected only valid DNS rule to remain, got %+v", options.DNS.Rules)
 	}
-	if options.Route.Final != "" {
-		t.Errorf("expected missing route.final to be cleared, got %q", options.Route.Final)
+	if options.Route.Final.Tag != "" {
+		t.Errorf("expected missing route.final to be cleared, got %q", options.Route.Final.Tag)
 	}
-	if len(options.Route.Rules) != 1 || options.Route.Rules[0].DefaultOptions.RouteOptions.Outbound != "proxy" {
-		t.Errorf("expected only valid route rule to remain, got %+v", options.Route.Rules)
+	if len(options.Route.Rules) != 2 ||
+		options.Route.Rules[0].DefaultOptions.RouteOptions.Outbound.Tag != "proxy" ||
+		options.Route.Rules[1].DefaultOptions.RouteOptions.Outbound.Tag != "wg" ||
+		string(options.Route.Rules[1].DefaultOptions.RouteOptions.Outbound.Parameters) != `{"peer":"jp"}` {
+		t.Errorf("expected only valid route rules (including parameterized wg ref) to remain, got %+v", options.Route.Rules)
+	}
+
+	// Verify parameterized route.final whose base tag exists is preserved
+	options.Route.Final = option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"jp"}`)}
+	sanitizeConfigOptions(options)
+	if options.Route.Final.Tag != "wg" || string(options.Route.Final.Parameters) != `{"peer":"jp"}` {
+		t.Errorf("expected valid parameterized route.final to be preserved, got %+v", options.Route.Final)
+	}
+}
+
+func TestSanitizeOutboundsWithWireGuardPeer0AndGroups(t *testing.T) {
+	endpoints := []option.Endpoint{
+		{
+			Type: constant.TypeWireGuard,
+			Tag:  "wg",
+			Options: &option.WireGuardEndpointOptions{
+				Peers: []option.WireGuardPeer{
+					{Tag: "peer-a", Address: "198.51.100.10", Port: 51820},
+					{Tag: "peer-b", Address: "198.51.100.20", Port: 51820},
+				},
+			},
+		},
+	}
+
+	plainWG := option.OutboundReference{Tag: "wg"}
+	peerA := option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"peer-a"}`)}
+	peerB := option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"peer-b"}`)}
+	peerMissing := option.OutboundReference{Tag: "wg", Parameters: []byte(`{"peer":"peer-c"}`)}
+
+	selPeer0Default := &option.SelectorOutboundOptions{
+		Outbounds: []option.OutboundReference{plainWG, peerB},
+		Default:   peerA,
+	}
+	selPlainDefault := &option.SelectorOutboundOptions{
+		Outbounds: []option.OutboundReference{peerA, peerB},
+		Default:   plainWG,
+	}
+	selDedup := &option.SelectorOutboundOptions{
+		Outbounds: []option.OutboundReference{plainWG, peerA, peerB},
+	}
+	utDedup := &urltest.URLTestOptions{
+		Outbounds: []option.OutboundReference{plainWG, peerA, peerB},
+	}
+	lbKeep := &loadbalance.LoadBalanceOptions{
+		URLTestOutboundOptions: option.URLTestOutboundOptions{
+			Outbounds: []option.OutboundReference{plainWG, peerA, peerB},
+		},
+		Default: peerB,
+	}
+	lbDrop := &loadbalance.LoadBalanceOptions{
+		URLTestOutboundOptions: option.URLTestOutboundOptions{
+			Outbounds: []option.OutboundReference{plainWG, peerB},
+		},
+		Default: peerMissing,
+	}
+	asDedup := &autoselect.AutoSelectOptions{
+		Outbounds: []option.OutboundReference{plainWG, peerA, peerB},
+	}
+
+	outbounds := []option.Outbound{
+		{Type: "selector", Tag: "sel1", Options: selPeer0Default},
+		{Type: "selector", Tag: "sel2", Options: selPlainDefault},
+		{Type: "selector", Tag: "sel3", Options: selDedup},
+		{Type: "urltest", Tag: "ut", Options: utDedup},
+		{Type: "loadbalance", Tag: "lb1", Options: lbKeep},
+		{Type: "loadbalance", Tag: "lb2", Options: lbDrop},
+		{Type: autoselect.TypeAutoSelect, Tag: "as", Options: asDedup},
+	}
+
+	sanitizeOutboundsWithEndpoints(outbounds, endpoints)
+
+	if selPeer0Default.Default.Tag != "wg" || string(selPeer0Default.Default.Parameters) != `{"peer":"peer-a"}` {
+		t.Fatalf("expected peer-0 default alias preserved when plain wg is a member, got %+v", selPeer0Default.Default)
+	}
+	if selPlainDefault.Default.Tag != "wg" || len(selPlainDefault.Default.Parameters) != 0 {
+		t.Fatalf("expected plain wg default preserved when peer-0 ref is a member, got %+v", selPlainDefault.Default)
+	}
+	if len(selDedup.Outbounds) != 2 {
+		t.Fatalf("expected selector to dedup plain wg and peer-a to 2 items, got %+v", selDedup.Outbounds)
+	}
+	if len(utDedup.Outbounds) != 2 {
+		t.Fatalf("expected urltest to dedup plain wg and peer-a to 2 items, got %+v", utDedup.Outbounds)
+	}
+	if len(lbKeep.Outbounds) != 2 || lbKeep.Default.Tag != "wg" || string(lbKeep.Default.Parameters) != `{"peer":"peer-b"}` {
+		t.Fatalf("expected loadbalance dedup to 2 items and keep matching default, got outbounds=%+v default=%+v", lbKeep.Outbounds, lbKeep.Default)
+	}
+	if lbDrop.Default.Tag != "" || len(lbDrop.Default.Parameters) != 0 {
+		t.Fatalf("expected loadbalance stale parameterized default cleared, got %+v", lbDrop.Default)
+	}
+	if len(asDedup.Outbounds) != 2 {
+		t.Fatalf("expected autoselect to dedup plain wg and peer-a to 2 items, got %+v", asDedup.Outbounds)
 	}
 }

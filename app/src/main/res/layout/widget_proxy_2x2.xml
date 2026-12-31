@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget_glass_liquid"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="6dp">
 
     <!-- Top Row: Icon + Status + Latency -->
     <LinearLayout
@@ -17,16 +17,17 @@
 
         <ImageView
             android:id="@+id/widget_icon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_widget_brand_logo" />
 
         <TextView
             android:id="@+id/widget_status"
+            android:includeFontPadding="false"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
@@ -36,11 +37,12 @@
             android:shadowRadius="2"
             android:text="@string/not_connected"
             android:textColor="#E2E8F0"
-            android:textSize="12sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_latency"
+            android:includeFontPadding="false"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -51,7 +53,7 @@
             android:shadowRadius="2"
             android:text="-- ms"
             android:textColor="#CBD5E1"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 
     <!-- Middle: Node Name & Live Speed -->
@@ -59,32 +61,45 @@
         android:id="@+id/widget_info_area"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/widget_title"
+            android:includeFontPadding="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:maxLines="2"
+            android:maxLines="1"
             android:shadowColor="#99000000"
             android:shadowDx="0"
             android:shadowDy="1.2"
             android:shadowRadius="3"
             android:text="@string/app_name"
             android:textColor="#FFFFFFFF"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_speed"
+            android:id="@+id/widget_address"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:ellipsize="middle"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#E2E8F0"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_speed"
+            android:includeFontPadding="false"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:shadowColor="#80000000"
@@ -93,13 +108,13 @@
             android:shadowRadius="2"
             android:text="↑ 0 KB/s  ↓ 0 KB/s"
             android:textColor="#E2E8F0"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 
     <!-- Bottom Row: Switch Node Capsule + Toggle Button -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -111,8 +126,8 @@
             android:background="@drawable/bg_widget_capsule_liquid"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <ImageView
                 android:layout_width="14dp"
@@ -122,9 +137,10 @@
 
             <TextView
                 android:id="@+id/widget_switch_text"
+                android:maxLines="1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="2dp"
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:shadowColor="#80000000"
@@ -139,9 +155,10 @@
 
         <ImageView
             android:id="@+id/widget_toggle_btn"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="8dp"
+            android:scaleType="fitCenter"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
             android:contentDescription="@string/widget_toggle"
             android:src="@drawable/ic_widget_plane_disconnected" />
     </LinearLayout>

@@ -1156,6 +1156,8 @@ public class SingBoxOptions {
 
         public String url;
 
+        public String initial_path;
+
         public String update_interval;
 
         public String download_detour;
@@ -2894,6 +2896,8 @@ public class SingBoxOptions {
 
     public static class Endpoint_WireGuardPeer extends SingBoxOption {
 
+        public String tag;
+
         public String address;
 
         public Integer port;
@@ -2902,6 +2906,7 @@ public class SingBoxOptions {
 
         public String pre_shared_key;
 
+        // Deprecated in sing-box 1.15.0 (scheduled for removal in 1.17.0); omit for new configs.
         // Generate note: Listable
         public List<String> allowed_ips;
 
@@ -4672,6 +4677,8 @@ public class SingBoxOptions {
         public Boolean interrupt_exist_connections;
 
         public Boolean learn_from_connections;
+        public Boolean site_memory;
+        public Integer site_memory_minutes;
 
         public List<List<String>> tiers;
 
@@ -4682,6 +4689,8 @@ public class SingBoxOptions {
         public Integer fallback_max_fails;
 
         public Integer probe_timeout_ms;
+
+        public Integer probe_concurrency;
 
         public String cache_key;
 

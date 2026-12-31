@@ -109,9 +109,9 @@ internal object ShortcutHelper {
                     } else {
                         SagerNet.stopService()
                     }
-                    showToast("已关闭连接")
+                    showToast(activity.getString(R.string.msg_toggle_off))
                 } else {
-                    showToast("连接已关闭")
+                    showToast(activity.getString(R.string.msg_toggle_already_off))
                 }
                 false
             }
@@ -131,7 +131,7 @@ internal object ShortcutHelper {
                 } else {
                     SagerNet.stopService()
                 }
-                showToast("正在断开连接…")
+                showToast(activity.getString(R.string.msg_toggle_stopping))
                 false
             }
 
@@ -143,7 +143,7 @@ internal object ShortcutHelper {
                     } else {
                         SagerNet.switchProfileService(profileId)
                     }
-                    showToast("正在切换节点…")
+                    showToast(activity.getString(R.string.msg_toggle_switch))
                     false
                 } else {
                     resumeOrRequestVpn(activity)
@@ -158,7 +158,7 @@ internal object ShortcutHelper {
                     } else {
                         SagerNet.stopService()
                     }
-                    showToast("已关闭连接")
+                    showToast(activity.getString(R.string.msg_toggle_off))
                 } else {
                     DataStore.selectedProxy = profileId
                     if (directService != null) {
@@ -166,7 +166,7 @@ internal object ShortcutHelper {
                     } else {
                         SagerNet.switchProfileService(profileId)
                     }
-                    showToast("正在切换节点…")
+                    showToast(activity.getString(R.string.msg_toggle_switch))
                 }
                 false
             }
@@ -195,7 +195,7 @@ internal object ShortcutHelper {
             }
 
             else -> {
-                showToast("连接已开启")
+                showToast(activity.getString(R.string.msg_toggle_already_on))
                 false
             }
         }
@@ -218,7 +218,7 @@ internal object ShortcutHelper {
             return false
         }
         SagerNet.startService()
-        showToast("正在开启连接…")
+        showToast(activity.getString(R.string.msg_toggle_start))
         return true
     }
 
@@ -229,7 +229,7 @@ internal object ShortcutHelper {
             return
         }
         SagerNet.smartResume()
-        showToast("正在恢复连接…")
+        showToast(activity.getString(R.string.msg_toggle_resume))
     }
 
     private fun showToast(text: String) {

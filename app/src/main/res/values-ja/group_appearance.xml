@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_global_appearance">全体の表示設定に戻す</string>
+    <string name="group_order_save_failed">ノードの順序を保存できませんでした</string>
+</resources>

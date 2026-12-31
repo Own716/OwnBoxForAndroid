@@ -115,8 +115,8 @@ func TestPassiveConsecutiveFailsDoNotQuarantineGlobally(t *testing.T) {
 
 	tracker.ClearLearned()
 	_, recentSucc, consecutiveFails = tracker.NodeStats("node-a", now)
-	if consecutiveFails != 0 || recentSucc != 0 {
-		t.Fatalf("ClearLearned should reset passive stats")
+	if consecutiveFails != 4 || recentSucc != 1 || tracker.ShouldAvoidSite("node-a", "a.com", now) {
+		t.Fatalf("ClearLearned must clear site avoidance without resetting node health")
 	}
 }
 

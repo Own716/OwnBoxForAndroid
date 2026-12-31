@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">Возобновить запись трафика</string>
+    <string name="resume_traffic_history_detail">На устройстве будет сохраняться статистика по дням, узлам и приложениям. Отдельного выключателя для неё больше нет. Продолжить?</string>
+    <string name="webdav_redirect_error">Неподдерживаемое перенаправление WebDAV (HTTP %1$d). Укажите конечный адрес каталога WebDAV.</string>
+</resources>

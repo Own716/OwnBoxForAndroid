@@ -106,7 +106,8 @@
                     <LinearLayout
                         android:id="@+id/dnsModeTrack"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:padding="3dp">
@@ -275,7 +276,7 @@
                         android:layout_height="1dp"
                         android:layout_marginVertical="8dp"
                         android:alpha="0.1"
-                        android:background="?android:attr/textColorSecondary" />
+                        android:background="?attr/colorOnSurface" />
 
                     <LinearLayout
                         android:layout_width="match_parent"

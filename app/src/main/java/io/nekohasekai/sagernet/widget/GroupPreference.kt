@@ -20,8 +20,7 @@ class GroupPreference
 
     override fun getSummary(): CharSequence? {
         if (!value.isNullOrBlank() && value != "0") {
-            return SagerDatabase.groupDao.getById(value.toLong())?.displayName()
-                ?: super.getSummary()
+            return entry ?: super.getSummary()
         }
         return super.getSummary()
     }

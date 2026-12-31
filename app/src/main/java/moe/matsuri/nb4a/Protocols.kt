@@ -22,20 +22,24 @@ object Protocols {
             if (bean is ConfigBean) {
                 return bean.config
             }
-            val port = if (bean.finalPort != 0) {
-                bean.finalPort
-            } else if (bean is io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean) {
-                io.nekohasekai.sagernet.fmt.hysteria.getFirstPort(bean.serverPorts ?: "443")
-            } else {
-                bean.serverPort ?: 443
+            // Hysteria uses serverPorts. finalPort may still be the generic
+            // default, or a transient port selected by a previous connection.
+            val port = when {
+                bean is io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean ->
+                    bean.serverPorts.orEmpty().ifBlank { "443" }.trim()
+                        .replace(Regex("""\s*([,:-])\s*"""), "$1").replace('-', ':')
+                bean.finalPort != 0 -> bean.finalPort.toString()
+                else -> (bean.serverPort ?: 443).toString()
             }
             val extra = when (bean) {
+                is io.nekohasekai.sagernet.fmt.trojan.TrojanBean ->
+                    "${bean.password}/${bean.sni}"
+                is moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean ->
+                    "${bean.password}/${bean.version}/${bean.sni}"
                 is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean ->
                     "${bean.uuid}/${bean.path}/${bean.sni}/${bean.realityPubKey}/${bean.security}"
                 is io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean ->
                     "${bean.password}/${bean.method}/${bean.plugin}"
-                is io.nekohasekai.sagernet.fmt.trojan.TrojanBean ->
-                    "${bean.password}/${bean.sni}"
                 is io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean ->
                     "${bean.authPayload}/${bean.sni}/${bean.protocolVersion}"
                 is io.nekohasekai.sagernet.fmt.tuic.TuicBean ->

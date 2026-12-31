@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string-array name="rr_action_entries"><item>@string/rr_inherit</item><item>route</item><item>reject</item><item>sniff</item><item>resolve</item><item>hijack-dns</item><item>route-options</item></string-array>
+    <string-array name="rr_action_entries"><item>@string/rr_inherit</item><item>@string/msg_rr_route</item><item>@string/msg_rr_reject</item><item>@string/msg_rr_sniff</item><item>@string/msg_rr_resolve</item><item>@string/msg_rr_dns</item><item>@string/msg_rr_opts</item></string-array>
     <string-array name="rr_action_values"><item></item><item>route</item><item>reject</item><item>sniff</item><item>resolve</item><item>hijack-dns</item><item>route-options</item></string-array>
     <string-array name="rr_method_entries"><item>@string/rr_default</item><item>default</item><item>drop</item><item>reply</item></string-array>
     <string-array name="rr_method_values"><item></item><item>default</item><item>drop</item><item>reply</item></string-array>
@@ -8,4 +8,9 @@
     <string-array name="rr_strategy_values"><item></item><item>prefer_ipv4</item><item>prefer_ipv6</item><item>ipv4_only</item><item>ipv6_only</item></string-array>
     <string-array name="rr_ip_version_entries"><item>@string/rr_default</item><item>IPv4</item><item>IPv6</item></string-array>
     <string-array name="rr_ip_version_values"><item></item><item>4</item><item>6</item></string-array>
+    <string-array name="rr_dns_server_direct_entries"><item>@string/rr_dns_server_default_direct</item><item>@string/rr_dns_server_local</item></string-array>
+    <string-array name="rr_dns_server_direct_values"><item></item><item>dns-local</item></string-array>
+    <string-array name="rr_dns_server_proxy_entries"><item>@string/rr_dns_server_default_proxy</item><item>@string/rr_dns_server_remote</item></string-array>
+    <string-array name="rr_dns_server_proxy_remote_entries"><item>@string/rr_dns_server_default_proxy_remote</item><item>@string/rr_dns_server_remote</item></string-array>
+    <string-array name="rr_dns_server_proxy_values"><item></item><item>dns-remote</item></string-array>
 </resources>

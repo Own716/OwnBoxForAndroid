@@ -36,6 +36,155 @@ class ConfigBuilderAutoSelectTest {
     }
 
     @Test
+    fun missingHopsAndCyclesAreRejectedAndSharedBranchesPreserveOrder() {
+        fun chain(id: Long, vararg members: Long) = ProxyEntity(
+            id = id, type = ProxyEntity.TYPE_CHAIN,
+            chainBean = ChainBean().apply { proxies = members.toMutableList() },
+        )
+        val a = socksEntity(1, "A")
+        val b = socksEntity(2, "B")
+        val shared = chain(3, 2, 1)
+        val cycle = chain(4, 5)
+        val store = listOf(a, b, shared, cycle, chain(5, 4)).associateBy { it.id }
+        fun expand(root: ProxyEntity) =
+            resolveChainMembers(root, { ids -> ids.mapNotNull(store::get) }).map { it.id }
+        assertTrue(runCatching { expand(chain(6, 1, 99, 2)) }.exceptionOrNull()?.message.orEmpty().contains("hop 2"))
+        assertTrue(runCatching { expand(cycle) }.exceptionOrNull()?.message.orEmpty().contains("cycle"))
+        assertTrue(runCatching { expand(chain(7)) }.exceptionOrNull()?.message.orEmpty().contains("Empty"))
+        assertEquals(listOf(1L, 2L, 1L, 2L), expand(chain(8, 3, 3)))
+        assertEquals(listOf(1L), expand(a))
+    }
+
+    private fun manual(id: Long, vararg hops: Long) = ProxyEntity(
+        id = id, type = ProxyEntity.TYPE_CHAIN, groupId = 20L,
+        chainBean = ChainBean().apply {
+            initializeDefaultValues()
+            name = "Chain-$id"
+            proxies = hops.toMutableList()
+        },
+    )
+
+    private fun strategy(id: Long, front: Long = -1L, landing: Long = -1L, member: Long = 3L) = ProxyEntity(
+        id = id, type = ProxyEntity.TYPE_BALANCER, groupId = 20L,
+        balancerBean = BalancerBean().apply {
+            initializeDefaultValues()
+            name = "Strategy-$id"
+            balancerType = BalancerBean.TYPE_LIST
+            proxies = mutableListOf(member)
+            frontProxy = front
+            landingProxy = landing
+        },
+    )
+
+    // Follow the generated detour tags, including a single-member autoselect.
+    private fun dialOrder(graph: ChainGraphTestResult): List<Long> {
+        val byTag = graph.outbounds.associateBy { it["tag"] as String }
+        assertEquals(graph.outbounds.size, byTag.size)
+        val visited = mutableSetOf<String>()
+        val servers = mutableListOf<Long>()
+        var tag = graph.mainProxyTag
+        while (true) {
+            assertTrue("loop at $tag", visited.add(tag))
+            val outbound = byTag.getValue(tag)
+            if (outbound["type"] == "autoselect") {
+                tag = (outbound["outbounds"] as List<*>).single() as String
+            } else {
+                servers.add((outbound["server"] as String).substringAfterLast('.').toLong())
+                tag = outbound["detour"] as? String ?: break
+            }
+        }
+        assertEquals(byTag.keys, visited)
+        return servers.asReversed()
+    }
+
+    @Test
+    fun groupExpandsWholeChainsAndReusedSubchainsInEditorOrder() {
+        val nodes = (1L..5L).map { socksEntity(it, "Node-$it") }
+        val front = manual(11, 1, 2)
+        val landing = manual(12, 4, 5)
+        val store = (nodes + front + landing).associateBy { it.id }
+        val group = ProxyGroup(id = 10L, frontProxy = 11L, landingProxy = 12L)
+        val withGroup = assembleChainGraphForTest(store.getValue(3L), store, groupsById = mapOf(10L to group))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), dialOrder(withGroup))
+        val nested = assembleChainGraphForTest(manual(13, 11, 3, 11, 12), store)
+        assertEquals(listOf(1L, 2L, 3L, 1L, 2L, 4L, 5L), dialOrder(nested))
+    }
+
+    @Test
+    fun strategyUsesOnlyItsOwnHopsEvenWhenTheirSourceGroupHasDetours() {
+        val nodes = (1L..5L).map { socksEntity(it, "Node-$it") }
+        val store = nodes.associateBy { it.id }
+        val group = ProxyGroup(id = 10L, frontProxy = 1L, landingProxy = 5L)
+        val graph = assembleChainGraphForTest(strategy(10, 2, 4), store, groupsById = mapOf(10L to group))
+        assertEquals(listOf(2L, 3L, 4L), dialOrder(graph))
+        assertEquals(listOf(3L), graph.balancerMemberMap[10L])
+        assertEquals(10L, graph.activeStrategyId)
+        val wrapped = manual(12, 1, 10, 5)
+        val nested = assembleChainGraphForTest(wrapped, store + (10L to strategy(10, 2, 4)))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), dialOrder(nested))
+        assertEquals(10L, nested.activeStrategyId)
+        assertEquals(listOf(1L, 2L, 5L), dialOrder(
+            assembleChainGraphForTest(store.getValue(2L), store, groupsById = mapOf(10L to group)),
+        ))
+    }
+
+    @Test
+    fun missingSelfAndMixedCyclesNeverProducePartialOrDirectRoutes() {
+        val node = socksEntity(3, "Member")
+        fun rejects(root: ProxyEntity, vararg others: ProxyEntity, group: ProxyGroup? = null) {
+            val store = (listOf(node, root) + others).associateBy { it.id }
+            val failure = runCatching {
+                assembleChainGraphForTest(root, store, groupsById = group?.let { mapOf(10L to it) }.orEmpty())
+            }.exceptionOrNull()
+            assertTrue("Unexpected result: $failure", failure is IllegalArgumentException)
+        }
+        rejects(strategy(10, front = 99))
+        rejects(strategy(10, landing = 99))
+        rejects(strategy(10, front = 10))
+        rejects(strategy(10, landing = 10))
+        rejects(strategy(10, front = 11), strategy(11, landing = 10))
+        rejects(strategy(10, landing = 11), manual(11, 3, 10))
+        rejects(strategy(10, member = 11), manual(11, 10))
+        rejects(strategy(10, landing = 11), strategy(11, member = 99))
+        rejects(node, group = ProxyGroup(id = 10L, frontProxy = 99L))
+        rejects(node, group = ProxyGroup(id = 10L, landingProxy = 99L))
+        rejects(node, manual(11, 3), group = ProxyGroup(id = 10L, frontProxy = 11L))
+    }
+
+    @Test
+    fun editorChecksReferencesBackToOwnerButAllowsSharedBranches() {
+        val root = strategy(10, front = 11)
+        val child = manual(11, 12, 12)
+        val leaf = manual(12, 3)
+        val store = listOf(root, child, leaf, socksEntity(3, "Member")).associateBy { it.id }
+        fun cycle(owner: Long, candidate: ProxyEntity) = wouldCreateChainCycle(
+            owner, candidate, lookup = { ids -> ids.mapNotNull(store::get) },
+            members = { listOf(store.getValue(3L)) },
+        )
+        assertTrue(cycle(10, root))
+        assertTrue(cycle(12, root))
+        assertTrue(cycle(10, manual(13, 10)))
+        assertFalse(cycle(14, root))
+    }
+
+    @Test
+    fun unchainedNodesAndAllThreeStrategyModesKeepTheirOriginalPaths() {
+        val node = socksEntity(3, "Member", status = 1, ping = 35)
+        val store = mapOf(3L to node)
+        val plain = assembleChainGraphForTest(node, store)
+        assertEquals(listOf(3L), dialOrder(plain))
+        assertEquals(0L, plain.activeStrategyId)
+        for (mode in listOf(BalancerBean.SELECTION_LATENCY, BalancerBean.SELECTION_PRIORITY, BalancerBean.SELECTION_FALLBACK)) {
+            val root = strategy(10).apply { balancerBean?.selectionMode = mode }
+            val graph = assembleChainGraphForTest(root, store)
+            assertEquals(listOf(3L), dialOrder(graph))
+            assertEquals(10L, graph.activeStrategyId)
+            assertEquals(listOf(3L), graph.balancerMemberMap[10L])
+            assertEquals(mode, graph.outbounds.single { it["type"] == "autoselect" }["selection_mode"])
+        }
+    }
+
+    @Test
     fun buildAutoSelectOutboundSerializesOnlyActiveFields() {
         val m1 = socksEntity(1L, "SG 01", status = 1, ping = 42)
         val m2 = socksEntity(2L, "SG 02", status = 1, ping = 88)
@@ -149,6 +298,8 @@ class ConfigBuilderAutoSelectTest {
         assertEquals(0, (map["tolerance"] as Number).toInt())
         assertEquals(false, map["interrupt_exist_connections"])
         assertEquals(true, map["learn_from_connections"])
+        assertEquals(true, map["site_memory"])
+        assertEquals(60, (map["site_memory_minutes"] as Number).toInt())
         assertFalse(map.containsKey("connectivity_url"))
         assertFalse(map.containsKey("initial_delays_ms"))
     }
@@ -414,5 +565,99 @@ class ConfigBuilderAutoSelectTest {
             listOf("tag-fast", "tag-huge", "tag-untested", "tag-dead2", "tag-dead3", "tag-deadneg"),
             outbounds,
         )
+    }
+
+    @Test
+    fun balancerBeanV14RoundTripsProbeTuningAndNormalizesNegatives() {
+        val defaults = BalancerBean().apply { initializeDefaultValues() }.clone()
+        assertEquals(0, defaults.probeTimeoutSec)
+        assertEquals(0, defaults.probeConcurrency)
+
+        val negative = BalancerBean().apply {
+            probeTimeoutSec = -3
+            probeConcurrency = -5
+            initializeDefaultValues()
+        }
+        assertEquals(0, negative.probeTimeoutSec)
+        assertEquals(0, negative.probeConcurrency)
+
+        val custom = BalancerBean().apply {
+            name = "JP Auto"
+            selectionMode = BalancerBean.SELECTION_LATENCY
+            excludedCountries = "HK"
+            includedCountries = "JP"
+            tiers = listOf(BalancerBean.PriorityTier(-1L, "IEPL", "JP"))
+            probeTimeoutSec = 6
+            probeConcurrency = 12
+            initializeDefaultValues()
+        }
+        val restored = custom.clone()
+        assertEquals(6, restored.probeTimeoutSec)
+        assertEquals(12, restored.probeConcurrency)
+        assertEquals("HK", restored.excludedCountries)
+        assertEquals("JP", restored.includedCountries)
+        assertEquals(1, restored.tiers.size)
+        assertEquals("JP", restored.tiers[0].countries)
+    }
+
+    @Test
+    fun buildAutoSelectOutboundEmitsDefaultAndOverriddenProbeSettings() {
+        val m1 = socksEntity(1L, "JP 01", status = 1, ping = 40)
+
+        val latencyDefault = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_LATENCY
+            initializeDefaultValues()
+        }
+        val latencyMap = buildAutoSelectOutbound(
+            balancer = latencyDefault,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Latency",
+        ).asMap()
+        assertEquals(4000, (latencyMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(10, (latencyMap["probe_concurrency"] as Number).toInt())
+
+        val fallbackDefault = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_FALLBACK
+            initializeDefaultValues()
+        }
+        val fallbackMap = buildAutoSelectOutbound(
+            balancer = fallbackDefault,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Fallback",
+        ).asMap()
+        assertEquals(3000, (fallbackMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(10, (fallbackMap["probe_concurrency"] as Number).toInt())
+
+        val customOverride = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_PRIORITY
+            probeTimeoutSec = 7
+            probeConcurrency = 14
+            initializeDefaultValues()
+        }
+        val customMap = buildAutoSelectOutbound(
+            balancer = customOverride,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Custom",
+        ).asMap()
+        assertEquals(7000, (customMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(14, (customMap["probe_concurrency"] as Number).toInt())
+
+        val clampedOverride = BalancerBean().apply {
+            selectionMode = BalancerBean.SELECTION_FALLBACK
+            probeTimeoutSec = 99
+            probeConcurrency = 99
+            initializeDefaultValues()
+        }
+        val clampedMap = buildAutoSelectOutbound(
+            balancer = clampedOverride,
+            memberEntities = listOf(m1),
+            memberTags = listOf("tag-jp-1"),
+            customTag = "JP-Clamped",
+        ).asMap()
+        assertEquals(15000, (clampedMap["probe_timeout_ms"] as Number).toInt())
+        assertEquals(16, (clampedMap["probe_concurrency"] as Number).toInt())
     }
 }

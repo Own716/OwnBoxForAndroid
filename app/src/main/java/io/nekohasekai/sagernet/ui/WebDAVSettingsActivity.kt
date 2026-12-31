@@ -137,7 +137,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
                 if (isClickAllowed()) {
                     testWebDAV()
                 } else {
-                    Snackbar.make(requireView(), "请稍后再试", Snackbar.LENGTH_SHORT).show()
+                    Snackbar.make(requireView(), getString(R.string.msg_try_later), Snackbar.LENGTH_SHORT).show()
                 }
                 true
             }
@@ -145,6 +145,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
         }
 
         private fun testWebDAV() {
+            val appContext = requireContext().applicationContext
             runOnDefaultDispatcher {
                 try {
                     val server = DataStore.webdavServer ?: ""
@@ -156,7 +157,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
                         server,
                         getString(R.string.webdav_https_required),
                     )
-                    val client = WebdavBackupPaths.buildHttpClient()
+                    val client = WebdavBackupPaths.buildHttpClient { appContext.getString(R.string.webdav_redirect_error, it) }
 
                     // 首先测试连接和认证
                     val authRequest = Request.Builder()

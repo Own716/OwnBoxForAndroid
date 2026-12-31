@@ -6,16 +6,16 @@
     android:background="@drawable/bg_widget_glass"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
 
     <!-- 1号位：官方品牌Logo -->
     <ImageView
         android:id="@+id/widget_icon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
         android:contentDescription="@string/app_name"
         android:src="@drawable/ic_widget_brand_logo" />
 
@@ -24,8 +24,8 @@
         android:id="@+id/widget_info_area"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="6dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="4dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -58,12 +58,12 @@
         android:id="@+id/widget_switch_btn"
         android:layout_width="wrap_content"
         android:layout_height="32dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="4dp"
         android:background="@drawable/bg_widget_capsule"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp">
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp">
 
         <ImageView
             android:layout_width="14dp"
@@ -73,10 +73,11 @@
 
         <TextView
             android:id="@+id/widget_switch_text"
+            android:maxLines="1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:text="@string/switch_node"
+            android:text="@string/switch_node_short"
             android:textColor="#FFFFFF"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -86,11 +87,12 @@
     <!-- 3号位：小飞机状态指示与开关 (未连接冷灰磨砂 / 已连接翡翠绿渐变) -->
     <ImageView
         android:id="@+id/widget_toggle_btn"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:scaleType="fitCenter"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/widget_toggle"
-        android:padding="3dp"
+        android:padding="0dp"
         android:src="@drawable/ic_widget_plane_disconnected" />
 
 </LinearLayout>

@@ -37,7 +37,7 @@ class SpeedTestAndroidContractTest {
             .substringBefore("private fun formatSpeedTestSnapshot")
         val formatter = source
             .substringAfter("private fun formatSpeedTestSnapshot")
-            .substringBefore("inner class TestDialog")
+            .substringBefore("private var activeLatencyTest:")
         assertTrue(source.contains("confirmSpeedTest()"))
         assertTrue(source.contains("sessionFactory = ::AndroidSpeedTestSession"))
         assertTrue(lifecycle.contains("speedTestRunner?.cancel()"))
@@ -71,9 +71,13 @@ class SpeedTestAndroidContractTest {
             "snapshot.latencyMs",
         ).forEach { assertTrue("missing snapshot rendering for $it", formatter.contains(it)) }
         assertTrue(source.contains("android.R.attr.textColorSecondary"))
-        assertTrue(source.contains("speedTestResultText(proxyEntity)"))
-        assertTrue(source.contains("SpeedTestDirection.DOWNLOAD -> \"↓\""))
-        assertTrue(source.contains("SpeedTestDirection.UPLOAD -> \"↑\""))
+        assertTrue(source.contains("bindTestResult(proxyEntity, null, snap)"))
+        assertTrue(source.contains("val speedTestText = speedTestResultText(proxyEntity)"))
+        val trafficUpdate = source.substringAfter("fun bindTraffic(proxyEntity: ProxyEntity)").substringBefore("fun export(")
+        assertTrue(trafficUpdate.contains("showTraffic(proxyEntity,"))
+        assertFalse(trafficUpdate.contains("profileStatus.text ="))
+        assertTrue(source.contains("ProfileCardMetrics.rates(0L, live.downloadBitsPerSecond)"))
+        assertTrue(source.contains("ProfileCardMetrics.rates(live.uploadBitsPerSecond, 0L)"))
         assertFalse(speedTest.contains(".ping ="))
     }
 
@@ -248,38 +252,150 @@ class SpeedTestAndroidContractTest {
     }
 
     @Test
-    fun urlTestQueueResultClearingAndUnavailableDeletionRemainWired() {
+    fun urlTestQueueResultClearingAndRecoverableHidingRemainWired() {
         val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
-        val urlTest = fragment
+        val entry = fragment
             .substringAfter("fun urlTest(targetProfileIds:")
             .substringBefore("inner class GroupPagerAdapter")
+        val batch = fragment.substringAfter("private class LatencyTest(").substringBefore("fun urlTestSingle(")
+        val batchReload = fragment.substringAfter("private fun reloadAfterLatencyTest(").substringBefore("private class LatencyTest(")
         val actions = fragment
             .substringAfter("R.id.action_connection_test_clear_results ->")
             .substringBefore("R.id.action_remove_duplicate ->")
 
-        assertTrue(urlTest.contains("repeat(DataStore.connectionTestConcurrent)"))
-        assertTrue(urlTest.contains("val urlTest = UrlTest(targetUrl, service)"))
-        assertTrue(urlTest.contains("profile.ping = result"))
-        assertTrue(urlTest.contains("ProfileManager.postUpdate(profile, false)"))
-        val testDialog = fragment.substringAfter("inner class TestDialog(").substringBefore("fun urlTestSingle(")
-        for (batch in listOf(urlTest.substringBefore("fun tcpPingTest("), urlTest.substringAfter("fun tcpPingTest("))) {
-            assertTrue(batch.contains("TestDialog(if (isAll) ALL_GROUPS_SENTINEL_ID else group.id)"))
-            assertTrue(batch.contains("test.update(profile)"))
-            assertTrue(batch.contains("test.scheduleSort()"))
-            assertTrue(batch.contains("test.finish(mainJob, dialog)"))
-        }
-        assertTrue(testDialog.contains("page.proxyGroup.id == groupId"))
-        assertTrue(testDialog.contains("reloadProfiles(afterLatencyTest = true)"))
-        assertTrue(testDialog.contains("DataStore.runningTest = false"))
+        assertTrue(entry.contains("startLatencyTest(false, targetProfileIds)"))
+        assertTrue(entry.contains("startLatencyTest(true, targetProfileIds)"))
+        assertTrue(entry.contains("val groupId = retryGroup ?: group.id"))
+        assertTrue(batch.contains("val concurrency = DataStore.connectionTestConcurrent"))
+        assertTrue(batch.contains("repeat(minOf(concurrency, candidates.size))"))
+        assertTrue(batch.contains("UrlTest(targetUrl, service, networkSnapshot)"))
+        assertTrue(batch.contains("test.doTest(profile)"))
+        assertTrue(batch.contains("updatePingResult(profile.id, profile.status, profile.ping, profile.error)"))
+        assertTrue(batch.contains("ProfileManager.postUpdate(profile, false)"))
+        assertTrue(batch.contains("order.record(profile.id, profile.status, profile.ping)"))
+        assertTrue(batch.contains("scheduleSort()"))
+        assertTrue(batch.contains("page.proxyGroup.id == groupId"))
+        assertTrue(batchReload.contains("reloadProfiles(afterLatencyTest = true)"))
+        assertTrue(batch.contains("reloadAfterLatencyTest("))
+        assertTrue(batch.contains("DataStore.runningTest = false"))
+        assertTrue(batch.contains("startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)"))
+        val sort = batch.substringAfter("LatencyPanel.Action.SORT ->").substringBefore("fun start(")
+        assertTrue(sort.contains("sortOnceByDelay = true"))
+        assertFalse(sort.contains("dismiss("))
+        assertFalse(sort.contains("order = GroupOrder"))
+        assertFalse(batch.substringAfter("LatencyPanel.Action.FASTEST ->").substringBefore("LatencyPanel.Action.SORT ->").contains("dismiss("))
 
         assertTrue(actions.contains("SagerDatabase.proxyDao.clearTestResults(DataStore.currentGroupId())"))
         assertTrue(actions.contains("it.adapter?.clearTestResults()"))
-        assertTrue(actions.contains("profile.status != 0 && profile.status != 1"))
-        assertTrue(
-            actions.contains("SagerDatabase.proxyDao.deleteProxy(toClear)") ||
-                actions.contains("ProfileManager.deleteProfile2("),
-        )
-        assertTrue(actions.contains("groupFragment.updateSubscriptionInfoCard()"))
+        val action = actions.substringAfter("R.id.action_connection_test_delete_unavailable ->")
+        assertTrue(action.contains("showUnavailableCleanup(groupId)"))
+        val chooser = fragment.substringAfter("fun showUnavailableCleanup(").substringBefore("fun hideFailedProfiles(")
+        assertTrue(chooser.contains("it.status == 2 || it.status == 3"))
+        assertTrue(chooser.contains("ProfileManager.getEnabledProfiles()"))
+        val profiles = source("main/java/io/nekohasekai/sagernet/database/ProfileManager.kt")
+            .substringAfter("fun getEnabledProfiles(").substringBefore("fun getProfile(")
+        assertTrue(profiles.contains("!disabled.getOrPut(profile.groupId) { DataStore.isGroupDisabled(profile.groupId) }"))
+        val choices = chooser.substringAfter("val actions = if (DataStore.hideUnavailableProfiles) {")
+        assertTrue(choices != chooser)
+        val automatic = choices.substringBefore("} else {")
+        val manual = choices.substringAfter("} else {").substringBefore("}")
+        assertTrue(automatic.contains("builder.setCustomTitle(header)"))
+        assertTrue(automatic.contains("listOf(R.string.cleanup_delete)"))
+        assertFalse(automatic.contains("R.string.cleanup_hide"))
+        assertTrue(manual.contains("listOf(R.string.cleanup_hide, R.string.cleanup_delete)"))
+        // The first row means Delete when automatic hiding is enabled and Hide otherwise.
+        assertTrue(chooser.contains("when (actions[which])"))
+        assertTrue(chooser.contains("R.string.cleanup_hide -> hideFailedProfiles(failed.keys)"))
+        assertTrue(chooser.contains("R.string.cleanup_delete -> confirmFailedDeletion(failed, allGroups)"))
+        val header = source("main/res/layout/dialog_cleanup_auto_hidden_title.xml")
+        assertTrue(header.contains("@string/cleanup_auto_hidden"))
+        assertFalse(header.contains("android:onClick"))
+        val hide = fragment.substringAfter("fun hideFailedProfiles(").substringBefore("fun confirmFailedDeletion(")
+        assertTrue(hide.contains("DataStore.hideFailedTests(failed)"))
+        assertTrue(hide.contains("DataStore.restoreTestResults(added)"))
+        assertTrue(hide.contains("refreshHiddenProfiles()"))
+        for (step in listOf(action, chooser, hide)) {
+            assertFalse(step.contains("deleteProxy("))
+            assertFalse(step.contains("deleteProfile"))
+            assertFalse(step.contains("deleteFailedProfiles("))
+            assertFalse(step.contains("DataStore.selectedProxy ="))
+        }
+
+        // Tests must read the full group even when the list currently hides every row.
+        val queue = batch.substringAfter("val candidates =").substringBefore("stats.total =")
+        assertTrue(queue.contains("SagerDatabase.proxyDao.getByGroup(groupId)"))
+        assertTrue(queue.contains("ProfileManager.getEnabledProfiles()"))
+        assertTrue(profiles.contains("SagerDatabase.proxyDao.getAll()"))
+        assertFalse(profiles.contains("manuallyHiddenIds"))
+        assertFalse(profiles.contains("hideUnavailableProfiles"))
+        assertFalse(queue.contains("manuallyHiddenIds"))
+        assertFalse(queue.contains("hideUnavailableProfiles"))
+        // Structured children finish before the finally block reconciles hidden nodes.
+        assertTrue(batch.indexOf("kotlinx.coroutines.coroutineScope {") in 0 until batch.indexOf("} finally {"))
+        assertTrue(batch.indexOf("} finally {") in 0 until batch.indexOf("DataStore.restoreTestResults()"))
+        val reload = fragment.substringAfter("fun reloadProfiles(afterLatencyTest:")
+        assertTrue(reload.contains("DataStore.hideUnavailableProfiles"))
+        assertTrue(reload.contains("DataStore.manuallyHiddenIds()"))
+        assertTrue(reload.contains("(it.status == 2 || it.status == 3) && (automatic || it.id in manual)"))
+        assertTrue(reload.contains("updateSubscriptionInfoCard()"))
+        val store = source("main/java/io/nekohasekai/sagernet/database/DataStore.kt")
+        val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
+        assertTrue(store.contains("before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())"))
+        assertTrue(entity.contains("SELECT id FROM proxy_entities WHERE status IN (2, 3)"))
+    }
+
+    @Test
+    fun emptyTrafficKeepsTheTitleAndAddressInTheirOwnRows() {
+        val card = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+            .substringAfter("inner class ConfigurationHolder(")
+        val middle = card.substringAfter("middleRow.apply {").substringBefore("}")
+        val rows = card.substringAfter("private fun configureDetailRows(").substringBefore("private fun applyCardScale(")
+        assertTrue(card.contains("profileName.minHeight = detailLineHeight"))
+        assertFalse(rows.contains("profileName.minHeight ="))
+        assertTrue(middle.contains("gravity = Gravity.TOP"))
+        assertTrue(card.contains("hasAddress || (!isCompact && ((isDoubleColumn && snap.showProfileTraffic) || alwaysShowAddress || isAllGroupsTab))"))
+        val layout = source("main/res/layout/layout_profile.xml")
+        val title = layout.substringAfter("@+id/profile_name").substringBefore("</LinearLayout>")
+        assertTrue(title.contains("@+id/profile_status"))
+        val address = layout.substringAfter("@+id/profile_address").substringBefore("/>")
+        assertTrue(address.contains("android:ellipsize=\"middle\""))
+        assertFalse(layout.contains("marquee_forever"))
+        assertFalse(rows.contains("removeView(profileStatus)"))
+        assertTrue(rows.contains("title.indexOfChild(profileStatus)"))
+        val rate = card.substringAfter("rateText?.apply {").substringBefore("}")
+        assertTrue(rate.contains("text = speedTestText"))
+        assertTrue(rows.contains("bottom.addView(trafficText,"))
+        assertFalse(rows.contains("showTraffic"))
+        assertTrue(rows.contains("if (stack) detailLineHeight * 2 else detailLineHeight"))
+    }
+
+    @Test
+    fun singleLatencyResultDoesNotRelocateTheList() {
+        val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+        val single = fragment.substringAfter("fun urlTestSingle(").substringBefore("fun urlTest(targetProfileIds:")
+        val result = single.substringAfter("SagerDatabase.proxyDao.updatePingResult(")
+        assertTrue(result.contains("ProfileManager.postUpdate(profile, false)"))
+        assertFalse(single.contains("refreshHiddenProfiles("))
+        assertFalse(single.contains(".scrollTo("))
+        assertFalse(single.contains("reloadProfiles()"))
+        assertTrue(result.contains("reloadProfiles(afterLatencyTest = true)"))
+    }
+
+    @Test
+    fun unavailableProfileDeletionRequiresConfirmationAndRechecksEligibility() {
+        val fragment = source("main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt")
+        val confirm = fragment.substringAfter("fun confirmFailedDeletion(").substringBefore("override fun onMenuItemClick")
+        assertTrue(confirm.contains("failed - ProfileManager.protectedCleanupIds()"))
+        assertTrue(confirm.contains(".setNegativeButton(android.R.string.cancel, null)"))
+        assertTrue(confirm.indexOf(".setPositiveButton(R.string.delete)") in
+            0 until confirm.indexOf("ProfileManager.deleteFailedProfiles(candidates, allGroups)"))
+        val manager = source("main/java/io/nekohasekai/sagernet/database/ProfileManager.kt")
+        val deletion = manager.substringAfter("fun deleteFailedProfiles(").substringBefore("fun deleteProfile2(")
+        assertTrue(deletion.contains("protectedCleanupIds()"))
+        assertTrue(deletion.contains("dao.deleteIfStillFailed(id, groupId)"))
+        assertTrue(deletion.contains("DataStore.restoreTestResults(removed)"))
+        val entity = source("main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt")
+        assertTrue(entity.contains("DELETE FROM proxy_entities WHERE id = :proxyId AND groupId = :groupId AND status IN (2, 3)"))
     }
 
     private fun source(relativePath: String): String = File("src/$relativePath").readText()

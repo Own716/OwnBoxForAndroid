@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.ConfigBuildResult
 import io.nekohasekai.sagernet.fmt.TAG_BYPASS
 import io.nekohasekai.sagernet.fmt.TAG_PROXY
 import io.nekohasekai.sagernet.ktx.Logs
@@ -30,22 +31,49 @@ class TrafficLooper
         private const val TRAFFIC_BATCH_SIZE = 500
     }
 
+    // Keep one set of options for the entire session, including its final flush.
+    private val baseDelayMs = DataStore.speedInterval.toLong()
+    private val wakeLockEnabled = DataStore.acquireWakeLock
+    @Volatile
+    private var performanceModeCached = DataStore.performancePriorityMode
+    @Volatile
+    private var trafficHistoryCached = DataStore.trafficHistoryEnabled
+    @Volatile
+    private var historyBaselineResetNeeded = false
+    @Volatile
+    private var historyClearPending = false
+    val recordHistory: Boolean
+        get() = baseDelayMs > 0 && trafficHistoryCached
     private var job: Job? = null
-    private var lastSpeedSnapshot: SpeedDisplayData? = null
-    private var wakeupSignal: CompletableDeferred<Unit>? = null
+    private val wakeupSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     fun triggerWakeup() {
-        wakeupSignal?.complete(Unit)
+        wakeupSignal.trySend(Unit)
     }
 
-    suspend fun postLastSnapshotSpeed() {
-        val speed = lastSpeedSnapshot ?: return
-        data.notification?.apply {
-            if (listenPostSpeed) postNotificationSpeedUpdate(speed)
-        }
+    fun updatePerformanceMode(enabled: Boolean) {
+        performanceModeCached = enabled
     }
+
+    fun updateTrafficHistoryEnabled(enabled: Boolean) {
+        val prev = trafficHistoryCached
+        if (enabled) {
+            historyClearPending = false
+            if (!prev) {
+                historyBaselineResetNeeded = true
+            }
+            trafficHistoryCached = true
+        } else {
+            historyBaselineResetNeeded = false
+            historyClearPending = true
+            trafficHistoryCached = false
+            TrafficStatsRecorder.clearSession()
+            LiveStatsRecorder.clear()
+        }
+        triggerWakeup()
+    }
+
     private val idMap = mutableMapOf<Long, TrafficUpdater.TrafficLooperData>() // id to 1 data
-    private val tagMap = mutableMapOf<String, TrafficUpdater.TrafficLooperData>() // tag to 1 data
     private val stateMutex = Mutex()
     private var trafficUpdater: TrafficUpdater? = null
 
@@ -76,9 +104,9 @@ class TrafficLooper
                 Logs.w("TrafficLooper stop timed out waiting for loop job")
             }
         }
-        runCatching {
+        if (recordHistory) runCatching {
             if (data.proxy?.isInitialized() == true) {
-                data.proxy?.box?.drainAppTrafficDeltaJSON()?.let { json ->
+                data.proxy?.box?.drainAppTrafficDeltaJSON(true)?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
             }
@@ -91,19 +119,20 @@ class TrafficLooper
                 Logs.w("TrafficLooper stop timed out flushing traffic stats")
             }
         }
-        LiveStatsRecorder.stopped(restart = data.isRestarting)
+        if (recordHistory) {
+            LiveStatsRecorder.stopped(restart = data.isRestarting)
+        } else {
+            TrafficStatsRecorder.clearSession()
+            LiveStatsRecorder.clear()
+        }
         // finally traffic post
-        if (!DataStore.profileTrafficStatistics) return
+        if (baseDelayMs <= 0L) return
         val postCompleted = withTimeoutOrNull(2000L) {
             withStateLock {
+                persistChangedProfiles()
                 val traffic = mutableMapOf<Long, TrafficData>()
                 idMap.forEach { (id, item) ->
                     if (id > 0L) {
-                        if (item.rx != item.lastSavedRx || item.tx != item.lastSavedTx) {
-                            ProfileManager.updateTraffic(id, item.rx, item.tx)
-                            item.lastSavedRx = item.rx
-                            item.lastSavedTx = item.tx
-                        }
                         if (item.rx + item.tx > 0L) {
                             traffic[id] = TrafficData(
                                 id = id,
@@ -138,25 +167,51 @@ class TrafficLooper
     }
 
     fun start() {
-        val startName = data.proxy?.profile?.let { prof ->
-            ActiveOutboundTracker.getActiveLeafNodeDisplay(prof) ?: prof.displayName()
-        }.orEmpty()
-        LiveStatsRecorder.started(startName)
-        TrafficStatsRecorder.onSessionStart()
+        if (recordHistory) {
+            val startName = data.proxy?.profile?.let { prof ->
+                ActiveOutboundTracker.getActiveLeafNodeDisplay(prof) ?: prof.displayName()
+            }.orEmpty()
+            LiveStatsRecorder.started(startName)
+            TrafficStatsRecorder.onSessionStart()
+        } else {
+            TrafficStatsRecorder.clearSession()
+            LiveStatsRecorder.clear()
+        }
         job = sc.launch { loop() }
     }
 
     var selectorNowId = -114514L
     var selectorNowFakeTag = ""
 
+    // The state lock keeps each snapshot stable until the whole transaction commits.
+    private fun persistChangedProfiles() {
+        val changed = idMap.filter { (id, item) ->
+            id > 0L && (item.rx != item.lastSavedRx || item.tx != item.lastSavedTx)
+        }
+        if (changed.isEmpty()) return
+        val db = SagerDatabase.instance
+        val dao = db.proxyDao()
+        db.runInTransaction {
+            changed.forEach { (id, item) -> dao.updateTraffic(id, item.rx, item.tx) }
+        }
+        for (item in changed.values) {
+            item.lastSavedRx = item.rx
+            item.lastSavedTx = item.tx
+        }
+    }
+
     fun getActiveTransmittingMember(memberIds: List<Long>): Long? {
-        return memberIds.mapNotNull { id ->
-            val item = idMap[id]
-            if (item != null && (item.hasTrafficDelta || item.rxRate > 0 || item.txRate > 0)) {
-                val rate = item.rxRate + item.txRate
-                id to rate
-            } else null
-        }.maxByOrNull { it.second }?.first
+        var bestId: Long? = null
+        var bestRate = -1L
+        for (id in memberIds) {
+            val item = idMap[id] ?: continue
+            val rate = item.rxRate + item.txRate
+            if (!item.ignore && (item.hasTrafficDelta || rate > 0) && rate > bestRate) {
+                bestId = id
+                bestRate = rate
+            }
+        }
+        return bestId
     }
 
     suspend fun selectMain(id: Long) = withStateLock {
@@ -171,7 +226,7 @@ class TrafficLooper
             tag = selectorNowFakeTag
             ignore = true
             // post traffic when switch
-            if (DataStore.profileTrafficStatistics) {
+            if (baseDelayMs > 0L) {
                 if (selectorNowId > 0L && (rx != lastSavedRx || tx != lastSavedTx)) {
                     ProfileManager.updateTraffic(selectorNowId, rx, tx)
                     lastSavedRx = rx
@@ -207,7 +262,8 @@ class TrafficLooper
             idMap[memberId]?.ignore = false
         }
 
-        if (wasSwitch) {
+        trafficUpdater?.rebuild()
+        if (wasSwitch && recordHistory) {
             fun resolveDisplay(targetId: Long): String =
                 currentConfig?.trafficMap?.values?.asSequence()
                     ?.flatten()
@@ -220,6 +276,50 @@ class TrafficLooper
                 fromName = resolveDisplay(prevId),
             )
         }
+    }
+
+    private fun populateMemberParentNames(
+        currentConfig: ConfigBuildResult,
+        balancerMemberMap: Map<Long, List<Long>>,
+        memberParentName: MutableMap<Long, String>,
+    ) {
+        memberParentName.clear()
+        val balancerParentIds = balancerMemberMap.keys
+        balancerMemberMap.forEach { (bId, mIds) ->
+            val parentName = currentConfig.trafficMap.values.asSequence()
+                .flatten()
+                .firstOrNull { it.id == bId }
+                ?.displayName()
+                .orEmpty()
+            if (parentName.isNotBlank()) {
+                for (mId in mIds) {
+                    if (mId != bId && mId !in balancerParentIds) {
+                        memberParentName[mId] = parentName
+                    }
+                }
+            }
+        }
+    }
+
+    private fun computeHistoryTargets(
+        id: Long,
+        item: TrafficUpdater.TrafficLooperData,
+        balancerMemberMap: Map<Long, List<Long>>,
+        balancerParentIds: Set<Long>,
+    ): Pair<Long, Long> {
+        val curRx = (item.rx - item.rxBase).coerceAtLeast(0L)
+        val curTx = (item.tx - item.txBase).coerceAtLeast(0L)
+        if (id !in balancerParentIds) return curRx to curTx
+        var membersCurRx = 0L
+        var membersCurTx = 0L
+        for (mId in balancerMemberMap[id].orEmpty()) {
+            if (mId != id && mId !in balancerParentIds) {
+                val mItem = idMap[mId] ?: continue
+                membersCurRx += (mItem.rx - mItem.rxBase).coerceAtLeast(0L)
+                membersCurTx += (mItem.tx - mItem.txBase).coerceAtLeast(0L)
+            }
+        }
+        return (curRx - membersCurRx).coerceAtLeast(0L) to (curTx - membersCurTx).coerceAtLeast(0L)
     }
 
     suspend fun resetTraffic(profileIds: LongArray) {
@@ -247,6 +347,8 @@ class TrafficLooper
                 idMap[id]?.apply {
                     tx = 0L
                     rx = 0L
+                    historyRx = 0L
+                    historyTx = 0L
                     txBase = 0L
                     rxBase = 0L
                     txRate = 0L
@@ -256,11 +358,15 @@ class TrafficLooper
                 changed[id] = TrafficData(id = id, rx = 0L, tx = 0L)
             }
             ProfileManager.resetTraffic(targetIds.toLongArray())
+            for (id in targetIds) idMap[id]?.apply {
+                lastSavedRx = 0L
+                lastSavedTx = 0L
+            }
             val batches = changed.values.chunked(TRAFFIC_BATCH_SIZE).map {
                 TrafficDataBatch(ArrayList(it))
             }
             data.binder.broadcast { callback ->
-                if (data.binder.callbackIdMap[callback] ==
+                if (data.binder.callbackIdOf(callback) ==
                     SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
                 ) {
                     batches.forEach { callback.cbTrafficUpdate(it) }
@@ -270,29 +376,35 @@ class TrafficLooper
     }
 
     private suspend fun loop() {
-        val baseDelayMs = DataStore.speedInterval.toLong()
         val showDirectSpeed = DataStore.showDirectSpeed
-        val profileTrafficStatistics = DataStore.profileTrafficStatistics
-        if (baseDelayMs == 0L) return
+        if (baseDelayMs <= 0L) return
 
         // for display
         val itemBypass = TrafficUpdater.TrafficLooperData(tag = TAG_BYPASS)
-        var idleSeconds = 0
-        var lastDelayMs = 3000L
         var lastForegroundUI = false
-        var lastFlushTime = System.currentTimeMillis()
+        var lastFlushTime = android.os.SystemClock.elapsedRealtime()
+        val appDrainIntervalMs = if (wakeLockEnabled) 5_000L else 15_000L
+        val statsFlushIntervalMs = if (wakeLockEnabled) 30_000L else 60_000L
+        val profileFlushIntervalMs = if (wakeLockEnabled) 10_000L else 30_000L
         var prevMainRx = 0L
         var prevMainTx = 0L
         var prevBypassRx = 0L
         var prevBypassTx = 0L
-        val prevProfileBytes = HashMap<Long, Pair<Long, Long>>()
+        var lastSeenMainRx = 0L
+        var lastSeenMainTx = 0L
+        var lastSeenBypassRx = 0L
+        var lastSeenBypassTx = 0L
+        var lastActiveTraffic = true
         val profileMetaCache = HashMap<Long, Pair<String, String>>()
         var lastAppDrainMs = 0L
+        val memberParentName = HashMap<Long, String>()
+        val balancerMemberIds = HashSet<Long>()
+        val cadence = TrafficCadence(baseDelayMs)
+        var woke = false
+        var lastSpeedSnapshot: SpeedDisplayData? = null
 
         while (currentCoroutineContext().isActive) {
-            val isForegroundUI = data.binder.callbackIdMap.containsValue(
-                SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
-            )
+            val isForegroundUI = data.binder.hasForegroundCallback()
             val becameForeground = isForegroundUI && !lastForegroundUI
             lastForegroundUI = isForegroundUI
             val isInteractive = SagerNet.power.isInteractive
@@ -307,6 +419,15 @@ class TrafficLooper
                 continue
             }
 
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val tick = cadence.tick(
+                startedAt, isInteractive, isForegroundUI,
+                data.notification?.listenPostSpeed == true &&
+                    data.state.started && !data.isSmartStopped,
+                woke,
+                wakeLock = wakeLockEnabled,
+                activeTraffic = lastActiveTraffic,
+            ) { performanceModeCached }
             val snapshot = withStateLock {
                 val currentConfig = proxy.safeConfig ?: return@withStateLock null
                 val balancerMemberMap = currentConfig.balancerMemberMap
@@ -316,9 +437,20 @@ class TrafficLooper
                     prevMainTx = 0L
                     prevBypassRx = 0L
                     prevBypassTx = 0L
-                    prevProfileBytes.clear()
+                    lastSeenMainRx = 0L
+                    lastSeenMainTx = 0L
+                    lastSeenBypassRx = 0L
+                    lastSeenBypassTx = 0L
+                    lastActiveTraffic = true
+                    profileMetaCache.clear()
+                    balancerMemberIds.clear()
+                    balancerMemberMap.forEach { (id, members) ->
+                        for (member in members) if (member != id) balancerMemberIds.add(member)
+                    }
+                    if (recordHistory) {
+                        populateMemberParentNames(currentConfig, balancerMemberMap, memberParentName)
+                    }
                     idMap.clear()
-                    tagMap.clear()
                     idMap[-1] = itemBypass
                     //
                     val tags = hashSetOf(TAG_PROXY, TAG_BYPASS)
@@ -336,7 +468,6 @@ class TrafficLooper
                                 lastSavedTx = ent.tx,
                             )
                             idMap[ent.id] = item
-                            tagMap[tag] = item
                             Logs.d("traffic count $tag to ${ent.id}")
                         }
                     }
@@ -349,7 +480,7 @@ class TrafficLooper
                     }
                     //
                     trafficUpdater = TrafficUpdater(
-                        box = proxy.box, items = idMap.values.toList()
+                        items = idMap.values.toList(), queryBatch = proxy.box::queryTrafficBatch,
                     )
                     proxy.box.setV2rayStats(tags.joinToString("\n"))
                 }
@@ -360,14 +491,14 @@ class TrafficLooper
                 // Accumulate member traffic into Balancer entity
                 balancerMemberMap.forEach { (balancerId, memberIds) ->
                     val balancerItem = idMap[balancerId] ?: return@forEach
-                    val members = memberIds.filter { it != balancerId }.mapNotNull { idMap[it] }
-                    if (members.isNotEmpty()) {
+                    if (memberIds.isNotEmpty()) {
                         var sumTxRate = 0L
                         var sumRxRate = 0L
                         var sumTxDelta = 0L
                         var sumRxDelta = 0L
                         var hasDelta = false
-                        for (m in members) {
+                        for (memberId in memberIds) {
+                            val m = idMap[memberId] ?: continue
                             if (m === balancerItem) continue
                             sumTxRate += m.txRate
                             sumRxRate += m.rxRate
@@ -394,9 +525,6 @@ class TrafficLooper
                 var mainRxRate = 0L
                 var mainTx = 0L
                 var mainRx = 0L
-                val balancerMemberIds = balancerMemberMap.entries.flatMap { (bId, mIds) ->
-                    mIds.filter { it != bId }
-                }.toSet()
                 idMap.forEach { (id, it) ->
                     if (id > 0L && id !in balancerMemberIds) {
                         if (!it.ignore) {
@@ -408,116 +536,138 @@ class TrafficLooper
                     }
                 }
 
-                // Periodic DB persistence (every 10s)
-                val now = System.currentTimeMillis()
-                LiveStatsRecorder.record(
+                val curBypassRx = itemBypass.rx
+                val curBypassTx = itemBypass.tx
+                val hasAnyByteDelta = mainRx > lastSeenMainRx || mainTx > lastSeenMainTx ||
+                    curBypassRx > lastSeenBypassRx || curBypassTx > lastSeenBypassTx
+                lastSeenMainRx = mainRx
+                lastSeenMainTx = mainTx
+                lastSeenBypassRx = curBypassRx
+                lastSeenBypassTx = curBypassTx
+                val hasActiveRate = mainRxRate > 0L || mainTxRate > 0L ||
+                    itemBypass.rxRate > 0L || itemBypass.txRate > 0L
+                lastActiveTraffic = hasActiveRate || hasAnyByteDelta
+
+                val now = android.os.SystemClock.elapsedRealtime()
+                val historyActive = recordHistory
+                if (!historyActive && historyClearPending) {
+                    historyClearPending = false
+                    profileMetaCache.clear()
+                    memberParentName.clear()
+                    TrafficStatsRecorder.clearSession()
+                    LiveStatsRecorder.clear()
+                    runCatching { proxy.box.drainAppTrafficDeltaJSON(false) }
+                    runCatching { proxy.box.drainToolboxTrafficDeltasJSON() }
+                }
+                val justReEnabledHistory = historyActive && historyBaselineResetNeeded
+                if (justReEnabledHistory) {
+                    historyBaselineResetNeeded = false
+                    profileMetaCache.clear()
+                    populateMemberParentNames(currentConfig, balancerMemberMap, memberParentName)
+                    prevMainRx = mainRx
+                    prevMainTx = mainTx
+                    prevBypassRx = curBypassRx
+                    prevBypassTx = curBypassTx
+                    val balancerParentIds = balancerMemberMap.keys
+                    idMap.forEach { (id, item) ->
+                        if (id > 0L) {
+                            val (targetRx, targetTx) = computeHistoryTargets(id, item, balancerMemberMap, balancerParentIds)
+                            item.historyRx = targetRx
+                            item.historyTx = targetTx
+                        }
+                    }
+                    runCatching {
+                        proxy.box.sampleTrafficReport()
+                        proxy.box.drainAppTrafficDeltaJSON(false)
+                        proxy.box.drainToolboxTrafficDeltasJSON()
+                    }
+                    lastAppDrainMs = now
+                    TrafficStatsRecorder.onSessionStart()
+                    LiveStatsRecorder.started(
+                        ActiveOutboundTracker.getActiveLeafNodeDisplay(proxy.profile) ?: proxy.profile.displayName()
+                    )
+                }
+                // Keep connection scans, chart samples and disk writes on the tiered cadence.
+                // Apply byte deltas in memory on every tick so a stop or switch loses nothing.
+                val countConnections = historyActive && !justReEnabledHistory && tick.full && (isInteractive || isForegroundUI) &&
+                    LiveStatsRecorder.sampling.shouldSample(
+                        now,
+                        hasActiveRate,
+                        isForegroundUI,
+                        wakeLock = wakeLockEnabled,
+                    )
+                val shouldSampleAppHistory = historyActive && !justReEnabledHistory && (isInteractive || isForegroundUI || hasAnyByteDelta)
+                val activeCount = if (tick.full && (shouldSampleAppHistory || countConnections)) {
+                    runCatching { proxy.box.sampleConnections(shouldSampleAppHistory, countConnections) }.getOrDefault(-1)
+                } else -1
+                if (countConnections) LiveStatsRecorder.record(
                     proxyDown = mainRxRate,
                     proxyUp = mainTxRate,
                     directDown = itemBypass.rxRate,
                     directUp = itemBypass.txRate,
                     box = proxy.box,
+                    activeConns = activeCount,
                 )
 
-                val dProxyRx = if (mainRx >= prevMainRx) mainRx - prevMainRx else 0L
-                val dProxyTx = if (mainTx >= prevMainTx) mainTx - prevMainTx else 0L
-                prevMainRx = mainRx
-                prevMainTx = mainTx
+                if (historyActive && !justReEnabledHistory) {
+                    val dProxyRx = if (mainRx >= prevMainRx) mainRx - prevMainRx else 0L
+                    val dProxyTx = if (mainTx >= prevMainTx) mainTx - prevMainTx else 0L
+                    prevMainRx = mainRx
+                    prevMainTx = mainTx
 
-                val curBypassRx = itemBypass.rx
-                val curBypassTx = itemBypass.tx
-                val dDirectRx = if (curBypassRx >= prevBypassRx) curBypassRx - prevBypassRx else 0L
-                val dDirectTx = if (curBypassTx >= prevBypassTx) curBypassTx - prevBypassTx else 0L
-                prevBypassRx = curBypassRx
-                prevBypassTx = curBypassTx
+                    val dDirectRx = if (curBypassRx >= prevBypassRx) curBypassRx - prevBypassRx else 0L
+                    val dDirectTx = if (curBypassTx >= prevBypassTx) curBypassTx - prevBypassTx else 0L
+                    prevBypassRx = curBypassRx
+                    prevBypassTx = curBypassTx
 
-                TrafficStatsRecorder.recordTrafficDelta(dProxyRx, dProxyTx, dDirectRx, dDirectTx)
+                    TrafficStatsRecorder.recordTrafficDelta(dProxyRx, dProxyTx, dDirectRx, dDirectTx)
 
-                val balancerParentIds = balancerMemberMap.keys
-                val memberParentName = HashMap<Long, String>()
-                balancerMemberMap.forEach { (bId, mIds) ->
-                    val parentName = currentConfig.trafficMap.values.asSequence()
-                        .flatten()
-                        .firstOrNull { it.id == bId }
-                        ?.displayName()
-                        .orEmpty()
-                    if (parentName.isNotBlank()) {
-                        for (mId in mIds) {
-                            if (mId != bId && mId !in balancerParentIds) {
-                                memberParentName[mId] = parentName
-                            }
-                        }
-                    }
-                }
-
-                idMap.forEach { (id, item) ->
-                    if (id > 0L) {
-                        val curRx = (item.rx - item.rxBase).coerceAtLeast(0L)
-                        val curTx = (item.tx - item.txBase).coerceAtLeast(0L)
-                        val targetRx: Long
-                        val targetTx: Long
-                        if (id in balancerParentIds) {
-                            var membersCurRx = 0L
-                            var membersCurTx = 0L
-                            for (mId in balancerMemberMap[id].orEmpty()) {
-                                if (mId != id && mId !in balancerParentIds) {
-                                    val mItem = idMap[mId] ?: continue
-                                    membersCurRx += (mItem.rx - mItem.rxBase).coerceAtLeast(0L)
-                                    membersCurTx += (mItem.tx - mItem.txBase).coerceAtLeast(0L)
-                                }
-                            }
-                            targetRx = (curRx - membersCurRx).coerceAtLeast(0L)
-                            targetTx = (curTx - membersCurTx).coerceAtLeast(0L)
-                        } else {
-                            targetRx = curRx
-                            targetTx = curTx
-                        }
-                        val prev = prevProfileBytes[id]
-                        val dRx = if (prev == null) targetRx else if (targetRx >= prev.first) targetRx - prev.first else 0L
-                        val dTx = if (prev == null) targetTx else if (targetTx >= prev.second) targetTx - prev.second else 0L
-                        prevProfileBytes[id] = targetRx to targetTx
-                        if (dRx > 0L || dTx > 0L) {
-                            val meta = profileMetaCache.getOrPut(id) {
-                                val cachedEnt = currentConfig.trafficMap.values.asSequence()
-                                    .flatten()
-                                    .firstOrNull { it.id == id }
-                                    ?: SagerDatabase.proxyDao.getById(id)
-                                val baseType = cachedEnt?.displayType().orEmpty()
-                                val parentName = memberParentName[id]
-                                val displayTypeWithParent = when {
-                                    !parentName.isNullOrBlank() && baseType.isNotBlank() -> "$baseType · $parentName"
-                                    !parentName.isNullOrBlank() -> parentName
-                                    else -> baseType
-                                }
-                                cachedEnt?.displayName().orEmpty() to displayTypeWithParent
-                            }
-                            TrafficStatsRecorder.recordProfileDelta(id, meta.first, meta.second, dRx, dTx)
-                        }
-                    }
-                }
-
-                if (now - lastAppDrainMs >= 5_000L) {
-                    lastAppDrainMs = now
-                    runCatching {
-                        proxy.box.drainAppTrafficDeltaJSON()
-                    }.getOrNull()?.let { json ->
-                        TrafficStatsRecorder.recordAppDeltasJson(json)
-                    }
-                }
-                TrafficStatsRecorder.flushToDb(force = false)
-
-                if (profileTrafficStatistics && now - lastFlushTime >= 10_000L) {
-                    lastFlushTime = now
+                    val balancerParentIds = balancerMemberMap.keys
                     idMap.forEach { (id, item) ->
-                        if (id > 0L && (item.rx != item.lastSavedRx || item.tx != item.lastSavedTx)) {
-                            ProfileManager.updateTraffic(id, item.rx, item.tx)
-                            item.lastSavedRx = item.rx
-                            item.lastSavedTx = item.tx
+                        if (id > 0L && (tick.full || item.hasTrafficDelta)) {
+                            val (targetRx, targetTx) = computeHistoryTargets(id, item, balancerMemberMap, balancerParentIds)
+                            val dRx = (targetRx - item.historyRx).coerceAtLeast(0L)
+                            val dTx = (targetTx - item.historyTx).coerceAtLeast(0L)
+                            item.historyRx = targetRx
+                            item.historyTx = targetTx
+                            if (dRx > 0L || dTx > 0L) {
+                                val meta = profileMetaCache.getOrPut(id) {
+                                    val cachedEnt = currentConfig.trafficMap.values.asSequence()
+                                        .flatten()
+                                        .firstOrNull { it.id == id }
+                                        ?: SagerDatabase.proxyDao.getById(id)
+                                    val baseType = cachedEnt?.displayType().orEmpty()
+                                    val parentName = memberParentName[id]
+                                    val displayTypeWithParent = when {
+                                        !parentName.isNullOrBlank() && baseType.isNotBlank() -> "$baseType · $parentName"
+                                        !parentName.isNullOrBlank() -> parentName
+                                        else -> baseType
+                                    }
+                                    cachedEnt?.displayName().orEmpty() to displayTypeWithParent
+                                }
+                                TrafficStatsRecorder.recordProfileDelta(id, meta.first, meta.second, dRx, dTx)
+                            }
                         }
                     }
+
+                    if (tick.full && now - lastAppDrainMs >= appDrainIntervalMs) {
+                        lastAppDrainMs = now
+                        runCatching {
+                            proxy.box.drainAppTrafficDeltaJSON(false)
+                        }.getOrNull()?.let { json ->
+                            TrafficStatsRecorder.recordAppDeltasJson(json)
+                        }
+                    }
+                    if (tick.full) TrafficStatsRecorder.flushToDb(force = false, intervalMs = statsFlushIntervalMs)
+                }
+
+                if (tick.full && now - lastFlushTime >= profileFlushIntervalMs) {
+                    persistChangedProfiles()
+                    lastFlushTime = now
                 }
 
                 val trafficUpdates = arrayListOf<TrafficData>()
-                if (profileTrafficStatistics) {
+                if (isForegroundUI) {
                     idMap.forEach { (id, item) ->
                         if (id > 0L && (item.hasTrafficDelta || (becameForeground && (item.rx + item.tx > 0L)))) {
                             trafficUpdates.add(TrafficData(id = id, rx = item.rx, tx = item.tx))
@@ -535,13 +685,9 @@ class TrafficLooper
                     ),
                     trafficUpdates = trafficUpdates,
                 )
-                if (data.state == BaseService.State.Connected
-                    && data.binder.callbackIdMap.containsValue(
-                        SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
-                    )
-                ) {
+                if (data.state == BaseService.State.Connected && data.binder.hasForegroundCallback()) {
                     data.binder.broadcast { callback ->
-                        if (data.binder.callbackIdMap[callback] ==
+                        if (data.binder.callbackIdOf(callback) ==
                             SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
                         ) {
                             callback.cbSpeedUpdate(loopSnapshot.speed)
@@ -555,21 +701,21 @@ class TrafficLooper
                 }
                 val prevLeafId = ActiveOutboundTracker.activeLeafProfileId
                 val prevLeafName = ActiveOutboundTracker.activeLeafProfileName
-                if (ActiveOutboundTracker.checkAndUpdate(data)) {
+                if (tick.full && ActiveOutboundTracker.checkAndUpdate(data)) {
                     LandingIpManager.clearCache()
                     val leafName = ActiveOutboundTracker.getActiveLeafNodeDisplay(proxy.profile)
                         ?: proxy.profile.displayName()
-                    if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
-                        LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
-                    } else {
-                        LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+                    if (historyActive) {
+                        if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
+                            LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
+                        } else {
+                            LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+                        }
                     }
                     val newTitle = ActiveOutboundTracker.formatNotificationTitle(proxy.profile)
                     proxy.displayProfileName = newTitle
                     data.notification?.refresh(newTitle)
-                    data.binder.broadcast { cb ->
-                        cb.cbSelectorUpdate(proxy.profile.id)
-                    }
+                    data.binder.broadcastSelectorUpdate(proxy.profile.id)
                 }
                 loopSnapshot
             }
@@ -579,34 +725,22 @@ class TrafficLooper
             }
             currentCoroutineContext().ensureActive()
 
+            val changed = snapshot.speed != lastSpeedSnapshot
             lastSpeedSnapshot = snapshot.speed
 
             // ServiceNotification: Only post if screen is interactive (saves CPU wakeups while screen is off)
             data.notification?.apply {
-                if (listenPostSpeed && isInteractive) {
+                if (listenPostSpeed && isInteractive && (tick.full || changed)) {
                     postNotificationSpeedUpdate(snapshot.speed)
                 }
             }
 
-            // Background low-power battery optimization:
-            // Avoid periodic forced GC which causes CPU page faults and prevents deep sleep.
-            // When screen is off, suspend polling up to 5 minutes to let SoC enter Doze/C-states;
-            // when screen turns on, triggerWakeup() wakes this coroutine immediately.
-            val nextDelay = when {
-                isForegroundUI -> baseDelayMs
-                !isInteractive -> if (DataStore.performancePriorityMode) 60000L else 300000L
-                data.notification?.listenPostSpeed == true -> if (DataStore.performancePriorityMode) 3000L else 6000L
-                else -> if (DataStore.performancePriorityMode) 5000L else 15000L
-            }
-            lastDelayMs = nextDelay
-            withTimeoutOrNull(nextDelay) {
-                val deferred = CompletableDeferred<Unit>().also { wakeupSignal = it }
-                try {
-                    deferred.await()
-                } finally {
-                    wakeupSignal = null
-                }
-            }
+            // Time spent sampling/rendering must not be added to every notification interval.
+            val workMs = android.os.SystemClock.elapsedRealtime() - startedAt
+            val waitMs = if (isInteractive && !isForegroundUI && (tick.delayMs == baseDelayMs || tick.delayMs == maxOf(baseDelayMs, 2_000L))) {
+                (tick.delayMs - workMs).coerceAtLeast(100L)
+            } else tick.delayMs
+            woke = withTimeoutOrNull(waitMs) { wakeupSignal.receive() } != null
         }
     }
 }

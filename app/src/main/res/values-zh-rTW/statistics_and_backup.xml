@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">恢復流量歷史記錄</string>
+    <string name="resume_traffic_history_detail">恢復後會在本機記錄每日、各節點和各應用程式的流量。恢復後沒有獨立的關閉開關，是否繼續？</string>
+    <string name="webdav_redirect_error">WebDAV 傳回不相容的重新導向（HTTP %1$d），請填寫最終的 WebDAV 目錄網址。</string>
+</resources>

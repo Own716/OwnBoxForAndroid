@@ -623,7 +623,7 @@ class IperfActivity : ThemedActivity() {
         } else {
             "${"%.1f".format(state.elapsed)} / ${state.duration.toInt()}s"
         }
-        binding.iperfPeerFooter.text = "对端: ${state.peer} · ${state.parallel} 并发流"
+        binding.iperfPeerFooter.text = getString(R.string.msg_iperf_peer, state.peer, state.parallel)
 
         binding.iperfIntervalsContainer.removeAllViews()
         val textSec = getColorAttr(android.R.attr.textColorSecondary)

@@ -684,3 +684,26 @@ func TestListenPacketBlackholeTimeoutFailover(t *testing.T) {
 		t.Fatalf("expected UDP failover promotion to healthy-udp, got %v", sel)
 	}
 }
+
+func TestURLTestGroupClosePreventsTickerResurrection(t *testing.T) {
+	grp, _, _ := createTestURLTestGroup([]string{"n1", "n2"}, 50)
+	grp.started.Store(true)
+	if err := grp.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := grp.Close(); err != nil {
+		t.Fatalf("second Close failed: %v", err)
+	}
+	grp.Touch()
+	grp.PostStart()
+	grp.access.Lock()
+	ticker := grp.ticker
+	grp.access.Unlock()
+	if ticker != nil {
+		t.Fatalf("expected ticker to stay nil after Close+Touch/PostStart")
+	}
+	if !grp.closed.Load() || grp.started.Load() {
+		t.Fatalf("expected closed=true started=false after Close, got closed=%v started=%v", grp.closed.Load(), grp.started.Load())
+	}
+}
+

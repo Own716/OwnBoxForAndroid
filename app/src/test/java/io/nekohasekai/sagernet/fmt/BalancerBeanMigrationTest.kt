@@ -10,6 +10,29 @@ import java.io.ByteArrayOutputStream
 
 class BalancerBeanMigrationTest {
 
+    @Test
+    fun countryExclusionsRoundTripWithoutReactivatingLegacyCountryFilters() {
+        val original = BalancerBean().apply {
+            name = "Mixed"
+            countryFilter = "SG,JP"
+            balanceEnabled = true
+            siteMemoryMinutes = 90
+        }
+        val old = original.clone()
+        assertEquals("", old.excludedCountries)
+        assertEquals("SG,JP", old.countryFilter)
+        original.excludedCountries = "KR,US"
+        val saved = original.clone()
+        assertEquals("KR,US", saved.excludedCountries)
+        assertEquals("SG,JP", saved.countryFilter)
+        assertEquals("Mixed", saved.name)
+        assertEquals(90, saved.siteMemoryMinutes)
+        saved.balanceEnabled = false
+        assertEquals("KR,US", saved.clone().excludedCountries)
+        saved.excludedCountries = ""
+        assertEquals("", saved.clone().excludedCountries)
+    }
+
     private fun buildLegacyBlob(
         version: Int,
         balancerType: Int = BalancerBean.TYPE_MIXED,
@@ -197,6 +220,8 @@ class BalancerBeanMigrationTest {
             tolerance = 40
             interruptOnSwitch = true
             learnFromConnections = false
+            siteMemory = true
+            siteMemoryMinutes = 45
             frontProxy = 8L
             landingProxy = 9L
         }
@@ -211,6 +236,8 @@ class BalancerBeanMigrationTest {
         assertEquals(40, cloned.tolerance)
         assertTrue(cloned.interruptOnSwitch)
         assertFalse(cloned.learnFromConnections)
+        assertTrue(cloned.siteMemory)
+        assertEquals(45, cloned.siteMemoryMinutes)
         assertEquals(8L, cloned.frontProxy)
         assertEquals(9L, cloned.landingProxy)
 
@@ -277,6 +304,8 @@ class BalancerBeanMigrationTest {
         assertEquals(15, fromV6.tolerance)
         assertTrue(fromV6.interruptOnSwitch)
         assertFalse(fromV6.learnFromConnections)
+        assertFalse(fromV6.siteMemory)
+        assertEquals(60, fromV6.siteMemoryMinutes)
         assertEquals(33L, fromV6.frontProxy)
         assertEquals(44L, fromV6.landingProxy)
         assertTrue(fromV6.tiers.isEmpty())
@@ -325,5 +354,29 @@ class BalancerBeanMigrationTest {
             countryMatchMode = "unknown_value"
         }
         assertEquals(BalancerBean.COUNTRY_MATCH_SMART, unknownMode.clone().countryMatchMode)
+    }
+
+    @Test
+    fun tierRegionRulesRoundTripWithIndependentInclusionsAndExclusions() {
+        val bean = BalancerBean().apply {
+            name = "Test"
+            excludedCountries = "US"
+            includedCountries = "JP,SG"
+            tiers = arrayListOf(BalancerBean.PriorityTier(7L, "Premium", "JP"),
+                BalancerBean.PriorityTier(-1L, ""), BalancerBean.PriorityTier(-1L, "", "SG"))
+        }
+        val restored = bean.clone()
+        assertEquals("JP,SG", restored.includedCountries)
+        assertEquals("US", restored.excludedCountries)
+        assertEquals("Test", restored.name)
+        val fromJson = BalancerBean.parseTiersJson(BalancerBean.tiersToJson(restored.tiers))
+        assertEquals(listOf("JP", "", "SG"), fromJson.map { it.copy().countries })
+        assertEquals("Premium", fromJson[0].nameFilter)
+        assertEquals("", BalancerBean.parseTiersJson("""[{"nameFilter":"JP"}]""").first().countries)
+        bean.excludedCountries = ""
+        bean.includedCountries = ""
+        assertEquals("SG", bean.clone().tiers[2].countries)
+        bean.tiers.clear()
+        assertEquals("", bean.clone().includedCountries)
     }
 }

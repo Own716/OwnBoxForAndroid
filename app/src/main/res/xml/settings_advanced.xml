@@ -22,8 +22,14 @@
             app:entryValues="@array/int_array_3"
             app:icon="@drawable/solar_cloud_download_linear"
             app:key="subscriptionUpdateConnectionMode"
-            app:title="@string/subscription_update_connection_mode"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/subscription_update_connection_mode" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:icon="@drawable/solar_refresh_circle_linear"
+            app:key="updateSubscriptionsOnLaunch"
+            app:summary="@string/update_subscriptions_on_launch_summary"
+            app:title="@string/update_subscriptions_on_launch" />
 
         <SwitchPreferenceCompat
             app:icon="@drawable/baseline_construction_24"
@@ -37,6 +43,13 @@
             app:key="enableConnectionsMonitor"
             app:summary="@string/enable_connections_monitor_summary"
             app:title="@string/enable_connections_monitor" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/ic_baseline_show_chart_24"
+            app:key="trafficHistoryEnabled"
+            app:summary="@string/enable_traffic_charts_summary"
+            app:title="@string/enable_traffic_charts" />
 
         <SwitchPreferenceCompat
             app:defaultValue="false"

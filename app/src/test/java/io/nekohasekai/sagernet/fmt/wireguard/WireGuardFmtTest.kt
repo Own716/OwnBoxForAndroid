@@ -13,7 +13,7 @@ import java.io.ByteArrayOutputStream
 class WireGuardFmtTest {
 
     @Test
-    fun buildEndpointMapsCompleteFieldsAndDualStackAllowedIps() {
+    fun buildEndpointMapsCompleteFieldsAndOmitsDeprecatedAllowedIps() {
         val endpoint = buildSingBoxEndpointWireGuardBean(completeBean("[0, 1, 2]"))
 
         assertEquals("wireguard", endpoint.type)
@@ -28,9 +28,13 @@ class WireGuardFmtTest {
         assertEquals(51820, peer.port)
         assertEquals(TEST_PUBLIC_KEY, peer.public_key)
         assertTrue(TEST_PRE_SHARED_KEY == peer.pre_shared_key)
-        assertEquals(listOf("0.0.0.0/0", "::/0"), peer.allowed_ips)
+        assertNull(peer.allowed_ips)
         assertEquals(25, peer.persistent_keepalive_interval)
         assertEquals("AAEC", peer.reserved)
+
+        val peerJson = JavaUtil.gson.toJsonTree(endpoint).asJsonObject
+            .getAsJsonArray("peers").single().asJsonObject
+        assertFalse(peerJson.has("allowed_ips"))
     }
 
     @Test

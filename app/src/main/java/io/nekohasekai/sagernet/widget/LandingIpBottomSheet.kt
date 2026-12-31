@@ -1,5 +1,9 @@
 package io.nekohasekai.sagernet.widget
 
+import io.nekohasekai.sagernet.ui.ipLabel
+import io.nekohasekai.sagernet.ui.ipCheckText
+import io.nekohasekai.sagernet.ui.ipBlacklistSummary
+import io.nekohasekai.sagernet.ui.ipBreakdown
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -8,7 +12,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -16,10 +19,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -28,7 +29,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.switchmaterial.SwitchMaterial
+import io.nekohasekai.sagernet.database.LandingIpMode
+import io.nekohasekai.sagernet.ui.applyLandingIpMode
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -37,6 +39,7 @@ import io.nekohasekai.sagernet.ui.motion.SmoothMotion.showSmooth
 import io.nekohasekai.sagernet.utils.IpRiskCheckItem
 import io.nekohasekai.sagernet.utils.IpRiskGroup
 import io.nekohasekai.sagernet.utils.IpRiskReport
+import io.nekohasekai.sagernet.utils.IpRiskParser
 import io.nekohasekai.sagernet.utils.IpRiskSeverity
 import io.nekohasekai.sagernet.utils.LandingIpInfo
 import io.nekohasekai.sagernet.utils.LandingIpManager
@@ -46,15 +49,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 object LandingIpBottomSheet {
 
     fun show(
         activity: Activity,
-        initialInfo: LandingIpInfo,
+        initialInfo: LandingIpInfo?,
         onRefresh: () -> Unit = {},
-    ) {
+    ): BottomSheetDialog {
+        val profileId = DataStore.currentProfile
+        val leafId = DataStore.activeLeafProfileId
         val dialog = BottomSheetDialog(activity)
         val view = LayoutInflater.from(activity).inflate(R.layout.layout_landing_ip_details, null)
         dialog.setContentView(view)
@@ -90,9 +98,7 @@ object LandingIpBottomSheet {
         val secondaryTextColor = if (isNight) Color.parseColor("#9CA3AF") else Color.parseColor("#6B7280")
         val iconCircleBgColor = if (isNight) Color.parseColor("#262B33") else Color.parseColor("#EDF2F7")
 
-        var anchoredSheet: View? = null
-        var anchorListener: View.OnLayoutChangeListener? = null
-
+        // BottomSheetBehavior anchors both the compact loading state and the expanded content.
         dialog.setOnShowListener {
             val bottomSheet = dialog.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let { sheet ->
@@ -101,23 +107,6 @@ object LandingIpBottomSheet {
                     val r = 24f * density
                     cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
                     setColor(sheetBgColor)
-                }
-                val behavior = runCatching { BottomSheetBehavior.from(sheet) }.getOrNull()
-                val listener = View.OnLayoutChangeListener { v, _, _, _, bottom, _, _, _, _ ->
-                    val parentH = (v.parent as? View)?.height ?: return@OnLayoutChangeListener
-                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && bottom != parentH) {
-                        ViewCompat.offsetTopAndBottom(v, parentH - bottom)
-                    }
-                }
-                anchorListener?.let { prev -> anchoredSheet?.removeOnLayoutChangeListener(prev) }
-                anchoredSheet = sheet
-                anchorListener = listener
-                sheet.addOnLayoutChangeListener(listener)
-                sheet.post {
-                    val parentH = (sheet.parent as? View)?.height ?: return@post
-                    if (behavior?.state == BottomSheetBehavior.STATE_EXPANDED && parentH > 0 && sheet.bottom != parentH) {
-                        ViewCompat.offsetTopAndBottom(sheet, parentH - sheet.bottom)
-                    }
                 }
             }
         }
@@ -170,6 +159,7 @@ object LandingIpBottomSheet {
         val btnRiskRetry = view.findViewById<MaterialButton>(R.id.btn_risk_retry)
 
         val btnFraudInfo = view.findViewById<ImageView>(R.id.btn_fraud_info)
+        val tvFraudLabel = view.findViewById<TextView>(R.id.tv_label_fraud_score)
         val tvFraudScoreValue = view.findViewById<TextView>(R.id.tv_fraud_score_value)
         val tvFraudScoreMax = view.findViewById<TextView>(R.id.tv_fraud_score_max)
         val tvRiskBadge = view.findViewById<TextView>(R.id.tv_risk_badge)
@@ -193,7 +183,7 @@ object LandingIpBottomSheet {
         val tvOrg = view.findViewById<TextView>(R.id.tv_org)
         val tvAsn = view.findViewById<TextView>(R.id.tv_asn)
         val tvSource = view.findViewById<TextView>(R.id.tv_source)
-        val switchHideIp = view.findViewById<SwitchMaterial>(R.id.switch_hide_ip)
+        val modeSummary = view.findViewById<TextView>(R.id.landing_mode_summary)
         val btnBasicRefresh = view.findViewById<TextView>(R.id.btn_basic_refresh)
 
         listOf(
@@ -232,13 +222,10 @@ object LandingIpBottomSheet {
             view.findViewById<TextView>(id)?.setTextColor(secondaryTextColor)
         }
 
-        val fallbackScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-        val sheetScope = (activity as? LifecycleOwner)?.lifecycleScope ?: fallbackScope
+        val ownerJob = (activity as? LifecycleOwner)?.lifecycleScope?.coroutineContext?.get(Job)
+        val sheetScope = CoroutineScope(Dispatchers.Main + SupervisorJob(ownerJob))
         dialog.setOnDismissListener {
-            anchorListener?.let { l -> anchoredSheet?.removeOnLayoutChangeListener(l) }
-            anchorListener = null
-            anchoredSheet = null
-            fallbackScope.cancel()
+            sheetScope.cancel()
         }
 
         fun String?.cleanDisplayPart(): String {
@@ -250,138 +237,68 @@ object LandingIpBottomSheet {
             }
         }
 
-        var activeIp = initialInfo.ip
+        var exitInfo = initialInfo
+        var activeIp = initialInfo?.ip.orEmpty()
         var currentBasicInfo: LandingIpInfo? = initialInfo
-        var currentRiskReport: IpRiskReport? = LandingIpManager.getCachedRiskReport(initialInfo.ip)
+        var currentRiskReport: IpRiskReport? = initialInfo?.let { LandingIpManager.getCachedRiskReport(it.ip, true) }
         var isCustomIp = false
         var activeRiskJob: Job? = null
         var activeBasicJob: Job? = null
 
         fun createStyledPill(
-            badgeSymbol: String,
-            labelText: String,
+            label: String,
             bgHex: String,
             borderHex: String,
             textHex: String,
-            indicatorBgColor: Int,
-            indicatorTextColor: Int,
-            indicatorStrokeColor: Int?,
-            boldLabel: Boolean,
-        ): View {
-            val pill = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val hPad = (10f * density).toInt()
-                val vPad = (5f * density).toInt()
-                setPadding(hPad, vPad, hPad, vPad)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 100f * density
-                    setColor(Color.parseColor(bgHex))
-                    setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(borderHex))
-                }
+            bold: Boolean = false,
+        ): TextView = TextView(activity).apply {
+            val hPad = (10f * density).toInt()
+            val vPad = (5f * density).toInt()
+            setPadding(hPad, vPad, hPad, vPad)
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor(textHex))
+            if (bold) setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 100f * density
+                setColor(Color.parseColor(bgHex))
+                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(borderHex))
             }
+        }
 
-            val indicatorSize = (14f * density).toInt()
-            val indicator = TextView(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(indicatorSize, indicatorSize).apply {
-                    marginEnd = (6f * density).toInt()
-                }
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-                setTypeface(null, Typeface.BOLD)
-                text = badgeSymbol
-                setTextColor(indicatorTextColor)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(indicatorBgColor)
-                    if (indicatorStrokeColor != null) {
-                        setStroke((1.5f * density).toInt().coerceAtLeast(1), indicatorStrokeColor)
-                    }
-                }
+        fun neutralPill(label: String) = createStyledPill(
+            label, if (isNight) "#252930" else "#F3F4F6", if (isNight) "#363B44" else "#E5E7EB",
+            if (isNight) "#D1D5DB" else "#374151",
+        )
+
+        fun warningPill(label: String) = createStyledPill(
+            label, if (isNight) "#382A14" else "#FEF3C7", if (isNight) "#78531D" else "#FDE68A",
+            if (isNight) "#FCD34D" else "#92400E", bold = true,
+        )
+
+        fun createCheckPill(item: IpRiskCheckItem): View {
+            val label = activity.ipCheckText(item, compact = true)
+            val pill = when {
+                item.hit != true -> neutralPill(label)
+                item.group == IpRiskGroup.DATACENTER -> warningPill(label)
+                else -> createStyledPill(
+                    label, if (isNight) "#3E181B" else "#FEE2E2", if (isNight) "#7F272E" else "#FECACA",
+                    if (isNight) "#FCA5A5" else "#B91C1C", bold = true,
+                )
             }
-
-            val label = TextView(activity).apply {
-                text = labelText
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(Color.parseColor(textHex))
-                if (boldLabel) setTypeface(null, Typeface.BOLD)
-            }
-
-            pill.addView(indicator)
-            pill.addView(label)
+            pill.contentDescription = activity.ipCheckText(item)
             return pill
         }
 
-        fun createCheckPill(item: IpRiskCheckItem): View {
-            val isWarnStyle = item.group == IpRiskGroup.DATACENTER && item.hit == true
-            val isDangerStyle = item.group != IpRiskGroup.DATACENTER && item.hit == true
-            val isUnknown = item.hit == null
-            val neutralTextHex = if (isNight) "#D1D5DB" else "#374151"
-
-            return when {
-                isWarnStyle -> createStyledPill(
-                    badgeSymbol = "!",
-                    labelText = item.label,
-                    bgHex = if (isNight) "#382A14" else "#FEF3C7",
-                    borderHex = if (isNight) "#78531D" else "#FDE68A",
-                    textHex = if (isNight) "#FCD34D" else "#92400E",
-                    indicatorBgColor = Color.parseColor("#D97706"),
-                    indicatorTextColor = Color.WHITE,
-                    indicatorStrokeColor = null,
-                    boldLabel = true,
-                )
-                isDangerStyle -> createStyledPill(
-                    badgeSymbol = "!",
-                    labelText = item.label,
-                    bgHex = if (isNight) "#3E181B" else "#FEE2E2",
-                    borderHex = if (isNight) "#7F272E" else "#FECACA",
-                    textHex = if (isNight) "#FCA5A5" else "#B91C1C",
-                    indicatorBgColor = Color.parseColor("#DC2626"),
-                    indicatorTextColor = Color.WHITE,
-                    indicatorStrokeColor = null,
-                    boldLabel = true,
-                )
-                isUnknown -> createStyledPill(
-                    badgeSymbol = "?",
-                    labelText = item.label,
-                    bgHex = if (isNight) "#252930" else "#F3F4F6",
-                    borderHex = if (isNight) "#363B44" else "#E5E7EB",
-                    textHex = neutralTextHex,
-                    indicatorBgColor = Color.parseColor(if (isNight) "#4B5563" else "#D1D5DB"),
-                    indicatorTextColor = if (isNight) Color.WHITE else Color.parseColor("#4B5563"),
-                    indicatorStrokeColor = null,
-                    boldLabel = false,
-                )
-                else -> createStyledPill(
-                    badgeSymbol = "",
-                    labelText = item.label,
-                    bgHex = if (isNight) "#252930" else "#F3F4F6",
-                    borderHex = if (isNight) "#363B44" else "#E5E7EB",
-                    textHex = neutralTextHex,
-                    indicatorBgColor = Color.TRANSPARENT,
-                    indicatorTextColor = Color.parseColor(neutralTextHex),
-                    indicatorStrokeColor = Color.parseColor(neutralTextHex),
-                    boldLabel = false,
-                )
-            }
-        }
-
-        fun createCleanNativePill(): View = createStyledPill(
-            badgeSymbol = "✓",
-            labelText = activity.getString(R.string.landing_ip_clean_native),
-            bgHex = if (isNight) "#163324" else "#E8F7EE",
-            borderHex = if (isNight) "#1F4D34" else "#BBF7D0",
-            textHex = if (isNight) "#4ADE80" else "#15803D",
-            indicatorBgColor = Color.parseColor("#16A34A"),
-            indicatorTextColor = Color.WHITE,
-            indicatorStrokeColor = null,
-            boldLabel = true,
+        fun createNativePill() = createStyledPill(
+            activity.getString(R.string.landing_ip_native_ip),
+            if (isNight) "#163324" else "#E8F7EE", if (isNight) "#1F4D34" else "#BBF7D0",
+            if (isNight) "#4ADE80" else "#15803D", bold = true,
         )
 
         fun renderHeader() {
-            val shouldMask = !isCustomIp && !DataStore.landingIpDetailRiskMode && DataStore.hideLandingIpAddress
+            val shouldMask = !isCustomIp && !DataStore.landingIpDetailRiskMode && !DataStore.showLandingIp
             val basic = currentBasicInfo
             tvIpAddress.text = if (shouldMask && basic != null) basic.getMaskedIp() else activeIp
             btnResetIp.visibility = if (isCustomIp) View.VISIBLE else View.GONE
@@ -397,62 +314,65 @@ object LandingIpBottomSheet {
         }
 
         fun bindRiskView() {
-            val report = currentRiskReport
-            val basic = currentBasicInfo
+            val report = currentRiskReport?.takeIf { it.ip == activeIp }
+            val basic = currentBasicInfo?.takeIf { it.ip == activeIp }
             val unknownText = activity.getString(R.string.unknown)
-
-            if (report != null) {
-                val accent = Color.parseColor(report.severity.colorHex)
-                val badgeBg = Color.parseColor(if (isNight) report.severity.badgeBgDarkHex else report.severity.badgeBgLightHex)
-                tvFraudScoreValue.text = report.score.toString()
+            val rating = report?.displayRating
+            val visibility = if (rating == null) View.GONE else View.VISIBLE
+            tvFraudScoreMax.visibility = visibility
+            tvRiskBadge.visibility = visibility
+            gaugeRiskScore.visibility = visibility
+            view.findViewById<View>(R.id.tv_gauge_low).visibility = visibility
+            view.findViewById<View>(R.id.tv_gauge_high).visibility = visibility
+            tvFraudScoreValue.text = rating?.value?.toString() ?: "—"
+            tvFraudScoreValue.setTextColor(primaryTextColor)
+            tvFraudLabel.setText(R.string.landing_ip_fraud_score)
+            if (rating != null) {
+                val label = if (rating.isFraud) R.string.landing_ip_fraud_score else R.string.toolbox_ip_lookup_risk_score
+                tvFraudLabel.text = activity.getString(label) + " · " + rating.source
+                val severity = rating.severity
+                val accent = Color.parseColor(severity.colorHex)
                 tvFraudScoreValue.setTextColor(accent)
-                tvRiskBadge.visibility = View.VISIBLE
-                tvRiskBadge.text = report.severity.zhLabel
+                tvRiskBadge.setText(when (severity) {
+                    IpRiskSeverity.LOW -> R.string.landing_ip_risk_low
+                    IpRiskSeverity.MEDIUM -> R.string.landing_ip_risk_medium
+                    IpRiskSeverity.HIGH -> R.string.landing_ip_risk_high
+                    IpRiskSeverity.VERY_HIGH -> R.string.landing_ip_risk_very_high
+                })
                 tvRiskBadge.setTextColor(accent)
                 tvRiskBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
                     cornerRadius = 8f * density
-                    setColor(badgeBg)
+                    setColor(Color.parseColor(if (isNight) severity.badgeBgDarkHex else severity.badgeBgLightHex))
                 }
-                gaugeRiskScore.setScore(report.score, accent, cardBgColor)
+                gaugeRiskScore.setScore(rating.value, accent, cardBgColor)
+            }
 
-                groupDcProxy.removeAllViews()
-                groupBlacklists.removeAllViews()
-                groupProxyTypes.removeAllViews()
-                val isCleanNative = report.score < 30 &&
-                    report.isBroadcastIp != true &&
-                    report.checks.none { it.hit == true }
-                if (isCleanNative) {
-                    groupDcProxy.addView(createCleanNativePill())
+            if (report?.hasConflictingResults == true) {
+                tvFraudLabel.append("\n" + activity.getString(R.string.ip_report_disagreement))
+            }
+            groupDcProxy.removeAllViews()
+            groupBlacklists.removeAllViews()
+            groupProxyTypes.removeAllViews()
+            val blacklistTitle = activity.getString(R.string.landing_ip_section_blacklists)
+            view.findViewById<TextView>(R.id.tv_section_blacklists).text = if (report == null) blacklistTitle
+                else blacklistTitle + " · " + activity.ipBlacklistSummary(report.blacklistChecks)
+            if (report?.isBroadcastIp == false) groupDcProxy.addView(createNativePill())
+            if (report?.isBroadcastIp == true) {
+                groupDcProxy.addView(warningPill(activity.getString(R.string.landing_ip_broadcast_ip)))
+            }
+            report?.isResidentialIp?.let { residential ->
+                val label = if (residential) R.string.panel_ip_residential else R.string.panel_ip_non_residential
+                groupDcProxy.addView(neutralPill(activity.getString(label) + " · " + report.residentialSource))
+            }
+            for (item in report?.checks ?: IpRiskParser.emptyChecks()) {
+                val container = when (item.group) {
+                    IpRiskGroup.DATACENTER -> groupDcProxy
+                    IpRiskGroup.BLACKLIST -> groupBlacklists
+                    IpRiskGroup.PROXY -> groupProxyTypes
                 }
-                for (item in report.checks) {
-                    when (item.group) {
-                        IpRiskGroup.DATACENTER -> if (!isCleanNative) groupDcProxy.addView(createCheckPill(item))
-                        IpRiskGroup.BLACKLIST -> groupBlacklists.addView(createCheckPill(item))
-                        IpRiskGroup.PROXY -> groupProxyTypes.addView(createCheckPill(item))
-                    }
-                }
-                if (!isCleanNative) {
-                    report.isBroadcastIp?.let { isBroadcast ->
-                        val nativeOrBroadcastItem = if (isBroadcast) {
-                            IpRiskCheckItem(
-                                group = IpRiskGroup.DATACENTER,
-                                key = "Broadcast IP",
-                                label = activity.getString(R.string.landing_ip_broadcast_ip),
-                                hit = true,
-                            )
-                        } else {
-                            IpRiskCheckItem(
-                                group = IpRiskGroup.DATACENTER,
-                                key = "Native IP",
-                                label = activity.getString(R.string.landing_ip_native_ip),
-                                hit = false,
-                            )
-                        }
-                        groupDcProxy.addView(createCheckPill(nativeOrBroadcastItem))
-                    }
-                }
-
+                container.addView(createCheckPill(item))
+            }
+            if (report != null) {
                 val flag = report.countryFlag.ifBlank { basic?.countryFlag.orEmpty() }
                 val country = report.country.cleanDisplayPart()
                     .ifBlank { basic?.country.cleanDisplayPart() }
@@ -482,53 +402,6 @@ object LandingIpBottomSheet {
                     .ifBlank { unknownText }
                 tvRiskSource.text = activity.getString(R.string.landing_ip_source_prefix, report.source)
             } else {
-                val fallbackScore = basic?.riskScore ?: 0
-                val sev = when {
-                    fallbackScore >= 90 -> IpRiskSeverity.VERY_HIGH
-                    fallbackScore >= 60 -> IpRiskSeverity.HIGH
-                    fallbackScore >= 30 -> IpRiskSeverity.MEDIUM
-                    else -> IpRiskSeverity.LOW
-                }
-                val accent = Color.parseColor(sev.colorHex)
-                tvFraudScoreValue.text = if (basic != null) basic.riskScore.toString() else "--"
-                tvFraudScoreValue.setTextColor(if (basic != null) accent else primaryTextColor)
-                tvRiskBadge.visibility = if (basic != null) View.VISIBLE else View.GONE
-                tvRiskBadge.text = sev.zhLabel
-                tvRiskBadge.setTextColor(accent)
-                tvRiskBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 8f * density
-                    setColor(Color.parseColor(if (isNight) sev.badgeBgDarkHex else sev.badgeBgLightHex))
-                }
-                gaugeRiskScore.setScore(fallbackScore, accent, cardBgColor)
-
-                groupDcProxy.removeAllViews()
-                groupBlacklists.removeAllViews()
-                groupProxyTypes.removeAllViews()
-                val dcHit: Boolean? = basic?.isHosting
-                listOf(
-                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Datacenter", "数据中心", dcHit),
-                    IpRiskCheckItem(IpRiskGroup.DATACENTER, "Residential Proxy", "住宅代理", null),
-                ).forEach { groupDcProxy.addView(createCheckPill(it)) }
-                listOf("Firehol", "IP2ProxyLite", "IPsum", "Spamhaus", "X4Bnet Spambot")
-                    .forEach { groupBlacklists.addView(createCheckPill(IpRiskCheckItem(IpRiskGroup.BLACKLIST, it, it, null))) }
-                listOf(
-                    "Anonymizing VPN" to "匿名 VPN",
-                    "Tor Exit Node" to "Tor 出口节点",
-                    "Server" to "服务器",
-                    "Public Proxy" to "公共代理",
-                    "Web Proxy" to "Web 代理",
-                    "Search Engine Robot" to "搜索引擎爬虫",
-                ).forEach { (k, label) ->
-                    val hit: Boolean? = when (k) {
-                        "Anonymizing VPN" -> basic?.isVpn
-                        "Tor Exit Node" -> basic?.isTor
-                        "Public Proxy" -> basic?.isProxy
-                        else -> null
-                    }
-                    groupProxyTypes.addView(createCheckPill(IpRiskCheckItem(IpRiskGroup.PROXY, k, label, hit)))
-                }
-
                 val flag = basic?.countryFlag.orEmpty()
                 val country = basic?.country.orEmpty().ifBlank { unknownText }
                 tvRiskCountry.text = listOf(flag, country).filter { it.isNotBlank() }.joinToString(" ")
@@ -544,7 +417,7 @@ object LandingIpBottomSheet {
                 tvRiskIsp.text = basic?.isp.orEmpty().ifBlank { unknownText }
                 tvRiskSource.text = activity.getString(
                     R.string.landing_ip_source_prefix,
-                    basic?.source?.ifBlank { "Scamalytics" } ?: "Scamalytics",
+                    basic?.source?.ifBlank { unknownText } ?: unknownText,
                 )
             }
         }
@@ -563,9 +436,9 @@ object LandingIpBottomSheet {
                 return
             }
             tvBasicLocation.text = info.locationText.ifBlank { unknownText }
-            tvLevel.text = info.levelLabel.ifBlank { activity.getString(R.string.landing_ip_level_normal) }
-            tvType.text = info.typeLabel.ifBlank { activity.getString(R.string.landing_ip_type_datacenter) }
-            tvHitTag.text = info.hitTag.ifBlank { activity.getString(R.string.landing_ip_tag_none) }
+            tvLevel.text = activity.ipLabel(info.levelLabel).ifBlank { unknownText }
+            tvType.text = activity.ipLabel(info.typeLabel).ifBlank { unknownText }
+            tvHitTag.text = activity.ipLabel(info.hitTag).ifBlank { unknownText }
             tvOrg.text = info.org.ifBlank { unknownText }
             tvAsn.text = info.asn.ifBlank { unknownText }
             tvSource.text = info.source.ifBlank { unknownText }
@@ -579,8 +452,10 @@ object LandingIpBottomSheet {
 
         fun loadRiskForActiveIp(forceRefresh: Boolean = false) {
             val targetIp = activeIp
+            val custom = isCustomIp
+            activeRiskJob?.cancel()
             if (!forceRefresh) {
-                LandingIpManager.getCachedRiskReport(targetIp)?.let { cached ->
+                LandingIpManager.getCachedRiskReport(targetIp, !isCustomIp)?.let { cached ->
                     currentRiskReport = cached
                     layoutRiskLoading.visibility = View.GONE
                     cardRiskError.visibility = View.GONE
@@ -588,16 +463,17 @@ object LandingIpBottomSheet {
                     return
                 }
             }
-            activeRiskJob?.cancel()
+            currentRiskReport = null
+            bindRiskView()
             layoutRiskLoading.visibility = View.VISIBLE
             cardRiskError.visibility = View.GONE
             activeRiskJob = sheetScope.launch {
                 val res = LandingIpManager.queryIpRiskReport(
                     rawIp = targetIp,
-                    isCurrentEgress = !isCustomIp,
+                    isCurrentEgress = !custom,
                     forceRefresh = forceRefresh,
                 )
-                if (!dialog.isShowing || activeIp != targetIp) return@launch
+                if (!dialog.isShowing || activeIp != targetIp || custom != isCustomIp) return@launch
                 layoutRiskLoading.visibility = View.GONE
                 res.onSuccess { report ->
                     currentRiskReport = report
@@ -608,11 +484,7 @@ object LandingIpBottomSheet {
                         onRefresh()
                     }
                 }.onFailure {
-                    if (currentRiskReport == null) {
-                        cardRiskError.visibility = View.VISIBLE
-                    } else {
-                        Toast.makeText(activity, activity.getString(R.string.landing_ip_failed), Toast.LENGTH_SHORT).show()
-                    }
+                    cardRiskError.visibility = View.VISIBLE
                 }
             }
         }
@@ -620,14 +492,17 @@ object LandingIpBottomSheet {
         fun loadBasicForActiveIp(forceRefresh: Boolean = false) {
             val targetIp = activeIp
             activeBasicJob?.cancel()
+            val custom = isCustomIp
+            if (forceRefresh) activeRiskJob?.cancel()
             activeBasicJob = sheetScope.launch {
-                val res = if (!isCustomIp && forceRefresh) {
-                    LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true)
+                val res = if (!custom && forceRefresh) {
+                    LandingIpManager.queryLandingIp(DataStore.selectedProxy, forceRefresh = true, manual = true)
                 } else {
                     LandingIpManager.queryIpBasicDetail(targetIp, forceRefresh = forceRefresh)
                 }
-                if (!dialog.isShowing) return@launch
+                if (!dialog.isShowing || targetIp != activeIp || custom != isCustomIp) return@launch
                 res.onSuccess { info ->
+                    if (activeIp != info.ip) currentRiskReport = LandingIpManager.getCachedRiskReport(info.ip, !isCustomIp)
                     activeIp = info.ip
                     currentBasicInfo = info
                     renderHeader()
@@ -641,6 +516,7 @@ object LandingIpBottomSheet {
                     }
                 }.onFailure {
                     if (forceRefresh) {
+                        layoutRiskLoading.visibility = View.GONE
                         Toast.makeText(activity, activity.getString(R.string.landing_ip_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -685,24 +561,40 @@ object LandingIpBottomSheet {
                 return
             }
             setEditing(false)
-            isCustomIp = input != initialInfo.ip
+            activeRiskJob?.cancel()
+            isCustomIp = true
             activeIp = input
-            currentBasicInfo = if (!isCustomIp) initialInfo else null
-            currentRiskReport = LandingIpManager.getCachedRiskReport(input)
+            currentBasicInfo = null
+            currentRiskReport = LandingIpManager.getCachedRiskReport(input, !isCustomIp)
             renderHeader()
             bindRiskView()
             bindBasicView()
-            loadBasicForActiveIp(forceRefresh = false)
             if (DataStore.landingIpDetailRiskMode) {
                 loadRiskForActiveIp(forceRefresh = false)
+            } else {
+                loadBasicForActiveIp(forceRefresh = false)
             }
         }
 
-        // Initial binding
-        switchHideIp.isChecked = DataStore.hideLandingIpAddress
-        switchHideIp.setOnCheckedChangeListener { _, isChecked ->
-            DataStore.hideLandingIpAddress = isChecked
-            renderHeader()
+        val labels = activity.resources.getStringArray(R.array.landing_ip_modes)
+        modeSummary.setTextColor(secondaryTextColor)
+        modeSummary.text = labels[DataStore.landingIpMode.ordinal]
+        val modeCard = view.findViewById<View>(R.id.card_other)
+        modeCard.setOnClickListener {
+            androidx.appcompat.widget.PopupMenu(activity, it).apply {
+                labels.forEachIndexed { i, label -> menu.add(0, i, i, label) }
+                menu.setGroupCheckable(0, true, true)
+                menu.getItem(DataStore.landingIpMode.ordinal).isChecked = true
+                setOnMenuItemClickListener { item ->
+                    val mode = LandingIpMode.entries[item.itemId]
+                    activity.applyLandingIpMode(mode)
+                    modeSummary.text = labels[mode.ordinal]
+                    renderHeader()
+                    onRefresh()
+                    true
+                }
+                show()
+            }
         }
 
         tvIpAddress.setOnClickListener {
@@ -728,9 +620,12 @@ object LandingIpBottomSheet {
         btnResetIp.setOnClickListener {
             setEditing(false)
             isCustomIp = false
-            activeIp = initialInfo.ip
-            currentBasicInfo = LandingIpManager.getCachedInfo() ?: initialInfo
-            currentRiskReport = LandingIpManager.getCachedRiskReport(activeIp)
+            activeBasicJob?.cancel()
+            activeRiskJob?.cancel()
+            val current = LandingIpManager.getCachedInfo(profileId) ?: exitInfo ?: return@setOnClickListener
+            activeIp = current.ip
+            currentBasicInfo = current
+            currentRiskReport = LandingIpManager.getCachedRiskReport(activeIp, true)
             applyViewMode()
         }
 
@@ -742,9 +637,8 @@ object LandingIpBottomSheet {
 
         btnFraudInfo.attachSmoothPress(isCompactButton = true)
         btnFraudInfo.setOnClickListener {
-            val note = currentRiskReport?.scoreBreakdownNote?.takeIf { it.isNotBlank() }
-                ?: currentRiskReport?.analysisNote?.takeIf { it.isNotBlank() }
-                ?: activity.getString(R.string.landing_ip_fraud_note_default)
+            val note = currentRiskReport?.let { activity.ipBreakdown(it) }
+                ?: activity.getString(R.string.ip_report_explanation)
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.landing_ip_fraud_note_title)
                 .setMessage(note)
@@ -752,7 +646,63 @@ object LandingIpBottomSheet {
                 .showSmooth()
         }
 
-        btnRiskRetry.setOnClickListener { loadRiskForActiveIp(forceRefresh = true) }
+        // Use the existing sheet for cold starts too, so a failed lookup can be retried
+        // without a second long press. No request runs until the user opens the sheet.
+        fun loadExit() {
+            if (activeBasicJob?.isActive == true) return
+            fun stillCurrent() = DataStore.serviceState.connected && profileId > 0L &&
+                profileId == DataStore.currentProfile && profileId == DataStore.selectedProxy &&
+                leafId == DataStore.activeLeafProfileId
+
+            val details = listOf(
+                R.id.card_ip_header, R.id.card_fraud_score, R.id.card_risk_checks,
+                R.id.card_geo_operator, R.id.risk_footer,
+            )
+            details.forEach { view.findViewById<View>(it).visibility = View.GONE }
+            containerBasicMode.visibility = View.GONE
+            containerRiskMode.visibility = View.VISIBLE
+            val loadingText = view.findViewById<TextView>(R.id.tv_risk_loading)
+            val errorText = view.findViewById<TextView>(R.id.tv_risk_error)
+            loadingText.setText(R.string.landing_ip_querying)
+            errorText.setText(R.string.landing_ip_failed)
+            layoutRiskLoading.visibility = View.VISIBLE
+            cardRiskError.visibility = View.GONE
+            activeBasicJob = sheetScope.launch {
+                // Share a pending homepage lookup instead of aborting and restarting it.
+                withTimeoutOrNull(10_000L) {
+                    while (LandingIpManager.isCurrentlyQuerying() && stillCurrent()) delay(100)
+                }
+                if (!isActive || !dialog.isShowing) return@launch
+                if (!stillCurrent()) {
+                    dialog.dismiss()
+                    return@launch
+                }
+                val info = LandingIpManager.queryLandingIp(profileId, manual = true).getOrNull()
+                if (!isActive || !dialog.isShowing) return@launch
+                if (!stillCurrent()) {
+                    dialog.dismiss()
+                    return@launch
+                }
+                layoutRiskLoading.visibility = View.GONE
+                if (info == null) {
+                    cardRiskError.visibility = View.VISIBLE
+                    return@launch
+                }
+                loadingText.setText(R.string.landing_ip_risk_loading)
+                errorText.setText(R.string.landing_ip_risk_failed)
+                details.forEach { view.findViewById<View>(it).visibility = View.VISIBLE }
+                exitInfo = info
+                activeIp = info.ip
+                currentBasicInfo = info
+                currentRiskReport = LandingIpManager.getCachedRiskReport(info.ip, true)
+                applyViewMode()
+                onRefresh()
+            }
+        }
+
+        btnRiskRetry.setOnClickListener {
+            if (exitInfo == null) loadExit() else loadRiskForActiveIp(forceRefresh = true)
+        }
         btnRiskRefresh.setOnClickListener {
             if (isCustomIp) {
                 loadRiskForActiveIp(forceRefresh = true)
@@ -764,19 +714,19 @@ object LandingIpBottomSheet {
             loadBasicForActiveIp(forceRefresh = true)
         }
 
-        applyViewMode()
+        if (initialInfo == null) loadExit() else applyViewMode()
         dialog.showSmooth()
 
-        if (!isCustomIp && DataStore.serviceState.connected) {
+        if (initialInfo != null && DataStore.landingIpMode.automatic && DataStore.serviceState.connected) {
             sheetScope.launch {
-                val liveResult = LandingIpManager.reverifyLiveEgress(DataStore.selectedProxy)
+                val liveResult = LandingIpManager.reverifyLiveEgress(profileId)
                 if (!dialog.isShowing || isCustomIp) return@launch
                 liveResult.onSuccess { freshInfo ->
                     currentBasicInfo = freshInfo
                     bindBasicView()
                     if (freshInfo.ip != activeIp) {
                         activeIp = freshInfo.ip
-                        currentRiskReport = LandingIpManager.getCachedRiskReport(freshInfo.ip)
+                        currentRiskReport = LandingIpManager.getCachedRiskReport(freshInfo.ip, true)
                         renderHeader()
                         if (DataStore.landingIpDetailRiskMode) {
                             bindRiskView()
@@ -787,5 +737,6 @@ object LandingIpBottomSheet {
                 }
             }
         }
+        return dialog
     }
 }

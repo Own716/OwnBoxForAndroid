@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@color/panel_surface"
     android:orientation="vertical"
     android:paddingTop="16dp"
     android:paddingBottom="24dp">
@@ -34,19 +35,19 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="固定测试项目设置"
+                android:text="@string/msg_pinned"
                 android:textSize="17sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary" />
+                android:textColor="@color/panel_ink" />
 
             <TextView
                 android:id="@+id/tv_pinned_count_tip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="最多选择 3 项，进入网络诊断时将优先自动测试"
+                android:text="@string/msg_pinned_help"
                 android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary" />
+                android:textColor="@color/panel_muted" />
 
         </LinearLayout>
 
@@ -54,20 +55,23 @@
             android:id="@+id/btn_save_pinned"
             style="@style/Widget.MaterialComponents.Button"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:minHeight="36dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:textSize="13sp"
-            android:text="完成" />
+            android:text="@string/done"
+            app:cornerRadius="12dp" />
 
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="0.8dp"
+        android:layout_height="1dp"
         android:layout_marginTop="12dp"
         android:layout_marginBottom="4dp"
-        android:background="#15888888" />
+        android:background="@color/panel_line" />
 
     <!-- Platforms list -->
     <androidx.recyclerview.widget.RecyclerView

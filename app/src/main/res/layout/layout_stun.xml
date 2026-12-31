@@ -126,10 +126,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
                             android:layout_weight="1"
-                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="2"
                             android:textAppearance="?attr/textAppearanceBody2"
                             android:textColor="?attr/colorPrimary" />
                     </LinearLayout>
@@ -173,10 +171,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
                             android:layout_weight="1"
-                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="end"
-                            android:maxLines="2"
                             android:text="stun.voipgate.com:3478"
                             android:textAppearance="?attr/textAppearanceBody2" />
 
@@ -590,7 +586,9 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/stunTest"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:minHeight="52dp"
+            android:singleLine="false"
+            android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:text="@string/toolbox_nat_start_cta"
             android:textAllCaps="false"

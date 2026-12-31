@@ -454,7 +454,7 @@ class AgeToolActivity : ThemedActivity() {
             val errMsg = try {
                 contentResolver.openInputStream(uri)?.use { inp ->
                     inTmp.outputStream().use { out -> inp.copyTo(out) }
-                } ?: return@runOnDefaultDispatcher onErrorCleanup(inTmp, outTmp, "无法读取所选文件")
+                } ?: return@runOnDefaultDispatcher onErrorCleanup(inTmp, outTmp, getString(R.string.msg_file_read))
 
                 val paramsJson = JSONObject().apply {
                     put("mode", if (encryptMode) "encrypt" else "decrypt")
@@ -466,9 +466,9 @@ class AgeToolActivity : ThemedActivity() {
                 }.toString()
                 val res = ToolboxModels.parseAgeFileCryptResult(Libcore.ageCryptFile(paramsJson))
                 if (res != null && res.error.isBlank() && outTmp.exists()) null
-                else res?.error ?: "处理失败"
+                else res?.error ?: getString(R.string.msg_process_failed)
             } catch (e: Exception) {
-                e.message ?: "处理失败"
+                e.message ?: getString(R.string.msg_process_failed)
             } finally {
                 inTmp.delete()
             }

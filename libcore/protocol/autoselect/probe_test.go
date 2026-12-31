@@ -17,7 +17,7 @@ var errTestFail = errors.New("probe failed")
 func TestProberPreservesExactTestURLAndProbesAllMembers(t *testing.T) {
 	customURL := "https://www.gstatic.com/generate_204"
 	opts := AutoSelectOptions{
-		Outbounds:     []string{"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"},
+		Outbounds:     outboundRefs("n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"),
 		URL:           customURL,
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
@@ -52,7 +52,7 @@ func TestProberPreservesExactTestURLAndProbesAllMembers(t *testing.T) {
 func TestProberSingleFailureMarksUnavailableImmediatelyAndClearsHistory(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	opts := AutoSelectOptions{
-		Outbounds: []string{"n1", "n2"},
+		Outbounds: outboundRefs("n1", "n2"),
 	}.normalized()
 	hist := urltest.NewHistoryStorage()
 	s := newScorer([]string{"n1", "n2"}, opts)
@@ -88,7 +88,7 @@ func TestProberSingleFailureMarksUnavailableImmediatelyAndClearsHistory(t *testi
 	}
 }
 
-func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testing.T) {
+func TestProberInterfaceUpdatedDebouncesStartupThenPreservesCheckSchedule(t *testing.T) {
 	cur := time.Unix(1700000000, 0)
 	var mu sync.Mutex
 	getNow := func() time.Time {
@@ -103,14 +103,17 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 	}
 
 	opts := AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2"},
+		Outbounds:     outboundRefs("n1", "n2"),
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, opts)
+	// This test observes n1. A cold race between equal results can pick either member.
+	s.recordSample("n1", 40, nil, cur)
+	s.evaluate(cur, nil)
 	p := newProber(opts, s, nil, nil, nil, nil, nil)
 	p.nowFn = getNow
 
-	var probeRounds atomic.Int64
+	var probeRounds, backupChecks atomic.Int64
 	doneCh := make(chan struct{}, 10)
 	p.probeFn = func(ctx context.Context, tag string) (uint16, error) {
 		if tag == "n1" {
@@ -119,6 +122,8 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 			case doneCh <- struct{}{}:
 			default:
 			}
+		} else {
+			backupChecks.Add(1)
 		}
 		return 40, nil
 	}
@@ -140,7 +145,7 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 		t.Fatalf("expected startup InterfaceUpdated inside 15s debounce to be ignored, got %d rounds", rounds)
 	}
 
-	// Advance past 15s debounce (e.g. genuine Wi-Fi <-> 5G switch at +120s) -> triggers 1 recheck and resets 300s countdown!
+	// Advance past 15s debounce (e.g. genuine Wi-Fi <-> 5G switch at +120s) -> checks only the active member and preserves the original deadline.
 	advance(120 * time.Second)
 	p.InterfaceUpdated(context.Background())
 	select {
@@ -148,19 +153,23 @@ func TestProberInterfaceUpdatedDebouncesStartupThenResetsCheckSchedule(t *testin
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for real InterfaceUpdated probe batch")
 	}
-	time.Sleep(50 * time.Millisecond)
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
+	if backupChecks.Load() != 1 {
+		t.Fatal("healthy interface change repeated the backup probe")
+	}
 	if rounds := probeRounds.Load(); rounds != 2 {
 		t.Fatalf("expected exactly 1 recheck after real network switch, got %d rounds", rounds)
 	}
-	if rem := p.NextCheckRemainingSec(getNow()); rem != 300 {
-		t.Fatalf("expected NextCheckRemainingSec reset to full 300s after network switch check, got %d", rem)
+	if rem := p.NextCheckRemainingSec(getNow()); rem != 180 {
+		t.Fatalf("healthy interface check moved the scheduled round, got %d seconds left", rem)
 	}
 }
 
 func TestProbeConnectivityGuardRollsBackMassOutage(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	opts := AutoSelectOptions{
-		Outbounds: []string{"n1", "n2", "n3"},
+		Outbounds: outboundRefs("n1", "n2", "n3"),
 	}.normalized()
 
 	scorer := newScorer([]string{"n1", "n2", "n3"}, opts)
@@ -198,7 +207,7 @@ func TestProbeConnectivityGuardRollsBackMassOutage(t *testing.T) {
 
 func TestProberStreamingEarlyReadyWithoutWaitingSlowMembers(t *testing.T) {
 	opts := AutoSelectOptions{
-		Outbounds:     []string{"dead-node", "fast-node"},
+		Outbounds:     outboundRefs("dead-node", "fast-node"),
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
 
@@ -262,7 +271,7 @@ func TestProberBatchAtomicToleranceNoStaleMidBatchSwitch(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	tol := uint16(30)
 	opts := AutoSelectOptions{
-		Outbounds: []string{"node-a", "node-b"},
+		Outbounds: outboundRefs("node-a", "node-b"),
 		Tolerance: &tol,
 	}.normalized()
 
@@ -331,7 +340,7 @@ func TestProberBatchAtomicToleranceNoStaleMidBatchSwitch(t *testing.T) {
 func TestProberTwoPhaseStartupSplitsTop8ThenRemaining(t *testing.T) {
 	tags := []string{"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"}
 	opts := AutoSelectOptions{
-		Outbounds:     tags,
+		Outbounds:     outboundRefs(tags...),
 		SelectionMode: SelectionModeLatency,
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
@@ -401,7 +410,7 @@ func TestProberTwoPhaseStartupSplitsTop8ThenRemaining(t *testing.T) {
 func TestProberCommitsCompletedResultsOnBatchDeadlineExceeded(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	opts := AutoSelectOptions{
-		Outbounds: []string{"n1", "n2", "n3"},
+		Outbounds: outboundRefs("n1", "n2", "n3"),
 	}.normalized()
 	hist := urltest.NewHistoryStorage()
 	s := newScorer([]string{"n1", "n2", "n3"}, opts)
@@ -459,7 +468,7 @@ func TestProberDefersInterfaceUpdatedAfterOfflineRecovery(t *testing.T) {
 	}
 
 	opts := AutoSelectOptions{
-		Outbounds: []string{"n1", "n2"},
+		Outbounds: outboundRefs("n1", "n2"),
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, opts)
 	p := newProber(opts, s, nil, nil, nil, nil, nil)
@@ -488,6 +497,9 @@ func TestProberDefersInterfaceUpdatedAfterOfflineRecovery(t *testing.T) {
 		t.Fatalf("timed out waiting for startup probe")
 	}
 
+	// The callback precedes commit. Set the offline flag only after startup has published its state.
+	p.probeMu.Lock()
+	p.probeMu.Unlock()
 	// Simulate post-offline state inside the 15s debounce window (with 120ms remaining).
 	p.localOffline.Store(true)
 	advance(minInterfaceDebounce - 120*time.Millisecond)
@@ -522,7 +534,7 @@ func TestProberTriggerUrgentProbeRespectsCooldown(t *testing.T) {
 	}
 
 	opts := AutoSelectOptions{
-		Outbounds: []string{"n1", "n2"},
+		Outbounds: outboundRefs("n1", "n2"),
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, opts)
 	p := newProber(opts, s, nil, nil, nil, nil, nil)
@@ -590,7 +602,7 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 
 	tags := []string{"n1", "n2", "n3", "n4", "n5"}
 	opts := AutoSelectOptions{
-		Outbounds:     tags,
+		Outbounds:     outboundRefs(tags...),
 		SelectionMode: SelectionModeLatency,
 		CheckInterval: badoption.Duration(300 * time.Second),
 	}.normalized()
@@ -701,7 +713,7 @@ func TestProberDeviceWakeProbesLightweightSubsetWithCooldown(t *testing.T) {
 func TestProberActiveBlipConfirmationPreventsFalseSwitchWhenTrafficRecent(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	opts := AutoSelectOptions{
-		Outbounds:     []string{"n1", "n2"},
+		Outbounds:     outboundRefs("n1", "n2"),
 		SelectionMode: SelectionModePriority,
 	}.normalized()
 	s := newScorer([]string{"n1", "n2"}, opts)
@@ -742,5 +754,37 @@ func TestProberActiveBlipConfirmationPreventsFalseSwitchWhenTrafficRecent(t *tes
 	p.runProbeBatch(context.Background(), []string{"n1", "n2"}, now.Add(15*time.Second))
 	if s.activeTagSnapshot() != "n2" {
 		t.Fatalf("expected immediate failover to n2 when confirmation probe also failed, got %q", s.activeTagSnapshot())
+	}
+}
+
+func TestScheduledAllFailedRoundRetriedOnlyOnce(t *testing.T) {
+	now := time.Now()
+	names := []string{"a", "b", "c"}
+	cfg := AutoSelectOptions{Outbounds: outboundRefs(names...), CheckInterval: badoption.Duration(300 * time.Second)}.normalized()
+	s := newScorer(names, cfg)
+	for _, name := range names {
+		s.recordSample(name, 60, nil, now)
+	}
+	s.evaluate(now, nil)
+	p := newProber(cfg, s, nil, nil, nil, nil, nil)
+	p.nowFn = func() time.Time { return now }
+	p.checkTicker = time.NewTicker(cfg.checkInterval)
+	defer p.checkTicker.Stop()
+	var attempts atomic.Int32
+	p.probeFn = func(context.Context, string) (uint16, error) {
+		attempts.Add(1)
+		return 0, errTestFail
+	}
+	p.runProbeBatch(context.Background(), names, now)
+	if attempts.Load() != 2*int32(len(names)) || s.activeTagSnapshot() != "a" {
+		t.Fatal("failed members must be retried once in-round without jumping to a dead backup")
+	}
+	if _, fails, _ := s.sampleCounts("a"); fails == 0 || p.NextCheckRemainingSec(now) != 300 {
+		t.Fatal("confirmed failure must be recorded and restore normal cadence")
+	}
+	p.probeFn = func(context.Context, string) (uint16, error) { return 66, nil }
+	p.runProbeBatch(context.Background(), names, now.Add(time.Second))
+	if !s.isCurrentActiveHealthy() {
+		t.Fatal("recovery lost")
 	}
 }

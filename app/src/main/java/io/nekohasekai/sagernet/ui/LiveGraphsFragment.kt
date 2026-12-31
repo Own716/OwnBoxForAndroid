@@ -2,6 +2,11 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -11,10 +16,12 @@ import android.text.format.Formatter
 import android.util.LruCache
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.IdRes
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -37,6 +44,7 @@ import io.nekohasekai.sagernet.databinding.LayoutLiveGraphsBinding
 import io.nekohasekai.sagernet.databinding.LayoutLiveLegendRowBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.widget.DailyBarChartView
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.LiveChartView
@@ -75,6 +83,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         COL1,
         COL2,
         TOTAL,
+        DATE, // Append only: the ordinal is stored in user preferences.
     }
 
     private class AppVisual(val label: String, val icon: Drawable?)
@@ -143,7 +152,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         )
     }
 
-    private lateinit var binding: LayoutLiveGraphsBinding
+    private var viewBinding: LayoutLiveGraphsBinding? = null
+    private val binding get() = checkNotNull(viewBinding)
     private lateinit var rateAxis: LiveChartView.Axis
     private val percentAxis = LiveChartView.percentAxis()
     private lateinit var bytesAxis: LiveChartView.Axis
@@ -165,6 +175,10 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private var proxyColor = 0
     private var directColor = 0
     private var statsTickCounter = 0
+    private var lastPeriod: StatsPeriod? = null
+    private var lastDimension: StatsDimension? = null
+    private var lastStatsDay = ""
+    private var statsRequest = 0L
 
     private val appCache = LruCache<String, AppVisual>(128)
     private var lastLoadedStats = LoadedStats(TrafficStatsDb.TrafficSummary(), emptyList(), emptyList())
@@ -180,9 +194,11 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding = LayoutLiveGraphsBinding.bind(view)
+        viewBinding = LayoutLiveGraphsBinding.bind(view)
         toolbar.setTitle(R.string.menu_traffic_charts)
         toolbar.inflateMenu(R.menu.live_graphs_menu)
+        toolbar.menu.findItem(R.id.action_resume_history)?.isVisible =
+            !DataStore.trafficHistoryEnabled && DataStore.speedInterval > 0
         toolbar.setOnMenuItemClickListener(this)
 
         val context = requireContext()
@@ -237,22 +253,21 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             events = true,
         )
         val core = getString(R.string.live_graph_core)
-        val coreColor = LiveChartView.coreColor(context)
         val valueCol = listOf(LiveChartView.Column("v", "", dashed = false, wash = true))
         binding.liveCpuChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.CPU))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.cpuColor(context), true, intArrayOf(LiveStatsBatch.CPU))),
             valueCol,
             percentAxis,
             compact = true,
         )
         binding.liveRamChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.MEMORY))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.ramColor(context), true, intArrayOf(LiveStatsBatch.MEMORY))),
             valueCol,
             bytesAxis,
             compact = true,
         )
         binding.liveConnectionsChart.setup(
-            listOf(LiveChartView.Row("core", core, coreColor, true, intArrayOf(LiveStatsBatch.CONNECTIONS))),
+            listOf(LiveChartView.Row("core", core, LiveChartView.connectionsColor(context), true, intArrayOf(LiveStatsBatch.CONNECTIONS))),
             valueCol,
             countAxis,
             compact = true,
@@ -269,19 +284,18 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
             legend.add(LegendRow(item, row))
         }
-        val secondary = MaterialColors.getColor(context, android.R.attr.textColorSecondary, 0xff808080.toInt())
+        val legendLineColor = ContextCompat.getColor(context, R.color.panel_muted)
         binding.liveColumnDown.text = "↓ " + getString(R.string.live_graph_down)
         binding.liveColumnUp.text = "↑ " + getString(R.string.live_graph_up)
-        binding.liveColumnDown.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(secondary, false), null, null, null)
-        binding.liveColumnUp.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(secondary, true), null, null, null)
+        binding.liveColumnDown.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(legendLineColor, false), null, null, null)
+        binding.liveColumnUp.setCompoundDrawablesRelativeWithIntrinsicBounds(lineKey(legendLineColor, true), null, null, null)
         binding.liveColumnDown.setOnClickListener { toggleColumn(COLUMN_DOWN) }
         binding.liveColumnUp.setOnClickListener { toggleColumn(COLUMN_UP) }
 
         binding.liveRange.check(RANGES[range].button)
-        binding.liveRange.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
+        binding.liveRange.setOnCheckedChangeListener { _, id ->
             val index = RANGES.indexOfFirst { it.button == id }
-            if (index < 0 || index == range) return@addOnButtonCheckedListener
+            if (index < 0 || index == range) return@setOnCheckedChangeListener
             range = index
             DataStore.liveGraphRange = index
             applyState()
@@ -315,8 +329,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 statsTickCounter = STATS_REFRESH_TICKS
                 while (true) {
-                    pull()
-                    render()
+                    val pointsChanged = pull()
+                    render(pointsChanged)
                     statsTickCounter++
                     if (statsTickCounter >= STATS_REFRESH_TICKS) {
                         statsTickCounter = 0
@@ -328,8 +342,41 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Keep the visible rows and scroll position, discard spare views from
+        // an earlier expansion. Row click listeners also hold their icons.
+        while (rowPool.lastOrNull()?.root?.isVisible == false) {
+            binding.statsTableRows.removeView(rowPool.removeAt(rowPool.lastIndex).root)
+        }
+        appCache.trimToSize(32)
+    }
+
+    override fun onDestroyView() {
+        appCache.evictAll()
+        rowPool.clear()
+        legend.clear()
+        lastLoadedStats = LoadedStats(TrafficStatsDb.TrafficSummary(), emptyList(), emptyList())
+        lastDimension = null
+        viewBinding = null
+        super.onDestroyView()
+    }
+
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_resume_history -> {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.resume_traffic_history)
+                    .setMessage(R.string.resume_traffic_history_detail)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        SagerNet.updateTrafficHistoryEnabled(true)
+                        (activity as? MainActivity)?.refreshNavMenu(trafficCharts = true)
+                        item.isVisible = false
+                    }
+                    .show()
+                return true
+            }
             R.id.action_live_smooth -> {
                 smooth = !smooth
                 item.isChecked = smooth
@@ -366,11 +413,14 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private fun setupStatsCard() {
         statsPeriod = StatsPeriod.values().getOrElse(DataStore.trafficStatsPeriod) { StatsPeriod.TODAY }
         statsDimension = StatsDimension.values().getOrElse(DataStore.trafficStatsDimension) { StatsDimension.DAILY }
-        sortField = SortField.values().getOrElse(DataStore.trafficStatsSortField) { SortField.TOTAL }
+        sortField = SortField.values().getOrNull(DataStore.trafficStatsSortField)
+            ?.takeIf { it != SortField.DATE || statsDimension == StatsDimension.DAILY } ?: SortField.TOTAL
         sortDescending = DataStore.trafficStatsSortDesc
 
         binding.dotSummaryProxy.background = dot(proxyColor, filled = true)
         binding.dotSummaryDirect.background = dot(directColor, filled = true)
+        binding.summaryBarTrack.outlineProvider = ViewOutlineProvider.BACKGROUND
+        binding.summaryBarTrack.clipToOutline = true
         binding.summaryBarProxy.setBackgroundColor(proxyColor)
         binding.summaryBarDirect.setBackgroundColor(directColor)
 
@@ -387,12 +437,12 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         fun showPeriod(id: Int) {
             val chip = binding.statsPeriodChips.findViewById<android.widget.TextView>(id) ?: return
+            chip.revealInStrip()
             binding.historyPeriodTitle.text = getString(R.string.traffic_stats_title) + " · " + chip.text
         }
         binding.statsPeriodChips.check(initialPeriodId)
         showPeriod(initialPeriodId)
-        binding.statsPeriodChips.setOnCheckedStateChangeListener { _, checkedIds ->
-            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+        binding.statsPeriodChips.setOnCheckedChangeListener { _, checkedId ->
             val nextPeriod = when (checkedId) {
                 R.id.chip_period_session -> StatsPeriod.SESSION
                 R.id.chip_period_today -> StatsPeriod.TODAY
@@ -402,6 +452,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 else -> StatsPeriod.TODAY
             }
             if (nextPeriod != statsPeriod) {
+                lastPeriod = null
                 statsPeriod = nextPeriod
                 showPeriod(checkedId)
                 DataStore.trafficStatsPeriod = nextPeriod.ordinal
@@ -418,8 +469,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             StatsDimension.APP -> R.id.btn_dim_app
         }
         binding.statsDimensionGroup.check(initialDimId)
-        binding.statsDimensionGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        binding.statsDimensionGroup.setOnCheckedChangeListener { _, checkedId ->
             val nextDim = when (checkedId) {
                 R.id.btn_dim_daily -> StatsDimension.DAILY
                 R.id.btn_dim_profile -> StatsDimension.PROFILE
@@ -427,6 +477,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 else -> StatsDimension.DAILY
             }
             if (nextDim != statsDimension) {
+                lastDimension = null
                 statsDimension = nextDim
                 DataStore.trafficStatsDimension = nextDim.ordinal
                 statsExpanded = false
@@ -466,6 +517,9 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
         }
 
+        binding.tvTableColName.setOnClickListener {
+            if (statsDimension == StatsDimension.DAILY) onSortHeaderClicked(SortField.DATE)
+        }
         binding.tvTableCol1.setOnClickListener { onSortHeaderClicked(SortField.COL1) }
         binding.tvTableCol2.setOnClickListener { onSortHeaderClicked(SortField.COL2) }
         binding.tvTableColTotal.setOnClickListener { onSortHeaderClicked(SortField.TOTAL) }
@@ -514,10 +568,15 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         val arrow = if (sortDescending) " ▼" else " ▲"
         val totalLabel = getString(R.string.live_graph_total)
-        val primaryColor = requireContext().getColorAttr(android.R.attr.textColorPrimary)
-        val secondaryColor = requireContext().getColorAttr(android.R.attr.textColorSecondary)
+        val primaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_accent)
+        val secondaryColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.panel_muted)
 
-        binding.tvTableColName.text = nameLabel
+        val daily = statsDimension == StatsDimension.DAILY
+        val byDate = daily && sortField == SortField.DATE
+        binding.tvTableColName.isClickable = daily
+        binding.tvTableColName.isFocusable = daily
+        binding.tvTableColName.text = if (byDate) nameLabel + arrow else nameLabel
+        binding.tvTableColName.setTextColor(if (byDate) primaryColor else secondaryColor)
         binding.tvTableCol1.text = if (sortField == SortField.COL1) col1Label + arrow else col1Label
         binding.tvTableCol2.text = if (sortField == SortField.COL2) col2Label + arrow else col2Label
         binding.tvTableColTotal.text = if (sortField == SortField.TOTAL) totalLabel + arrow else totalLabel
@@ -528,6 +587,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     }
 
     private suspend fun refreshStatsTable(forceFlush: Boolean) {
+        val request = ++statsRequest
         val period = statsPeriod
         val dimension = statsDimension
         val service = (activity as? MainActivity)?.connection?.service
@@ -541,8 +601,13 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
             }
             stats to pss
         }
-        if (!isAdded) return
+        if (!isAdded || request != statsRequest || period != statsPeriod || dimension != statsDimension) return
         bgProcessPssBytes = pssBytes
+        val today = TrafficStatsDb.formatDay()
+        if (period == lastPeriod && dimension == lastDimension && today == lastStatsDay && loaded == lastLoadedStats) return
+        lastPeriod = period
+        lastDimension = dimension
+        lastStatsDay = today
         lastLoadedStats = loaded
         renderStatsSummary(loaded.summary)
         renderTrendChart(loaded.trendBars)
@@ -975,6 +1040,12 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 
     private fun renderStatsRows(loaded: LoadedStats) {
         val sorted = when (sortField) {
+            // Daily keys are yyyy-MM-dd, independent of localized Today/Yesterday labels.
+            SortField.DATE -> if (sortDescending) {
+                loaded.rows.sortedByDescending { it.key }
+            } else {
+                loaded.rows.sortedBy { it.key }
+            }
             SortField.COL1 -> if (sortDescending) {
                 loaded.rows.sortedByDescending { it.col1Bytes }
             } else {
@@ -1013,6 +1084,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 rowPool[i]
             } else {
                 ItemTrafficStatRowBinding.inflate(layoutInflater, binding.statsTableRows, true).also {
+                    it.statBarTrack.outlineProvider = ViewOutlineProvider.BACKGROUND
+                    it.statBarTrack.clipToOutline = true
                     rowPool.add(it)
                 }
             }
@@ -1022,6 +1095,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 rowBinding.statIcon.isVisible = true
                 rowBinding.statIcon.setImageDrawable(item.icon)
             } else {
+                rowBinding.statIcon.setImageDrawable(null)
                 rowBinding.statIcon.isVisible = false
             }
             rowBinding.statTitle.text = item.title
@@ -1158,7 +1232,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     private fun confirmClearStats() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.traffic_stats_clear_title)
-            .setMessage(R.string.traffic_stats_clear_message)
+            .setMessage(R.string.panel_clear_stats)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     val service = (activity as? MainActivity)?.connection?.service
@@ -1176,7 +1250,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     }
 
     private fun formatCellBytes(context: android.content.Context, bytes: Long): String {
-        return if (bytes <= 0L) "0 B" else Formatter.formatFileSize(context, bytes)
+        return if (bytes <= 0L) "0 B" else Formatter.formatShortFileSize(context, bytes)
     }
 
     private fun formatDayLabel(day: String): String {
@@ -1300,19 +1374,52 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
     }
 
-    private fun lineKey(color: Int, dashed: Boolean) = GradientDrawable().apply {
+    private fun lineKey(color: Int, dashed: Boolean): Drawable {
         val density = resources.displayMetrics.density
-        shape = GradientDrawable.LINE
-        if (dashed) {
-            setStroke((1.5f * density).toInt().coerceAtLeast(1), color, 4f * density, 3f * density)
-        } else {
-            setStroke((2f * density).toInt().coerceAtLeast(1), color)
+        val strokePx = (if (dashed) 1.6f else 2.2f) * density
+        val widthPx = (18f * density).toInt()
+        val heightPx = (10f * density).toInt()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.color = color
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+            if (dashed) {
+                pathEffect = DashPathEffect(floatArrayOf(4f * density, 3.5f * density), 0f)
+            }
         }
-        setSize((14 * density).toInt(), (8 * density).toInt())
+        return object : Drawable() {
+            override fun getIntrinsicWidth(): Int = widthPx
+            override fun getIntrinsicHeight(): Int = heightPx
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val cy = b.exactCenterY()
+                val pad = strokePx / 2f
+                val startX = b.left + pad
+                val endX = b.right - pad
+                if (endX > startX) {
+                    canvas.drawLine(startX, cy, endX, cy, paint)
+                }
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                paint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
     }
 
-    private suspend fun pull() {
-        val service = (activity as? MainActivity)?.connection?.service ?: return
+    private suspend fun pull(): Boolean {
+        val service = (activity as? MainActivity)?.connection?.service ?: return false
         val session = LiveHistory.session
         val serial = LiveHistory.serial
         val batch = withContext(Dispatchers.IO) {
@@ -1324,25 +1431,23 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 Logs.w(e)
                 null
             }
-        } ?: return
-        LiveHistory.merge(batch)
+        } ?: return false
+        return LiveHistory.merge(batch)
     }
 
-    private fun render() {
+    private fun render(pointsChanged: Boolean = true) {
         val running = DataStore.serviceState == BaseService.State.Connected
         val markers = LiveHistory.markers
-        for (chart in charts) {
-            chart.running = running
-            chart.markers = markers
-            chart.invalidate()
-        }
+        val now = SystemClock.elapsedRealtime()
+        val views = charts
+        for (chart in views) chart.updateSnapshot(running, markers, now, pointsChanged)
         val series = LiveHistory.series
-        val last = if (series.size > 0 && SystemClock.elapsedRealtime() - series.latestTime <= STALE_MS) {
+        val last = if (series.size > 0 && now - series.latestTime <= STALE_MS) {
             series.size - 1
         } else {
             -1
         }
-        val scrubbing = charts.any { it.isScrubActive }
+        val scrubbing = views.any { it.isScrubActive }
         fun valueOf(chart: LiveChartView, field: Int): Float {
             return if (scrubbing) {
                 chart.scrubbedValueForField(field)
@@ -1354,7 +1459,8 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         fun show(view: TextView, chart: LiveChartView, field: Int, axis: LiveChartView.Axis) {
             val v = valueOf(chart, field)
-            view.text = if (v.isNaN()) "—" else axis.format(v.toDouble())
+            val text = if (v.isNaN()) "—" else axis.format(v.toDouble())
+            if (view.text != text) view.text = text
         }
         for (item in legend) {
             show(item.binding.liveLegendDown, binding.liveTrafficChart, item.row.fields[0], rateAxis)
@@ -1362,7 +1468,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
         }
         show(binding.liveCpuValue, binding.liveCpuChart, LiveStatsBatch.CPU, percentAxis)
         val ramVal = valueOf(binding.liveRamChart, LiveStatsBatch.MEMORY)
-        binding.liveRamValue.text = if (ramVal.isNaN()) {
+        val ramText = if (ramVal.isNaN()) {
             "—"
         } else {
             val coreStr = bytesAxis.format(ramVal.toDouble())
@@ -1370,12 +1476,13 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
                 getString(
                     R.string.live_graph_ram_with_pss,
                     coreStr,
-                    Formatter.formatShortFileSize(requireContext(), bgProcessPssBytes),
+                    Formatter.formatShortFileSize(requireContext(), bgProcessPssBytes).replace(' ', '\u00a0'),
                 )
             } else {
                 coreStr
             }
         }
+        if (binding.liveRamValue.text != ramText) binding.liveRamValue.text = ramText
         show(binding.liveConnectionsValue, binding.liveConnectionsChart, LiveStatsBatch.CONNECTIONS, countAxis)
     }
 }
@@ -1394,8 +1501,9 @@ private object LiveHistory {
 
     private var clearedAt = 0L
 
-    fun merge(batch: LiveStatsBatch) {
-        if (batch.session != session) {
+    fun merge(batch: LiveStatsBatch): Boolean {
+        val newSession = batch.session != session
+        if (newSession) {
             series.clear()
             session = batch.session
             clearedAt = 0L
@@ -1404,15 +1512,31 @@ private object LiveHistory {
         for (i in batch.times.indices) {
             series.push(batch.times[i], batch.values, i * LiveStatsBatch.FIELDS)
         }
-        markers = batch.markerTimes.indices
-            .filter { batch.markerTimes[it] > clearedAt }
-            .map {
-                LiveChartView.Marker(
-                    batch.markerTimes[it],
-                    batch.markerKinds[it],
-                    batch.markerTexts.getOrElse(it) { "" },
-                )
+        // Markers can change between two samples, including in-place renames.
+        var matched = 0
+        for (i in batch.markerTimes.indices) {
+            val time = batch.markerTimes[i]
+            if (time <= clearedAt) continue
+            val old = markers.getOrNull(matched)
+            if (old == null || old.t != time || old.kind != batch.markerKinds[i] ||
+                old.text != batch.markerTexts.getOrElse(i) { "" }
+            ) {
+                matched = -1
+                break
             }
+            matched++
+        }
+        if (matched != markers.size) {
+            markers = buildList {
+                for (i in batch.markerTimes.indices) {
+                    val time = batch.markerTimes[i]
+                    if (time > clearedAt) {
+                        add(LiveChartView.Marker(time, batch.markerKinds[i], batch.markerTexts.getOrElse(i) { "" }))
+                    }
+                }
+            }
+        }
+        return newSession || batch.times.isNotEmpty()
     }
 
     fun clear() {

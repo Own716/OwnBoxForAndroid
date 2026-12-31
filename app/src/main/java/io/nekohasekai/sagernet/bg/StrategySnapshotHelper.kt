@@ -183,10 +183,12 @@ object StrategySnapshotHelper {
         if (updated) {
             val leafName = ActiveOutboundTracker.getActiveLeafNodeDisplay(proxy.profile)
                 ?: proxy.profile.displayName()
-            if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
-                LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
-            } else {
-                LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+            if (proxy.looper?.recordHistory == true) {
+                if (prevLeafId <= 0L && proxy.profile.type == ProxyEntity.TYPE_BALANCER) {
+                    LiveStatsRecorder.updateCurrentLeafOnInit(proxy.profile.displayName(), leafName)
+                } else {
+                    LiveStatsRecorder.switched(toName = leafName, fromName = prevLeafName)
+                }
             }
             proxy.looper?.triggerWakeup()
         }
@@ -202,9 +204,7 @@ object StrategySnapshotHelper {
             if (newTitle != null) {
                 runCatching { data.notification?.refresh(newTitle) }
             }
-            data.binder.broadcast { cb ->
-                cb.cbSelectorUpdate(mainId)
-            }
+            data.binder.broadcastSelectorUpdate(mainId)
         }
         return getOrCheckSnapshotJson(proxy, forceCheck = false)
     }
@@ -290,7 +290,8 @@ object StrategySnapshotHelper {
             val suspectRemainingSec = m.optInt("suspectRemainingSec", 0)
             val tier = m.optInt("tier", 0)
 
-            val memberAvailable = role != "failed" && role != "suspect" && error.isBlank() && delay > 0
+            val memberAvailable = role != "failed" && role != "suspect" && error.isBlank() &&
+                (delay > 0 || m.optBoolean("available", false))
             if (memberAvailable) {
                 computedAvailable++
             }
@@ -310,6 +311,7 @@ object StrategySnapshotHelper {
                 put("profileId", pid)
                 put("name", displayName)
                 put("delay", delay)
+                put("available", memberAvailable)
                 put("error", error)
                 put("lastCheckMs", lastCheckMs)
                 put("active", isActive)

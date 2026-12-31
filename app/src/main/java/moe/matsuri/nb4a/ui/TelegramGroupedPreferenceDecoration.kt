@@ -17,6 +17,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.Theme
@@ -32,16 +33,45 @@ class TelegramGroupedPreferenceDecoration(
     private val marginHorizontal = dp2px(16)
     private val sectionTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
+    // This decoration shares the lifetime of the themed preference list.
+    private val isNight = Theme.usingNightMode(context)
+    private val themeId = Theme.resolveEffectiveThemeId(DataStore.appTheme, isNight)
+    private val isBlack = themeId == Theme.BLACK
+    private val rippleColor = context.getColorAttr(R.attr.colorControlHighlight)
+    private val titleColor by lazy(LazyThreadSafetyMode.NONE) {
+        val header = when (themeId) {
+            Theme.WHITE, Theme.LIGHT_GRAY, Theme.BLACK ->
+                Color.parseColor(if (isNight) "#9CA3AF" else "#6E6E77")
+            else -> Theme.getPrimaryColor(context)
+        }
+        Theme.resolveReadableThemeColor(context, header, resolvedBgColor(context))
+    }
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = when {
+            isBlack -> Color.parseColor("#141416")
+            isNight -> Color.parseColor("#1E1E22")
+            else -> Color.WHITE
+        }
         style = Paint.Style.FILL
     }
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = when {
+            isBlack -> Color.parseColor("#18FFFFFF")
+            isNight -> Color.parseColor("#16FFFFFF")
+            else -> Color.parseColor("#0F000000")
+        }
         style = Paint.Style.STROKE
         this.strokeWidth = this@TelegramGroupedPreferenceDecoration.strokeWidth
     }
 
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = when {
+            isBlack -> Color.parseColor("#16FFFFFF")
+            isNight -> Color.parseColor("#14FFFFFF")
+            else -> Color.parseColor("#0F000000")
+        }
         style = Paint.Style.STROKE
         strokeWidth = 0.5f * context.resources.displayMetrics.density
     }
@@ -68,19 +98,8 @@ class TelegramGroupedPreferenceDecoration(
             outRect.bottom = dp2px(2)
             view.background = null
 
-            // 动态染色分类小标题（中性主题采用柔和灰，其余主题保持主题主色）
             val titleView = view.findViewById<TextView>(android.R.id.title)
-            val isNeutralTheme = Theme.isWhiteTheme(context) || Theme.isLightGrayTheme(context) || Theme.isBlackTheme(context)
-            val headerColor = if (isNeutralTheme) {
-                if (Theme.isBlackTheme(context) || Theme.usingNightMode(context)) {
-                    Color.parseColor("#9CA3AF")
-                } else {
-                    Color.parseColor("#6E6E77")
-                }
-            } else {
-                Theme.getPrimaryColor(context)
-            }
-            titleView?.setTextColor(Theme.resolveReadableThemeColor(context, headerColor, resolvedBgColor(context)))
+            titleView?.setTextColor(titleColor)
             titleView?.typeface = sectionTypeface
         } else {
             outRect.left = marginHorizontal
@@ -89,12 +108,14 @@ class TelegramGroupedPreferenceDecoration(
             val isFirst = pos == 0 || adapter.getItem(pos - 1) is PreferenceCategory
             val isLast = pos == adapter.itemCount - 1 || adapter.getItem(pos + 1) is PreferenceCategory
 
-            outRect.top = if (isFirst) dp2px(2) else 0
+            outRect.top = if (isFirst) (if (pos == 0) dp2px(6) else dp2px(2)) else 0
             outRect.bottom = if (isLast) dp2px(8) else 0
 
             applyGroupRipple(view, isFirst, isLast)
 
             val summary = view.findViewById<TextView>(android.R.id.summary)
+            // AndroidX limits preference summaries to ten lines, even with large system fonts.
+            if (summary?.maxLines == 10) summary.maxLines = Int.MAX_VALUE
             val minH = dp2px(if (summary?.visibility == View.VISIBLE && !summary.text.isNullOrBlank()) 66 else 54)
             if (view.minimumHeight != minH) view.minimumHeight = minH
             val targetPadV = dp2px(6)
@@ -105,8 +126,7 @@ class TelegramGroupedPreferenceDecoration(
             val titleView = view.findViewById<TextView>(android.R.id.title)
             if (styleFormText) {
                 titleView?.typeface = sectionTypeface
-                view.findViewById<TextView>(android.R.id.summary)
-                    ?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                summary?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             }
             val textContainer = titleView?.parent as? View
             if (textContainer != null && textContainer !== view) {
@@ -124,7 +144,6 @@ class TelegramGroupedPreferenceDecoration(
     }
 
     private fun applyGroupRipple(view: View, isFirst: Boolean, isLast: Boolean) {
-        val rippleColor = context.getColorAttr(R.attr.colorControlHighlight)
         val existing = view.background as? CachedGroupRippleDrawable
         if (existing != null && existing.isFirst == isFirst && existing.isLast == isLast && existing.rippleColor == rippleColor) {
             return
@@ -151,22 +170,6 @@ class TelegramGroupedPreferenceDecoration(
     override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
         val adapter = parent.adapter as? PreferenceGroupAdapter ?: return
         if (parent.childCount == 0) return
-
-        val isBlack = Theme.isBlackTheme(context)
-        val isNight = Theme.usingNightMode(context)
-        val surfaceColor = when {
-            isBlack -> Color.parseColor("#141416")
-            isNight -> Color.parseColor("#1E1E22")
-            else -> Color.WHITE
-        }
-        val strokeColor = when {
-            isBlack -> Color.parseColor("#18FFFFFF")
-            isNight -> Color.parseColor("#16FFFFFF")
-            else -> Color.parseColor("#0F000000")
-        }
-
-        fillPaint.color = surfaceColor
-        strokePaint.color = strokeColor
 
         var groupFirstChild: View? = null
         var groupLastChild: View? = null
@@ -224,14 +227,6 @@ class TelegramGroupedPreferenceDecoration(
 
     override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
         val adapter = parent.adapter as? PreferenceGroupAdapter ?: return
-        val isBlack = Theme.isBlackTheme(context)
-        val isNight = Theme.usingNightMode(context)
-        dividerPaint.color = when {
-            isBlack -> Color.parseColor("#16FFFFFF")
-            isNight -> Color.parseColor("#14FFFFFF")
-            else -> Color.parseColor("#0F000000")
-        }
-
         val insetLeading = dp2px(58).toFloat()
         val insetTrailing = dp2px(16).toFloat()
         val isRtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -262,9 +257,10 @@ class TelegramGroupedPreferenceDecoration(
             else -> Color.parseColor("#F5F5F7")
         }
 
-        fun applyTo(recyclerView: RecyclerView) {
+        fun applyTo(recyclerView: RecyclerView, styleFormText: Boolean = false) {
             val ctx = recyclerView.context
             val bgColor = resolvedBgColor(ctx)
+            recyclerView.clipToPadding = false
             recyclerView.setBackgroundColor(bgColor)
             (recyclerView.parent as? View)?.setBackgroundColor(bgColor)
             (recyclerView.parent?.parent as? View)?.let { gp ->
@@ -278,10 +274,16 @@ class TelegramGroupedPreferenceDecoration(
             // 避免重复添加
             for (i in 0 until recyclerView.itemDecorationCount) {
                 if (recyclerView.getItemDecorationAt(i) is TelegramGroupedPreferenceDecoration) {
+                    recyclerView.post {
+                        io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.refreshScrollTarget(recyclerView.rootView)
+                    }
                     return
                 }
             }
-            recyclerView.addItemDecoration(TelegramGroupedPreferenceDecoration(ctx))
+            recyclerView.addItemDecoration(TelegramGroupedPreferenceDecoration(ctx, styleFormText = styleFormText))
+            recyclerView.post {
+                io.nekohasekai.sagernet.ui.SeamlessAppBarHelper.refreshScrollTarget(recyclerView.rootView)
+            }
         }
     }
 }

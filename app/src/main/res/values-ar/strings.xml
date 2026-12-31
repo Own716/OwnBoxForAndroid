@@ -52,6 +52,8 @@
     <string name="group_diff">الفارق (%s)</string>
     <string name="group_show_diff">الفارق</string>
     <string name="group_no_difference">%s: لا فرق</string>
+    <string name="group_order_changed">%s: تغيّر ترتيب العُقد فقط.</string>
+    <string name="backup_not_file">اختر ملف نسخة احتياطية بصيغة ‎.json أو ‎.zip بدلاً من %s.</string>
     <string name="grpc_service_name">اسم خدمة gRPC</string>
     <string name="http_path">مسار HTTP</string>
     <string name="http_host">مضيف HTTP</string>
@@ -80,7 +82,7 @@
     <string name="require_transproxy">تفعيل ترانسبروكسی الوارد</string>
     <string name="port_local_dns">منفذ DNS المحلي</string>
     <string name="dns_hosts">إعادة كتابة المجال</string>
-    <string name="fakedns_message">قد يتسبب في الحاجة إلى إعادة تشغيل التطبيقات الأخرى لإعادة الاتصال بالشبكة بعد توقف البروکسی</string>
+    <string name="fakedns_message">يُرجع عنوان IP مؤقتًا ويستعيد اسم النطاق عند الاتصال. قد تحتاج إلى إعادة تشغيل بعض التطبيقات بعد إيقاف الوكيل.</string>
     <string name="enable_fakedns">تفعيل DNS وهمي</string>
     <string name="dns_routing_message">حل المجالات في مسارات الالتفاف باستخدام Direct DNS. كن على علم بتسريبات DNS المحتملة</string>
     <string name="enable_dns_routing">تمكين توجيه DNS</string>

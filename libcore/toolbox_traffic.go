@@ -21,12 +21,6 @@ type toolboxTrafficCounter struct {
 	hits     int64
 }
 
-type toolboxConnMark struct {
-	up    int64
-	down  int64
-	count bool
-}
-
 type toolboxHostDelta struct {
 	Host      string `json:"host"`
 	ProxyRx   int64  `json:"proxyRx"`
@@ -89,15 +83,9 @@ func extractTrackerRuleLabel(m *trafficcontrol.TrackerMetadata) string {
 	return "final"
 }
 
-func (b *BoxInstance) collectToolboxTrafficDeltasLocked(now time.Time) {
-	if b == nil || b.trafficManager == nil {
-		return
-	}
-	conns := b.trafficManager.Connections()
-	closedConns := b.trafficManager.ClosedConnections()
-
+func (b *BoxInstance) collectToolboxTrafficDeltasLocked(now time.Time, conns, closedConns []*trafficcontrol.TrackerMetadata) {
 	if b.toolboxConnSeen == nil {
-		b.toolboxConnSeen = make(map[uuid.UUID]toolboxConnMark)
+		b.toolboxConnSeen = make(map[uuid.UUID]appConnTrafficMark)
 	}
 	if b.toolboxHostPending == nil {
 		b.toolboxHostPending = make(map[string]*toolboxTrafficCounter)
@@ -109,17 +97,17 @@ func (b *BoxInstance) collectToolboxTrafficDeltasLocked(now time.Time) {
 		b.toolboxHourlyPending = make(map[int]*toolboxTrafficCounter)
 	}
 
-	seenNow := make(map[uuid.UUID]struct{}, len(conns)+len(closedConns))
+	b.toolboxSample++
 	hour := now.Hour()
 
 	processConn := func(m *trafficcontrol.TrackerMetadata) {
 		if m == nil || m.OutboundType == constant.TypeDNS {
 			return
 		}
-		if _, dup := seenNow[m.ID]; dup {
+		prev, existed := b.toolboxConnSeen[m.ID]
+		if prev.sample == b.toolboxSample {
 			return
 		}
-		seenNow[m.ID] = struct{}{}
 
 		var up, down int64
 		if m.Upload != nil {
@@ -128,9 +116,8 @@ func (b *BoxInstance) collectToolboxTrafficDeltasLocked(now time.Time) {
 		if m.Download != nil {
 			down = m.Download.Load()
 		}
-		prev, existed := b.toolboxConnSeen[m.ID]
-		isNewHit := !existed || !prev.count
-		b.toolboxConnSeen[m.ID] = toolboxConnMark{up: up, down: down, count: true}
+		isNewHit := !existed
+		b.toolboxConnSeen[m.ID] = appConnTrafficMark{up: up, down: down, sample: b.toolboxSample}
 
 		dUp := max(0, up-prev.up)
 		dDown := max(0, down-prev.down)
@@ -196,20 +183,19 @@ func (b *BoxInstance) collectToolboxTrafficDeltasLocked(now time.Time) {
 	for _, m := range closedConns {
 		processConn(m)
 	}
-	for id := range b.toolboxConnSeen {
-		if _, ok := seenNow[id]; !ok {
+	for id, mark := range b.toolboxConnSeen {
+		if mark.sample != b.toolboxSample {
 			delete(b.toolboxConnSeen, id)
 		}
 	}
 }
 
-// ConsumeToolboxTrafficDeltasJSON drains accumulated per-host, per-rule, and per-hour deltas.
-func (b *BoxInstance) ConsumeToolboxTrafficDeltasJSON() string {
+// DrainToolboxTrafficDeltasJSON drains a report collected by SampleTrafficReport.
+func (b *BoxInstance) DrainToolboxTrafficDeltasJSON() string {
 	if b == nil || b.trafficManager == nil {
 		return ""
 	}
 	b.toolboxTrafficMu.Lock()
-	b.collectToolboxTrafficDeltasLocked(time.Now())
 	if len(b.toolboxHostPending) == 0 && len(b.toolboxRulePending) == 0 && len(b.toolboxHourlyPending) == 0 {
 		b.toolboxTrafficMu.Unlock()
 		return ""

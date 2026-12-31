@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">取得できた情報源</string>
+    <string name="ip_report_time">確認日時</string>
+    <string name="ip_report_confidence">検出の信頼度</string>
+    <string name="ip_report_disagreement">情報源によって結果が異なります</string>
+    <string name="ip_report_failed">確認失敗</string>
+    <string name="ip_report_hit">検出あり</string>
+    <string name="ip_report_clear">検出なし</string>
+    <string name="ip_report_blacklist_count">%1$d 件を確認、%2$d 件に該当</string>
+    <string name="ip_report_conflict">結果に差異あり</string>
+    <string name="ip_report_explanation">Scamalytics、IPPure、ProxyCheck の順で最初に取得できた元のスコアを表示します。評価基準は情報源ごとに異なり、接続品質を示す値ではありません。</string>
+    <string name="ip_report_collapse">閉じる</string>
+</resources>

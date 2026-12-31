@@ -8,7 +8,6 @@ import androidx.core.widget.addTextChangedListener
 import androidx.preference.EditTextPreference
 import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -43,7 +42,7 @@ constructor(
                     }
                     val url = link.toString().toHttpUrl()
                     if ("http".equals(url.scheme, true)) {
-                        linkLayout.error = app.getString(R.string.cleartext_http_warning)
+                        linkLayout.error = linkLayout.context.getString(R.string.cleartext_http_warning)
                         linkLayout.isErrorEnabled = true
                     } else {
                         linkLayout.isErrorEnabled = false

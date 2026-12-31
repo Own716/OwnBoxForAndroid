@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.fmt
 
+import io.nekohasekai.sagernet.IPv6Mode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,7 +46,6 @@ class ConfigBuilderRouteIssuesTest {
 
         val blockQuicIf = text.indexOf("if (DataStore.blockQuic)", topRouteStart)
         val sniffIf = text.indexOf("if (needSniff)", topRouteStart)
-        val rejectBucketAdd = text.indexOf("topRouteRules.addAll(earlyRejectUserRules)", topRouteStart)
         val playSuffixAdd = text.indexOf("domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES", topRouteStart)
         val firstUserDirectLookup = text.indexOf("val firstUserDirectIdx =", topRouteStart)
         val smartDomesticGuard = text.indexOf("if (isSmartRouting)", topRouteStart)
@@ -53,16 +53,24 @@ class ConfigBuilderRouteIssuesTest {
 
         assertTrue("Expected DataStore.blockQuic toggle guard", blockQuicIf >= 0)
         assertTrue("Expected needSniff guard in topRouteRules", sniffIf >= 0)
-        assertTrue("Expected earlyRejectUserRules injection in topRouteRules", rejectBucketAdd >= 0)
-        assertTrue("Expected suffix-based Google Play protection rule", playSuffixAdd >= 0)
-        assertTrue("Expected firstUserDirectIdx lookup so user proxy rules precede Play fallback", firstUserDirectLookup >= 0)
+        assertFalse("Custom rejects must not jump ahead of earlier routes", text.contains("earlyRejectUserRules"))
+        assertTrue("Smart routing alone may insert automatic Google Play rules",
+            smartDomesticGuard > topRouteStart && playSuffixAdd > smartDomesticGuard &&
+                text.substring(smartDomesticGuard, playSuffixAdd).contains("val googlePlayRouteRules = buildList"))
+        assertTrue("Smart Play protection must stay before domestic bypass", firstUserDirectLookup > playSuffixAdd)
+        assertTrue(text.contains("val globalMode = !forTest && DataStore.globalMode"))
+        assertTrue("Unused custom route targets must not be built in global mode",
+            text.contains("forTest || globalMode -> listOf()"))
+        val dnsGuard = text.indexOf("if (isSmartRouting || globalMode)")
+        assertTrue("Custom mode must not force Google DNS",
+            dnsGuard >= 0 && text.indexOf("domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES") in dnsGuard until topRouteStart)
         assertTrue("Expected domesticCoreDomainSuffixes scoped to isSmartRouting", smartDomesticGuard >= 0 && domesticAdd > smartDomesticGuard)
 
         assertTrue("needSniff must precede Google Play rules", sniffIf < playSuffixAdd)
         assertTrue("Google Play protection must precede smart domestic fallback", playSuffixAdd < domesticAdd)
         assertTrue(
-            "Smart routing must keep its own ordering without routing reject rules into earlyRejectUserRules",
-            text.contains("if (!isSmartRouting && routingAction == \"reject\")"),
+            "Normal and inverted rules must use the same ordered route list",
+            text.contains("route.rules.add(invertedGroup)") && text.contains("route.rules.add(subRule)"),
         )
         assertTrue(
             "ConfigBuilder must sync rule_set download_detour tags against built outbounds",
@@ -79,6 +87,35 @@ class ConfigBuilderRouteIssuesTest {
     }
 
     @Test
+    fun mixedProbesRequireBothInboundAndProbeSource() {
+        val scope = requireNotNull(LandingProbeScope.create(mixed = true, vpnPackage = "qa.vpn"))
+        val route = scope.routeRule("main")
+        val dns = scope.dnsRule()
+        assertEquals(listOf(TAG_MIXED), route.inbound)
+        assertEquals(listOf("127.0.0.2/32"), route.source_ip_cidr)
+        assertEquals("main", route.outbound)
+        assertEquals("dns-remote", dns.server)
+        assertEquals(route.inbound, dns.inbound)
+        assertEquals(route.source_ip_cidr, dns.source_ip_cidr)
+        assertEquals(LANDING_IP_PROBE_DOMAINS, dns.domain)
+        assertEquals(dns.domain + "cloudflare.com", route.domain)
+    }
+
+    @Test
+    fun tunProbesRequireOurPackageAndCannotBecomeGlobal() {
+        val scope = requireNotNull(LandingProbeScope.create(mixed = false, vpnPackage = "qa.vpn"))
+        val route = scope.routeRule("group")
+        val dns = scope.dnsRule()
+        assertEquals(listOf("tun-in"), route.inbound)
+        assertEquals(listOf("qa.vpn"), route.package_name)
+        assertEquals(route.inbound, dns.inbound)
+        assertEquals(route.package_name, dns.package_name)
+        assertEquals("group", route.outbound)
+        assertTrue(LandingProbeScope.create(false, null) == null)
+        assertTrue(LandingProbeScope.create(false, " ") == null)
+    }
+
+    @Test
     fun downloadManagerRemovedFromRoutingRulesWhilePreservedInTunWhitelist() {
         val configBuilder = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
         val profileManager = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt").readText()
@@ -88,15 +125,9 @@ class ConfigBuilderRouteIssuesTest {
             "ConfigBuilder must not force com.android.providers.downloads into user rule packages",
             configBuilder.contains("com.android.providers.downloads"),
         )
-        val beforeStripSection = profileManager.substringBefore("Strip legacy injected system download manager packages")
         assertFalse(
-            "ProfileManager default rule definitions/upgrades must not inject com.android.providers.downloads",
-            beforeStripSection.contains("com.android.providers.downloads"),
-        )
-        assertTrue(
-            "ProfileManager must actively strip legacy com.android.providers.downloads from existing Play Store rules",
-            profileManager.contains("rule.packages = rule.packages - setOf(") &&
-                profileManager.contains("\"com.android.providers.downloads\""),
+            "Reading rules must not add or strip the user's DownloadManager package",
+            profileManager.contains("com.android.providers.downloads"),
         )
         assertTrue(
             "VpnService TUN whitelist must keep DownloadManager allowed so Play Store downloads keep working",
@@ -253,5 +284,198 @@ class ConfigBuilderRouteIssuesTest {
         assertTrue("Expected ECH domain extraction after predefined rule so add(0, ...) prepends before it", echExtractIdx > predefinedIdx)
         assertTrue("Expected ECH exemption rule referencing domain = echQueryDomains", echRuleIdx > echExtractIdx)
         assertTrue("Expected ECH exemption rule routed explicitly via server = \"dns-direct\"", echDirectIdx > echRuleIdx)
+    }
+
+    @Test
+    fun extractDnsTargetsInCustomModeOnlyIncludesConfiguredServers() {
+        val (customDirectDomains, customDirectIps) = extractDnsTargets(
+            dnsList = listOf("quic://my-direct.example", "local", "hosts", "fakeip", "dhcp://auto", "223.5.5.5"),
+            isRemote = false,
+            ipv6Mode = IPv6Mode.ENABLE,
+            includeDefaultPublicDns = false,
+        )
+        assertEquals(setOf("my-direct.example"), customDirectDomains)
+        assertEquals(setOf("223.5.5.5/32"), customDirectIps)
+
+        val (customRemoteDomains, customRemoteIps) = extractDnsTargets(
+            dnsList = listOf("https://my-remote.example/dns-query", "https://[2606:4700:4700::1111]/dns-query"),
+            isRemote = true,
+            ipv6Mode = IPv6Mode.ENABLE,
+            includeDefaultPublicDns = false,
+        )
+        assertEquals(setOf("my-remote.example"), customRemoteDomains)
+        assertEquals(setOf("2606:4700:4700::1111/128"), customRemoteIps)
+        assertFalse(customRemoteDomains.contains("dns.google"))
+        assertFalse(customRemoteDomains.contains("cloudflare-dns.com"))
+        assertFalse(customRemoteIps.contains("8.8.8.8/32"))
+        assertFalse(customRemoteIps.contains("1.1.1.1/32"))
+
+        // IPv6 mode filters formatted CIDRs
+        val (_, v4OnlyIps) = extractDnsTargets(
+            dnsList = listOf("1.1.1.1", "2606:4700:4700::1111"),
+            isRemote = true,
+            ipv6Mode = IPv6Mode.DISABLE,
+            includeDefaultPublicDns = false,
+        )
+        assertEquals(setOf("1.1.1.1/32"), v4OnlyIps)
+        val (_, v6OnlyIps) = extractDnsTargets(
+            dnsList = listOf("1.1.1.1", "2606:4700:4700::1111"),
+            isRemote = true,
+            ipv6Mode = IPv6Mode.ONLY,
+            includeDefaultPublicDns = false,
+        )
+        assertEquals(setOf("2606:4700:4700::1111/128"), v6OnlyIps)
+
+        // Smart routing keeps full built-in public DNS protection
+        val (smartDirectDomains, smartDirectIps) = extractDnsTargets(
+            dnsList = emptyList(),
+            isRemote = false,
+            ipv6Mode = IPv6Mode.ENABLE,
+            includeDefaultPublicDns = true,
+        )
+        assertTrue(smartDirectDomains.contains("dns.alidns.com"))
+        assertTrue(smartDirectIps.contains("223.5.5.5/32"))
+
+        val (smartRemoteDomains, smartRemoteIps) = extractDnsTargets(
+            dnsList = emptyList(),
+            isRemote = true,
+            ipv6Mode = IPv6Mode.ENABLE,
+            includeDefaultPublicDns = true,
+        )
+        assertTrue(smartRemoteDomains.contains("dns.google"))
+        assertTrue(smartRemoteIps.contains("8.8.8.8/32"))
+        assertTrue(smartRemoteIps.contains("1.1.1.1/32"))
+    }
+
+    @Test
+    fun buildDnsHostsMapInCustomModeOnlyIncludesActiveBootstrapHosts() {
+        val customOnly = buildDnsHostsMap(
+            customHostsRaw = "my.host.example 192.0.2.10",
+            activeDnsAddresses = listOf("quic://my-direct.example", "https://my-remote.example/dns-query"),
+            includeAllBuiltinBootstrap = false,
+        )
+        assertEquals(setOf("my.host.example"), customOnly.keys)
+        assertEquals(listOf("192.0.2.10"), customOnly["my.host.example"])
+
+        val withGoogle = buildDnsHostsMap(
+            customHostsRaw = "dns.google 198.51.100.8",
+            activeDnsAddresses = listOf("https://dns.google/dns-query", "quic://my-direct.example"),
+            includeAllBuiltinBootstrap = false,
+        )
+        assertEquals(setOf("dns.google"), withGoogle.keys)
+        assertEquals(listOf("198.51.100.8"), withGoogle["dns.google"])
+
+        val smartHosts = buildDnsHostsMap(
+            customHostsRaw = "my.host.example 192.0.2.10",
+            activeDnsAddresses = listOf("quic://my-direct.example"),
+            includeAllBuiltinBootstrap = true,
+        )
+        assertTrue(smartHosts.containsKey("dns.google"))
+        assertTrue(smartHosts.containsKey("dns.alidns.com"))
+        assertEquals(listOf("192.0.2.10"), smartHosts["my.host.example"])
+    }
+
+    @Test
+    fun customRouteEliminatesMulticastConflictAndTrailingTelegramFallback() {
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+
+        val loopbackStart = text.indexOf("\"127.0.0.0/8\",")
+        assertTrue("Expected loopback direct rule", loopbackStart >= 0)
+        val loopbackWindow = text.substring(loopbackStart, minOf(text.length, loopbackStart + 220))
+        assertFalse("Top direct loopback rule must not include 224.0.0.0/4", loopbackWindow.contains("\"224.0.0.0/4\""))
+
+        val mcastLiteral = "listOf(\"224.0.0.0/3\", \"ff00::/8\")"
+        val firstMcast = text.indexOf(mcastLiteral)
+        val secondMcast = text.indexOf(mcastLiteral, firstMcast + 1)
+        val userRulesIdx = text.indexOf("val userRulesStartIndex =")
+        assertTrue("Expected multicast reject rule before userRulesStartIndex", firstMcast in 0 until userRulesIdx)
+        assertEquals("Multicast reject rule must appear only once", -1, secondMcast)
+
+        val sniffBlockStart = text.indexOf("if (needSniff)")
+        val sniffWindow = text.substring(sniffBlockStart, minOf(text.length, sniffBlockStart + 280))
+        assertTrue("Sniff exemption for telegramDcIps must remain", sniffWindow.contains("ip_cidr = telegramDcIps") && sniffWindow.contains("invert = true"))
+
+        val trailingTgGuard = text.indexOf("if (isSmartRouting) {\n                if (DataStore.blockQuic)")
+        assertTrue("Trailing Telegram DC fallback must be guarded by isSmartRouting", trailingTgGuard >= 0)
+        val trailingTgEnd = text.indexOf("if (DataStore.bypassLanInCore)", trailingTgGuard)
+        assertTrue("Expected bypassLanInCore after Telegram DC guard", trailingTgEnd > trailingTgGuard)
+        val trailingTgWindow = text.substring(trailingTgGuard, trailingTgEnd)
+        assertTrue(trailingTgWindow.contains("ip_cidr = telegramDcIps") && trailingTgWindow.contains("outbound = mainProxyTag"))
+    }
+
+    @Test
+    fun dnsDirectUsesBuiltinAndCustomDnsHostsBeforeLocalFallback() {
+        val hosts = buildDnsHostsMap(
+            customHostsRaw = "My.DoH.Example 1.2.3.4\nOnlyV6.DoH.Example 2001:db8::53",
+            activeDnsAddresses = listOf(
+                "quic://dns.alidns.com",
+                "https://doh.pub/dns-query",
+                "https://My.DoH.Example/dns-query",
+                "https://OnlyV6.DoH.Example/dns-query",
+            ),
+            includeAllBuiltinBootstrap = false,
+        )
+
+        // Builtin dual-stack host (dns.alidns.com) matches TAG_DNS_HOSTS in all IPv6 modes
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("quic://dns.alidns.com", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // IPv4-only builtin host (doh.pub) falls back safely on IPv6-only networks
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://doh.pub/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // Custom mixed-case host normalized to lowercase and filtered by IP family
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://my.doh.example/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://MY.DOH.EXAMPLE/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://my.doh.example/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // IPv6-only custom host falls back when IPv6 is disabled
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://onlyv6.doh.example/dns-query", hosts, IPv6Mode.DISABLE, "dns-local"))
+        assertEquals(TAG_DNS_HOSTS, resolveDnsServerDomainResolver("https://onlyv6.doh.example/dns-query", hosts, IPv6Mode.ONLY, "dns-local"))
+
+        // Unmapped domains, plain IP, and local fall back directly
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://unmapped.doh.example/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("https://223.5.5.5/dns-query", hosts, IPv6Mode.ENABLE, "dns-local"))
+        assertEquals("dns-local", resolveDnsServerDomainResolver("local", hosts, IPv6Mode.ENABLE, "dns-local"))
+
+        // Source contract: dns-direct, dns-remote, and dns-sub-* all use resolveDnsServerDomainResolver
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertFalse(
+            "dns-direct must not hardcode domainResolver = \"dns-local\"",
+            text.contains("tag = \"dns-direct\",\n                detour = TAG_DIRECT,\n                domainResolver = \"dns-local\","),
+        )
+        assertTrue(text.contains("val directDomainResolver = resolveDnsServerDomainResolver("))
+        assertTrue(text.contains("val remoteDomainResolver = resolveDnsServerDomainResolver("))
+        assertTrue(text.contains("val subDomainResolver = resolveDnsServerDomainResolver("))
+    }
+
+    @Test
+    fun perRuleDnsServerOrderingAndAntiLeakContracts() {
+        val remote = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-remote" }
+        val local = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-local" }
+        val direct = moe.matsuri.nb4a.SingBoxOptions.DNSRule_DefaultOptions().apply { server = "dns-direct" }
+        assertEquals(1, findFirstDirectDnsRuleIndex(listOf(remote, local, direct)))
+        assertEquals(1, findFirstDirectDnsRuleIndex(listOf(remote, direct, local)))
+        assertEquals(-1, findFirstDirectDnsRuleIndex(listOf(remote)))
+
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertTrue(text.contains("val customDnsServer = RouteRuleEditor.resolveDnsServerOverride(rule.config, routingAction, rule.outbound)"))
+        assertTrue(text.contains("val directDnsServer = customDnsServer ?: \"dns-direct\""))
+        assertTrue(text.contains("val useFakeForRule = useFakeDns && customDnsServer != RouteRuleEditor.DNS_SERVER_REMOTE"))
+        assertTrue(text.contains("val firstDirectDnsIdx = findFirstDirectDnsRuleIndex(dns.rules)"))
+    }
+
+    @Test
+    fun customIpRulesDoNotImplicitlyResolveDomains() {
+        val text = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
+        assertFalse(text.contains("maybeInsertCustomRouteResolveBeforePublicIpRule"))
+        assertFalse(text.contains("useFakeDns && !DataStore.resolveDestination"))
+        val explicit = text.substringAfter("if (DataStore.resolveDestination) {").substringBefore("}")
+        assertTrue(explicit.contains("action = \"resolve\""))
+        val smart = text.substringAfter("val smartGeoipTag =").substringBefore("route.rules.addAll(0, topRouteRules)")
+        assertTrue(smart.indexOf("action = \"resolve\"") in 0 until smart.indexOf("route.rules.add(geoipRule)"))
+        assertFalse(smart.contains("else if (!globalMode"))
     }
 }

@@ -1,0 +1,34 @@
+<resources>
+    <string name="upd_manual">检查更新</string>
+    <string name="upd_checking">正在检查更新</string>
+    <string name="upd_current">当前版本 %1$s</string>
+    <string name="upd_notes">更新内容</string>
+    <string name="upd_more">展开完整更新内容</string>
+    <string name="upd_less">收起</string>
+    <string name="upd_download">立即下载</string>
+    <string name="upd_later">稍后再说</string>
+    <string name="upd_downloading">正在下载更新</string>
+    <string name="upd_background">后台下载</string>
+    <string name="upd_verifying">正在校验安装包</string>
+    <string name="upd_ready">更新已就绪</string>
+    <string name="upd_verified">安装包与签名校验通过</string>
+    <string name="upd_install">立即安装</string>
+    <string name="upd_warning">安装更新可能暂时中断 VPN 连接。</string>
+    <string name="upd_denied">请在系统设置中允许 OwnBox 安装应用，返回后继续。</string>
+    <string name="upd_permission">去授权</string>
+    <string name="upd_failed">下载失败</string>
+    <string name="upd_failed_check">检查更新失败</string>
+    <string name="upd_problem">暂时无法访问 GitHub，请换个网络或连接代理后重试。</string>
+    <string name="upd_problem_download">请检查网络和可用空间。如果无法访问 GitHub，可连接代理后重试。</string>
+    <string name="upd_rejected">校验未通过</string>
+    <string name="upd_mismatch">安装包不完整，或与当前应用的签名、版本或架构不符，已停止安装。</string>
+    <string name="upd_unavailable">未找到与当前安装架构（%1$s）匹配的更新包，已停止下载。</string>
+    <string name="upd_github">前往 GitHub</string>
+    <string name="upd_system">无法打开系统安装程序，请检查安装权限后重试。</string>
+    <string name="upd_no_newer">暂无更新的正式版</string>
+    <string name="upd_remaining">剩余约 %1$s</string>
+    <string name="upd_preview">预览版</string>
+    <string name="upd_stable">正式版</string>
+    <string name="upd_latest">已是最新版本</string>
+    <string name="upd_queued">正在准备下载…</string>
+</resources>

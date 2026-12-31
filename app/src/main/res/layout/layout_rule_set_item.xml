@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -9,9 +10,9 @@
     android:minHeight="56dp"
     android:orientation="horizontal"
     android:paddingStart="12dp"
-    android:paddingTop="6dp"
+    android:paddingTop="8dp"
     android:paddingEnd="16dp"
-    android:paddingBottom="6dp">
+    android:paddingBottom="8dp">
 
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/check"
@@ -30,7 +31,7 @@
 
         <TextView
             android:id="@+id/name"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="middle"
             android:singleLine="true"
@@ -40,14 +41,42 @@
 
         <TextView
             android:id="@+id/source"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:singleLine="true"
+            android:maxLines="2"
             android:textAppearance="?android:attr/textAppearanceSmall"
             android:textColor="?android:attr/textColorSecondary"
             tools:text="MetaCubeX/meta-rules-dat" />
 
+        <TextView
+            android:id="@+id/url"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:alpha="0.82"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="https://raw.githubusercontent.com/Jamfly/skk-singbox-ruleset/srs/sing-box/ip/telegram.srs"
+            tools:visibility="visible" />
+
     </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/more"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/rule_set_item_actions"
+        android:focusable="false"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_baseline_more_vert_24"
+        app:tint="?android:attr/textColorSecondary"
+        tools:visibility="visible" />
 
 </LinearLayout>

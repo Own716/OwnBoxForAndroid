@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">ازسرگیری ثبت تاریخچهٔ ترافیک</string>
+    <string name="resume_traffic_history_detail">ترافیک روزانه و مصرف هر گره و برنامه روی این دستگاه ثبت می‌شود. کلید جداگانه‌ای برای غیرفعال کردن دوبارهٔ آن وجود ندارد. ادامه می‌دهید؟</string>
+    <string name="webdav_redirect_error">تغییر مسیر WebDAV پشتیبانی نمی‌شود (HTTP %1$d). نشانی نهایی پوشهٔ WebDAV را وارد کنید.</string>
+</resources>

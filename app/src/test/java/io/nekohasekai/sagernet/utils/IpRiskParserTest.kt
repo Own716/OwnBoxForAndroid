@@ -11,6 +11,35 @@ import org.junit.Test
 class IpRiskParserTest {
 
     @Test
+    fun primaryScoreDoesNotInheritTheHostingFloor() {
+        val ip = "203.0.113.6"
+        val scam = IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 0")!!
+        val pure = IpPureRiskSignal(ip, fraudScore = 10, isResidential = false, isBroadcast = false)
+        val report = IpRiskParser.fuseRiskReport(ip, scam, pure, ProxyCheckSignal(ip, risk = 0, type = "Hosting", hosting = true))!!
+        assertEquals(0, report.score)
+        assertEquals(IpDisplayRating(0, "Scamalytics"), report.displayRating)
+        assertEquals(IpRiskSeverity.LOW, report.displayRating?.severity)
+        assertTrue(report.checks.any { it.key == "Datacenter" && it.hit == true })
+        val nonResidential = IpRiskParser.fuseRiskReport(ip, scam, pure, null)!!
+        assertFalse(nonResidential.checks.any { it.key == "Datacenter" && it.hit == true })
+    }
+
+    @Test
+    fun fraudScoresAndRiskOnlySignalsStayDistinct() {
+        val ip = "203.0.113.7"
+        val scam = IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 92")!!
+        val report = IpRiskParser.fuseRiskReport(ip, scam, IpPureRiskSignal(ip, 8), ProxyCheckSignal(ip, risk = 0))!!
+        assertEquals(IpDisplayRating(92, "Scamalytics"), report.displayRating)
+        assertTrue(report.hasConflictingResults)
+        assertEquals(8, report.ippureScore)
+        assertEquals(IpDisplayRating(0, "ProxyCheck", isFraud = false),
+            IpRiskParser.fuseRiskReport(ip, null, null, ProxyCheckSignal(ip, risk = 0))?.displayRating)
+        assertNull(IpRiskParser.parseScamalyticsHtml(ip, "Fraud Score: 101"))
+        assertNull(IpRiskParser.fuseRiskReport(ip, null, IpPureRiskSignal(ip, -1), ProxyCheckSignal(ip, 120)))
+        assertNull(IpRiskParser.fuseRiskReport(ip, null, IpPureRiskSignal(ip), null))
+    }
+
+    @Test
     fun `resolvePreferredCountryCode always prioritizes authoritative GeoIP DB over trace guess`() {
         assertEquals("SG", IpRiskParser.resolvePreferredCountryCode("SG", "HK"))
         assertEquals("GB", IpRiskParser.resolvePreferredCountryCode("uk", "HK"))
@@ -94,7 +123,7 @@ class IpRiskParserTest {
     }
 
     @Test
-    fun `parseScamalyticsHtml promotes datacenter when server proxy is hit and parses high risk`() {
+    fun `parseScamalyticsHtml keeps server independent of datacenter and parses high risk`() {
         val html = """
             <html>
             <body>
@@ -122,7 +151,7 @@ class IpRiskParserTest {
         assertEquals(88, report.score)
         assertEquals(IpRiskSeverity.HIGH, report.severity)
         assertEquals("AS9009", report.asn)
-        assertEquals(true, report.checks.first { it.key == "Datacenter" }.hit)
+        assertNull(report.checks.first { it.key == "Datacenter" }.hit)
         assertEquals(true, report.checks.first { it.key == "Firehol" }.hit)
         assertEquals(true, report.checks.first { it.key == "Anonymizing VPN" }.hit)
         assertFalse(report.checks.any { it.key == "Public Proxy" && it.hit == true })
@@ -185,12 +214,11 @@ class IpRiskParserTest {
         )!!
         assertEquals(false, fused.checks.first { it.key == "Datacenter" }.hit)
         assertEquals(true, fused.checks.first { it.key == "Residential Proxy" }.hit)
-        assertTrue("Clean home ISP with historic residential proxy log should stay low risk 15..25, was ${fused.score}", fused.score in 15..25)
+        assertEquals(0, fused.score)
         assertEquals(IpRiskSeverity.LOW, fused.severity)
         assertEquals(false, fused.isBroadcastIp)
-        assertTrue(fused.scoreBreakdownNote.contains("IPPure"))
-        assertTrue(fused.scoreBreakdownNote.contains("ProxyCheck"))
-        assertTrue(fused.scoreBreakdownNote.contains("51"))
+        assertEquals(listOf(RiskSource.SCAMALYTICS, RiskSource.IPPURE, RiskSource.PROXYCHECK), fused.sources)
+        assertEquals(51, fused.residentialProxyScore)
     }
 
     @Test
@@ -199,8 +227,6 @@ class IpRiskParserTest {
             ip = "202.156.27.111",
             scamalytics = IpRiskReport(
                 ip = "202.156.27.111",
-                score = 0,
-                severity = IpRiskSeverity.LOW,
                 country = "Singapore",
                 countryCode = "SG",
                 countryFlag = "🇸🇬",
@@ -222,18 +248,16 @@ class IpRiskParserTest {
         )!!
         assertEquals(0, report.score)
         assertEquals(IpRiskSeverity.LOW, report.severity)
-        assertEquals(false, report.checks.first { it.key == "Datacenter" }.hit)
+        assertNull(report.checks.first { it.key == "Datacenter" }.hit)
         assertTrue(report.checks.none { it.hit == true })
     }
 
     @Test
-    fun `fuseRiskReport separates clean residential from cloud VPS even when Scamalytics main score is zero`() {
+    fun `fuseRiskReport preserves source scores for clean residential, cloud VPS and blacklisted Tor`() {
         val cleanRes = IpRiskParser.fuseRiskReport(
             ip = "218.102.23.228",
             scamalytics = IpRiskReport(
                 ip = "218.102.23.228",
-                score = 1,
-                severity = IpRiskSeverity.LOW,
                 country = "Hong Kong",
                 countryCode = "HK",
                 countryFlag = "🇭🇰",
@@ -253,15 +277,13 @@ class IpRiskParserTest {
             ipPure = IpPureRiskSignal(ip = "218.102.23.228", fraudScore = 3, isResidential = true, isBroadcast = false),
             proxyCheck = ProxyCheckSignal(ip = "218.102.23.228", risk = 0, isProxy = false, type = "Business"),
         )!!
-        assertTrue("Clean ISP should stay low risk <= 10, was ${cleanRes.score}", cleanRes.score <= 10)
+        assertEquals(1, cleanRes.score)
         assertEquals(IpRiskSeverity.LOW, cleanRes.severity)
 
         val cloudVps = IpRiskParser.fuseRiskReport(
             ip = "47.242.1.1",
             scamalytics = IpRiskReport(
                 ip = "47.242.1.1",
-                score = 0,
-                severity = IpRiskSeverity.LOW,
                 country = "Hong Kong",
                 countryCode = "HK",
                 countryFlag = "🇭🇰",
@@ -281,16 +303,14 @@ class IpRiskParserTest {
             ipPure = null,
             proxyCheck = ProxyCheckSignal(ip = "47.242.1.1", risk = 66, isProxy = true, type = "VPN"),
         )!!
-        assertTrue("Cloud VPS should calibrate around 35..55 instead of 0, was ${cloudVps.score}", cloudVps.score in 35..55)
-        assertEquals(IpRiskSeverity.MEDIUM, cloudVps.severity)
-        assertEquals("ProxyCheck · Scamalytics", cloudVps.source)
+        assertEquals(0, cloudVps.score)
+        assertEquals(IpRiskSeverity.LOW, cloudVps.severity)
+        assertEquals("Scamalytics · ProxyCheck", cloudVps.source)
 
         val blacklistedTor = IpRiskParser.fuseRiskReport(
             ip = "185.220.101.1",
             scamalytics = IpRiskReport(
                 ip = "185.220.101.1",
-                score = 92,
-                severity = IpRiskSeverity.VERY_HIGH,
                 country = "Germany",
                 countryCode = "DE",
                 countryFlag = "🇩🇪",
@@ -310,7 +330,7 @@ class IpRiskParserTest {
             ipPure = null,
             proxyCheck = ProxyCheckSignal(ip = "185.220.101.1", risk = 100, isProxy = true, type = "TOR"),
         )!!
-        assertTrue(blacklistedTor.score >= 90)
+        assertEquals(92, blacklistedTor.score)
         assertEquals(IpRiskSeverity.VERY_HIGH, blacklistedTor.severity)
     }
 
@@ -341,5 +361,75 @@ class IpRiskParserTest {
         val managerSrc = locate("src/main/java/io/nekohasekai/sagernet/utils/LandingIpManager.kt").readText()
         assertTrue(managerSrc.contains("Proxy(Proxy.Type.HTTP, InetSocketAddress(\"127.0.0.1\", mixedPort))"))
         assertTrue(managerSrc.contains("else if (DataStore.serviceMode != Key.MODE_VPN)"))
+    }
+
+    @Test
+    fun `expectedOverseasCountryCode ignores data units while preserving real UK and GB nodes`() {
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("剩余流量：36.7 GB", "吹雪云"))
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("100GB 剩余"))
+        assertEquals("", IpRiskParser.expectedOverseasCountryCode("10Gbps 专线"))
+        assertEquals("GB", IpRiskParser.expectedOverseasCountryCode("🇬🇧 GB-01"))
+        assertEquals("GB", IpRiskParser.expectedOverseasCountryCode("GB 专线 01"))
+        assertEquals("SG", IpRiskParser.expectedOverseasCountryCode("新加坡家宽原生 IP"))
+    }
+
+    @Test
+    fun `selectMajorityCountryCode and fuseRiskReport prevent minority HK outlier from overriding SG`() {
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG", "SG")))
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG"), expectedCountryCode = "SG"))
+        assertEquals("JP", IpRiskParser.selectMajorityCountryCode(listOf("JP", "JP", "US"), expectedCountryCode = "SG"))
+        assertEquals("SG", IpRiskParser.selectMajorityCountryCode(listOf("HK", "SG", "SG", "SG", "SG")))
+
+        assertTrue(IpRiskParser.shouldCrossCheckCountryMismatch("HK", "新加坡家宽原生 IP"))
+        assertFalse(IpRiskParser.shouldCrossCheckCountryMismatch("SG", "新加坡家宽原生 IP"))
+        assertFalse(IpRiskParser.shouldCrossCheckCountryMismatch("HK", "剩余流量：36.7 GB"))
+
+        val fused = IpRiskParser.fuseRiskReport(
+            ip = "202.156.27.111",
+            scamalytics = IpRiskReport(
+                ip = "202.156.27.111",
+                country = "Hong Kong",
+                countryCode = "HK",
+                countryFlag = "🇭🇰",
+                region = "Hong Kong",
+                city = "Hong Kong",
+                asn = "AS4657",
+                isp = "StarHub",
+                org = "StarHub",
+                hostname = "",
+                checks = emptyList(),
+                analysisNote = "",
+                scamalyticsScore = 0,
+            ),
+            ipPure = IpPureRiskSignal(
+                ip = "202.156.27.111",
+                fraudScore = 2,
+                isResidential = true,
+                isBroadcast = false,
+                countryCode = "SG",
+                country = "Singapore",
+                region = "",
+                city = "",
+            ),
+            proxyCheck = null,
+            basicInfo = LandingIpInfo(
+                ip = "202.156.27.111",
+                country = "Singapore",
+                countryCode = "SG",
+                countryFlag = "🇸🇬",
+                city = "Singapore",
+                region = "Central Singapore",
+                isp = "StarHub",
+                org = "StarHub",
+                asn = "AS4657",
+                durationMs = 80,
+                source = "iplocate.io",
+            ),
+            expectedCountryCode = "SG",
+        )!!
+        assertEquals("SG", fused.countryCode)
+        assertEquals("Singapore", fused.country)
+        assertEquals("Singapore", fused.city)
+        assertEquals("Central Singapore", fused.region)
     }
 }

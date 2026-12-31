@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
 import android.text.TextUtils
+import com.google.common.io.BaseEncoding
 import com.google.gson.Gson
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.http.HttpBean
@@ -51,7 +52,58 @@ fun StandardV2RayBean.setTLS(boolean: Boolean) {
     security = if (boolean) "tls" else ""
 }
 
+// Some clients encode the whole UUID@host:port (sometimes prefixed with ':', 'auto:' or 'none:') in Base64.
+private val encodedVlessEndpoint = Regex(
+    """(?:(?:auto|none)?:)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})@(\[[0-9a-f:.]+]|[a-z0-9._-]+):([0-9]{1,5})""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun parseEncodedVless(link: String): VMessBean? {
+    val body = link.substringAfter("://").substringBefore('#')
+    val token = body.substringBefore('?')
+    if ('@' in token || ':' in token) return null // Standard authority, keep the original parser.
+
+    require(token.length in 1..512) { "Invalid encoded VLESS endpoint" }
+    val bytes = BaseEncoding.base64().decode(token.replace('-', '+').replace('_', '/'))
+    val (id, host, port) = encodedVlessEndpoint.matchEntire(bytes.toString(Charsets.UTF_8))
+        ?.destructured ?: error("Invalid encoded VLESS endpoint")
+    val url = HttpUrl.Builder()
+        .scheme("https")
+        .username(id)
+        .host(host)
+        .port(port.toInt())
+        .encodedQuery(body.substringAfter('?', ""))
+        .encodedFragment(link.substringAfter('#', ""))
+        .build()
+
+    // Supply aliases only for this dialect. Explicit standard fields take precedence.
+    val normalized = url.newBuilder()
+    fun fallback(key: String, value: String?) {
+        if (url.queryParameter(key).isNullOrBlank() && !value.isNullOrBlank()) {
+            normalized.setQueryParameter(key, value)
+        }
+    }
+    if (!url.queryParameter("pbk").isNullOrBlank()) {
+        fallback("security", "reality")
+    } else if (url.queryParameter("tls") in listOf("1", "true")) {
+        fallback("security", "tls")
+    }
+    fallback("sni", url.queryParameter("peer"))
+    fallback("fp", url.queryParameter("fingerprint"))
+    if (url.queryParameter("xtls") == "2") fallback("flow", "xtls-rprx-vision")
+
+    return VMessBean().apply {
+        alterId = -1
+        val label = url.fragment?.takeIf { it.isNotBlank() } ?: url.queryParameter("remarks")
+        parseDuckSoft(normalized.build(), label)
+    }
+}
+
 fun parseV2Ray(link: String): StandardV2RayBean {
+    if (link.startsWith("vless://")) {
+        parseEncodedVless(link)?.let { return it }
+    }
+
     // Try parse stupid formats first
 
     if (!link.contains("?")) {
@@ -883,11 +935,11 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
     return null
 }
 
-fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
+fun buildSingBoxOutboundTLS(bean: StandardV2RayBean, applyGlobalTls: Boolean = true): OutboundTLSOptions? {
     if (bean !is TrojanBean && bean.security != "tls" && bean.security != "reality" && bean.realityPubKey.isBlank()) return null
     return OutboundTLSOptions().apply {
         enabled = true
-        insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        insecure = bean.allowInsecure || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
         val trimmedSni = bean.sni?.trim()
         server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()
         if (bean.alpn.isNotBlank()) {
@@ -938,7 +990,7 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
     }
 }
 
-fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
+fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean, applyGlobalTls: Boolean = true): Outbound {
     when (bean) {
         is HttpBean -> {
             return Outbound_HTTPOptions().apply {
@@ -947,7 +999,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 server_port = bean.serverPort
                 username = bean.username
                 password = bean.password
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
             }
         }
 
@@ -970,7 +1022,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 if (bean.realityPubKey.isNotBlank() && bean.realitySupportX25519MLKEM768 != null) {
                     reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
             return Outbound_VMessOptions().apply {
@@ -985,7 +1037,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     1 -> packet_encoding = "packetaddr"
                     2 -> packet_encoding = "xudp"
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, applyGlobalTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
         }
@@ -996,12 +1048,12 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 server = bean.serverAddress
                 server_port = bean.serverPort
                 password = bean.password
-                tls = (buildSingBoxOutboundTLS(bean) ?: OutboundTLSOptions()).apply {
+                tls = (buildSingBoxOutboundTLS(bean, applyGlobalTls) ?: OutboundTLSOptions()).apply {
                     enabled = true
                     if (server_name.isNullOrBlank()) {
                         server_name = bean.sni.takeIf { it.isNotBlank() } ?: bean.serverAddress
                     }
-                    insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                    insecure = bean.allowInsecure || (applyGlobalTls && runCatching { DataStore.globalAllowInsecure }.getOrDefault(false))
                 }
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }

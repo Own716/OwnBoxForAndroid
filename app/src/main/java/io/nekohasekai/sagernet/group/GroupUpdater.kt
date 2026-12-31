@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.isTLS
 import io.nekohasekai.sagernet.ktx.*
 import kotlinx.coroutines.*
+import io.nekohasekai.sagernet.database.SagerDatabase
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -60,14 +61,18 @@ abstract class GroupUpdater {
 
             lookupJobs.add(launch(lookupPool) {
                 try {
-                    val results = if (
-                        SagerNet.underlyingNetwork != null &&
+                    val physicalNet = if (
                         DataStore.enableFakeDns &&
                         DataStore.serviceState.started &&
                         DataStore.serviceMode == Key.MODE_VPN
                     ) {
+                        SagerNet.resolveActivePhysicalNetwork()
+                    } else {
+                        null
+                    }
+                    val results = if (physicalNet != null) {
                         // FakeDNS
-                        SagerNet.underlyingNetwork!!
+                        physicalNet
                             .getAllByName(profile.serverAddress)
                             .filterNotNull()
                     } else {
@@ -100,18 +105,27 @@ abstract class GroupUpdater {
                 is HttpBean -> {
                     if (isTLS() && sni.isBlank()) sni = bean.serverAddress
                 }
+                is TrojanBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
                 is StandardV2RayBean -> {
                     if (security == "tls" || security == "reality" || realityPubKey.isNotBlank()) {
                         if (sni.isBlank()) sni = bean.serverAddress
                     }
                 }
-                is TrojanBean -> {
-                    if (sni.isBlank()) sni = bean.serverAddress
-                }
                 is TrojanGoBean -> {
                     if (sni.isBlank()) sni = bean.serverAddress
                 }
                 is HysteriaBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
+                is io.nekohasekai.sagernet.fmt.tuic.TuicBean -> {
+                    if (sni.isBlank()) sni = bean.serverAddress
+                }
+                is moe.matsuri.nb4a.proxy.anytls.AnyTLSBean -> {
+                    if (sni.isNullOrBlank()) sni = bean.serverAddress
+                }
+                is io.nekohasekai.sagernet.fmt.juicity.JuicityBean -> {
                     if (sni.isBlank()) sni = bean.serverAddress
                 }
             }
@@ -125,11 +139,21 @@ abstract class GroupUpdater {
         val updating = Collections.synchronizedSet<Long>(mutableSetOf())
         val progress = Collections.synchronizedMap<Long, Progress>(mutableMapOf())
 
-        fun startUpdate(proxyGroup: ProxyGroup, byUser: Boolean) {
-            runOnDefaultDispatcher {
-                executeUpdate(proxyGroup, byUser)
+        // Manual refresh must survive navigation. The card only awaits its own request.
+        private val manualUpdates = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        fun startUpdate(proxyGroup: ProxyGroup, byUser: Boolean): Deferred<Boolean> =
+            manualUpdates.async {
+                try {
+                    executeUpdate(proxyGroup, byUser)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A listener can also fail outside the download step. Never crash the awaiting UI.
+                    Logs.w(e)
+                    false
+                }
             }
-        }
 
         suspend fun executeUpdate(proxyGroup: ProxyGroup, byUser: Boolean): Boolean {
             return supervisorScope {
@@ -142,10 +166,11 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
                 val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-                val connMode = DataStore.subscriptionUpdateConnectionMode
-                val userInterface = GroupManager.userInterface
+                val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
+                val loopback = isLoopbackSubscriptionUrl(subscription.link)
+                val userInterface = if (byUser) GroupManager.userInterface else null
 
-                if (connMode == 1 && !connected) {
+                if (!loopback && mode == SubscriptionMode.PROXY && !connected) {
                     if (byUser) {
                         userInterface?.onUpdateFailure(
                             proxyGroup,
@@ -156,7 +181,9 @@ abstract class GroupUpdater {
                     return@supervisorScope false
                 }
 
-                if (byUser && ((connMode != 2 && subscription.link?.startsWith("http://") == true) || subscription.updateWhenConnectedOnly) && !connected) {
+                if (!loopback && byUser && !connected && mode != SubscriptionMode.DIRECT &&
+                    subscription.link?.startsWith("http://") == true
+                ) {
                     if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
                         finishUpdate(proxyGroup)
                         return@supervisorScope false
@@ -164,10 +191,19 @@ abstract class GroupUpdater {
                 }
 
                 try {
-                    RawUpdater.doUpdate(proxyGroup, subscription, userInterface, byUser)
+                    // Work on a detached Room object. Failed downloads must not mutate the UI model.
+                    val candidate = checkNotNull(SagerDatabase.groupDao.getById(proxyGroup.id))
+                    val source = checkNotNull(candidate.subscription)
+                    check(source.link == subscription.link && source.updateModeOverride == subscription.updateModeOverride) {
+                        "Subscription changed, retry"
+                    }
+                    RawUpdater.doUpdate(candidate, source, userInterface, byUser)
                     true
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) { finishUpdate(proxyGroup) }
+                    throw e
                 } catch (e: Throwable) {
-                    Logs.w(e)
+                    Logs.w("Subscription update failed (${e.javaClass.simpleName})")
                     if (byUser) {
                         userInterface?.onUpdateFailure(proxyGroup, e.readableMessage)
                     }

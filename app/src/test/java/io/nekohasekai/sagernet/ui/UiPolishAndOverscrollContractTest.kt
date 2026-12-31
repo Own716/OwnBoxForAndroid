@@ -15,6 +15,17 @@ class UiPolishAndOverscrollContractTest {
     }
 
     @Test
+    fun sharedMotionPresetsKeepOriginalPressSpringPopupAndScrollValues() {
+        val levels = (1..5).map { SmoothMotion.params(it) }
+        assertEquals(listOf(0.93f, 0.90f, 0.86f, 0.82f, 0.76f), levels.map { it.pressBtnScale })
+        assertEquals(listOf(0f, 0f, 0.5f, 1.1f, 1.8f), levels.map { it.releaseVelocity })
+        assertEquals(listOf(1f, 0.82f, 0.70f, 0.58f, 0.48f), levels.map { it.popupDamping })
+        assertEquals(listOf(125L, 140L, 160L, 175L, 185L), levels.map { it.popupCollapseDurationMs })
+        assertEquals(listOf(24f, 38f, 54f, 72f, 92f), levels.map { it.overscrollMaxDp })
+        levels.forEachIndexed { i, preset -> assertTrue(preset === SmoothMotion.params(i + 1)) }
+    }
+
+    @Test
     fun computeDampedOverscrollDp_isSymmetricMonotonicAndBounded() {
         assertEquals(0f, SmoothMotion.computeDampedOverscrollDp(0f, 54f), 1e-4f)
         assertEquals(0f, SmoothMotion.computeDampedOverscrollDp(100f, 0f), 1e-4f)

@@ -22,58 +22,71 @@
             android:paddingBottom="20dp">
 
             <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="108dp"
+                android:id="@+id/about_logo"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_about_logo"
+                android:clipToOutline="true"
+                android:elevation="2dp"
                 android:importantForAccessibility="noHideDescendants">
 
-                <io.nekohasekai.sagernet.ui.about.AboutWaveView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-
+                <!-- Center the mark without the adaptive launcher's transparent safe area. -->
                 <ImageView
-                    android:id="@+id/about_logo"
-                    android:layout_width="76dp"
-                    android:layout_height="76dp"
+                    android:layout_width="113dp"
+                    android:layout_height="113dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/bg_about_logo"
-                    android:clipToOutline="true"
-                    android:elevation="7dp"
                     android:src="@drawable/ic_launcher_foreground" />
             </FrameLayout>
 
-            <LinearLayout
+            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:layoutDirection="ltr">
+                android:letterSpacing="-0.02"
+                android:text="@string/app_name"
+                android:textColor="@color/about_primary"
+                android:textSize="25sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:letterSpacing="-0.02"
-                    android:text="@string/app_name"
-                    android:textColor="@color/about_primary"
-                    android:textSize="27sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    style="@style/OwnBoxAboutCaption"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/about_for_android"
-                    android:textSize="15sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/about_hero_version"
-                style="@style/OwnBoxAboutCaption"
+            <LinearLayout
+                android:id="@+id/about_version_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackground"
-                android:drawableEnd="@drawable/ic_chevron_right_24"
-                android:drawablePadding="3dp"
+                android:gravity="center"
                 android:minHeight="48dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="8dp"
-                android:textSize="14sp" />
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/about_hero_version"
+                    style="@style/OwnBoxAboutCaption"
+                    android:layout_weight="1"
+                    android:textDirection="ltr"
+                    android:textSize="13.4sp" />
+
+                <TextView
+                    android:id="@+id/about_preview_badge"
+                    style="@style/OwnBoxAboutCaption"
+                    android:layout_marginStart="12dp"
+                    android:minHeight="22dp"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/about_preview_badge"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="4dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right_24"
+                    android:tint="@color/about_secondary" />
+            </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/OwnBoxAboutPanel"

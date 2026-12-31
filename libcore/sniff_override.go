@@ -46,6 +46,12 @@ func (r *sniffOverrideOutboundRegistry) CreateOutbound(
 	if _, isHandler := ob.(adapter.ConnectionHandler); isHandler {
 		return ob, nil
 	}
+	if _, isParameterized := ob.(adapter.ParameterizedOutbound); isParameterized {
+		return ob, nil
+	}
+	if _, isFlow := ob.(adapter.FlowOutbound); isFlow {
+		return ob, nil
+	}
 	return &sniffOverrideOutbound{Outbound: ob}, nil
 }
 
@@ -94,7 +100,14 @@ func (w *sniffOverrideOutbound) References() ([]string, []string) {
 	if rf, ok := w.Outbound.(adapter.Referrer); ok {
 		return rf.References()
 	}
-	return nil, nil
+	return w.Outbound.Dependencies(), nil
+}
+
+func (w *sniffOverrideOutbound) IPOnly(metadata *adapter.InboundContext) bool {
+	if ipOnly, ok := w.Outbound.(adapter.IPOnlyOutbound); ok {
+		return ipOnly.IPOnly(metadata)
+	}
+	return false
 }
 
 func (w *sniffOverrideOutbound) MultiplexEnabled() bool {
@@ -142,6 +155,7 @@ func configHasSniffRule(options *option.Options) bool {
 var _ adapter.Lifecycle = (*sniffOverrideOutbound)(nil)
 var _ adapter.InterfaceUpdateListener = (*sniffOverrideOutbound)(nil)
 var _ adapter.Referrer = (*sniffOverrideOutbound)(nil)
+var _ adapter.IPOnlyOutbound = (*sniffOverrideOutbound)(nil)
 var _ adapter.OutboundWithMultiplex = (*sniffOverrideOutbound)(nil)
 var _ adapter.IdleConnectionKeeper = (*sniffOverrideOutbound)(nil)
 var _ common.WithUpstream = (*sniffOverrideOutbound)(nil)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_report_sources">Available sources</string>
+    <string name="ip_report_time">Checked</string>
+    <string name="ip_report_confidence">Detection confidence</string>
+    <string name="ip_report_disagreement">Sources disagree</string>
+    <string name="ip_report_failed">Check failed</string>
+    <string name="ip_report_hit">Detected</string>
+    <string name="ip_report_clear">Not detected</string>
+    <string name="ip_report_blacklist_count">%1$d checked, %2$d listed</string>
+    <string name="ip_report_conflict">Sources disagree</string>
+    <string name="ip_report_explanation">Original scores, in order of preference — Scamalytics, IPPure, ProxyCheck. Sources measure different risks. Scores do not measure connection quality.</string>
+    <string name="ip_report_collapse">Collapse</string>
+</resources>

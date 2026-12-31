@@ -3,6 +3,7 @@ package autoselect
 import (
 	"time"
 
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json/badoption"
 )
 
@@ -25,22 +26,25 @@ const (
 
 // AutoSelectOptions defines JSON configuration for the unified autoselect outbound.
 type AutoSelectOptions struct {
-	Outbounds                 []string           `json:"outbounds" reference:"outbound"`
-	URL                       string             `json:"url,omitempty"`
-	SelectionMode             string             `json:"selection_mode,omitempty"`
-	BalanceEnabled            bool               `json:"balance_enabled,omitempty"`
-	BalanceMode               string             `json:"balance_mode,omitempty"`
-	BalanceInterval           badoption.Duration `json:"balance_interval,omitempty"`
-	CheckInterval             badoption.Duration `json:"check_interval,omitempty"`
-	Tolerance                 *uint16            `json:"tolerance,omitempty"`
-	InterruptExistConnections bool               `json:"interrupt_exist_connections,omitempty"`
-	LearnFromConnections      *bool              `json:"learn_from_connections,omitempty"`
-	Tiers                     [][]string         `json:"tiers,omitempty"`
-	InitialDelays             map[string]uint16  `json:"initial_delays,omitempty"`
-	FallbackAutoRevert        *bool              `json:"fallback_auto_revert,omitempty"`
-	FallbackMaxFails          int                `json:"fallback_max_fails,omitempty"`
-	ProbeTimeoutMs            int                `json:"probe_timeout_ms,omitempty"`
-	CacheKey                  string             `json:"cache_key,omitempty"`
+	Outbounds                 []option.OutboundReference   `json:"outbounds"`
+	URL                       string                       `json:"url,omitempty"`
+	SelectionMode             string                       `json:"selection_mode,omitempty"`
+	BalanceEnabled            bool                         `json:"balance_enabled,omitempty"`
+	BalanceMode               string                       `json:"balance_mode,omitempty"`
+	BalanceInterval           badoption.Duration           `json:"balance_interval,omitempty"`
+	CheckInterval             badoption.Duration           `json:"check_interval,omitempty"`
+	Tolerance                 *uint16                      `json:"tolerance,omitempty"`
+	InterruptExistConnections bool                         `json:"interrupt_exist_connections,omitempty"`
+	LearnFromConnections      *bool                        `json:"learn_from_connections,omitempty"`
+	SiteMemory                *bool                        `json:"site_memory,omitempty"`
+	SiteMemoryMinutes         int                          `json:"site_memory_minutes,omitempty"`
+	Tiers                     [][]option.OutboundReference `json:"tiers,omitempty"`
+	InitialDelays             map[string]uint16            `json:"initial_delays,omitempty"`
+	FallbackAutoRevert        *bool                        `json:"fallback_auto_revert,omitempty"`
+	FallbackMaxFails          int                          `json:"fallback_max_fails,omitempty"`
+	ProbeTimeoutMs            int                          `json:"probe_timeout_ms,omitempty"`
+	ProbeConcurrency          int                          `json:"probe_concurrency,omitempty"`
+	CacheKey                  string                       `json:"cache_key,omitempty"`
 }
 
 type normalizedConfig struct {
@@ -54,10 +58,12 @@ type normalizedConfig struct {
 	tolerance            uint16
 	interruptOnSwitch    bool
 	learnFromConnections bool
+	siteTTL              time.Duration
 	tiers                [][]string
 	fallbackAutoRevert   bool
 	fallbackMaxFails     int
 	probeTimeout         time.Duration
+	probeConcurrency     int
 }
 
 func (o AutoSelectOptions) normalized() normalizedConfig {
@@ -103,12 +109,28 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		learn = *o.LearnFromConnections
 	}
 
+	// Legacy groups used a single switch for both features.
+	remember := learn
+	if o.SiteMemory != nil {
+		remember = *o.SiteMemory
+	}
+	var siteTTL time.Duration
+	if remember {
+		siteTTL = defaultSiteStickyTTL
+		if o.SiteMemoryMinutes >= 1 && o.SiteMemoryMinutes <= 1440 {
+			siteTTL = time.Duration(o.SiteMemoryMinutes) * time.Minute
+		}
+	}
 	var tiers [][]string
 	if len(o.Tiers) > 0 {
 		tiers = make([][]string, len(o.Tiers))
-		for i, tierTags := range o.Tiers {
-			if len(tierTags) > 0 {
-				tiers[i] = append([]string(nil), tierTags...)
+		for i, tierRefs := range o.Tiers {
+			if len(tierRefs) > 0 {
+				tierTags := make([]string, len(tierRefs))
+				for j, ref := range tierRefs {
+					tierTags[j] = ref.Tag
+				}
+				tiers[i] = tierTags
 			}
 		}
 	}
@@ -134,6 +156,17 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		pTimeout = time.Duration(clamped) * time.Millisecond
 	}
 
+	pConcurrency := probeConcurrency
+	if o.ProbeConcurrency > 0 {
+		clamped := o.ProbeConcurrency
+		if clamped < minProbeConcurrency {
+			clamped = minProbeConcurrency
+		} else if clamped > maxProbeConcurrency {
+			clamped = maxProbeConcurrency
+		}
+		pConcurrency = clamped
+	}
+
 	return normalizedConfig{
 		url:                  o.URL,
 		cacheKey:             o.CacheKey,
@@ -145,9 +178,11 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 		tolerance:            tolerance,
 		interruptOnSwitch:    o.InterruptExistConnections,
 		learnFromConnections: learn,
+		siteTTL:              siteTTL,
 		tiers:                tiers,
 		fallbackAutoRevert:   fallbackAutoRevert,
 		fallbackMaxFails:     fallbackMaxFails,
 		probeTimeout:         pTimeout,
+		probeConcurrency:     pConcurrency,
 	}
 }

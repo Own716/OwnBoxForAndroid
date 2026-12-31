@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import android.os.StrictMode
@@ -26,9 +27,11 @@ import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.isPreview
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.about.ContributorRepository
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
+import kotlinx.coroutines.Job
 import libcore.Libcore
 import moe.matsuri.nb4a.NativeInterface
 import moe.matsuri.nb4a.net.LocalResolverImpl
@@ -52,6 +55,88 @@ class SagerNet : Application(),
     val process: String = JavaUtil.getProcessName()
     private val isMainProcess = process == BuildConfig.APPLICATION_ID
     val isBgProcess = process.endsWith(":bg")
+    internal var subscriptionStartup: Job? = null
+        private set
+
+    private val mainProcessNetworkKey = Any()
+    private val mainNetworkToggleMutex = kotlinx.coroutines.sync.Mutex()
+    private var startedActivityCount = 0
+    @Volatile
+    private var mainNetworkDesired = false
+    private var mainNetworkStopJob: Job? = null
+
+    private fun scheduleMainNetworkListener(active: Boolean) {
+        if (active) {
+            mainNetworkStopJob?.cancel()
+            mainNetworkStopJob = null
+            synchronized(this@SagerNet) {
+                if (mainNetworkDesired) return
+                mainNetworkDesired = true
+            }
+            runOnDefaultDispatcher {
+                mainNetworkToggleMutex.lock()
+                try {
+                    if (mainNetworkDesired) {
+                        DefaultNetworkListener.start(mainProcessNetworkKey) {
+                            val prev = underlyingNetwork
+                            underlyingNetwork = it
+                            if (prev != it) {
+                                runCatching { Libcore.resetUrlTestDNSCache() }
+                            }
+                        }
+                    }
+                } finally {
+                    mainNetworkToggleMutex.unlock()
+                }
+            }
+        } else {
+            mainNetworkStopJob?.cancel()
+            mainNetworkStopJob = runOnDefaultDispatcher {
+                kotlinx.coroutines.delay(2_000L)
+                mainNetworkToggleMutex.lock()
+                try {
+                    val shouldStop = synchronized(this@SagerNet) {
+                        if (mainNetworkDesired && startedActivityCount == 0) {
+                            mainNetworkDesired = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (shouldStop) {
+                        DefaultNetworkListener.stop(mainProcessNetworkKey)
+                        underlyingNetwork = null
+                        runCatching { Libcore.resetUrlTestDNSCache() }
+                    }
+                } finally {
+                    mainNetworkToggleMutex.unlock()
+                }
+            }
+        }
+    }
+
+    private fun registerMainNetworkLifecycle() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {
+                synchronized(this@SagerNet) { startedActivityCount++ }
+                scheduleMainNetworkListener(active = true)
+            }
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {
+                val count = synchronized(this@SagerNet) {
+                    startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+                    startedActivityCount
+                }
+                if (count == 0) {
+                    scheduleMainNetworkListener(active = false)
+                }
+            }
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -72,6 +157,9 @@ class SagerNet : Application(),
                 noBackupFilesDir.listFiles { file -> file.name.startsWith("urltest_") }
                     ?.forEach { it.delete() }
             }
+            io.nekohasekai.sagernet.database.RestoreGuard.recoverIfNeeded()
+            DataStore.migrateLandingIpMode()
+            DataStore.initTilePanelPreference()
             Seq.setContext(this)
             // Write performance mode flag and adaptive Go memory limit so Go's InitCore
             // can apply device-appropriate GC/SoftMemoryLimit settings across Android 9..17+.
@@ -96,8 +184,7 @@ class SagerNet : Application(),
             if (isBgProcess) {
                 // 常驻注册默认网络监听：预热 DefaultNetworkListener 的 network 缓存，
                 // 使本进程 box 的接口监视器 Start 即同步拿到默认接口
-                // （主进程已在下方 isMainProcess 分支做同样的事；
-                //  竞态背景见 NativeInterface.startDefaultInterfaceMonitor 批注）。
+                // （竞态背景见 NativeInterface.startDefaultInterfaceMonitor 批注）。
                 runOnDefaultDispatcher {
                     DefaultNetworkListener.start(this@SagerNet) {
                         underlyingNetwork = it
@@ -126,20 +213,22 @@ class SagerNet : Application(),
             }
             AppLocale.apply()
             AppIconManager.init(this)
-            runOnDefaultDispatcher {
+            registerMainNetworkLifecycle()
+            subscriptionStartup = runOnDefaultDispatcher {
                 runCatching {
-                    DataStore.migrateSubscriptionUserAgents()
+                    // Reconcile only a now-missing ID after interruption between
+                    // the profile transaction and the independent selection store.
+                    DataStore.clearRemovedSelection(DataStore.selectedProxy)
                     DataStore.migrateProfilesOnAppUpdate()
                 }.onFailure { Logs.w(it) }
-
-                DefaultNetworkListener.start(this) {
-                    underlyingNetwork = it
-                }
 
                 updateNotificationChannels()
                 runCatching {
                     SubscriptionUpdater.reconfigureUpdater()
-                    SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    // An opted-in launch covers due subscriptions too. Only the UI can start it.
+                    if (!DataStore.updateSubscriptionsOnLaunch) {
+                        SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    }
                 }
             }
         }
@@ -173,12 +262,16 @@ class SagerNet : Application(),
 
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && isMainProcess) {
             cleanWebview()
-            System.gc()
+            ContributorRepository.trimAvatarCache()
+            io.nekohasekai.sagernet.ui.HomeWallpaper.trim()
+            // The UI being hidden is not a memory pressure signal. Avoid
+            // forcing two heaps to collect every time the user changes apps.
+            if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             PackageCache.clearLabelCache()
         }
-        // In balanced mode, aggressively return unused Go heap on any trim notification.
+        // Keep the existing native trim policy for memory pressure.
         // In high-performance mode, still compact Go heap when backgrounded/pressured
         // (e.g. Android 17 MemoryLimiter:AnonSwap) so the OS does not kill the tunnel.
         if (!DataStore.performancePriorityMode || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
@@ -318,7 +411,48 @@ class SagerNet : Application(),
             )
         }
 
+        fun updateTrafficHistoryEnabled(enabled: Boolean) {
+            DataStore.trafficHistoryEnabled = enabled
+            application.sendBroadcast(
+                Intent(Action.SWITCH_TRAFFIC_HISTORY)
+                    .setPackage(application.packageName)
+                    .putExtra(Action.EXTRA_ENABLED, enabled)
+            )
+        }
+
         var underlyingNetwork: Network? = null
+
+        fun resolveActivePhysicalNetwork(): Network? {
+            if (!isInitialized()) return null
+            val cm = runCatching { connectivity }.getOrNull() ?: return null
+            fun isPhysicalInternet(net: Network): Boolean {
+                val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: return false
+                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+            underlyingNetwork?.let { cached ->
+                if (isPhysicalInternet(cached)) return cached
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                runCatching { cm.activeNetwork }.getOrNull()?.let { active ->
+                    if (isPhysicalInternet(active)) return active
+                }
+            }
+            var fallbackCandidate: Network? = null
+            val networks = runCatching { cm.allNetworks }.getOrNull().orEmpty()
+            for (net in networks) {
+                val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull() ?: continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    return net
+                }
+                if (fallbackCandidate == null) {
+                    fallbackCandidate = net
+                }
+            }
+            return fallbackCandidate
+        }
 
         var appVersionNameForDisplay = {
             var n = if (isPreview && BuildConfig.PRE_VERSION_NAME.isNotBlank()) {

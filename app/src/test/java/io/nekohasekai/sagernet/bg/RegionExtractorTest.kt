@@ -27,4 +27,20 @@ class RegionExtractorTest {
         assertEquals("美国", RegionExtractor.extractRegion("US Node", ""))
         assertEquals("香港", RegionExtractor.extractRegion("🇭🇰 HK Node", null))
     }
+
+    @Test
+    fun testDataUnitsDoNotMatchUnitedKingdom() {
+        assertEquals("", RegionExtractor.extractKnownRegionName("剩余流量：36.7 GB"))
+        assertEquals("剩余流量", RegionExtractor.extractRegionName("剩余流量：36.7 GB"))
+        assertEquals("", RegionExtractor.extractKnownRegionName("已用 91.30 GiB / 共 128.00 GiB"))
+        assertEquals("", RegionExtractor.extractKnownRegionName("100GB 剩余流量"))
+        assertEquals("", RegionExtractor.extractKnownRegionName("10Gbps 专线"))
+        assertEquals("香港", RegionExtractor.extractKnownRegionName("香港 10Gbps 专线"))
+
+        assertEquals("英国", RegionExtractor.extractKnownRegionName("🇬🇧 英国 01"))
+        assertEquals("英国", RegionExtractor.extractKnownRegionName("UK 01"))
+        assertEquals("英国", RegionExtractor.extractKnownRegionName("GB-01"))
+        assertEquals("英国", RegionExtractor.extractKnownRegionName("[GB] London"))
+        assertEquals("英国", RegionExtractor.extractKnownRegionName("GB 专线 01"))
+    }
 }

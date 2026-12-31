@@ -17,7 +17,8 @@ public class SubscriptionBean extends Serializable {
     public String token;
     public Boolean forceResolve;
     public Boolean deduplication;
-    public Boolean updateWhenConnectedOnly;
+    // 0 inherits the current global setting, 1 is proxy only, 2 is direct only.
+    public int updateModeOverride;
     public String customUserAgent;
     public Boolean lockUserAgent;
     public Boolean retainValidNodes;
@@ -26,6 +27,7 @@ public class SubscriptionBean extends Serializable {
     public Integer lastUpdated;
     public Integer filterMode;
     public String filterRegex;
+    public String filterCountries = "";
     public String serverDnsResolver;
 
     // SIP008
@@ -49,7 +51,9 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(5);
+        boolean hasCountries = filterCountries != null && !filterCountries.isEmpty();
+        boolean hasOverride = updateModeOverride == 1 || updateModeOverride == 2;
+        output.writeInt(hasOverride ? 7 : (hasCountries ? 6 : 5));
 
         output.writeInt(type);
 
@@ -57,7 +61,7 @@ public class SubscriptionBean extends Serializable {
 
         output.writeBoolean(forceResolve);
         output.writeBoolean(deduplication);
-        output.writeBoolean(updateWhenConnectedOnly);
+        output.writeBoolean(false); // Reserved legacy connected-only flag.
         output.writeString(customUserAgent);
         output.writeBoolean(autoUpdate);
         output.writeInt(autoUpdateDelay);
@@ -77,6 +81,8 @@ public class SubscriptionBean extends Serializable {
 
         // v5
         output.writeBoolean(retainValidNodes != null && retainValidNodes);
+        if (hasCountries || hasOverride) output.writeString(filterCountries == null ? "" : filterCountries);
+        if (hasOverride) output.writeInt(updateModeOverride);
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -88,7 +94,7 @@ public class SubscriptionBean extends Serializable {
 
         output.writeBoolean(forceResolve);
         output.writeBoolean(deduplication);
-        output.writeBoolean(updateWhenConnectedOnly);
+        output.writeBoolean(false); // Reserved legacy connected-only flag.
         output.writeString(customUserAgent);
     }
 
@@ -100,7 +106,7 @@ public class SubscriptionBean extends Serializable {
         link = input.readString();
         forceResolve = input.readBoolean();
         deduplication = input.readBoolean();
-        updateWhenConnectedOnly = input.readBoolean();
+        input.readBoolean(); // Consume the retired connected-only flag without applying it.
         customUserAgent = input.readString();
         autoUpdate = input.readBoolean();
         autoUpdateDelay = input.readInt();
@@ -128,16 +134,21 @@ public class SubscriptionBean extends Serializable {
         } else {
             retainValidNodes = false;
         }
+        filterCountries = version >= 6 ? input.readString() : "";
+        int mode = version >= 7 ? input.readInt() : 0;
+        updateModeOverride = mode == 1 || mode == 2 ? mode : 0;
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
+        // A shared link must not override the recipient's network preferences.
+        updateModeOverride = 0;
         int version = input.readInt();
 
         type = input.readInt();
         link = input.readString();
         forceResolve = input.readBoolean();
         deduplication = input.readBoolean();
-        updateWhenConnectedOnly = input.readBoolean();
+        input.readBoolean(); // Consume the retired connected-only flag without applying it.
         customUserAgent = input.readString();
     }
 
@@ -148,7 +159,6 @@ public class SubscriptionBean extends Serializable {
         if (token == null) token = "";
         if (forceResolve == null) forceResolve = false;
         if (deduplication == null) deduplication = false;
-        if (updateWhenConnectedOnly == null) updateWhenConnectedOnly = false;
         if (customUserAgent == null) customUserAgent = "";
         if (lockUserAgent == null) lockUserAgent = false;
         if (retainValidNodes == null) retainValidNodes = false;
@@ -157,6 +167,7 @@ public class SubscriptionBean extends Serializable {
         if (lastUpdated == null) lastUpdated = 0;
         if (filterMode == null) filterMode = 0;
         if (filterRegex == null) filterRegex = "";
+        if (filterCountries == null) filterCountries = "";
         if (serverDnsResolver == null) serverDnsResolver = "";
 
         if (bytesUsed == null) bytesUsed = 0L;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">Resume traffic history</string>
+    <string name="resume_traffic_history_detail">Daily totals and traffic by node and app will be recorded on this device. There is no separate switch to turn this off again. Continue?</string>
+    <string name="webdav_redirect_error">Unsupported WebDAV redirect (HTTP %1$d). Enter the final WebDAV directory URL.</string>
+</resources>

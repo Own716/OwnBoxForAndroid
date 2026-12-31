@@ -26,26 +26,17 @@
         android:paddingStart="14dp"
         android:paddingEnd="40dp" />
 
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/tier_filter_layout"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/tier_filter_button"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="@string/balancer_tier_filter_hint"
-        app:helperText="@string/balancer_tier_filter_helper"
-        app:helperTextEnabled="true">
+        android:minHeight="48dp"
+        android:textAllCaps="false"
+        android:text="@string/node_filter_tier"
+        app:icon="@drawable/ic_baseline_filter_list_24" />
 
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/tier_filter_edit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:inputType="text"
-            android:minHeight="48dp"
-            android:singleLine="true" />
-
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.AdaptiveActionRow
         android:id="@+id/tier_move_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -57,18 +48,22 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tier_move_up"
             style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:singleLine="false"
             android:layout_height="wrap_content"
             android:text="@string/balancer_tier_move_up" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tier_move_down"
             style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:singleLine="false"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/balancer_tier_move_down" />
 
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.AdaptiveActionRow>
 
 </LinearLayout>

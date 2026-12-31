@@ -34,6 +34,7 @@ class SagerConnection(
         const val CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND = 3
         const val CONNECTION_ID_RESTART_BG = 4
         const val CONNECTION_ID_CONNECTIVITY_TEST = 5
+        const val CONNECTION_ID_STRATEGY_FOREGROUND = 6
 
         var restartingApp = false
     }
@@ -60,6 +61,7 @@ class SagerConnection(
 
     private var connectionActive = false
     private var callbackRegistered = false
+    private var lastRegisteredConnectionId: Int? = null
     private var callback: Callback? = null
     private val serviceCallback = object : ISagerNetServiceCallback.Stub() {
 
@@ -112,8 +114,13 @@ class SagerConnection(
 
     fun updateConnectionId(id: Int) {
         connectionId = id
+        val currentService = service
+        if (!callbackRegistered || currentService == null || lastRegisteredConnectionId == id) {
+            return
+        }
         try {
-            service?.registerCallback(serviceCallback, id)
+            currentService.registerCallback(serviceCallback, id)
+            lastRegisteredConnectionId = id
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -128,6 +135,7 @@ class SagerConnection(
             check(!callbackRegistered)
             service.registerCallback(serviceCallback, connectionId)
             callbackRegistered = true
+            lastRegisteredConnectionId = connectionId
         } catch (e: RemoteException) {
             e.printStackTrace()
         }
@@ -144,6 +152,7 @@ class SagerConnection(
     override fun binderDied() {
         service = null
         callbackRegistered = false
+        lastRegisteredConnectionId = null
         if (!restartingApp) {
             callback?.also { runOnMainDispatcher { it.onBinderDied() } }
         }
@@ -156,6 +165,7 @@ class SagerConnection(
         } catch (_: RemoteException) {
         }
         callbackRegistered = false
+        lastRegisteredConnectionId = null
     }
 
     fun connect(context: Context, callback: Callback?) {

@@ -66,6 +66,19 @@ class BalancerSettingsSafetyContractTest {
     }
 
     @Test
+    fun clearedChainHopsAreNotExcludedFromMemberSelection() {
+        val text = sourceFile("src/main/java/io/nekohasekai/sagernet/ui/profile/BalancerSettingsActivity.kt").readText()
+        val exclusions = text.substringAfter("private fun buildExcludeIds()").substringBefore("return excludeList")
+        for (role in listOf("Front", "Landing")) {
+            val key = "DataStore.balancer" + role + "Proxy"
+            assertTrue(text.contains(key + " = -1L"))
+            assertTrue(text.contains(key + "Tmp = 0"))
+            assertTrue(exclusions.contains("selected" + role + "Id"))
+            assertFalse(exclusions.contains(key))
+        }
+    }
+
+    @Test
     fun balancerPreferencesExposeOnlyUnifiedAutoSelectControlsAndCollapsibleAdvanced() {
         val prefXml = sourceFile("src/main/res/xml/balancer_preferences.xml").readText()
         val arraysXml = sourceFile("src/main/res/values/arrays.xml").readText()
@@ -98,6 +111,7 @@ class BalancerSettingsSafetyContractTest {
             "balancerUseLandingProxy",
             "balancerCountryFilter",
             "balancerCountryMatchMode",
+            "balancerExcludedCountries",
         ).forEach { removed ->
             assertFalse("removed key $removed must not remain in balancer_preferences.xml", prefXml.contains("app:key=\"$removed\""))
         }
@@ -141,6 +155,10 @@ class BalancerSettingsSafetyContractTest {
         assertTrue(activityText.contains("shouldShowNodeList"))
         assertTrue(activityText.contains("balancerAddTier"))
         assertTrue(activityText.contains("balancerAdvancedToggle"))
+        assertTrue(prefXml.substringAfter("app:key=\"balancerCatUseWhich\"")
+            .substringBefore("</PreferenceCategory>").contains("app:key=\"balancerNameExclude\""))
+        assertFalse(prefXml.substringAfter("app:key=\"balancerCatLoadBalance\"")
+            .substringBefore("</PreferenceCategory>").contains("balancerNameExclude"))
         assertTrue(activityText.contains("BalancerMemberResolver.ResolutionResult") || activityText.contains("reusableRecentCount"))
     }
 

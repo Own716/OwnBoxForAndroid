@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_traffic_history">通信量の記録を再開</string>
+    <string name="resume_traffic_history_detail">日別・ノード別・アプリ別の通信量をこの端末に記録します。再開後に記録だけをオフにする設定はありません。続行しますか？</string>
+    <string name="webdav_redirect_error">WebDAV のリダイレクトに対応していません（HTTP %1$d）。転送先の WebDAV ディレクトリ URL を入力してください。</string>
+</resources>

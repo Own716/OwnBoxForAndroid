@@ -3,18 +3,24 @@ package io.nekohasekai.sagernet.bg
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.GroupUpdater
+import io.nekohasekai.sagernet.group.canUpdateAutomatically
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
@@ -23,6 +29,7 @@ object SubscriptionUpdater {
 
     private const val WORK_NAME = "SubscriptionUpdater"
     private val autoUpdateMutex = Mutex()
+    private val launchMutex = Mutex()
 
     fun isServiceConnectedAcrossProcesses(): Boolean {
         if (DataStore.serviceState.connected || DataStore.serviceState.started) return true
@@ -85,6 +92,11 @@ object SubscriptionUpdater {
                 minDelay,
                 TimeUnit.MINUTES
             ).apply {
+                setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
                 if (initialDelaySec > 0) {
                     setInitialDelay(initialDelaySec, TimeUnit.SECONDS)
                 }
@@ -101,27 +113,71 @@ object SubscriptionUpdater {
         }
     }
 
+    fun updateOnLaunch() {
+        runOnDefaultDispatcher {
+            try {
+                updateLaunchBatch(
+                    enabled = { DataStore.updateSubscriptionsOnLaunch },
+                    subscriptions = {
+                        app.subscriptionStartup?.join()
+                        SagerDatabase.groupDao.subscriptions().filterNot { it.id in GroupUpdater.updating }
+                    },
+                    current = { SagerDatabase.groupDao.getById(it) },
+                    connected = ::isServiceConnectedAcrossProcesses,
+                    globalSetting = { DataStore.subscriptionUpdateConnectionMode },
+                    update = { GroupUpdater.executeUpdate(it, byUser = false) }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w("SubscriptionUpdater: launch update failed", e)
+            }
+        }
+    }
+
+    internal suspend fun updateLaunchBatch(
+        enabled: () -> Boolean,
+        subscriptions: suspend () -> List<ProxyGroup>,
+        current: (Long) -> ProxyGroup?,
+        connected: () -> Boolean,
+        globalSetting: () -> Int,
+        update: suspend (ProxyGroup) -> Boolean
+    ) {
+        // Coalesce overlapping launches, but wait for a running periodic update.
+        if (!enabled() || !launchMutex.tryLock()) return
+        try {
+            val groups = subscriptions()
+            autoUpdateMutex.withLock {
+                for (original in groups) {
+                    if (!enabled()) break
+                    // Re-read each queued group in case it was edited, removed or already updated.
+                    val group = current(original.id) ?: continue
+                    if (group.type != GroupType.SUBSCRIPTION) continue
+                    val sub = group.subscription ?: continue
+                    if (sub.link.isNullOrBlank() || sub.lastUpdated != original.subscription?.lastUpdated) continue
+                    if (!sub.canUpdateAutomatically(globalSetting(), connected())) continue
+                    update(group)
+                }
+            }
+        } finally {
+            launchMutex.unlock()
+        }
+    }
+
     fun checkPendingUpdates(onlyIfConnected: Boolean = false) {
         runOnDefaultDispatcher {
             if (!autoUpdateMutex.tryLock()) return@runOnDefaultDispatcher
             try {
                 runCatching {
                     val connected = isServiceConnectedAcrossProcesses()
-                    val connMode = DataStore.subscriptionUpdateConnectionMode
-                    if (connMode == 1 && !connected) return@runCatching
-
+                    val globalSetting = DataStore.subscriptionUpdateConnectionMode
                     val now = System.currentTimeMillis() / 1000L
-                    var subscriptions = SagerDatabase.groupDao.subscriptions()
+                    val subscriptions = SagerDatabase.groupDao.subscriptions()
                         .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
-
-                    if (onlyIfConnected) {
-                        subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly == true }
-                    } else if (!connected) {
-                        subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
-                    }
 
                     for (profile in subscriptions) {
                         val subscription = profile.subscription ?: continue
+                        if (!subscription.canUpdateAutomatically(globalSetting, connected, onlyIfConnected)) continue
                         val delaySec = (subscription.autoUpdateDelay ?: 1440).coerceAtLeast(15).toLong() * 60L
                         val elapsedSec = now - subscription.lastUpdated.toLong()
 
@@ -147,22 +203,17 @@ object SubscriptionUpdater {
             Logs.d("SubscriptionUpdater: UpdateTask started, serviceState=${DataStore.serviceState}")
             return autoUpdateMutex.withLock {
                 val connected = isServiceConnectedAcrossProcesses()
-                if (DataStore.subscriptionUpdateConnectionMode == 1 && !connected) {
-                    Logs.d("SubscriptionUpdater: proxy-only mode and not connected, skipping worker run")
-                    return@withLock Result.success()
-                }
+                val globalSetting = DataStore.subscriptionUpdateConnectionMode
                 val now = System.currentTimeMillis() / 1000L
-                var subscriptions = try {
-                    SagerDatabase.groupDao.subscriptions()
-                        .filter { it.subscription?.autoUpdate == true && !it.subscription?.link.isNullOrBlank() }
+                val subscriptions = try {
+                    SagerDatabase.groupDao.subscriptions().filter { group ->
+                        val sub = group.subscription ?: return@filter false
+                        sub.autoUpdate == true && !sub.link.isNullOrBlank() &&
+                            sub.canUpdateAutomatically(globalSetting, connected)
+                    }
                 } catch (e: Throwable) {
                     Logs.w("SubscriptionUpdater: failed to query subscriptions in worker", e)
                     return@withLock Result.failure()
-                }
-
-                if (!connected) {
-                    Logs.d("SubscriptionUpdater: proxy not connected, filtering updateWhenConnectedOnly")
-                    subscriptions = subscriptions.filter { it.subscription?.updateWhenConnectedOnly != true }
                 }
 
                 if (subscriptions.isEmpty()) {

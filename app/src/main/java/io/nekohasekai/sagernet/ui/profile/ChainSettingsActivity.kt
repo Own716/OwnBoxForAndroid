@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import io.nekohasekai.sagernet.ui.typeLabel
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.component1
 import androidx.activity.result.component2
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +27,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.databinding.LayoutAddEntityBinding
 import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
+import io.nekohasekai.sagernet.fmt.wouldCreateChainCycle
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import moe.matsuri.nb4a.Protocols.getProtocolColor
@@ -33,7 +36,8 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
 
     override fun createEntity() = ChainBean()
 
-    val proxyList = ArrayList<ProxyEntity>()
+    private data class Hop(val id: Long, val profile: ProxyEntity?)
+    private val proxyList = ArrayList<Hop>()
 
     override fun ChainBean.init() {
         DataStore.profileName = name
@@ -124,13 +128,12 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
             val idList = DataStore.serverProtocol.split(",")
                 .mapNotNull { it.takeIf { it.isNotBlank() }?.toLong() }
             if (idList.isNotEmpty()) {
-                val profiles = ProfileManager.getProfiles(idList).map { it.id to it }.toMap()
-                for (id in idList) {
-                    proxyList.add(profiles[id] ?: continue)
+                val profiles = ProfileManager.getProfiles(idList).associateBy { it.id }
+                onMainDispatcher {
+                    proxyList.clear()
+                    idList.mapTo(proxyList) { id -> Hop(id, profiles[id]) }
+                    notifyDataSetChanged()
                 }
-            }
-            onMainDispatcher {
-                notifyDataSetChanged()
             }
         }
 
@@ -169,7 +172,8 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
             if (holder is AddHolder) {
                 holder.bind()
             } else if (holder is ProfileHolder) {
-                holder.bind(proxyList[position - 1])
+                val hop = proxyList[position - 1]
+                holder.bind(hop.id, hop.profile)
             }
         }
 
@@ -179,45 +183,18 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
 
     }
 
-    fun testProfileAllowed(profile: ProxyEntity): Boolean {
-        if (profile.id == DataStore.editingId) return false
-
-        for (entity in proxyList) {
-            if (testProfileContains(entity, profile)) return false
-        }
-
-        return true
-    }
-
-    fun testProfileContains(profile: ProxyEntity, anotherProfile: ProxyEntity): Boolean {
-        if (profile.type != 8 || anotherProfile.type != 8) return false
-        if (profile.id == anotherProfile.id) return true
-        val proxies = profile.chainBean!!.proxies
-        if (proxies.contains(anotherProfile.id)) return true
-        if (proxies.isNotEmpty()) {
-            for (entity in ProfileManager.getProfiles(proxies)) {
-                if (testProfileContains(entity, anotherProfile)) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
     var replacing = 0
 
     val selectProfileForAdd =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { (resultCode, data) ->
             if (resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
-                DataStore.dirty = true
-
-                val profile = ProfileManager.getProfile(
-                    data!!.getLongExtra(
-                        ProfileSelectActivity.EXTRA_PROFILE_ID, 0
-                    )
-                )!!
-
-                if (!testProfileAllowed(profile)) {
+                val id = data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: return@runOnDefaultDispatcher
+                val profile = ProfileManager.getProfile(id)
+                if (profile == null) {
+                    onMainDispatcher {
+                        Toast.makeText(this@ChainSettingsActivity, R.string.rl_missing, Toast.LENGTH_LONG).show()
+                    }
+                } else if (wouldCreateChainCycle(DataStore.editingId, profile)) {
                     onMainDispatcher {
                         MaterialAlertDialogBuilder(this@ChainSettingsActivity).setTitle(R.string.circular_reference)
                             .setMessage(R.string.circular_reference_sum)
@@ -225,11 +202,13 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                     }
                 } else {
                     configurationList.post {
+                        if (replacing !in 0..proxyList.size) return@post
+                        DataStore.dirty = true
                         if (replacing != 0) {
-                            proxyList[replacing - 1] = profile
+                            proxyList[replacing - 1] = Hop(profile.id, profile)
                             configurationAdapter.notifyItemChanged(replacing)
                         } else {
-                            proxyList.add(profile)
+                            proxyList.add(Hop(profile.id, profile))
                             configurationAdapter.notifyItemInserted(proxyList.size)
                             if (proxyList.size == 1) configurationAdapter.notifyItemChanged(0)
                         }
@@ -262,16 +241,15 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
         val editButton = binding.edit
         val shareLayout = binding.share
 
-        fun bind(proxyEntity: ProxyEntity) {
+        fun bind(id: Long, proxyEntity: ProxyEntity?) {
+            profileName.text = proxyEntity?.displayName() ?: (getString(R.string.chain_hop_missing) + " #" + id)
+            profileType.text = proxyEntity?.typeLabel(profileType.context) ?: getString(R.string.rl_missing)
+            profileType.setTextColor(getProtocolColor(proxyEntity?.type ?: ProxyEntity.TYPE_CHAIN))
 
-            profileName.text = proxyEntity.displayName()
-            profileType.text = proxyEntity.displayType()
-            profileType.setTextColor(getProtocolColor(proxyEntity.type))
+            val rx = proxyEntity?.rx ?: 0L
+            val tx = proxyEntity?.tx ?: 0L
 
-            val rx = proxyEntity.rx
-            val tx = proxyEntity.tx
-
-            val showTraffic = rx + tx != 0L
+            val showTraffic = DataStore.showProfileTraffic && rx + tx != 0L
             trafficText.isVisible = showTraffic
             if (showTraffic) {
                 trafficText.text = itemView.context.getString(
@@ -286,7 +264,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                 selectProfileForAdd.launch(Intent(
                     this@ChainSettingsActivity, ProfileSelectActivity::class.java
                 ).apply {
-                    putExtra(ProfileSelectActivity.EXTRA_SELECTED, proxyEntity)
+                    if (proxyEntity != null) putExtra(ProfileSelectActivity.EXTRA_SELECTED, proxyEntity)
                 })
             }
 

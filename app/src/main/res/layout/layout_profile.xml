@@ -12,7 +12,7 @@
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="match_parent">
 
         <LinearLayout
             android:id="@+id/content_lin"
@@ -33,14 +33,16 @@
                     android:layout_gravity="center_vertical"
                     android:layout_weight="1"
                     android:gravity="center_vertical"
+                    android:baselineAligned="false"
                     android:paddingStart="12dp"
                     android:paddingEnd="8dp"
                     android:paddingTop="6dp"
                     android:paddingBottom="2dp">
 
-                    <TextView
+                    <io.nekohasekai.sagernet.widget.ProfileNameView
                         android:id="@+id/profile_name"
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
                         android:layout_height="wrap_content"
                         android:maxLines="2"
                         android:ellipsize="end"
@@ -52,6 +54,18 @@
                         android:textColor="?android:attr/textColorPrimary"
                         android:textStyle="bold"
                         tools:text="@string/profile_name" />
+
+                    <TextView
+                        android:id="@+id/profile_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center_vertical|end"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:textAppearance="?android:attr/textAppearanceSmall"
+                        android:textColor="?android:textColorSecondary"
+                        tools:text="117 ms" />
                 </LinearLayout>
 
                 <androidx.appcompat.widget.AppCompatImageView
@@ -155,17 +169,15 @@
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <io.nekohasekai.sagernet.widget.MarqueeTextView
+                <TextView
                     android:id="@+id/profile_address"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:singleLine="true"
-                    android:ellipsize="marquee"
-                    android:marqueeRepeatLimit="marquee_forever"
+                    android:ellipsize="middle"
                     android:focusable="false"
                     android:focusableInTouchMode="false"
-                    android:scrollHorizontally="true"
                     tools:text="@string/server_address"
                     android:textAppearance="?android:attr/textAppearanceSmall"
                     android:textColor="?android:attr/textColorSecondary" />
@@ -214,16 +226,17 @@
                 </FrameLayout>
 
                 <TextView
-                    android:id="@+id/profile_status"
+                    android:id="@+id/profile_rate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:gravity="end"
+                    android:layout_marginStart="4dp"
+                    android:gravity="center_vertical|end"
                     android:maxLines="1"
-                    android:singleLine="true"
-                    android:ellipsize="end"
-                    android:textAppearance="?android:attr/textAppearanceSmall"
-                    android:textColor="?android:textColorSecondary" />
+                    android:textSize="12sp"
+                    android:textDirection="ltr"
+                    android:visibility="gone"
+                    android:textColor="?android:textColorSecondary"
+                    tools:text="↑35.6 ↓146.4 Mbps" />
 
             </LinearLayout>
 

@@ -30,7 +30,7 @@ object PinnedDiagnosticsBottomSheet {
         val currentPinned = DataStore.getPinnedDiagnostics().toMutableSet()
 
         fun updateTip() {
-            tvTip.text = "已选 ${currentPinned.size}/3 项，进入网络诊断时将优先自动测试"
+            tvTip.text = activity.getString(R.string.msg_pinned_tip, currentPinned.size)
         }
         updateTip()
 
@@ -49,21 +49,21 @@ object PinnedDiagnosticsBottomSheet {
                 val cb = v.findViewById<MaterialCheckBox>(R.id.cb_platform_selected)
 
                 ivIcon.setImageResource(item.iconRes)
-                tvName.text = item.name
+                tvName.text = if (item.id == "bilibili") activity.getString(R.string.msg_bilitv) else item.name
                 tvCategory.text = item.category.label
                 cb.isChecked = currentPinned.contains(item.id)
 
                 v.setOnClickListener {
                     if (currentPinned.contains(item.id)) {
                         if (currentPinned.size <= 1) {
-                            Toast.makeText(activity, "至少保留 1 项固定测试", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, activity.getString(R.string.msg_pinned_min), Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         currentPinned.remove(item.id)
                         cb.isChecked = false
                     } else {
                         if (currentPinned.size >= 3) {
-                            Toast.makeText(activity, "最多只能选择 3 项固定测试", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, activity.getString(R.string.msg_pinned_max), Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         currentPinned.add(item.id)

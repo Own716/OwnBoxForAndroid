@@ -686,10 +686,10 @@ class DnsQueryActivity : ThemedActivity(), SagerConnection.Callback {
         addBadge("${"%.1f".format(res.elapsed)} ms", ColorUtils.setAlphaComponent(textPrimary, 16), textSec)
         val routeText = when (res.route) {
             "fake-ip" -> "Fake-IP"
-            "proxy" -> "代理 · ${res.outbound.ifBlank { "PROXY" }}"
-            "direct" -> "直连"
-            "system" -> "系统 DNS"
-            else -> if (res.outbound.isNotBlank()) "规则 · ${res.outbound}" else res.server
+            "proxy" -> getString(R.string.msg_proxy_label, res.outbound.ifBlank { "PROXY" })
+            "direct" -> getString(R.string.direct)
+            "system" -> getString(R.string.toolbox_ip_lookup_system_dns)
+            else -> if (res.outbound.isNotBlank()) getString(R.string.msg_rule_label, res.outbound) else res.server
         }
         if (routeText.isNotBlank()) {
             addBadge(routeText, ColorUtils.setAlphaComponent(primary, 26), primary)

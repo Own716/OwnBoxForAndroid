@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_global_appearance">恢复跟随全局外观</string>
+    <string name="group_order_save_failed">保存节点顺序失败</string>
+</resources>

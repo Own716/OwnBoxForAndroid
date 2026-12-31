@@ -748,10 +748,6 @@ object ThroneDesktopBackupImporter {
             }
         }
 
-        s["disable_traffic_stats"]?.toBooleanStrictOrNull()?.let {
-            putBool(Key.PROFILE_TRAFFIC_STATISTICS, !it)
-        }
-
         // touch PublicDatabase so Room flush is consistent with other backup path
         PublicDatabase.kvPairDao.get(Key.REMOTE_DNS)
     }

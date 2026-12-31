@@ -8,4 +8,5 @@
     <color name="about_secondary">#A5B0C4</color>
     <color name="about_icon">#BFCCDF</color>
     <color name="about_line">#2A303C</color>
+    <color name="drawer_about_icon">#94A3B8</color>
 </resources>

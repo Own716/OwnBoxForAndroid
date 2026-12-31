@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_size_preview">即時效果預覽</string>
+    <string name="ui_size_global">全域控制（字體與介面整體縮放）</string>
+    <string name="ui_size_ignore">忽略手機系統大字體</string>
+    <string name="ui_size_ignore_hint">開啟後忽略手機系統字體放大倍率，App 內以標準 100% 字級為基準</string>
+    <string name="ui_size_minimal">極簡 85%</string>
+    <string name="ui_size_compact">緊湊 90%</string>
+    <string name="ui_size_standard">標準 100%</string>
+    <string name="ui_size_large">大號 110%</string>
+    <string name="ui_size_ui">全域介面與 Logo 按鈕大小</string>
+    <string name="ui_size_ui_hint">同時縮放所有文字、圖示、按鈕及控制項邊距</string>
+    <string name="ui_size_text">全域文字大小</string>
+    <string name="ui_size_text_hint">單獨調整所有文字的字級比例</string>
+    <string name="ui_size_sections">分區獨立微調（可單獨調整各區的大小）</string>
+    <string name="ui_size_title">頂欄品牌名稱（OwnBox / 標題）大小</string>
+    <string name="ui_size_title_hint">左上角 OwnBox 品牌名稱及次級頁面標題文字大小</string>
+    <string name="ui_size_icons">頂欄右上角 Logo 按鈕大小</string>
+    <string name="ui_size_icons_hint">頂欄搜尋、新增、閃電測速、頻寬測速、選單等圖示按鈕大小</string>
+    <string name="ui_size_tabs">訂閱群組切換列 (Tab) 大小</string>
+    <string name="ui_size_tabs_hint">頂部訂閱群組分頁列的文字大小與高度</string>
+    <string name="ui_size_drawer">左側抽屜選單大小</string>
+    <string name="ui_size_drawer_hint">側邊選單（設定檔、群組、路由、設定等）的圖示、文字與列高大小</string>
+    <string name="ui_size_node">節點清單卡片與按鈕大小</string>
+    <string name="ui_size_node_hint">節點名稱、協定標籤、延遲數字、右側操作按鈕與卡片緊湊度</string>
+    <string name="ui_size_bottom">底部狀態列與紙飛機按鈕大小</string>
+    <string name="ui_size_bottom_hint">底部卡片速率、交握延遲、出口 IP 文字及中間連線懸浮球大小</string>
+    <string name="ui_size_reset">恢復預設 (100%)</string>
+    <string name="ui_size_apply">儲存並套用</string>
+    <string name="ui_size_group">預設群組</string>
+    <string name="ui_size_subscription">主要訂閱 (24)</string>
+    <string name="ui_size_routing">側邊欄選單範例 · 路由與規則</string>
+    <string name="ui_size_hk">🇭🇰 香港 IEPL 專線 01</string>
+    <string name="ui_size_https">HTTPS 交握延遲</string>
+    <string name="ui_size_latency">168ms</string>
+</resources>

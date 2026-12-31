@@ -1,14 +1,21 @@
 package io.nekohasekai.sagernet.group
 
 import android.annotation.SuppressLint
+import io.nekohasekai.sagernet.fmt.KryoConverters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SubscriptionFilterMode
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.internal.NodeNameFilter
 import io.nekohasekai.sagernet.fmt.parseSingBoxOutbound
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.hysteria.Hy2PinPolicy
 import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
+import io.nekohasekai.sagernet.fmt.hysteria.requireHy2CertificatePins
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria1Json
 import io.nekohasekai.sagernet.fmt.juicity.JuicityBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
@@ -32,8 +39,10 @@ import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.awgKey
 import io.nekohasekai.sagernet.fmt.wireguard.replaceAwgParameters
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardConfig
-import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoints
+import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuardEndpoint
+import io.nekohasekai.sagernet.fmt.parseMasqueClient
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.ktx.SubscriptionEntryErrorKind
 import io.nekohasekai.sagernet.utils.DeviceHwidManager
 import libcore.Libcore
 import moe.matsuri.nb4a.Protocols
@@ -48,9 +57,32 @@ import org.json.JSONTokener
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.nodes.MappingNode
+import org.yaml.snakeyaml.nodes.ScalarNode
 import org.yaml.snakeyaml.nodes.Tag
 import androidx.core.net.toUri
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+private val YAML_RAW_STRING_KEYS = setOf(
+    "short-id",
+    "reality-short-id",
+    "public-key",
+    "reality-pub-key",
+    "uuid",
+    "password",
+    "obfs-password",
+    "token",
+    "psk",
+    "userkey",
+    "private-key",
+    "pre-shared-key",
+    "username",
+    "name",
+    "sni",
+    "servername",
+    "client-fingerprint",
+    "global-client-fingerprint",
+)
 
 internal fun parseYamlBool(value: Any?): Boolean {
     return when (value) {
@@ -85,25 +117,44 @@ object RawUpdater : GroupUpdater() {
         byUser: Boolean
     ) {
 
+        fun groupSnapshot(group: ProxyGroup) = KryoConverters.serialize(group.copy(order = 0, userOrder = 0))
+        // Do not compare mutable traffic counters as if they were user edits.
+        fun profilesSnapshot(entries: List<ProxyEntity>) = entries.associate {
+            it.id to KryoConverters.serialize(it.copy(tx = 0L, rx = 0L, status = 0, ping = 0,
+                error = null, speedTestMode = "", speedTestDownloadBitsPerSecond = 0L,
+                speedTestUploadBitsPerSecond = 0L))
+        }
+        val originalGroup = groupSnapshot(proxyGroup)
+        val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+        val originalProfiles = profilesSnapshot(exists)
         val link = subscription.link
         var proxies: List<AbstractBean>
         if (link.startsWith("content://")) {
             val contentText = app.contentResolver.openInputStream(link.toUri())
                 ?.bufferedReader()
-                ?.readText()
+                ?.use { reader ->
+                    val chunk = CharArray(8192)
+                    buildString {
+                        while (true) {
+                            val count = reader.read(chunk)
+                            if (count < 0) break
+                            check(length + count <= 16 * 1024 * 1024) { "Subscription payload too large" }
+                            append(chunk, 0, count)
+                        }
+                    }
+                }
 
-            proxies = contentText?.let { parseRaw(contentText) }
+            proxies = contentText?.let { parseSubscription(contentText) }
                 ?: error(app.getString(R.string.no_proxies_found_in_subscription))
         } else {
 
             val preferredUa = subscription.customUserAgent?.takeIf { it.isNotBlank() }
                 ?: DataStore.defaultSubscriptionUserAgent
 
-            // Fallback UA candidates in order: user preferred UA -> ClashMetaForAndroid -> NekoBox ClashMeta -> clash-meta -> v2rayNG -> v2rayN -> sing-box -> Browser
+            // Fallback UA candidates in order: user preferred UA -> ClashMetaForAndroid -> clash-meta -> v2rayNG -> v2rayN -> sing-box -> Browser
             val candidateUas = linkedSetOf(
                 preferredUa,
                 "ClashMetaForAndroid/2.11.5.Meta",
-                "NekoBox/Android/1.4.2 (Prefer ClashMeta Format)",
                 "clash-meta",
                 "v2rayNG/1.9.39",
                 "v2rayN/7.8.2",
@@ -117,9 +168,18 @@ object RawUpdater : GroupUpdater() {
             var lastRespHeaderProfileTitle: String? = null
             var lastException: Throwable? = null
 
+            // A queued proxy-only update must not dial directly after a disconnect.
+            val mode = subscription.updateMode(DataStore.subscriptionUpdateConnectionMode)
+            val connected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
+            val route = subscription.resolveDownloadRoute(DataStore.subscriptionUpdateConnectionMode, connected)
+                ?: throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
+            val download = SubscriptionDownload(route)
+
             suspend fun <T> executeRequest(ua: String, useProxy: Boolean, consume: suspend (libcore.HTTPResponse) -> T): T {
                 val client = Libcore.newHttpClient().apply {
                     if (useProxy) {
+                        // Direct fallback belongs to the update mode, never to the dialer.
+                        requireProxy()
                         tryProxyOutbound()
                     } else {
                         forceDirect()
@@ -141,15 +201,13 @@ object RawUpdater : GroupUpdater() {
                             }
                         }
                     }
-                    return consume(request.execute())
+                    currentCoroutineContext().ensureActive()
+                    val response = download.execute(useProxy) { request.execute() }
+                    currentCoroutineContext().ensureActive()
+                    return consume(response)
                 } finally {
                     client.close()
                 }
-            }
-
-            fun isHttpStatusRejection(err: Throwable): Boolean {
-                val msg = err.message.orEmpty()
-                return msg.startsWith("HTTP ") || msg.contains(": HTTP ")
             }
 
             suspend fun processResponse(response: libcore.HTTPResponse): Boolean {
@@ -157,29 +215,24 @@ object RawUpdater : GroupUpdater() {
                     ?: response.getHeader("subscription-userinfo")
                     ?: response.getHeader("Subscription-UserInfo")
                 val userInfoStr = Util.getStringBox(userInfo)
-                if (userInfoStr.isNotBlank()) {
-                    lastRespHeaderUserinfo = userInfoStr
-                }
                 val remoteName = Util.getStringBox(response.getHeader("content-disposition"))
-                if (remoteName.isNotBlank()) {
-                    lastRespHeaderFilename = remoteName
-                }
                 val profileTitle = Util.getStringBox(
                     response.getHeader("Profile-Title")
                         ?: response.getHeader("profile-title")
                         ?: response.getHeader("X-Profile-Title")
                         ?: response.getHeader("x-profile-title")
                 )
-                if (profileTitle.isNotBlank()) {
-                    lastRespHeaderProfileTitle = profileTitle
-                }
 
                 val contentStr = Util.getStringBox(response.contentString)
                 if (contentStr.length > 16 * 1024 * 1024) {
                     error("Subscription payload exceeds maximum allowed size")
                 }
-                val parsed = parseRaw(contentStr)
+                val parsed = parseSubscription(contentStr)
                 if (!parsed.isNullOrEmpty()) {
+                    // Commit the header set only with its own successfully parsed body.
+                    lastRespHeaderUserinfo = userInfoStr.takeIf { it.isNotBlank() }
+                    lastRespHeaderFilename = remoteName.takeIf { it.isNotBlank() }
+                    lastRespHeaderProfileTitle = profileTitle.takeIf { it.isNotBlank() }
                     fetchedProxies = parsed
                     return true
                 }
@@ -200,64 +253,68 @@ object RawUpdater : GroupUpdater() {
                 return false
             }
 
-            val connMode = DataStore.subscriptionUpdateConnectionMode
-            val proxyConnected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            if (connMode == 1 && !proxyConnected) {
-                throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
-            }
-
             for (ua in candidateUas) {
                 try {
-                    val found = when (connMode) {
-                        1 -> executeRequest(ua, useProxy = true, consume = ::processResponse)
-                        2 -> executeRequest(ua, useProxy = false, consume = ::processResponse)
-                        else -> if (proxyConnected) {
-                            try {
-                                executeRequest(ua, useProxy = true, consume = ::processResponse)
-                            } catch (proxyError: Throwable) {
-                                if (proxyError is HwidRejectedException) throw proxyError
-                                detectHwidErrorFromMessage(proxyError.message, DataStore.subscriptionSendHwidHeaders)?.let {
-                                    throw HwidRejectedException(it)
-                                }
-                                if (subscription.updateWhenConnectedOnly == true) {
-                                    throw proxyError
-                                }
-                                Logs.w("Subscription proxy fetch failed for UA $ua (${proxyError.readableMessage}), falling back to direct network...")
-                                executeRequest(ua, useProxy = false, consume = ::processResponse)
-                            }
-                        } else {
-                            executeRequest(ua, useProxy = false, consume = ::processResponse)
-                        }
+                    val found = download.fetch(
+                        onFallback = { Logs.w("Subscription proxy transport failed, retrying direct") }
+                    ) { useProxy ->
+                        executeRequest(ua, useProxy, ::processResponse)
                     }
 
                     if (found) {
-                        Logs.d("Subscription successfully parsed ${fetchedProxies?.size ?: 0} proxies with UA: $ua")
+                        Logs.d("Subscription successfully parsed ${fetchedProxies?.size ?: 0} proxies")
                         break
                     } else {
-                        Logs.w("Subscription returned 0 proxies with UA: $ua, trying next candidate...")
+                        Logs.w("Subscription returned 0 proxies, trying next candidate...")
                     }
                 } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     if (e is HwidRejectedException) throw e
                     detectHwidErrorFromMessage(e.message, DataStore.subscriptionSendHwidHeaders)?.let {
                         throw HwidRejectedException(it)
                     }
-                    Logs.w("Subscription download failed with UA: $ua: ${e.readableMessage}")
+                    val category = when {
+                        SubscriptionDownload.isHttpStatus(e) -> "HTTP status"
+                        e.message == "fail connect socks5" -> "proxy listener"
+                        e.message == "HTTP request failed" -> "network"
+                        else -> e.javaClass.simpleName
+                    }
+                    Logs.w("Subscription download failed (mode=$mode, reason=$category)")
                     lastException = e
-                    if (!isHttpStatusRejection(e)) {
+                    if (!SubscriptionDownload.isHttpStatus(e)) {
                         break
                     }
                 }
             }
 
             if (fetchedProxies.isNullOrEmpty()) {
+                download.retryIfAllForbidden(candidateUas) { ua ->
+                    // A subscription may have been edited or removed while trying the proxy.
+                    val latest = SagerDatabase.groupDao.getById(proxyGroup.id)?.subscription
+                    check(latest != null && latest.link == link &&
+                        latest.updateMode(DataStore.subscriptionUpdateConnectionMode) == SubscriptionMode.AUTO
+                    ) { "Subscription changed, retry" }
+                    Logs.w("Subscription proxy returned HTTP 403 for all user agents, retrying direct once")
+                    try {
+                        if (!executeRequest(ua, false, ::processResponse)) {
+                            error(app.getString(R.string.no_proxies_found))
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        detectHwidErrorFromMessage(e.message, DataStore.subscriptionSendHwidHeaders)?.let {
+                            throw HwidRejectedException(it)
+                        }
+                        throw e
+                    }
+                }
+            }
+            if (fetchedProxies.isNullOrEmpty()) {
                 throw lastException ?: IllegalStateException(app.getString(R.string.no_proxies_found))
             }
 
-            proxies = fetchedProxies
+            proxies = checkNotNull(fetchedProxies)
 
-            if (!lastRespHeaderUserinfo.isNullOrBlank()) {
-                subscription.subscriptionUserinfo = lastRespHeaderUserinfo
-            }
+            subscription.subscriptionUserinfo = lastRespHeaderUserinfo.orEmpty()
 
             // 自动提取机场名称（依次从 HTTP 响应头、URL query、二级域名、节点公共前缀提取）
             val extractedName = extractAirportName(
@@ -292,24 +349,11 @@ object RawUpdater : GroupUpdater() {
 
         if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
 
-        val filterMode = subscription.filterMode ?: SubscriptionFilterMode.DISABLED
-        val filterRegex = subscription.filterRegex ?: ""
-        val isFilterActive = filterMode != SubscriptionFilterMode.DISABLED && filterRegex.isNotBlank()
-        if (isFilterActive) {
-            try {
-                val regex = filterRegex.trim().toRegex(RegexOption.IGNORE_CASE)
-                proxies = when (filterMode) {
-                    SubscriptionFilterMode.INCLUDE -> proxies.filter { regex.containsMatchIn(it.displayName()) }
-                    SubscriptionFilterMode.EXCLUDE -> proxies.filterNot { regex.containsMatchIn(it.displayName()) }
-                    else -> proxies
-                }
-                Logs.d("After filter (mode=$filterMode, regex=$filterRegex): ${proxies.size}")
-            } catch (e: Exception) {
-                Logs.w("Invalid subscription filter regex '$filterRegex': ${e.message}")
-            }
-        }
+        proxies = NodeNameFilter.filterSubscription(
+            proxies, subscription.filterMode ?: SubscriptionFilterMode.DISABLED,
+            subscription.filterCountries, subscription.filterRegex,
+        ) { it.displayName() } ?: error(app.getString(R.string.subscription_nodes_empty))
 
-        val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
         val duplicate = ArrayList<String>()
         if (subscription.deduplication) {
             Logs.d("Before deduplication: ${proxies.size}")
@@ -337,6 +381,13 @@ object RawUpdater : GroupUpdater() {
 
         Logs.d("New profiles: ${proxies.size}")
 
+        // Resolve protected endpoints before the normal name fallback can consume a row
+        // that belongs to another server. This step only uses the downloaded subscription.
+        val beforeHy2 = exists.mapNotNull { row ->
+            row.hysteriaBean?.takeIf { it.protocolVersion == 2 }?.let { row.id to it }
+        }.toMap()
+        val pinMatches = Hy2PinPolicy.Matches(beforeHy2.values.toList(), proxies.filterIsInstance<HysteriaBean>())
+        check(!pinMatches.ambiguous()) { app.getString(R.string.hy2_pin_ambiguous) }
         val remainingExists = exists.toMutableList()
         val toInsert = mutableListOf<ProxyEntity>()
         val toUpdate = mutableListOf<ProxyEntity>()
@@ -352,9 +403,12 @@ object RawUpdater : GroupUpdater() {
             }.getOrNull()
 
             // 阶段 1：首选端点核心特征（协议、服务器、端口、鉴权）哈希匹配
-            var existingIndex = if (beanHash != null) {
+            val previousPin = pinMatches.source(bean as? HysteriaBean)
+            var existingIndex = if (previousPin != null) {
+                remainingExists.indexOfFirst { it.hysteriaBean === previousPin }
+            } else if (beanHash != null) {
                 remainingExists.indexOfFirst {
-                    runCatching {
+                    !pinMatches.reserved(it.hysteriaBean) && runCatching {
                         val eb = it.requireBean()
                         Protocols.Deduplication(eb, eb.javaClass.toString()).hash() == beanHash
                     }.getOrDefault(false)
@@ -363,7 +417,9 @@ object RawUpdater : GroupUpdater() {
 
             // 阶段 2：回退至显示名称匹配
             if (existingIndex < 0) {
-                existingIndex = remainingExists.indexOfFirst { it.displayName() == name }
+                existingIndex = remainingExists.indexOfFirst {
+                    !pinMatches.reserved(it.hysteriaBean) && it.displayName() == name
+                }
             }
             if (existingIndex >= 0) {
                 val entity = remainingExists.removeAt(existingIndex)
@@ -372,13 +428,21 @@ object RawUpdater : GroupUpdater() {
                 // 更新订阅，保留自定义覆写设置
                 bean.customOutboundJson = existsBean.customOutboundJson
                 bean.customConfigJson = existsBean.customConfigJson
+                if (existsBean is HysteriaBean && bean is HysteriaBean && Hy2PinPolicy.protectedPin(existsBean)) {
+                    val oldPins = normalizeHysteriaPinSha256(existsBean.pinSha256).toSet()
+                    val newPins = normalizeHysteriaPinSha256(bean.pinSha256).toSet()
+                    pinMatches.merge(existsBean, bean, oldPins.isNotEmpty() && oldPins == newPins)
+                }
                 when {
                     existsBean != bean || oldName != name -> {
                         changed++
                         entity.putBean(bean)
                         entity.userOrder = userOrder
                         toUpdate.add(entity)
-                        updated[oldName] = name
+                        updated[oldName] = if (bean is HysteriaBean && bean.pinReview) {
+                            name + " · " + app.getString(if (Hy2PinPolicy.protectedPin(bean))
+                                R.string.hy2_pin_preserved else R.string.hy2_pin_moved)
+                        } else name
                         Logs.d("Updated profile: $name")
                     }
                     entity.userOrder != userOrder -> {
@@ -447,30 +511,6 @@ object RawUpdater : GroupUpdater() {
         Logs.d("toInsert profiles: ${toInsert.size}")
         Logs.d("toUpdate profiles: ${toUpdate.size}")
 
-        toInsert.forEach {
-            SagerDatabase.proxyDao.addProxy(it)
-        }
-        if (toUpdate.isNotEmpty()) {
-            SagerDatabase.proxyDao.updateProxy(toUpdate).also {
-                Logs.d("Updated profiles: $it")
-            }
-        }
-        if (toDelete.isNotEmpty()) {
-            if (DataStore.selectedProxy != 0L && toDelete.any { it.id == DataStore.selectedProxy }) {
-                DataStore.selectedProxy = 0L
-            }
-            SagerDatabase.proxyDao.deleteProxy(toDelete).also {
-                Logs.d("Deleted profiles: $it")
-            }
-        }
-
-        val existCount = SagerDatabase.proxyDao.countByGroup(proxyGroup.id).toInt()
-
-        val expectedCount = proxies.size + retained.size
-        if (existCount != expectedCount) {
-            Logs.e("Exist profiles: $existCount, expected profiles: $expectedCount (new=${proxies.size}, retained=${retained.size})")
-        }
-
         // 补充节点文本回退提取机制（正则匹配 剩余流量 / 已用流量 / 套餐到期 并持久化到 subscription 实体）
         if (subscription.bytesRemaining == null || subscription.bytesRemaining <= 0L ||
             subscription.expiryDate == null || subscription.expiryDate <= 0
@@ -526,7 +566,47 @@ object RawUpdater : GroupUpdater() {
         }
 
         subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-        SagerDatabase.groupDao.updateGroup(proxyGroup)
+        val job = currentCoroutineContext()
+        job.ensureActive()
+        val selection = DataStore.selectedProxy
+        val active = DataStore.currentProfile
+        SagerDatabase.instance.runInTransaction {
+            val latest = checkNotNull(SagerDatabase.groupDao.getById(proxyGroup.id)) { "Group removed" }
+            check(originalGroup.contentEquals(groupSnapshot(latest))) { "Subscription changed, retry" }
+            val current = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+            val now = profilesSnapshot(current)
+            check(now.size == originalProfiles.size && originalProfiles.all { (id, bytes) ->
+                bytes.contentEquals(now[id])
+            }) { app.getString(R.string.hy2_pin_refresh_conflict) }
+            val byId = current.associateBy { it.id }
+            if (subscription.retainValidNodes == true) {
+                check(toDelete.none { old ->
+                    val row = byId.getValue(old.id)
+                    row.id == selection || row.id == active || row.tx > 0L || row.rx > 0L ||
+                        (row.status == 1 && row.ping > 0)
+                }) { "Protected profile changed, retry" }
+            }
+            toUpdate.forEach { row ->
+                val saved = byId.getValue(row.id)
+                row.rx = saved.rx
+                row.tx = saved.tx
+                row.status = saved.status
+                row.ping = saved.ping
+                row.error = saved.error
+                row.speedTestMode = saved.speedTestMode
+                row.speedTestDownloadBitsPerSecond = saved.speedTestDownloadBitsPerSecond
+                row.speedTestUploadBitsPerSecond = saved.speedTestUploadBitsPerSecond
+            }
+            toInsert.forEach { check(SagerDatabase.proxyDao.addProxy(it) > 0L) }
+            if (toUpdate.isNotEmpty()) check(SagerDatabase.proxyDao.updateProxy(toUpdate) == toUpdate.size)
+            if (toDelete.isNotEmpty()) check(SagerDatabase.proxyDao.deleteProxy(toDelete) == toDelete.size)
+            check(SagerDatabase.proxyDao.countByGroup(proxyGroup.id) == (proxies.size + retained.size).toLong())
+            proxyGroup.order = latest.order
+            proxyGroup.userOrder = latest.userOrder
+            SagerDatabase.groupDao.updateGroup(proxyGroup)
+            job.ensureActive()
+        }
+        if (toDelete.any { it.id == selection }) DataStore.clearRemovedSelection(selection)
         finishUpdate(proxyGroup)
 
         userInterface?.onUpdateSuccess(
@@ -535,7 +615,77 @@ object RawUpdater : GroupUpdater() {
     }
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun parseRaw(text: String, fileName: String = "", depth: Int = 0): List<AbstractBean>? {
+    private suspend fun parseSubscription(text: String): List<AbstractBean>? = try {
+        parseRaw(text, strict = true)
+    } catch (e: InvalidSubscriptionEntry) {
+        if (e.kind == SubscriptionEntryErrorKind.XRAY_JSON) {
+            error(app.getString(R.string.subscription_unsupported_xray_json))
+        }
+        error(app.getString(R.string.subscription_bad_entry, e.source, e.position))
+    }
+
+    // A single editable WG bean cannot express multiple peers or scoped prefixes.
+    // Accept a lossless default pair only. Never flatten a restricted subscription.
+    private fun checkPrefixes(raw: Any?, source: String, position: Int) {
+        if (raw == null) return
+        val parts = when (raw) {
+            is JSONArray -> (0 until raw.length()).map { raw.optString(it) }
+            is List<*> -> raw.map { it.toString() }
+            else -> raw.toString().split(',')
+        }
+        if (parts.map { it.trim() }.toSet() != setOf("0.0.0.0/0", "::/0")) {
+            throw InvalidSubscriptionEntry(source, position)
+        }
+    }
+
+    private fun validateJsonItems(value: Any, depth: Int = 0) {
+        if (depth > 16) throw InvalidSubscriptionEntry("JSON", 1)
+        if (value is JSONArray) {
+            for (i in 0 until value.length()) {
+                val item = value.optJSONObject(i) ?: throw InvalidSubscriptionEntry("JSON", i + 1)
+                validateJsonItems(item, depth + 1)
+                if (parseJSON(item).isEmpty()) throw InvalidSubscriptionEntry("JSON", i + 1)
+            }
+        }
+        if (value !is JSONObject) return
+        if (value.has("servers")) {
+            validateJsonItems(value.optJSONArray("servers") ?: throw InvalidSubscriptionEntry("servers", 1), depth + 1)
+        }
+        for (key in listOf("outbounds", "endpoints")) {
+            if (!value.has(key)) continue
+            val entries = value.optJSONArray(key) ?: throw InvalidSubscriptionEntry(key, 1)
+            for (i in 0 until entries.length()) {
+                val item = entries.optJSONObject(i) ?: throw InvalidSubscriptionEntry(key, i + 1)
+                val type = item.optString("type").trim().lowercase()
+                if (type.isBlank()) {
+                    val hasProtocol = (item.opt("protocol") as? String)?.trim()?.isNotEmpty() == true
+                    if (key == "outbounds" && hasProtocol) {
+                        throw InvalidSubscriptionEntry(key, i + 1, SubscriptionEntryErrorKind.XRAY_JSON)
+                    }
+                    throw InvalidSubscriptionEntry(key, i + 1)
+                }
+                if (key == "endpoints" && type == "masque-client" && parseMasqueClient(item) == null) {
+                    throw InvalidSubscriptionEntry(key, i + 1)
+                }
+                if (key == "endpoints" && type in listOf("wireguard", "amneziawg", "awg")) {
+                    val peers = item.optJSONArray("peers")
+                    if (peers == null || peers.length() != 1 || item.has("listen_port") || item.has("detour")) {
+                        throw InvalidSubscriptionEntry(key, i + 1)
+                    }
+                    val peer = peers.optJSONObject(0) ?: throw InvalidSubscriptionEntry(key, i + 1)
+                    checkPrefixes(peer.opt("allowed_ips"), key, i + 1)
+                    val valid = runCatching {
+                        parseWireGuardEndpoint(
+                            JavaUtil.gson.fromJson(item.toString(), com.google.gson.JsonObject::class.java)
+                        )
+                    }.getOrNull()
+                    if (valid == null) throw InvalidSubscriptionEntry(key, i + 1)
+                }
+            }
+        }
+    }
+
+    suspend fun parseRaw(text: String, fileName: String = "", depth: Int = 0, strict: Boolean = false): List<AbstractBean>? {
 
         val proxies = mutableListOf<AbstractBean>()
 
@@ -555,17 +705,37 @@ object RawUpdater : GroupUpdater() {
                     init {
                         yamlConstructors[Tag.STR]?.let { yamlConstructors[Tag("str")] = it }
                     }
+
+                    override fun constructMapping2ndStep(
+                        node: MappingNode,
+                        mapping: MutableMap<Any, Any>,
+                    ) {
+                        flattenMapping(node)
+                        for (tuple in node.value) {
+                            val keyNode = tuple.keyNode as? ScalarNode ?: continue
+                            val valueNode = tuple.valueNode as? ScalarNode ?: continue
+                            if (valueNode.tag == Tag.NULL) continue
+                            val normalizedKey = keyNode.value.trim().lowercase().replace('_', '-')
+                            if (normalizedKey in YAML_RAW_STRING_KEYS) {
+                                valueNode.tag = Tag.STR
+                            }
+                        }
+                        super.constructMapping2ndStep(node, mapping)
+                    }
                 }
                 val yaml = (Yaml(safeConstructor).load<Any?>(text) as? Map<String, Any?>)
                     ?: error(app.getString(R.string.no_proxies_found_in_file))
 
                 val globalClientFingerprint = yaml["global-client-fingerprint"]?.toString() ?: ""
 
+                var position = 0
                 for (proxy in (yaml["proxies"] as? (List<Map<String, Any?>>) ?: error(
                     app.getString(R.string.no_proxies_found_in_file)
                 ))) {
+                    position++
+                    val before = proxies.size
                     try {
-                        val proxyType = (proxy["type"] as? String)?.lowercase() ?: continue
+                        val proxyType = (proxy["type"] as? String)?.lowercase() ?: error("Missing proxy type")
                         when (proxyType) {
                         "socks5", "socks" -> {
                             proxies.add(SOCKSBean().apply {
@@ -672,8 +842,8 @@ object RawUpdater : GroupUpdater() {
                                 else -> error("impossible")
                             }
 
-                            bean.serverAddress = proxy["server"]?.toString() ?: continue
-                            bean.serverPort = proxy["port"]?.toString()?.toIntOrNull() ?: continue
+                            bean.serverAddress = proxy["server"]?.toString() ?: error("Missing server")
+                            bean.serverPort = proxy["port"]?.toString()?.toIntOrNull() ?: error("Missing port")
 
                             for (opt in proxy) {
                                 when (opt.key) {
@@ -888,16 +1058,23 @@ object RawUpdater : GroupUpdater() {
                                     "server" -> bean.serverAddress = opt.value as String
                                     "port" -> bean.serverPort = opt.value.toString().toInt()
                                     "password" -> bean.password = opt.value.toString()
-                                    "client-fingerprint" -> bean.utlsFingerprint =
-                                        opt.value as String
+                                    "client-fingerprint" -> opt.value?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                        bean.utlsFingerprint = it
+                                    }
 
                                     "sni" -> bean.sni = opt.value.toString()
+                                    "servername" -> if (bean.sni.isNullOrBlank()) {
+                                        bean.sni = opt.value.toString()
+                                    }
                                     "skip-cert-verify" -> bean.allowInsecure =
                                         parseYamlBool(opt.value)
 
                                     "alpn" -> {
-                                        val alpn = (opt.value as? (List<String>))
-                                        bean.alpn = alpn?.joinToString("\n")
+                                        bean.alpn = when (val v = opt.value) {
+                                            is List<*> -> v.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                                                .joinToString("\n")
+                                            else -> v.toString().trim()
+                                        }.takeIf { it.isNotEmpty() }
                                     }
                                     "client-certificate", "client-certificate-path" -> bean.clientCertificate =
                                         (opt.value as? List<*>)?.joinToString("\n") { it?.toString().orEmpty() }
@@ -905,6 +1082,16 @@ object RawUpdater : GroupUpdater() {
                                     "client-key", "client-key-path" -> bean.clientKey =
                                         (opt.value as? List<*>)?.joinToString("\n") { it?.toString().orEmpty() }
                                             ?: opt.value.toString()
+                                    "reality-opts" -> (opt.value as? Map<*, *>)?.also {
+                                        for ((k, v) in it) {
+                                            when (k?.toString()?.replace("_", "-")) {
+                                                "public-key" -> bean.realityPubKey =
+                                                    v?.toString()?.trim()
+                                                "short-id" -> bean.realityShortId =
+                                                    v?.toString()?.trim()
+                                            }
+                                        }
+                                    }
                                     "reality-pub-key", "public-key" -> bean.realityPubKey =
                                         opt.value.toString()
                                     "reality-short-id", "short-id" -> bean.realityShortId =
@@ -916,7 +1103,21 @@ object RawUpdater : GroupUpdater() {
 
                         "wireguard", "amneziawg", "awg" -> {
                             val peers = proxy["peers"] as? List<Map<String, Any?>>
+                            if (strict && "peers" in proxy && peers?.size != 1) {
+                                throw InvalidSubscriptionEntry("YAML", position)
+                            }
                             val configToUse = peers?.firstOrNull() ?: proxy
+                            if (strict) {
+                                for (source in listOf(proxy, configToUse)) {
+                                    checkPrefixes(source["allowed-ips"] ?: source["allowed_ips"], "YAML", position)
+                                }
+                                val fields = proxy + configToUse
+                                if (fields["server"]?.toString().isNullOrBlank() ||
+                                    fields["port"]?.toString()?.toIntOrNull() !in 1..65535 ||
+                                    (fields["public-key"] ?: fields["public_key"])?.toString().isNullOrBlank() ||
+                                    (fields["private-key"] ?: fields["private_key"])?.toString().isNullOrBlank()
+                                ) throw InvalidSubscriptionEntry("YAML", position)
+                            }
                             val awgOptions = (proxy["amnezia-wg-option"] ?: proxy["amnezia_wg_option"])
                                 as? Map<*, *>
 
@@ -1054,7 +1255,7 @@ object RawUpdater : GroupUpdater() {
                             var hopPorts = ""
                             for (opt in proxy) {
                                 if (opt.value == null) continue
-                                when (opt.key.replace("_", "-")) {
+                                when (opt.key.replace("_", "-").lowercase()) {
                                     "name" -> bean.name = opt.value.toString()
                                     "server" -> bean.serverAddress = opt.value as String
                                     "port" -> bean.serverPorts = opt.value.toString()
@@ -1089,7 +1290,13 @@ object RawUpdater : GroupUpdater() {
                                     }
 
                                     "fingerprint", "pin-sha256", "pinsha256", "certificate-sha256" -> {
-                                        val rawPin = opt.value.toString().trim()
+                                        val rawPin = when (val pins = opt.value) {
+                                            is List<*> -> pins.mapNotNull { it?.toString()?.trim() }.joinToString("\n")
+                                            else -> pins.toString().trim()
+                                        }
+                                        if (strict && !opt.key.equals("fingerprint", true)) {
+                                            requireHy2CertificatePins(rawPin)
+                                        }
                                         if (normalizeHysteriaPinSha256(rawPin).isNotEmpty()) {
                                             bean.pinSha256 = rawPin
                                         }
@@ -1155,10 +1362,10 @@ object RawUpdater : GroupUpdater() {
                                 }
                             }
                             if (ip.isNotBlank()) {
-                                bean.serverAddress = ip
                                 if (bean.sni.isNullOrBlank() && !bean.serverAddress.isNullOrBlank() && !bean.serverAddress.isIpAddress()) {
                                     bean.sni = bean.serverAddress
                                 }
+                                bean.serverAddress = ip
                             }
                             proxies.add(bean)
                         }
@@ -1265,10 +1472,12 @@ object RawUpdater : GroupUpdater() {
                             proxies.add(bean)
                         }
                     }
-                } catch (e: Throwable) {
-                    Logs.w(e)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        if (strict) throw InvalidSubscriptionEntry("YAML", position)
+                    }
+                    if (strict && proxies.size == before) throw InvalidSubscriptionEntry("YAML", position)
                 }
-            }
 
                 // Fix ent
                 proxies.forEach {
@@ -1284,16 +1493,33 @@ object RawUpdater : GroupUpdater() {
                             if (it.utlsFingerprint.isNullOrBlank()) it.utlsFingerprint = "chrome"
                         }
                     }
+                    if (it is AnyTLSBean) {
+                        if (it.utlsFingerprint.isNullOrBlank()) {
+                            if (globalClientFingerprint.isNotBlank()) {
+                                it.utlsFingerprint = globalClientFingerprint
+                            } else if (!it.realityPubKey.isNullOrBlank()) {
+                                it.utlsFingerprint = "chrome"
+                            }
+                        }
+                    }
                 }
                 if (proxies.isNotEmpty()) {
                     return proxies
                 }
             } catch (e: Exception) {
-                Logs.w(e)
+                if (e is InvalidSubscriptionEntry || e is CancellationException) throw e
+                if (strict) throw InvalidSubscriptionEntry("YAML", 1)
             }
         } else if (text.contains("[Interface]")) {
             // wireguard / amneziawg
             try {
+                if (strict) {
+                    val peers = Regex("""(?mi)^\s*\[Peer\]\s*(?:[#;].*)?$""").findAll(text).count()
+                    if (peers != 1) throw InvalidSubscriptionEntry("INI", 1)
+                    Regex("""(?mi)^\s*AllowedIPs\s*=\s*([^\r\n#;]*)""").findAll(text).forEach {
+                        checkPrefixes(it.groupValues[1], "INI", 1)
+                    }
+                }
                 proxies.addAll(parseWireGuardConfig(text).map {
                     val prefix = if (it.isAwg) "[AWG-Compat] " else ""
                     if (fileName.isNotBlank()) it.name = prefix + fileName.removeSuffix(".conf")
@@ -1303,21 +1529,27 @@ object RawUpdater : GroupUpdater() {
                     return proxies
                 }
             } catch (e: Exception) {
-                Logs.w(e)
+                if (e is InvalidSubscriptionEntry || e is CancellationException) throw e
+                if (strict) throw InvalidSubscriptionEntry("INI", 1)
             }
         }
 
         try {
             val json = JSONTokener(text).nextValue()
+            if (strict) validateJsonItems(json)
             val jsonProxies = parseJSON(json)
             if (!jsonProxies.isNullOrEmpty()) {
                 return jsonProxies
             }
-            if (depth < 2 && json is JSONObject) {
+            if (json is JSONObject) {
                 for (wrapperKey in listOf("data", "result", "sub", "content")) {
                     val innerText = json.optString(wrapperKey).trim()
                     if (innerText.isNotEmpty() && innerText != text) {
-                        val innerParsed = parseRaw(innerText, fileName, depth + 1)
+                        if (depth >= 2) {
+                            if (strict) throw InvalidSubscriptionEntry(wrapperKey, depth + 1)
+                            continue
+                        }
+                        val innerParsed = parseRaw(innerText, fileName, depth + 1, strict)
                         if (!innerParsed.isNullOrEmpty()) {
                             return innerParsed
                         }
@@ -1325,33 +1557,36 @@ object RawUpdater : GroupUpdater() {
                 }
             }
         } catch (ignored: Exception) {
+            if (ignored is InvalidSubscriptionEntry || ignored is CancellationException) throw ignored
         }
 
         try {
             val base64Decoded = text.decodeBase64UrlSafe()
             if (base64Decoded.isNotBlank() && base64Decoded != text) {
                 if (depth < 2) {
-                    val recursiveParsed = parseRaw(base64Decoded, fileName, depth + 1)
+                    val recursiveParsed = parseRaw(base64Decoded, fileName, depth + 1, strict)
                     if (!recursiveParsed.isNullOrEmpty()) {
                         return recursiveParsed
                     }
                 }
-                val parsed = parseProxies(base64Decoded)
+                val parsed = parseProxies(base64Decoded, strict)
                 if (!parsed.isNullOrEmpty()) {
                     return parsed
                 }
             }
         } catch (ignored: Exception) {
+            if (ignored is InvalidSubscriptionEntry || ignored is CancellationException) throw ignored
         }
 
         try {
-            val parsed = parseProxies(text)
+            val parsed = parseProxies(text, strict)
             if (!parsed.isNullOrEmpty()) {
                 return parsed
             }
         } catch (e: SubscriptionFoundException) {
             throw e
         } catch (ignored: Exception) {
+            if (ignored is InvalidSubscriptionEntry || ignored is CancellationException) throw ignored
         }
 
         return null
@@ -1415,12 +1650,18 @@ object RawUpdater : GroupUpdater() {
                                     name = it.getStr("tag")
                                 }
                         }
-                        .plus(runCatching {
-                            parseWireGuardEndpoints(
-                                JavaUtil.gson.fromJson(json.toString(), com.google.gson.JsonObject::class.java)
-                            )
-                        }.getOrDefault(emptyList()))
+                        .plus(json.optJSONArray("endpoints")?.filterIsInstance<JSONObject>().orEmpty().mapNotNull { item ->
+                            when (item.getStr("type")?.lowercase()) {
+                                "masque-client" -> parseMasqueClient(item)
+                                "wireguard", "amneziawg", "awg" -> runCatching {
+                                    parseWireGuardEndpoint(JavaUtil.gson.fromJson(item.toString(), com.google.gson.JsonObject::class.java))
+                                }.getOrNull()
+                                else -> null
+                            }
+                        })
                 }
+
+                json.getStr("type") == "masque-client" -> return listOfNotNull(parseMasqueClient(json))
 
                 (json.has("server") || json.has("address")) &&
                     (json.has("server_port") || json.has("port") || json.has("port_range") || json.has("server_ports")) -> {

@@ -36,19 +36,31 @@ object RegionExtractor {
         RegionRule("阿联酋", listOf("阿联酋", "迪拜", "🇦🇪", "uae", "united arab emirates", "dubai", "ae"))
     )
 
+    private val DATA_UNIT_REGEX = Regex(
+        """(?i)(?<![a-z0-9])\d+(?:[.,]\d+)?\s*(?:[kmgtpe]i?b(?:/s)?|[kmgtpe]?bps)(?![a-z0-9])"""
+    )
+
+    fun stripNonRegionMetadata(name: String): String {
+        if (name.isBlank()) return ""
+        return DATA_UNIT_REGEX.replace(name, " ").trim()
+    }
+
     /**
-     * Extracts a clean 2~4 Chinese character region name for status bar capsule display.
+     * Matches only explicit known region keywords/flags/codes after removing data/rate units.
+     * Returns empty string when no known region is found.
      */
-    fun extractRegionName(nodeName: String?): String {
+    fun extractKnownRegionName(nodeName: String?): String {
         if (nodeName.isNullOrBlank()) return ""
-        val lower = nodeName.lowercase()
+        val cleaned = stripNonRegionMetadata(nodeName)
+        if (cleaned.isEmpty()) return ""
+        val lower = cleaned.lowercase()
 
         for (rule in rules) {
             for (pattern in rule.patterns) {
                 if (pattern.all { it.isLetter() && it.code < 128 }) {
                     // For pure ASCII abbreviations like "jp", "us", "hk", match with word boundary or non-letters
                     val regex = Regex("(?i)(^|[^a-z0-9])${Regex.escape(pattern)}([^a-z0-9]|\$)")
-                    if (regex.containsMatchIn(nodeName)) {
+                    if (regex.containsMatchIn(cleaned)) {
                         return rule.name
                     }
                 } else {
@@ -58,6 +70,15 @@ object RegionExtractor {
                 }
             }
         }
+        return ""
+    }
+
+    /**
+     * Extracts a clean 2~4 Chinese character region name for status bar capsule display.
+     */
+    fun extractRegionName(nodeName: String?): String {
+        if (nodeName.isNullOrBlank()) return ""
+        extractKnownRegionName(nodeName).takeIf { it.isNotEmpty() }?.let { return it }
 
         // Fallback: extract continuous Chinese characters if available (up to 4 chars)
         val chineseMatch = Regex("[\\u4e00-\\u9fa5]{2,4}").find(nodeName)

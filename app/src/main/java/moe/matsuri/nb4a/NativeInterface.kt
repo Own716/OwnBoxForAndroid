@@ -1,6 +1,8 @@
 package moe.matsuri.nb4a
 
 import android.content.Context
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.bg.BaseService
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -11,8 +13,10 @@ import android.os.Build.VERSION_CODES
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.ActiveOutboundTracker
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
+import io.nekohasekai.sagernet.bg.OwnBoxVpnLease
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -39,23 +43,27 @@ import libcore.NB4AInterface
 import libcore.NetworkInterfaceIterator
 import libcore.StringIterator
 import java.net.Inet6Address
-import java.util.Collections
-import java.util.WeakHashMap
 import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
 import libcore.NetworkInterface as LibcoreNetworkInterface
 
 class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     companion object {
+        private const val INTERFACE_CACHE_TTL_MS = 3000L
+
         @Volatile
         private var instance: NativeInterface? = null
 
         fun clearInterfaceCache() {
             val inst = instance ?: return
-            inst.cachedInterfaces = null
-            inst.lastInterfaceFetchTime = 0L
+            synchronized(inst.interfaceCacheLock) {
+                inst.cachedInterfaces = null
+                inst.lastInterfaceFetchTime = 0L
+                inst.lastPhysicalSnapshot = null
+            }
         }
     }
 
@@ -65,8 +73,34 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     //  libbox interface
 
+    override fun maySkipProtect(): Boolean = runCatching {
+        val isBg = SagerNet.application.isBgProcess
+        val leaseHeld = if (isBg) {
+            OwnBoxVpnLease.isHeldInCurrentProcess()
+        } else {
+            OwnBoxVpnLease.isHeld(SagerNet.application)
+        }
+        shouldSkipProtect(
+            isBgProcess = isBg,
+            hasActiveVpnService = DataStore.vpnService != null,
+            serviceMode = DataStore.serviceMode,
+            serviceState = DataStore.serviceState,
+            liveServiceState = DataStore.liveServiceState,
+            vpnLeaseHeld = leaseHeld,
+            serviceConnectedPersisted = DataStore.serviceConnectedPersisted,
+        )
+    }.getOrDefault(false)
+
+    @Throws(java.io.IOException::class)
     override fun autoDetectInterfaceControl(fd: Int) {
-        DataStore.vpnService?.protect(fd)
+        val vpn = DataStore.vpnService
+        if (vpn == null) {
+            if (maySkipProtect()) return
+            throw java.io.IOException("VPN protection is not available")
+        }
+        if (DataStore.liveServiceState == BaseService.State.Stopping ||
+            !vpn.protect(fd) || vpn !== DataStore.vpnService
+        ) throw java.io.IOException("VPN protection failed")
     }
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
@@ -145,10 +179,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
-        val state = reportState(listener)
-        synchronized(state) {
-            state.closed = false
-        }
+        val (key, state) = interfaceMonitorRegistry.register(listener)
         // 必须同步注册：官方内核拨号时 DefaultInterface()==nil 会秒报
         // "no available network interface"（见 libcore/interface_monitor.go 批注）。
         // 原先 runOnDefaultDispatcher 异步注册，测试盒 box.Start() 后立刻拨号，
@@ -156,161 +187,116 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         // DefaultNetworkListener.start 会等待 actor 处理 Start；缓存命中时还会等待
         // 首次回调及 Go updateDefaultInterface 完成后才返回（Go 线程短暂阻塞，可接受）。
         runBlocking {
-            DefaultNetworkListener.start(listener) { network ->
-                checkDefaultInterfaceUpdate(listener, network)
+            DefaultNetworkListener.start(key) { network ->
+                checkDefaultInterfaceUpdate(state, listener, network)
+            }
+        }
+        val hasInterface = synchronized(state) { !state.closed && state.name != null }
+        if (!hasInterface) {
+            SagerNet.resolveActivePhysicalNetwork()?.let {
+                checkDefaultInterfaceUpdate(state, listener, it)
             }
         }
     }
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
         if (listener == null) return
-        val state = reportState(listener)
-        synchronized(state) {
-            state.closed = true
-            state.retryJob?.cancel()
-            state.retryJob = null
-        }
+        val key = interfaceMonitorRegistry.unregister(listener)
         // 与 start 对称同步化，避免 box.Close 后监听者残留/时序错乱。
         runBlocking {
-            DefaultNetworkListener.stop(listener)
+            DefaultNetworkListener.stop(key)
         }
     }
 
     private val ifaceRetryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 每个监听器（box）的上报状态：用于 Info 去重 + 风暴计数诊断。
-    // WeakHashMap 键为 gomobile 代理对象，box close 后不泄漏。
-    private class IfaceReportState {
-        var name: String? = null
-        var index: Int = Int.MIN_VALUE
-        var network: Network? = null
-        var addressSignature: String? = null
-        var suppressed: Int = 0
-        var lastCheckTime: Long = 0L
-        var retryJob: Job? = null
-        var closed: Boolean = false
-    }
-
-    private val ifaceReportStates = Collections.synchronizedMap(
-        WeakHashMap<InterfaceUpdateListener, IfaceReportState>()
-    )
-
-    private fun reportState(listener: InterfaceUpdateListener): IfaceReportState =
-        synchronized(ifaceReportStates) {
-            ifaceReportStates.getOrPut(listener) { IfaceReportState() }
-        }
+    private val interfaceMonitorRegistry = InterfaceMonitorRegistry()
 
     private fun checkDefaultInterfaceUpdate(
+        state: InterfaceMonitorRegistry.IfaceReportState,
         listener: InterfaceUpdateListener,
         network: Network?,
-        allowRetry: Boolean = true
     ) {
-        // 诊断：入口线程 + 全程耗时（验证事件链是否跑在主线程、单次事件成本）
-        val start = SystemClock.elapsedRealtime()
-        Logs.d("checkDefaultInterfaceUpdate enter network=$network thread=${Thread.currentThread().name}")
-        // 同步「网络变化时重置出站」开关到 Go：控制 name/index/IP 变化时是否
-        // callback → 官方 ResetNetwork（见 libcore/interface_monitor.go）。
-        Libcore.setNetworkChangeResetConnections(DataStore.networkChangeResetConnections)
-        val state = reportState(listener)
-        synchronized(state) {
+        val generation = synchronized(state) {
             if (state.closed) return
             state.retryJob?.cancel()
             state.retryJob = null
+            state.generation++
+            state.generation
         }
+        Libcore.setNetworkChangeResetConnections(DataStore.networkChangeResetConnections)
         if (network == null) {
-            Logs.i("checkDefaultInterfaceUpdate network=null -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
             synchronized(state) {
+                if (state.closed || state.generation != generation) return
                 state.name = null
                 state.index = Int.MIN_VALUE
                 state.network = null
                 state.addressSignature = null
-                state.suppressed = 0
-                state.lastCheckTime = 0L
+                synchronized(interfaceCacheLock) {
+                    cachedInterfaces = null
+                    lastInterfaceFetchTime = 0L
+                    lastPhysicalSnapshot = null
+                }
+                runCatching { Libcore.resetUrlTestDNSCache() }
+                listener.updateDefaultInterface("", -1)
             }
-            cachedInterfaces = null
-            listener.updateDefaultInterface("", -1)
             return
         }
-        val now = SystemClock.elapsedRealtime()
-        val canDebounce = synchronized(state) {
-            state.network == network && state.name != null && state.index >= 0 && now - state.lastCheckTime < 500L
-        }
-        if (canDebounce) {
-            val quickAddrSig = runCatching {
-                NetworkIPv6Detector.buildAddressSignature(SagerNet.connectivity.getLinkProperties(network))
-            }.getOrNull()
-            if (quickAddrSig != null && quickAddrSig == state.addressSignature) {
-                state.suppressed++
-                return
-            }
-        }
-        state.lastCheckTime = now
-        // LinkProperties / NetworkInterface 可能短暂未就绪，参考 husi/SFA 重试
-        repeat(10) { attempt ->
-            if (state.closed) return
-            val linkProperties = SagerNet.connectivity.getLinkProperties(network)
-            if (linkProperties == null) {
-                Logs.d("checkDefaultInterfaceUpdate attempt=${attempt + 1} linkProperties=null network=$network")
-                Thread.sleep(100)
-                return@repeat
-            }
-            val interfaceIndex = try {
-                NetworkInterface.getByName(linkProperties.interfaceName).index
-            } catch (e: Exception) {
-                Logs.d("checkDefaultInterfaceUpdate attempt=${attempt + 1} getByName failed name=${linkProperties.interfaceName}: $e")
-                Thread.sleep(100)
-                return@repeat
-            }
-            val addrSignature = NetworkIPv6Detector.buildAddressSignature(linkProperties)
-            // 结果与上次完全相同（含同网卡 IP 签名）：短路，不调 Go。
-            // Go 侧 unchanged 路径本就只是 UpdateInterfaces 刷缓存后 skip ResetNetwork，
-            // 不上报零语义损失（下次真实变化时全链照跑、缓存照刷）。
-            // 批量测速时每个 test box 挂一个监听器，onCapabilitiesChanged 风暴 ×
-            // N 个 box × (JNI + Go UpdateInterfaces 全量枚举) 曾把主线程按秒阻塞。
-            if (state.name == linkProperties.interfaceName &&
-                state.index == interfaceIndex &&
-                state.network == network &&
-                state.addressSignature == addrSignature
-            ) {
-                state.suppressed++
-                if (state.suppressed == 1 || state.suppressed % 20 == 0) {
-                    Logs.d("checkDefaultInterfaceUpdate duplicate #${state.suppressed} name=${linkProperties.interfaceName} index=$interfaceIndex network=$network elapsed=${SystemClock.elapsedRealtime() - start}ms (unchanged, skip Go)")
+
+        // The first attempt must be synchronous for short-lived URLTest boxes.
+        // No sleeping on the shared callback thread when Android is still assigning an interface.
+        fun reportIfReady(): Boolean {
+            val link = runCatching { SagerNet.connectivity.getLinkProperties(network) }.getOrNull() ?: return false
+            val name = link.interfaceName?.takeIf { it.isNotBlank() } ?: return false
+            val signature = NetworkIPv6Detector.buildAddressSignature(link)
+            val matchedSnapshot = synchronized(interfaceCacheLock) {
+                lastPhysicalSnapshot?.takeIf {
+                    it.network == network && it.name == name && it.signature == signature
                 }
-                return
             }
-            Logs.i("checkDefaultInterfaceUpdate ok name=${linkProperties.interfaceName} index=$interfaceIndex network=$network addrChanged=${state.addressSignature != addrSignature} attempt=${attempt + 1} suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
+            val index: Int
+            val changedPhysical: Boolean
+            if (matchedSnapshot != null) {
+                index = matchedSnapshot.index
+                changedPhysical = false
+            } else {
+                index = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull()
+                    ?.takeIf { it > 0 } ?: return false
+                synchronized(interfaceCacheLock) {
+                    lastPhysicalSnapshot = PhysicalInterfaceSnapshot(network, name, index, signature)
+                    cachedInterfaces = null
+                    lastInterfaceFetchTime = 0L
+                }
+                changedPhysical = true
+            }
+            if (changedPhysical) {
+                NetworkIPv6Detector.syncToCore(link)
+                runCatching { Libcore.resetUrlTestDNSCache() }
+            }
             synchronized(state) {
-                state.name = linkProperties.interfaceName
-                state.index = interfaceIndex
+                if (state.closed || state.generation != generation) return true
+                if (state.network == network && state.name == name &&
+                    state.index == index && state.addressSignature == signature
+                ) return true
+                listener.updateDefaultInterface(name, index)
+                state.name = name
+                state.index = index
                 state.network = network
-                state.addressSignature = addrSignature
-                state.suppressed = 0
+                state.addressSignature = signature
+                return true
             }
-            clearInterfaceCache()
-            NetworkIPv6Detector.syncToCore(linkProperties)
-            listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex)
-            return
         }
-        Logs.w("checkDefaultInterfaceUpdate exhausted retries network=$network allowRetry=$allowRetry -> clear default interface suppressedSinceLast=${state.suppressed} elapsed=${SystemClock.elapsedRealtime() - start}ms")
+
+        if (reportIfReady()) return
         synchronized(state) {
-            state.name = null
-            state.index = Int.MIN_VALUE
-            state.network = null
-            state.addressSignature = null
-            state.suppressed = 0
-        }
-        clearInterfaceCache()
-        listener.updateDefaultInterface("", -1)
-        if (allowRetry) {
-            synchronized(state) {
-                if (!state.closed) {
-                    state.retryJob = ifaceRetryScope.launch {
-                        delay(1500L)
-                        if (state.closed) return@launch
-                        val targetNetwork = SagerNet.underlyingNetwork ?: network
-                        checkDefaultInterfaceUpdate(listener, targetNetwork, allowRetry = false)
-                    }
+            if (state.closed || state.generation != generation) return
+            state.retryJob = ifaceRetryScope.launch {
+                for (waitMs in longArrayOf(100L, 300L, 1600L, 4000L)) {
+                    delay(waitMs)
+                    if (reportIfReady()) return@launch
                 }
+                // Only onLost can confirm a loss. An address callback or wake can try again.
+                Logs.w("Default interface still pending for network=$network")
             }
         }
     }
@@ -318,14 +304,23 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     // 平台网络接口枚举（sing-box 官方内核拨号路径强制要求，否则报 no available network interface）。
     // 参考 husi AndroidPlatformInterface.getInterfaces。
 
-    private var cachedInterfaces: List<LibcoreNetworkInterface>? = null
+    private val interfaceCacheLock = Any()
+    private var cachedInterfaces: List<CachedInterfaceEntry>? = null
     private var lastInterfaceFetchTime = 0L
+    private var lastPhysicalSnapshot: PhysicalInterfaceSnapshot? = null
+
+    private fun buildInterfaceArray(entries: List<CachedInterfaceEntry>): NetworkInterfaceIterator {
+        val fresh = entries.map { it.toLibcoreInterface() }
+        return InterfaceArray(fresh.iterator(), fresh.size)
+    }
 
     override fun getInterfaces(): NetworkInterfaceIterator {
         val now = SystemClock.elapsedRealtime()
-        val cached = cachedInterfaces
-        if (cached != null && now - lastInterfaceFetchTime < 1000L) {
-            return InterfaceArray(cached.iterator(), cached.size)
+        val cached = synchronized(interfaceCacheLock) {
+            cachedInterfaces?.takeIf { now - lastInterfaceFetchTime < INTERFACE_CACHE_TTL_MS }
+        }
+        if (cached != null) {
+            return buildInterfaceArray(cached)
         }
         @Suppress("DEPRECATION") val networks = SagerNet.connectivity.allNetworks
         val networkInterfaces = NetworkInterface.getNetworkInterfaces().toList()
@@ -350,24 +345,21 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             candidates
         }.sortedByDescending { it.first == activeUnderlying }
 
-        val interfaces = mutableListOf<LibcoreNetworkInterface>()
+        val interfaces = mutableListOf<CachedInterfaceEntry>()
         for ((_, linkProperties, networkCapabilities) in filteredCandidates) {
-            val boxInterface = LibcoreNetworkInterface()
-            boxInterface.name = linkProperties.interfaceName
-            val networkInterface = networkInterfaces.find { it.name == boxInterface.name } ?: continue
-            boxInterface.dnsServer = linkProperties.dnsServers.mapNotNull { it.hostAddress }
-                .let { it.toStringIterator(it.size) }
-            boxInterface.type = when {
+            val ifName = linkProperties.interfaceName ?: continue
+            val networkInterface = networkInterfaces.find { it.name == ifName } ?: continue
+            val dnsServers = linkProperties.dnsServers.mapNotNull { it.hostAddress }
+            val type = when {
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Libcore.InterfaceTypeWIFI
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Libcore.InterfaceTypeCellular
                 networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Libcore.InterfaceTypeEthernet
                 else -> Libcore.InterfaceTypeOther
             }
-            boxInterface.index = networkInterface.index
-            runCatching { boxInterface.mtu = networkInterface.mtu }
-                .onFailure { Logs.w("failed to get mtu for interface ${boxInterface.name}: $it") }
-            boxInterface.addresses = networkInterface.interfaceAddresses.map { it.toPrefix() }
-                .let { it.toStringIterator(it.size) }
+            var mtu = 0
+            runCatching { mtu = networkInterface.mtu }
+                .onFailure { Logs.w("failed to get mtu for interface $ifName: $it") }
+            val addresses = networkInterface.interfaceAddresses.map { it.toPrefix() }
             var dumpFlags = 0
             if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
                 dumpFlags = OsConstants.IFF_UP or OsConstants.IFF_RUNNING
@@ -375,14 +367,24 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             if (networkInterface.isLoopback) dumpFlags = dumpFlags or OsConstants.IFF_LOOPBACK
             if (networkInterface.isPointToPoint) dumpFlags = dumpFlags or OsConstants.IFF_POINTOPOINT
             if (networkInterface.supportsMulticast()) dumpFlags = dumpFlags or OsConstants.IFF_MULTICAST
-            boxInterface.flags = dumpFlags
-            boxInterface.metered =
-                !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-            interfaces.add(boxInterface)
+            interfaces.add(
+                CachedInterfaceEntry(
+                    name = ifName,
+                    dnsServers = dnsServers,
+                    type = type,
+                    index = networkInterface.index,
+                    mtu = mtu,
+                    addresses = addresses,
+                    flags = dumpFlags,
+                    metered = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+                )
+            )
         }
-        cachedInterfaces = interfaces
-        lastInterfaceFetchTime = now
-        return InterfaceArray(interfaces.iterator(), interfaces.size)
+        synchronized(interfaceCacheLock) {
+            cachedInterfaces = interfaces
+            lastInterfaceFetchTime = SystemClock.elapsedRealtime()
+        }
+        return buildInterfaceArray(interfaces)
     }
 
     private class InterfaceArray(
@@ -395,6 +397,14 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     }
 
     // nb4a interface
+
+    override fun ruleSetUnavailable(tag: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val text = if (tag.isEmpty()) app.getString(R.string.clear_remote_rules_failed)
+                else app.getString(R.string.rule_set_unavailable, tag)
+            android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun useOfficialAssets(): Boolean {
         return DataStore.rulesProvider == 0
@@ -409,7 +419,8 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         }
         DataStore.baseService?.apply {
             runOnDefaultDispatcher {
-                val id = data.proxy!!.config.profileTagMap
+                val activeProxy = data.proxy ?: return@runOnDefaultDispatcher
+                val id = activeProxy.config.profileTagMap
                     .filterValues { it == tag }.keys.firstOrNull() ?: -1
                 if (id <= 0L) return@runOnDefaultDispatcher
                 val ent = SagerDatabase.proxyDao.getById(id) ?: return@runOnDefaultDispatcher
@@ -426,7 +437,9 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                         }
                         val prevLeafName = ActiveOutboundTracker.activeLeafProfileName
                         ActiveOutboundTracker.updateActiveLeaf(id, ent.displayName())
-                        LiveStatsRecorder.switched(toName = ent.displayName(), fromName = prevLeafName)
+                        if (data.proxy?.looper?.recordHistory == true) {
+                            LiveStatsRecorder.switched(toName = ent.displayName(), fromName = prevLeafName)
+                        }
                         data.proxy?.looper?.triggerWakeup()
                         LandingIpManager.clearCache()
                         val newTitle = ActiveOutboundTracker.formatNotificationTitle(activeProfile!!)
@@ -434,14 +447,12 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                         data.notification?.refresh(newTitle)
                         ProfileManager.postUpdate(id, true)
                         activeProfile.let { ProfileManager.postUpdate(it.id, true) }
-                        data.binder.broadcast { b ->
-                            b.cbSelectorUpdate(activeProfile.id)
-                        }
+                        data.binder.broadcastSelectorUpdate(activeProfile.id)
                     }
                     return@runOnDefaultDispatcher
                 }
 
-                if (data.proxy?.profile?.id == id && DataStore.currentProfile == id) {
+                if (data.proxy?.profile?.id == id) {
                     return@runOnDefaultDispatcher
                 }
                 // traffic & title
@@ -454,10 +465,9 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     data.notification?.refresh(displayProfileName)
                 }
                 DataStore.currentProfile = id
+                DataStore.selectedProxy = id
                 // post binder
-                data.binder.broadcast { b ->
-                    b.cbSelectorUpdate(id)
-                }
+                data.binder.broadcastSelectorUpdate(id)
             }
         }
     }
@@ -473,10 +483,124 @@ private fun Iterable<String>.toStringIterator(size: Int): StringIterator {
     }
 }
 
+private data class PhysicalInterfaceSnapshot(
+    val network: Network,
+    val name: String,
+    val index: Int,
+    val signature: String,
+)
+
+internal data class CachedInterfaceEntry(
+    val name: String,
+    val dnsServers: List<String>,
+    val type: Int,
+    val index: Int,
+    val mtu: Int,
+    val addresses: List<String>,
+    val flags: Int,
+    val metered: Boolean,
+) {
+    fun createDnsIterator(): StringIterator = dnsServers.toStringIterator(dnsServers.size)
+    fun createAddressesIterator(): StringIterator = addresses.toStringIterator(addresses.size)
+
+    fun toLibcoreInterface(): LibcoreNetworkInterface = LibcoreNetworkInterface().apply {
+        name = this@CachedInterfaceEntry.name
+        dnsServer = createDnsIterator()
+        type = this@CachedInterfaceEntry.type
+        index = this@CachedInterfaceEntry.index
+        mtu = this@CachedInterfaceEntry.mtu
+        addresses = createAddressesIterator()
+        flags = this@CachedInterfaceEntry.flags
+        metered = this@CachedInterfaceEntry.metered
+    }
+}
+
 private fun InterfaceAddress.toPrefix(): String {
     return if (address is Inet6Address) {
         "${Inet6Address.getByAddress(address.address).hostAddress}/${networkPrefixLength}"
     } else {
         "${address.hostAddress}/${networkPrefixLength}"
     }
+}
+
+internal val IDLE_PROTECT_STATES = setOf(
+    BaseService.State.Idle,
+    BaseService.State.Stopped,
+    BaseService.State.Suspended,
+)
+
+internal fun shouldSkipProtect(
+    isBgProcess: Boolean,
+    hasActiveVpnService: Boolean,
+    serviceMode: String,
+    serviceState: BaseService.State,
+    liveServiceState: BaseService.State,
+    vpnLeaseHeld: Boolean?,
+    serviceConnectedPersisted: Boolean,
+): Boolean {
+    if (serviceMode == Key.MODE_PROXY && !hasActiveVpnService) {
+        return true
+    }
+    if (isBgProcess) {
+        if (hasActiveVpnService || vpnLeaseHeld == true) return false
+        return liveServiceState in IDLE_PROTECT_STATES && serviceState in IDLE_PROTECT_STATES
+    }
+    if (hasActiveVpnService) return false
+    if (serviceState !in IDLE_PROTECT_STATES) return false
+    if (liveServiceState !in IDLE_PROTECT_STATES) return false
+    return when (vpnLeaseHeld) {
+        true -> false
+        false -> true
+        null -> !serviceConnectedPersisted
+    }
+}
+
+internal data class InterfaceMonitorKey(val id: Long)
+
+internal fun interfaceMonitorIdOf(listener: InterfaceUpdateListener): Long =
+    listener.monitorId().takeIf { it > 0L } ?: -System.identityHashCode(listener).toLong()
+
+internal class InterfaceMonitorRegistry {
+    internal class IfaceReportState {
+        var name: String? = null
+        var index: Int = Int.MIN_VALUE
+        var network: Network? = null
+        var addressSignature: String? = null
+        var generation = 0L
+        var retryJob: Job? = null
+        var closed: Boolean = false
+    }
+
+    private val states = ConcurrentHashMap<Long, IfaceReportState>()
+
+    fun register(listener: InterfaceUpdateListener): Pair<InterfaceMonitorKey, IfaceReportState> {
+        val id = interfaceMonitorIdOf(listener)
+        val state = IfaceReportState()
+        val previous = states.put(id, state)
+        if (previous != null) {
+            synchronized(previous) {
+                previous.closed = true
+                previous.generation++
+                previous.retryJob?.cancel()
+                previous.retryJob = null
+            }
+        }
+        return InterfaceMonitorKey(id) to state
+    }
+
+    fun unregister(listener: InterfaceUpdateListener): InterfaceMonitorKey {
+        val id = interfaceMonitorIdOf(listener)
+        val state = states.remove(id)
+        if (state != null) {
+            synchronized(state) {
+                state.closed = true
+                state.generation++
+                state.retryJob?.cancel()
+                state.retryJob = null
+            }
+        }
+        return InterfaceMonitorKey(id)
+    }
+
+    fun activeCount(): Int = states.size
 }

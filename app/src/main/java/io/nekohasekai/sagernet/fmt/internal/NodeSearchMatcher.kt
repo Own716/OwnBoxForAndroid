@@ -22,13 +22,11 @@ object NodeSearchMatcher {
      * Returns true when [text] contains every token in [query] using case-insensitive substring match.
      * Deliberately avoids fuzzy/synonym/alias expansion so search returns only what was queried.
      */
-    fun matchesAllTokens(text: String?, query: String): Boolean {
-        val tokens = tokenizeQuery(query)
-        if (tokens.isEmpty()) return true
-        val target = text.orEmpty()
-        if (target.isEmpty()) return false
-        return tokens.all { token -> target.contains(token, ignoreCase = true) }
-    }
+    fun matchesAllTokens(text: String?, query: String): Boolean =
+        matchesAllTokens(text.orEmpty(), tokenizeQuery(query))
+
+    private fun matchesAllTokens(text: String, tokens: List<String>): Boolean =
+        tokens.all { text.contains(it, ignoreCase = true) }
 
     /**
      * Checks whether a [ProxyEntity] matches the given search filter and availability toggle.
@@ -39,16 +37,17 @@ object NodeSearchMatcher {
         query: String,
         nameOnly: Boolean,
         hideUnavailable: Boolean = false,
+    ): Boolean = matchesProfileSearch(entity, tokenizeQuery(query), nameOnly, hideUnavailable)
+
+    fun matchesProfileSearch(
+        entity: ProxyEntity, tokens: List<String>, nameOnly: Boolean, hideUnavailable: Boolean,
     ): Boolean {
         if (hideUnavailable && (entity.status == 2 || entity.status == 3)) {
             return false
         }
-        val tokens = tokenizeQuery(query)
         if (tokens.isEmpty()) return true
         val name = entity.displayName().orEmpty()
-        if (nameOnly) {
-            return tokens.all { token -> name.contains(token, ignoreCase = true) }
-        }
+        if (nameOnly) return matchesAllTokens(name, tokens)
         val type = entity.displayType().orEmpty()
         val address = entity.displayAddress().orEmpty()
         return tokens.all { token ->
@@ -65,9 +64,8 @@ object NodeSearchMatcher {
         groupName: String,
         memberNames: Collection<String>,
         query: String,
-    ): Boolean {
-        if (tokenizeQuery(query).isEmpty()) return true
-        if (matchesAllTokens(groupName, query)) return true
-        return memberNames.any { matchesAllTokens(it, query) }
-    }
+    ): Boolean = matchesGroupSearch(groupName, memberNames, tokenizeQuery(query))
+
+    fun matchesGroupSearch(groupName: String, memberNames: Collection<String>, tokens: List<String>): Boolean =
+        matchesAllTokens(groupName, tokens) || memberNames.any { matchesAllTokens(it, tokens) }
 }

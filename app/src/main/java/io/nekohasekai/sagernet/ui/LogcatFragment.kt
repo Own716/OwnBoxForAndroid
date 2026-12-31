@@ -17,10 +17,14 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutLogcatBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.ListListener
@@ -31,6 +35,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
     Toolbar.OnMenuItemClickListener {
 
     lateinit var binding: LayoutLogcatBinding
+    private var reloadJob: Job? = null
 
     @SuppressLint("RestrictedApi", "WrongConstant")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -51,42 +56,32 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         reloadSession()
     }
 
-    private fun getColorForLine(line: String): ForegroundColorSpan {
-        var color = ForegroundColorSpan(Color.GRAY)
-        when {
-            line.contains("INFO[") || line.contains(" [Info]") -> {
-                color = ForegroundColorSpan((0xFF86C166).toInt())
-            }
-
-            line.contains("ERROR[") || line.contains(" [Error]") -> {
-                color = ForegroundColorSpan(Color.RED)
-            }
-
-            line.contains("WARN[") || line.contains(" [Warning]") -> {
-                color = ForegroundColorSpan(Color.RED)
-            }
-        }
-        return color
-    }
-
     private fun reloadSession() {
-        val levels = resources.getStringArray(R.array.ui_log_levels)
-        toolbar.subtitle = levels.getOrNull(io.nekohasekai.sagernet.database.DataStore.logLevel)
-        val content = String(SendLog.getNekoLog(50 * 1024))
-        val span = SpannableString(content.ifBlank { getString(R.string.ui_no_logs) })
-        var offset = 0
-        for (line in span.lines()) {
-            val color = getColorForLine(line)
-            span.setSpan(
-                color, offset, offset + line.length, SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            offset += line.length + 1
-        }
-        binding.textview.text = span
-        binding.textview.clearFocus()
-        // 等 textview 完成最终 layout 再滚动到底部
-        binding.textview.doOnLayout {
-            binding.scroolview.scrollTo(0, binding.textview.height)
+        reloadJob?.cancel()
+        val empty = getString(R.string.ui_no_logs)
+        reloadJob = viewLifecycleOwner.lifecycleScope.launch {
+            val (level, text) = withContext(Dispatchers.IO) {
+                val content = String(SendLog.getNekoLog(50 * 1024)).ifBlank { empty }
+                val span = SpannableString(content)
+                var start = 0
+                for (line in content.lineSequence()) {
+                    ensureActive()
+                    val color = when {
+                        line.contains("INFO[") || line.contains(" [Info]") -> 0xFF86C166.toInt()
+                        line.contains("ERROR[") || line.contains(" [Error]") -> Color.RED
+                        line.contains("WARN[") || line.contains(" [Warning]") -> Color.RED
+                        else -> Color.GRAY
+                    }
+                    val end = start + line.length
+                    if (end > start) span.setSpan(ForegroundColorSpan(color), start, end, SPAN_EXCLUSIVE_EXCLUSIVE)
+                    start = end + if (content.startsWith("\r\n", end)) 2 else 1
+                }
+                DataStore.logLevel to span
+            }
+            toolbar.subtitle = resources.getStringArray(R.array.ui_log_levels).getOrNull(level)
+            binding.textview.text = text
+            binding.textview.clearFocus()
+            binding.textview.doOnLayout { binding.scroolview.scrollTo(0, it.height) }
         }
     }
 
@@ -98,6 +93,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
                     .setMessage(R.string.diagnostics_clear_logs_message)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.clear) { _, _ ->
+                        reloadJob?.cancel()
                         item.isEnabled = false
                         viewLifecycleOwner.lifecycleScope.launch {
                             try {

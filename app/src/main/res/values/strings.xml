@@ -23,7 +23,9 @@
     <string name="about_platform">Platform</string>
     <string name="about_version">Version</string>
     <string name="contributors_title">Contributors</string>
-    <string name="contributors_hint">Swipe sideways · Tap an avatar for details</string>
+    <string name="contributors_hint">Swipe sideways · Tap an avatar for details and links</string>
+    <string name="contributor_open_profile">View %1$s profile ↗</string>
+    <string name="contributor_profile_unavailable">Could not open the contributor profile.</string>
     <string name="contributors_refresh">Refresh</string>
     <string name="contributors_refreshing">Refreshing…</string>
     <string name="contributors_refreshed">Contributors updated</string>
@@ -60,12 +62,17 @@
     <string name="card_style_classic">Classic</string>
     <string name="card_style_stroke">Stroke</string>
     <string name="card_view_mode">View mode</string>
+    <string name="card_mode_one_line">Compact (one line)</string>
+    <string name="card_mode_simple">Simple (no traffic totals)</string>
+    <string name="card_mode_traffic">Detailed with traffic totals</string>
     <string name="card_view_mode_detailed">Detailed</string>
     <string name="card_view_mode_compact">Compact</string>
     <string name="show_balancer_summary">Show balancer summary</string>
     <string name="show_balancer_summary_sum">Show node count and active landing node in balancer cards (e.g. Nodes 8 · JP 02)</string>
     <string name="show_chain_summary">Show chain proxy summary</string>
     <string name="show_chain_summary_sum">Show hop path on chain proxy cards (e.g. Entry → Exit)</string>
+    <string name="show_profile_traffic">Show node traffic statistics</string>
+    <string name="show_profile_traffic_sum">Show cumulative upload and download traffic on node and strategy cards (does not affect notification speed or Traffic Charts)</string>
     <string name="action_view_chain">View chain</string>
     <string name="chain_detail_title">Chain details</string>
     <string name="chain_detail_subtitle_hops">%1$d hops · Entry → Exit</string>
@@ -86,9 +93,10 @@
     <string name="group_status_empty">Empty group</string>
     <string name="group_status_empty_subscription">Not updated yet</string>
     <string name="group_status_proxies">%d Proxies</string>
-    <string name="group_status_proxies_subscription">%d Proxies | Updated on %s</string>
+    <string name="group_status_proxies_subscription">%1$d Proxies | Updated on %2$s</string>
     <string name="group_no_difference">%s: No difference</string>
-    <string name="group_updated">%s: Updated %d proxies</string>
+    <string name="group_order_changed">%s: Node order updated. Configurations are unchanged.</string>
+    <string name="group_updated">%1$s: Updated %2$d proxies</string>
     <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
     <string name="group_delete_confirm_prompt">Are you sure you want to remove this group?</string>
@@ -148,7 +156,7 @@
     <string name="lan_sharing_auth_enabled">Auth Enabled</string>
     <string name="lan_sharing_not_detected">Not detected</string>
     <string name="lan_sharing_devices_category">Active Clients</string>
-    <string name="lan_sharing_no_devices">No devices are currently using proxy</string>
+    <string name="lan_sharing_no_devices">No devices</string>
     <string name="lan_sharing_devices_count">%1$d device(s) active</string>
     <string name="lan_sharing_no_devices_hint">Configure proxy host and port on another device on the same hotspot or Wi-Fi. Active connections will appear here in real-time.</string>
     <string name="lan_sharing_device_hotspot">Hotspot Client</string>
@@ -181,13 +189,15 @@
     <string name="general_settings">App Settings</string>
     <string name="require_http">Enable HTTP inbound</string>
     <string name="cag_ws">WebSocket Settings</string>
-    <string name="ws_max_early_data" translatable="false">Max early data</string>
+    <string name="ws_max_early_data">Max early data</string>
     <string name="ws_browser_forwarding">Browser Forwarding</string>
     <string name="ws_browser_forwarding_sum">Forward corresponding WebSockets through the browser.</string>
     <string name="speed_interval">Speed Notification Update Interval</string>
     <string name="cag_misc">Misc Settings</string>
     <string name="show_stop">Show Stop Button</string>
     <string name="show_stop_sum">If you don\'t want to use Quick Tile as the switch</string>
+    <string name="collapse_tile_panel">Collapse Quick Settings after tapping the tile</string>
+    <string name="collapse_tile_panel_sum">When off, the panel stays open when connecting or disconnecting. It still closes to request VPN permission.</string>
     <string name="show_direct_speed">Show Direct Speed</string>
     <string name="show_direct_speed_sum">Show the traffic speed without proxy in the notification as
         well</string>
@@ -211,8 +221,7 @@
     <string name="dns_routing_message">Resolve domains in bypass routes with Direct DNS. Be aware of
         potential DNS leaks</string>
     <string name="enable_fakedns">Enable FakeDNS</string>
-    <string name="fakedns_message">May cause other applications need to be restarted to reconnect to
-        the network after proxy stopped</string>
+    <string name="fakedns_message">Returns a temporary IP and restores the domain when connecting. Some apps may need to restart after the proxy stops.</string>
     <string name="dns_hosts">Domain rewrite</string>
     <string name="dns_hosts_dialog_message">One per line. Lines starting with # are comments. Example:\nexample.com 1.1.1.1\nwww.example.com 1.1.1.1 1.1.1.2</string>
     <string name="port_local_dns">Local DNS Port</string>
@@ -328,9 +337,7 @@
     <string name="domain_strategy">Domain Resolution Strategy</string>
     <string name="traffic_sniffing">Enable Traffic Sniffing</string>
     <string name="enable_mux">Enable Multiplexer</string>
-    <string name="mux_sum">Mux is designed to reduce TCP handshake latency, not to increase
-        connection throughput. Using Mux to watch videos, download or speed test is usually counter
-        productive. If the server does not support it, you will not be able to access the Internet.</string>
+    <string name="mux_sum">Mux reduces TCP handshake time. It can slow video, downloads and speed tests. The connection fails if the server lacks Mux support.</string>
     <string name="mux_concurrency">Max Streams</string>
     <string name="mux_mode">Mode</string>
     <string name="mux_mode_max_streams">Max Streams</string>
@@ -350,7 +357,7 @@
     <string name="invert_selections">Invert selections</string>
     <string name="clear_selections">Clear selections</string>
     <string name="bypass_apps">Bypass</string>
-    <string name="show_system_apps">Show system apps</string>
+    <string name="show_system_apps">System apps</string>
     <string name="auto_connect">Auto Connect</string>
     <string name="auto_connect_summary">Enable proxy on startup/app update if it was running before</string>
     <string name="direct_boot_aware">Allow Toggling in Lock Screen</string>
@@ -520,6 +527,13 @@
     <string name="route_preset_title">Routing rule presets</string>
     <string name="preset_bypass_cn_apps">Preset: Bypass common domestic apps</string>
     <string name="preset_proxy_foreign_apps">Preset: Proxy common global apps</string>
+    <string name="google_preset_play">Google Play download fix</string>
+    <string name="google_preset_fcm">Google FCM push</string>
+    <string name="google_preset_overlap">“%1$s” may also match this traffic. Add the preset at the top? Existing rules will keep their order.</string>
+    <string name="google_preset_prepend">Add first</string>
+    <string name="google_preset_exists">This rule already exists. Check its outbound and position.</string>
+    <string name="google_preset_disabled">This rule is disabled. Turn it on in the list to use it.</string>
+    <string name="google_preset_failed">Could not add the preset.</string>
     <string name="preset_applied_toast">Preset rules applied successfully</string>
     <string name="preset_cn_apps">Select domestic apps</string>
     <string name="preset_foreign_apps">Select overseas apps</string>
@@ -577,28 +591,32 @@
     <string name="default_subscription_user_agent">Default Subscription User-Agent</string>
     <string name="subscription_send_hwid_headers">Send Device &amp; HWID Info</string>
     <string name="subscription_send_hwid_headers_summary">Attach x-hwid, x-device-os, x-ver-os, and x-device-model headers on subscription updates for panels with device limits (e.g. Remnawave, Marzban, 3X-UI)</string>
-    <string name="subscription_update_connection_mode">Subscription Update Connection</string>
-    <string name="subscription_update_mode_auto">Proxy first, fallback to direct</string>
+    <string name="subscription_update_connection_mode">Subscription update method</string>
+    <string name="subscription_update_scope">%1$s\nApplies to manual, app launch and scheduled updates.</string>
+    <string name="update_subscriptions_on_launch">Update all subscriptions on launch</string>
+    <string name="update_subscriptions_on_launch_summary">Update silently once when OwnBox starts. Returning from the background won’t trigger another update.</string>
+    <string name="subscription_update_mode_auto">Proxy first, direct on connection failure</string>
     <string name="subscription_update_mode_proxy_only">Proxy only</string>
     <string name="subscription_update_mode_direct_only">Direct only (bypass proxy)</string>
     <string name="subscription_proxy_only_not_connected">Subscription update is set to proxy only; please connect first</string>
     <string name="subscription_hwid_not_supported">Subscription server requires a device identifier. Please enable \"Send Device &amp; HWID Info\" in Settings → Advanced Settings and try again.</string>
     <string name="subscription_hwid_max_devices_reached">Maximum device limit reached for this subscription. Please unbind an unused device in your subscription panel and try again.</string>
     <string name="select_ua_preset">Preset User-Agent</string>
+    <string name="ua_preset_custom">Custom</string>
     <string name="custom_ua_hint">Enter custom User-Agent</string>
     <string name="update_existing_subscriptions_ua">Update all saved subscriptions</string>
     <string name="reset_to_default">Reset to Default</string>
     <string name="ua_updated_toast">Subscription User-Agent updated</string>
     <string name="confirm">Confirm</string>
     <string name="missing_plugin">Missing Plugin</string>
-    <string name="profile_requiring_plugin">Profile %s requires the %s plugin to be installed, but
+    <string name="profile_requiring_plugin">Profile %1$s requires the %2$s plugin to be installed, but
         it was not found.</string>
     <string name="action_learn_more">LEARN MORE</string>
     <string name="action_download">DOWNLOAD</string>
     <string name="install_from_play_store">Install from Play Store</string>
     <string name="install_from_fdroid">Install from F-Droid</string>
     <string name="download">Download</string>
-    <string name="ooc_subscription_token" translatable="false">OOCv1 API Token</string>
+    <string name="ooc_subscription_token">OOCv1 API Token</string>
     <string name="ooc_subscription_token_invalid">Invalid OOCv1 Token</string>
     <string name="update_subscription_warning">Proxy is not connected, are you sure you want to
         continue updating?</string>
@@ -613,7 +631,7 @@
     <string name="server_dns_subscription_sum">Optional DNS used only to resolve server domains in this subscription. Leave empty to use the default behavior. Accepts https://, tls://, quic:// or host[:port].</string>
     <string name="server_dns_invalid">Invalid custom server DNS. Use https://, tls://, quic:// or host[:port], or leave empty.</string>
     <string name="subscription_used">%s Used</string>
-    <string name="subscription_traffic">%s Used / %s Remaining</string>
+    <string name="subscription_traffic">%1$s Used / %2$s Remaining</string>
     <string name="subscription_expire">Expire: %s</string>
     <string name="subscription_import">Import subscription</string>
     <string name="subscription_import_message">Confirm you want to import subscription %s? If you
@@ -640,15 +658,15 @@
     <string name="group_order_origin">Origin</string>
     <string name="group_order_by_name">By Name</string>
     <string name="group_order_by_delay">By Delay</string>
-    <string name="plugin_exists_but_on_shit_system">Profile %s requires the %s plugin, but your
+    <string name="plugin_exists_but_on_shit_system">Profile %1$s requires the %2$s plugin, but your
         proprietary equipment vendor (usually surveillance capital giants and malware maker)
         tampered with your Android, making the plugin unusable.</string>
 
     <string name="shadowsocks_plugin_simple_obfs">Simple Obfs (Shadowsocks Android Plugin)</string>
     <string name="shadowsocks_plugin_v2ray">V2Ray (Shadowsocks Android Plugin)</string>
 
-    <string name="traffic_uplink" translatable="false">%s | %s/s ↑</string>
-    <string name="traffic_downlink" translatable="false">%s | %s/s ↓</string>
+    <string name="traffic_uplink" translatable="false">%1$s | %2$s/s ↑</string>
+    <string name="traffic_downlink" translatable="false">%1$s | %2$s/s ↓</string>
 
     <string name="traffic_uplink_total" translatable="false">%s ↑</string>
     <string name="traffic_downlink_total" translatable="false">%s ↓</string>
@@ -698,8 +716,7 @@
     <string name="destination_override_summary">Use the sniffed domain to overwrite the destination
         address, not just for routing</string>
     <string name="resolve_destination">Resolve Destination</string>
-    <string name="resolve_destination_summary">If the destination address is a domain, it is then
-        passed out based on the IPv6 strategy (conflicts with FakeDNS)</string>
+    <string name="resolve_destination_summary">Look up real IPs before routing using your IPv6 settings so IP rules can match. Using this with FakeDNS may add DNS queries and change routing decisions.</string>
     <string name="pcap" translatable="false">Pcap</string>
     <string name="pcap_notice">Pcap files will be saved to %s</string>
     <string name="naive_insecure_concurrency">Insecure Concurrency</string>
@@ -723,7 +740,7 @@
     <string name="backup_rules">Routing rules</string>
     <string name="backup_settings">Settings</string>
     <string name="backup_summary">Includes node groups, routing rules, per-app proxy lists, and full preferences for seamless device migration.</string>
-    <string name="backup_not_file">Not an backup file: excepted .json, but %s</string>
+    <string name="backup_not_file">Choose a .json or .zip backup file instead of %s.</string>
     <string name="backup_not_throne_desktop">Not a Throne desktop backup: expected .thrbackup, but %s</string>
     <string name="invalid_backup_file">Invalid backup file</string>
     <string name="backup_import">Import</string>
@@ -735,7 +752,9 @@
     <string name="packet_encoding">Packet Encoding</string>
     <string name="acquire_wake_lock">Acquire WakeLock</string>
     <string name="release_wake_lock">Release WakeLock</string>
-    <string name="acquire_wake_lock_summary">Keep the CPU on</string>
+    <string name="acquire_wake_lock_summary">Keep CPU and Wi-Fi active while the screen is off to prevent lock-screen stalls and zeroed background transfers (increases standby battery drain; works best with battery optimization ignored)</string>
+    <string name="acquire_wake_lock_battery_opt_message">To prevent the system from freezing OwnBox in the background while the screen is locked, it is also recommended to exempt OwnBox from battery optimizations.</string>
+    <string name="acquire_wake_lock_battery_opt_action">Open Settings</string>
     <string name="performance_priority_mode">Performance Priority Mode</string>
     <string name="performance_priority_mode_summary">Removes core memory limit for higher throughput at the cost of higher background RAM usage; when off, Go runtime aggressively reclaims memory (recommended off)</string>
     <string name="hide_from_recent_apps">Hide from recent tasks</string>
@@ -753,13 +772,13 @@
 
     <string name="pinned_certchain_sha256">Pinned Certificate SHA256</string>
 
-    <string name="please_update">Your APP is too old (%s). And will stop working at %s. Please
+    <string name="please_update">Your APP is too old (%1$s). And will stop working at %2$s. Please
         update!</string>
-    <string name="please_update_force">Your APP is too old (%s). And has been stopped working at %s.
+    <string name="please_update_force">Your APP is too old (%1$s). And has been stopped working at %2$s.
         Please update!</string>
     <string name="connection_test_delete_unavailable">Clear unavailable</string>
-    <string name="hide_unavailable_profiles">Hide unavailable profiles</string>
-    <string name="hide_unavailable_profiles_sum">Automatically soft-hide profiles that failed connection test; restore when re-tested reachable</string>
+    <string name="hide_unavailable_profiles">Automatically hide unavailable profiles</string>
+    <string name="hide_unavailable_profiles_sum">Hide failed profiles after a test. All profiles are retested and reachable ones reappear.</string>
     <string name="move">Move</string>
     <string name="exe_prefer_provider">Plugin Preferred Provider</string>
     <string name="create_shortcut">Create Shortcut</string>
@@ -779,7 +798,7 @@
     <string name="dashboard_preset_zashboard">Zashboard (Modern &amp; Recommended)</string>
     <string name="dashboard_preset_yacd">Built-in Yacd (Offline &amp; Fast)</string>
     <string name="dashboard_preset_custom">Custom URL (Input or Paste)</string>
-    <string name="dashboard_url_hint">Dashboard URL (HTTP / HTTPS)</string>
+    <string name="dashboard_url_hint">Panel URL</string>
     <string name="dashboard_url_tips">Supports any Clash API compatible web dashboard. Mixed content is enabled for seamless local core connection.</string>
     <string name="dashboard_reset_default">Reset Default</string>
     <string name="dashboard_switched_toast">Dashboard updated and reloaded</string>
@@ -794,7 +813,7 @@
     <string name="dashboard_manage_title">Sing-box Dashboards</string>
     <string name="dashboard_add_title">Add Custom Dashboard</string>
     <string name="dashboard_edit_title">Edit Dashboard</string>
-    <string name="dashboard_name_hint">Dashboard Name (e.g. MetaCubeXD)</string>
+    <string name="dashboard_name_hint">Panel name</string>
     <string name="dashboard_test_btn">Test Connection</string>
     <string name="dashboard_testing">Testing connection...</string>
     <string name="dashboard_delete_confirm">Are you sure you want to delete this dashboard?</string>
@@ -834,10 +853,10 @@
     <string name="sniff_routing">Sniff result for routing</string>
     <string name="sniff_override">Sniff result for destination</string>
     <string name="resolve_server">Resolve the server address according to the IPv6 policy</string>
-    <string name="auto_select_proxy_apps">Auto select proxy apps</string>
+    <string name="auto_select_proxy_apps">Auto-select proxy apps</string>
     <string name="auto_select_proxy_apps_message">Auto select proxy apps, this will clear your
         current selection.</string>
-    <string name="auto_select_bypass_apps">Auto select bypass apps</string>
+    <string name="auto_select_bypass_apps">Auto-select bypass apps</string>
     <string name="auto_select_action_replace">Replace</string>
     <string name="auto_select_action_append">Append</string>
     <string name="auto_select_opt_intl_browsers">International browsers &amp; variants (Chrome, Edge, Canary, Firefox…)</string>
@@ -893,7 +912,7 @@
     <string name="webdav_create_dir_failed">Failed to create or access backup directory</string>
     <string name="global_mode">Global Mode</string>
     <string name="global_mode_summary">Bypass all routing rules and proxy all traffic through current node</string>
-    <string name="mux_preference">Mulitplex</string>
+    <string name="mux_preference">Multiplex</string>
     <string name="padding">Padding</string>
     <string name="network_change_reset_connections">Reset outbound connections when network changes</string>
     <string name="wake_reset_connections">Reset outbound connections when device wake from sleep</string>
@@ -904,8 +923,8 @@
     <string name="ruleset_update_interval_summary">Time between updates of remote RuleSets. Examples: 1h, 30m, 3600s. Set to 0 to disable automatic updates</string>
     <string name="ruleset_prefix_error">Ruleset format error: must start with rsip: or rssite:</string>
     <string name="clear_cache">Clear Cache</string>
-    <string name="clear_cache_summary">Clear application cache files to fix some abnormal issues</string>
-    <string name="clear_cache_confirm">Are you sure you want to clear the cache?</string>
+    <string name="clear_cache_summary">Clear temporary files and logs, optionally including remote rule sets</string>
+    <string name="clear_cache_confirm">Clear temporary files and logs. Keep nodes, subscriptions and routing settings.</string>
     <string name="clear_cache_success">Cache cleared</string>
     <string name="clear_cache_failed">Failed to clear cache: %s</string>
     <string name="dual_network_acceleration">Dual Network Acceleration</string>
@@ -953,7 +972,7 @@
     <string name="wireguard_persistent_keepalive">Persistent keepalive interval</string>
 
     <!-- Custom Icon Pack -->
-    <string name="custom_icon">Custom Icon</string>
+    <string name="custom_icon">Icons</string>
     <string name="custom_icon_import">Import Icon Pack</string>
     <string name="custom_icon_reset">Reset to Default</string>
     <string name="custom_icon_preview_shortcut">Shortcut Icon</string>
@@ -1027,7 +1046,7 @@
     <string name="ui_settings">User Interface Settings</string>
     <string name="vpn_settings">VPN Settings</string>
     <string name="core_settings">Core Settings</string>
-    <string name="mode_and_inbound_settings">Mode &amp; Inbound Settings</string>
+    <string name="mode_and_inbound_settings">Mode &amp; Inbound</string>
     <string name="dns_settings">DNS Settings</string>
     <string name="observatory_settings">Connectivity Check</string>
     <string name="advanced_settings">Advanced Settings</string>
@@ -1087,7 +1106,7 @@
     <string name="landing_ip_asn">ASN</string>
     <string name="landing_ip_query_time">Latency</string>
     <string name="landing_ip_querying">Querying landing IP...</string>
-    <string name="landing_ip_failed">Query failed: node unreachable</string>
+    <string name="landing_ip_failed">Exit IP lookup failed. Check connectivity separately.</string>
     <string name="copy">Copy</string>
     <string name="retest">Re-test</string>
     <string name="done">Done</string>
@@ -1129,7 +1148,17 @@
     <string name="traffic_total_upload">Total Up</string>
     <string name="traffic_total_download">Total Down</string>
     <string name="show_landing_ip">Show Landing IP</string>
-    <string name="show_landing_ip_sum">Display the egress landing IP and country flag on the home status bar</string>
+    <string name="landing_ip_display">Exit IP display</string>
+    <string name="landing_country_only">Show country and flag only</string>
+    <string name="landing_auto_off">Off · No automatic lookup</string>
+    <string name="landing_tap_query">Tap to check the exit IP</string>
+    <string name="route_smart_country">Smart routing · %1$s</string>
+    <string name="route_inactive">Custom rules below are inactive.</string>
+    <string name="route_custom_active">Custom routing · Enabled rules apply in order.</string>
+    <string name="route_country_missing">Domain list unavailable. Using built-in suffixes and IP rules.</string>
+    <string name="route_geosite_missing">Missing or empty domain list: %1$s. Check your rule database.</string>
+    <string name="route_geosite_alias">Using %1$s from this database.</string>
+    <string name="landing_check">Look up</string>
     <string name="balancer_type_list">List</string>
     <string name="balancer_type_group">Group</string>
     <string name="balancer_type_mixed">Group + Extra Nodes</string>
@@ -1307,6 +1336,13 @@
     <string name="rr_protocol">Protocol</string>
     <string name="rr_inbound">Inbound tags</string>
     <string name="rr_ip_version">IP version</string>
+    <string name="rr_dns_server">DNS resolver</string>
+    <string name="rr_dns_server_default_direct">Default (direct DNS)</string>
+    <string name="rr_dns_server_local">System DNS (dns-local)</string>
+    <string name="rr_dns_server_default_proxy">Default (FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy_remote">Default (remote DNS)</string>
+    <string name="rr_dns_server_remote">Remote DNS (dns-remote)</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s (applies only to domain, domain rule-set, or app-only rules)</string>
     <string name="rr_ip_is_private">Private destination IP</string>
     <string name="rr_source_ip_is_private">Private source IP</string>
     <string name="rr_invert">Invert match</string>
@@ -1337,9 +1373,9 @@
     <string name="picker_selected">%1$d selected</string>
     <string name="search_rule_sets">Search rule-sets…</string>
     <string name="rule_set_catalog_empty">The rule-set list is empty. Tap the menu in the top-right to refresh.</string>
-    <string name="rule_set_add_url">Add rule-set URL</string>
+    <string name="rule_set_add_url">Add remote rule sets</string>
     <string name="rule_set_add_url_hint">https://example.com/rule-set.srs</string>
-    <string name="rule_set_add_url_invalid">Enter an http:// or https:// URL of a .srs file</string>
+    <string name="rule_set_add_url_invalid">Use a valid HTTPS link without embedded credentials on each line.</string>
     <string name="rule_set_url_source">URL · %1$s</string>
     <string name="rule_set_unknown">Not in the rule-set list</string>
     <string name="rule_set_refresh_catalog">Refresh rule-set catalog</string>
@@ -1358,8 +1394,8 @@
     <string name="rule_set_unit_hours">Hours (h)</string>
     <string name="route_update_rule_sets">Update remote rule-sets</string>
     <string name="route_rule_sets_running">Updating remote rule-sets…</string>
-    <string name="route_rule_sets_update_done">Updated %1$d rule-sets · Catalog: %2$d sets</string>
-    <string name="route_rule_sets_update_partial">Updated %1$d rule-sets (Catalog: %2$d sets).\n\nErrors:\n%3$s</string>
+    <string name="route_rule_sets_update_done">Updated %1$d remote rule-sets</string>
+    <string name="route_rule_sets_update_partial">Updated %1$d rule-sets.\n\nFailed downloads\n%2$s</string>
     <string name="route_rule_network_type">Network Type</string>
     <string name="route_network_type_wifi">Wi-Fi</string>
     <string name="route_network_type_cellular">Cellular</string>
@@ -1434,6 +1470,9 @@
 
     <!-- Live Update & Notification -->
     <string name="live_update">Live Update (Notification Island)</string>
+    <string name="notification_standard">Standard notification</string>
+    <string name="live_update_card">Live notification only</string>
+    <string name="live_update_capsule">Live notification and capsule</string>
     <string name="live_update_sum">Display real-time traffic and connection status as a dynamic capsule/island on the status bar and lock screen</string>
     <string name="live_update_channel">Live Update</string>
     <string name="live_update_show_capsule">Show Status Bar Capsule</string>
@@ -1444,7 +1483,7 @@
     <string name="live_update_preset_minimal_ip">Minimal &amp; IP Mode</string>
     <string name="live_update_preset_full_stats">Full Monitoring Mode</string>
     <string name="live_update_preset_custom">Custom</string>
-    <string name="live_update_collapsed_format">Collapsed Title Format (Capsule)</string>
+    <string name="live_update_collapsed_format">Collapsed Title Format</string>
     <string name="live_update_collapsed_format_sum">Status bar island/capsule text when collapsed. Supported: {profile}, {group}, {country}, {ip}, etc.</string>
     <string name="live_update_title_format">Expanded Title Format</string>
     <string name="live_update_title_format_sum">Main card title when expanded in notification shade. Supported: {group}, {profile}, {country}, {ip}, etc.</string>
@@ -1456,7 +1495,7 @@
     <string name="live_update_preview_summary_format">Capsule: %1$s\nCard: %2$s | %3$s | %4$s</string>
     <string name="live_update_preview_summary_format_no_sub">Capsule: %1$s\nCard: %2$s | %3$s</string>
     <string name="live_update_preview_dialog_title">Live Update Preview &amp; Help</string>
-    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed Capsule]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n\nNode\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n\nSpeed\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n\nTraffic and connection\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
+    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n\nNode\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n\nSpeed\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n\nTraffic and connection\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_sum">Theme, UI &amp; font size, language, notification</string>
     <string name="ui_scale_settings_title">UI &amp; Font Size</string>
@@ -1517,7 +1556,7 @@
     <string name="cag_advanced_diagnostics">Diagnostics &amp; System</string>
     <string name="rule_set_delete_url_confirm">Remove custom rule-set \"%s\"?</string>
     <string name="rule_set_deleted">Removed %s</string>
-    <string name="rule_set_add_url_batch_hint">Supports single or multiple URLs (one per line or comma separated). Compatible with .srs and .json formats.</string>
+    <string name="rule_set_add_url_batch_hint">Paste one HTTPS link per line (.srs or .json). Downloads use the original link.</string>
     <string name="rule_set_added_count">Successfully added %d rule-set(s)</string>
     <string name="app_proxy_updated_restart">Per-app proxy updated, restarting connection…</string>
     <string name="action_paste">Paste</string>
@@ -1588,7 +1627,7 @@
     <string name="balancer_selection_mode">Selection Mode</string>
     <string name="balancer_selection_latency">Fastest &amp; Most Stable</string>
     <string name="balancer_selection_priority">By Priority Order</string>
-    <string name="balancer_selection_latency_sum">Fastest &amp; Most Stable: always uses the best-measured available profile.</string>
+    <string name="balancer_selection_latency_sum">Prefer available nodes with lower latency. While the current node is healthy, switch only when another node is faster by more than the switching tolerance. This avoids frequent switches that can disrupt connections.</string>
     <string name="balancer_selection_priority_sum">By Priority Order: prefers higher-priority tiers in order, picking the fastest healthy profile inside each tier.</string>
     <string name="balancer_balance_enabled">Distribute Traffic Across Best Profiles</string>
     <string name="balancer_balance_enabled_off_sum">Off by default: one profile carries all traffic while others stand by. Enable to spread traffic across verified available profiles.</string>
@@ -1626,7 +1665,7 @@
     <string name="balancer_interrupt_on_failback">Interrupt Connections on Failback</string>
     <string name="balancer_interrupt_on_failback_sum">Priority mode only. Off: open connections remain while new flows move back up. On: all connections move immediately.</string>
     <string name="balancer_learn_from_connections">Learn from Real Connections</string>
-    <string name="balancer_learn_from_connections_sum">Remembers the last working profile per site, temporarily avoids ones that failed for it (~10m recovery), and switches away when active connections fail repeatedly without altering routing rules, check intervals, or tolerance.</string>
+    <string name="balancer_learn_from_connections_sum">Use real connection outcomes to assess node quality. Basic failure recovery remains active when disabled.</string>
     <string name="balancer_site_sticky_minutes">Site Memory Duration</string>
     <string name="balancer_balance_mode_title">Mode</string>
     <string name="balancer_balance_mode_timed">Timed Rotation (Session Stable)</string>
@@ -1634,6 +1673,13 @@
     <string name="balancer_balance_interval">Rotation Interval</string>
     <string name="balancer_test_url_title">Test URL</string>
     <string name="balancer_test_url_default">Global delay test URL (%s)</string>
+    <string name="balancer_probe_timeout_title">Probe timeout</string>
+    <string name="balancer_probe_timeout_hint">Per-node probe timeout (1–15 seconds). Leave blank or enter 0 to follow global test settings.</string>
+    <string name="balancer_probe_timeout_default">Follow global (%s s)</string>
+    <string name="balancer_probe_timeout_default_fallback">Fallback default (%d s)</string>
+    <string name="balancer_probe_concurrency_title">Probe concurrency</string>
+    <string name="balancer_probe_concurrency_hint">Concurrent node probes (1–16). Leave blank or enter 0 to follow global concurrency (capped at 12).</string>
+    <string name="balancer_probe_concurrency_default">Follow global (%d)</string>
     <string name="balancer_connectivity_url">Connectivity URL</string>
     <string name="balancer_connectivity_url_unset">Not set: use system network state</string>
     <string name="balancer_unit_profiles">%d profiles</string>
@@ -1650,7 +1696,7 @@
     <string name="strategy_header_counts">%1$d profiles: %2$d available</string>
     <string name="strategy_meta_last_check">Last check %s.</string>
     <string name="strategy_meta_next_check">Next check in %ds.</string>
-    <string name="strategy_meta_learned_sites">Learning from real connections: %d sites remembered.</string>
+    <string name="strategy_meta_learned_sites">Remembered sites: %d</string>
     <string name="strategy_meta_last_switch">Last switch %1$s (%2$s).</string>
     <string name="strategy_meta_last_switch_no_reason">Last switch %s.</string>
     <string name="strategy_role_carrying_traffic">Carrying traffic</string>
@@ -1703,6 +1749,15 @@
     <string name="invert_selection">Invert Selection</string>
     <string name="batch_speed_test_confirm_title">Run speed test (%d)?</string>
     <string name="batch_speed_test_confirm_message">Are you sure you want to run speed test on the selected %d profile(s)? Speed testing can use significant data.</string>
+    <string name="batch_export_selected">Export selected</string>
+    <string name="batch_export_selected_count">Export selected (%d)</string>
+    <string name="msg_copied_selected">Selected profiles copied to clipboard · %1$s</string>
+    <string name="batch_url_test">URL test selected</string>
+    <string name="batch_tcp_ping">TCP Ping selected</string>
+    <string name="batch_speed_test">Speed test selected</string>
+    <string name="batch_clear_results_completed">Cleared test results for %d profile(s)</string>
+    <string name="batch_clear_traffic_completed">Cleared traffic stats for %d profile(s)</string>
+    <string name="batch_delete_selected">Delete selected</string>
 
     <!-- DNS Presets & Protocols -->
     <string name="remote_dns_presets">Select Remote DNS Preset</string>
@@ -1731,6 +1786,8 @@
     <string name="connections_close_all">Close All</string>
     <string name="enable_connections_monitor">Enable Traffic Routing</string>
     <string name="enable_connections_monitor_summary">Show Traffic Routing in the sidebar (works without Clash API; polls only while viewing)</string>
+    <string name="enable_traffic_charts">Enable Traffic Charts</string>
+    <string name="enable_traffic_charts_summary">Show Traffic Charts in the sidebar and record traffic statistics and live graphs; turn off to stop recording and hide the sidebar entry (notification bar speed is unaffected)</string>
     <string name="connections_tab_active">Active %d</string>
     <string name="connections_tab_closed">History %d</string>
     <string name="connections_clear_history">Clear History</string>
@@ -1826,7 +1883,7 @@
     <string name="motion_step_3">Lv.3</string>
     <string name="motion_step_4">Lv.4</string>
     <string name="motion_step_5">Lv.5</string>
-    <string name="select_search_nodes_hint">Search node name (e.g. GP, Japan, JP 01)</string>
+    <string name="select_search_nodes_hint">Search by node name</string>
     <string name="select_hide_unavailable">Hide unavailable</string>
     <string name="select_matched_count">%d nodes</string>
     <string name="select_all_current">Select all (%d)</string>
@@ -1849,7 +1906,7 @@
     <string name="toolbox_traceroute_summary">Probe hop-by-hop direct network path, latency, and packet loss</string>
     <string name="toolbox_dns_query">DNS Query</string>
     <string name="toolbox_dns_query_summary">Resolve domains via active rules, system DNS, or custom servers</string>
-    <string name="toolbox_target_hint">Target host or IP</string>
+    <string name="toolbox_target_hint">IP / host</string>
     <string name="toolbox_protocol_label">Protocol</string>
     <string name="toolbox_port_hint">Port</string>
     <string name="toolbox_count_hint">Count</string>
@@ -1861,9 +1918,9 @@
     <string name="toolbox_dns_domain_hint">Domain name</string>
     <string name="toolbox_dns_record_type">Record type</string>
     <string name="toolbox_dns_mode">Resolution mode</string>
-    <string name="toolbox_dns_mode_follow">Follow rules</string>
-    <string name="toolbox_dns_mode_system">System DNS</string>
-    <string name="toolbox_dns_mode_custom">Custom server</string>
+    <string name="toolbox_dns_mode_follow">By rules</string>
+    <string name="toolbox_dns_mode_system">System</string>
+    <string name="toolbox_dns_mode_custom">Custom</string>
     <string name="toolbox_dns_server_hint">DNS server (IP, udp://, tcp://, tls://, https://, quic://)</string>
     <string name="toolbox_direct_bypass_vpn">Direct (bypass proxy)</string>
     <string name="toolbox_dns_query_btn">Query</string>
@@ -1966,7 +2023,7 @@
     <string name="toolbox_speed_error_blocked">Server blocked or unreachable from current path</string>
     <string name="toolbox_iperf_role_client">Client</string>
     <string name="toolbox_iperf_role_server">Server</string>
-    <string name="toolbox_iperf_host_hint">Target LAN IP or host</string>
+    <string name="toolbox_iperf_host_hint">IP / host</string>
     <string name="toolbox_iperf_dir_up">Upload</string>
     <string name="toolbox_iperf_dir_down">Download</string>
     <string name="toolbox_iperf_bw_label">Rate</string>
@@ -2021,7 +2078,7 @@
 
     <string name="toolbox_ip_lookup">IP Lookup</string>
     <string name="toolbox_ip_lookup_summary">Inspect current proxy/direct exit IPs, domain resolution, ASN and risk score</string>
-    <string name="toolbox_ip_lookup_hint">Enter IP, domain or URL…</string>
+    <string name="toolbox_ip_lookup_hint">IP, domain or URL</string>
     <string name="toolbox_ip_lookup_search_btn">Lookup</string>
     <string name="toolbox_ip_lookup_mine">My Network</string>
     <string name="toolbox_ip_lookup_proxy_exit">Proxy Exit</string>
@@ -2051,7 +2108,7 @@
     <string name="toolbox_route_trace_summary">Inspect step-by-step routing and DNS rule matching with final outbound chain</string>
     <string name="toolbox_route_trace_tab_route">Route Trace</string>
     <string name="toolbox_route_trace_tab_dns">DNS Trace</string>
-    <string name="toolbox_route_trace_hint">Enter target domain, IP or URL…</string>
+    <string name="toolbox_route_trace_hint">IP, domain or URL</string>
     <string name="toolbox_route_trace_proto_port">Protocol &amp; Port</string>
     <string name="toolbox_route_trace_hero_empty">Enter a target and tap the arrow on the right</string>
     <string name="toolbox_route_trace_hero_sub_empty">Shows which routing rule matches and the resolved outbound chain</string>
@@ -2153,7 +2210,7 @@
     <string name="toolbox_age_apply_encrypt">Use in Encrypt</string>
     <string name="toolbox_age_apply_decrypt">Use in Decrypt</string>
     <string name="toolbox_age_local_notice">All operations run locally; keys are never uploaded or stored.</string>
-    <string name="toolbox_age_secret_hint">Enter or generate AGE-SECRET-KEY-…</string>
+    <string name="toolbox_age_secret_hint">AGE-SECRET-KEY-…</string>
     <string name="toolbox_age_public_hint">Derived or generated age1… public key</string>
     <string name="toolbox_age_pick_file_btn">File</string>
 
@@ -2369,6 +2426,7 @@
     <string name="toolbox_speed_stopping">Stopping…</string>
     <string name="toolbox_speed_upload_incomplete">Upload could not complete. The download result is available.</string>
     <string name="toolbox_speed_protocol_help">The test may use a different protocol if the server or route does not support your selection.</string>
+    <string name="toolbox_speed_peaks">1 s peak · ↓ %1$.1f · ↑ %2$s Mbps</string>
     <string name="toolbox_speed_auto_unavailable">Automatic server lookup failed. Start to retry or select a server.</string>
     <string name="toolbox_speed_exit_message">Stopping preserves readings already displayed. This test will not be added to history.</string>
     <string name="toolbox_speed_partial">Partial result</string>
@@ -2395,4 +2453,64 @@
     <string name="toolbox_speed_search_web_detail">Check mainland test servers on SpeedTest.cn in your browser</string>
     <string name="dns_leak_direct_dns">Local DNS · %1$s</string>
     <string name="dns_leak_direct_egress">Local public IP · %1$s</string>
+    <string name="balancer_site_memory">Website memory</string>
+    <string name="balancer_site_memory_summary">Remember a working node for each site in this group and briefly avoid failed nodes for that site. Turning this off clears the records when applied.</string>
+    <string name="balancer_site_memory_range">1–1440 minutes</string>
+    <string name="egress_ip_unavailable">IP unavailable · Retry</string>
+    <string name="preview_hidden_profiles">Temporarily show hidden profiles</string>
+    <string name="no_failed_profiles">No failed profiles to hide</string>
+    <string name="already_hidden_profiles">Failed profiles are already hidden</string>
+    <string name="hidden_profiles_count">Hidden %d failed profiles. Retest to restore.</string>
+    <string name="all_profiles_hidden">All %d profiles are hidden. Retest to restore reachable profiles.</string>
+    <string name="vmess_auto_eof_hint">For VMess with TLS and auto, try aes-128-gcm or chacha20-poly1305.</string>
+    <string name="vless_encryption_unsupported">This core does not support VLESS Encryption. The setting is saved but has no effect.</string>
+    <string name="vmess_auto_eof" translatable="false">Auto · EOF</string>
+    <string name="clear_cache_action">Clear</string>
+    <string name="clear_remote_rules">Also clear remote rule sets</string>
+    <string name="clear_remote_rules_hint">Download them again on the next connection. Imported rules and offline databases are kept.</string>
+    <string name="clear_remote_rules_connected">Your connection stays active. Remote rules will be cleared before reconnecting and downloaded again. Local rules are kept.</string>
+    <string name="clear_remote_rules_done">Cache and remote rules cleared. Rules will download on the next connection.</string>
+    <string name="clear_remote_rules_pending">Temporary files cleared. Remote rules will be cleared before the next connection.</string>
+    <string name="clear_remote_rules_failed">Remote rule cleanup was incomplete. Try again later.</string>
+    <string name="rule_set_unavailable">Rule set %1$s is unavailable. Some routes may not match. Retry the update in Custom routing.</string>
+    <string name="route_rule_sets_none">No enabled rules use remote rule-sets.</string>
+    <string name="rule_set_item_actions">More actions</string>
+    <string name="rule_set_copy_url">Copy URL</string>
+    <string name="rule_set_copy_name">Copy name</string>
+    <string name="rule_set_copy_source_url">Copy source URL</string>
+    <string name="rule_set_copied">Copied</string>
+    <string name="rule_set_edit_url">Edit remote rule-set</string>
+    <string name="rule_set_edit_url_invalid">Please enter a single valid HTTPS URL without username or password.</string>
+    <string name="rule_set_url_exists">This rule-set URL already exists</string>
+    <string name="rule_set_edit_sync_other_rules">Update %1$d other saved route(s) immediately. Uncheck to leave those routes unchanged.</string>
+    <string name="rule_set_unreferenced">Unused</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="one">Used by %1$d route</item>
+        <item quantity="other">Used by %1$d routes</item>
+    </plurals>
+    <string name="rule_set_in_use">Rule set in use</string>
+    <string name="rule_set_remove_references">These saved routes reference this rule set, including any disabled routes.\n\n%1$s\n\nDeselect this rule set in each route and save the changes before removing it.</string>
+    <string name="rule_set_check_failed">Could not check saved routes. Nothing was removed.</string>
+    <string name="rule_set_delete_failed">Could not delete the local rule set.</string>
+    <string name="rule_set_updated">Rule-set updated</string>
+    <string name="rule_set_delete_url_confirm_detail">Remove custom rule-set \"%1$s\"?\n\n%2$s</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_results">Results (%1$d)</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_search_retry">Try another keyword</string>
+    <string name="latency_tcp_skipped_hint">Skipped %1$d without a single TCP endpoint. Previous results are unchanged. Use a URL test to check these profiles.</string>
+    <string name="connection_test_timeout_title">Latency test timeout</string>
+    <string name="connection_test_timeout_2s">2 s</string>
+    <string name="connection_test_timeout_3s">3 s</string>
+    <string name="connection_test_timeout_4s">4 s (Default)</string>
+    <string name="connection_test_timeout_5s">5 s</string>
+    <string name="connection_test_timeout_10s">10 s</string>
+    <string name="connection_test_timeout_15s">15 s</string>
+    <string name="connection_test_timeout_30s">30 s</string>
+    <string name="status_rule_inactive">No Active Rules</string>
+    <string name="route_custom_empty">No rules enabled · Traffic uses the selected node by default (enable rules below or switch to Smart Routing in the drawer).</string>
+    <string name="toolbox_route_trace_no_ip">Skipped this rule because no real IP was available</string>
+    <string name="toolbox_route_trace_resolve_failed">Could not resolve the domain. The route could not be determined.</string>
+    <string name="toolbox_route_trace_continue">Continue checking subsequent rules</string>
 </resources>

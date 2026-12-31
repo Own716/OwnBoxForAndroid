@@ -427,19 +427,19 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
             binding.natVerdictPanel.isVisible = true
             binding.natVerdictIconBg.background = ToolboxUiHelper.makeCircleDrawable(ColorUtils.setAlphaComponent(accent, 28))
             binding.natVerdictIconImg.imageTintList = ColorStateList.valueOf(accent)
-            binding.natTypeBadge.text = if (state.direct) "直连探测" else "代理 · ${state.outbound.ifBlank { "PROXY" }}"
+            binding.natTypeBadge.text = if (state.direct) getString(R.string.msg_direct_probe) else getString(R.string.msg_proxy_label, state.outbound.ifBlank { "PROXY" })
             binding.natTypeBadge.setTextColor(accent)
             binding.natTypeBadge.background = ToolboxUiHelper.makePillDrawable(
                 ColorUtils.setAlphaComponent(accent, 28),
                 dp2px(10).toFloat(),
             )
-            binding.natTypeHeadline.text = ToolboxModels.natTypeLabel(state.natType)
+            binding.natTypeHeadline.text = natTypeLabel(state.natType)
             binding.natTypeHeadline.setTextColor(accent)
-            binding.natTypeDesc.text = ToolboxModels.natTypeDescription(state.natType)
+            binding.natTypeDesc.text = natTypeDescription(state.natType)
 
             binding.natBehaviorRow.isVisible = true
-            binding.natMappingValue.text = ToolboxModels.natBehaviorLabel(state.mapping)
-            binding.natFilteringValue.text = ToolboxModels.natBehaviorLabel(state.filtering)
+            binding.natMappingValue.text = natBehaviorLabel(state.mapping)
+            binding.natFilteringValue.text = natBehaviorLabel(state.filtering)
 
             populateDetailsGrid(state)
             populateUdpQuality(state)
@@ -456,15 +456,15 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         val ext = if (state.externalIp.isNotBlank()) "${state.externalIp}:${state.externalPort}" else "--"
         val loc = if (state.localIp.isNotBlank()) "${state.localIp}:${state.localPort}" else "--"
         val preserved = when (state.portPreserved) {
-            1 -> "是 (端口保留)"
-            0 -> "否 (端口已映射)"
+            1 -> getString(R.string.msg_port_kept)
+            0 -> getString(R.string.msg_port_mapped)
             else -> "--"
         }
         val rows = listOf(
-            "公网映射" to ext,
-            "本地地址" to loc,
-            "端口保留" to preserved,
-            "STUN 协议" to if (state.rfc5780) "RFC 5780 (${state.server})" else "基础绑定 (${state.server})",
+            getString(R.string.msg_public_map) to ext,
+            getString(R.string.msg_local_addr) to loc,
+            getString(R.string.msg_port_preserve) to preserved,
+            getString(R.string.msg_stun_protocol) to if (state.rfc5780) "RFC 5780 (${state.server})" else getString(R.string.msg_basic_binding, state.server),
         )
 
         val textPrimary = getColorAttr(android.R.attr.textColorPrimary)
@@ -574,5 +574,35 @@ class StunActivity : ThemedActivity(), SagerConnection.Callback {
         }
         connection.disconnect(this)
         super.onDestroy()
+    }
+
+    private fun natTypeLabel(code: String): String = when (code) {
+        "open" -> getString(R.string.msg_nat_open)
+        "full-cone" -> getString(R.string.msg_nat_full)
+        "restricted" -> getString(R.string.msg_nat_restrict)
+        "port-restricted" -> getString(R.string.msg_nat_port)
+        "symmetric" -> getString(R.string.msg_nat_symmetric)
+        "cone" -> getString(R.string.msg_nat_cone)
+        "blocked" -> getString(R.string.msg_nat_blocked)
+        else -> getString(R.string.msg_nat_unknown)
+    }
+
+    private fun natTypeDescription(code: String): String = when (code) {
+        "open" -> getString(R.string.msg_nat_open_desc)
+        "full-cone" -> getString(R.string.msg_nat_full_desc)
+        "restricted" -> getString(R.string.msg_nat_restrict_desc)
+        "port-restricted" -> getString(R.string.msg_nat_port_desc)
+        "symmetric" -> getString(R.string.msg_nat_symmetric_desc)
+        "cone" -> getString(R.string.msg_nat_cone_desc)
+        "blocked" -> getString(R.string.msg_nat_blocked_desc)
+        else -> getString(R.string.msg_nat_unknown_desc)
+    }
+
+    private fun natBehaviorLabel(code: String): String = when (code) {
+        "independent" -> getString(R.string.msg_nat_independent)
+        "address" -> getString(R.string.msg_nat_address)
+        "address-port" -> getString(R.string.msg_nat_port_address)
+        "dependent" -> getString(R.string.msg_nat_dependent)
+        else -> getString(R.string.msg_nat_unmeasured)
     }
 }
