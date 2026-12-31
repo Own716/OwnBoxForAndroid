@@ -1988,7 +1988,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val padH = dp2px(8)
         val padV = dp2px(5)
         val glass = wallpaperStyle != null
-        val trackFill = wallpaperStyle?.cardColor(containerBgColor) ?: containerBgColor
+        val trackFill = wallpaperStyle?.controlColor(containerBgColor) ?: containerBgColor
         val trackStroke = if (glass) Color.argb(if (isBlack || isNight) 52 else 100, 255, 255, 255) else containerStrokeColor
         val trackWidth = (if (glass) 0.5f else 0.9f) * density
         groupTabContainer?.let { container ->
@@ -2111,8 +2111,13 @@ class ConfigurationFragment @JvmOverloads constructor(
         @Suppress("DEPRECATION")
         tabLayout.setSelectedTabIndicatorHeight(metrics.indicatorHeightPx)
         tabLayout.setSelectedTabIndicatorColor(capsuleBg)
-        val selectedSurface = ColorUtils.compositeColors(capsuleBg, ctx.getColorAttr(com.google.android.material.R.attr.colorSurface))
-        tabLayout.setTabTextColors(unselectedText, Theme.resolveReadableThemeColor(ctx, selectedText, selectedSurface))
+        val tabSurface = if (glass) WallpaperInk.backdrop(isBlack || isNight)
+            else ctx.getColorAttr(com.google.android.material.R.attr.colorSurface)
+        val selectedSurface = ColorUtils.compositeColors(capsuleBg, tabSurface)
+        tabLayout.setTabTextColors(
+            if (glass) WallpaperInk.secondary(isBlack || isNight) else unselectedText,
+            Theme.resolveReadableThemeColor(ctx, selectedText, selectedSurface),
+        )
         tabLayout.tabRippleColor = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
         tabCapsuleStyleKey = styleKey
     }
@@ -2901,13 +2906,13 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
         val surface = context.getColorAttr(R.attr.colorSurface)
         val dark = style != null && ColorUtils.calculateLuminance(surface) < .45
-        val contrastSurface = if (dark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+        val contrastSurface = WallpaperInk.backdrop(dark)
         fun readable(color: Int) = if (style == null) color
             else Theme.resolveReadableThemeColor(context, color, contrastSurface)
 
         card.strokeWidth = 0
         card.applyWallpaperGlass(
-            surface = style?.cardColor(surface) ?: solidBg,
+            surface = style?.controlColor(surface) ?: solidBg,
             enabled = style != null,
         )
 
@@ -5621,6 +5626,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         internal data class ProfileRenderSnapshot(
             val glass: Boolean,
             val hasBakedFrost: Boolean,
+            val controlColor: Int,
             val glassAccent: Int,
             val glassDark: Boolean,
             val compactProfileRows: Boolean,
@@ -5685,7 +5691,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val primary = safeCtx.getColorAttr(R.attr.colorPrimary)
             val surface = safeCtx.getColorAttr(R.attr.colorSurface)
             val dark = wallpaper != null && ColorUtils.calculateLuminance(surface) < .45
-            val contrastSurface = if (dark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+            val contrastSurface = WallpaperInk.backdrop(dark)
             fun readable(color: Int) = if (wallpaper == null) color
                 else Theme.resolveReadableThemeColor(safeCtx, color, contrastSurface)
             val night = Theme.usingNightMode(safeCtx)
@@ -5695,7 +5701,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             val showTraffic = DataStore.showProfileTraffic
             return ProfileRenderSnapshot(
                 glass = wallpaper != null,
-                hasBakedFrost = frost != null,
+                // Cached across pages, so never depend on another page's decoration lifecycle.
+                hasBakedFrost = wallpaperRender?.frost != null,
+                controlColor = wallpaper?.controlColor(surface) ?: surface,
                 glassDark = dark,
                 glassAccent = when {
                     wallpaper == null -> primary
@@ -5712,7 +5720,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 showProfileTraffic = showTraffic,
                 surfaceColor = wallpaper?.cardColor(surface) ?: surface,
                 primaryColor = primary,
-                secondaryTextColor = readable(safeCtx.getColorAttr(android.R.attr.textColorSecondary)),
+                secondaryTextColor = if (wallpaper != null) WallpaperInk.secondary(dark)
+                    else safeCtx.getColorAttr(android.R.attr.textColorSecondary),
                 greenColor = readable(safeCtx.getColour(R.color.material_green_500)),
                 redColor = readable(safeCtx.getColour(R.color.material_red_500)),
                 amberColor = readable(Color.parseColor("#FFA000")),
@@ -5751,11 +5760,17 @@ class ConfigurationFragment @JvmOverloads constructor(
             return resolved
         }
 
+        private fun styleEmptyLabels(root: View, snap: ProfileRenderSnapshot) {
+            root.findViewById<TextView>(R.id.empty_profiles_text)?.setTextColor(snap.secondaryTextColor)
+            root.findViewById<TextView>(R.id.empty_search_text)?.setTextColor(snap.secondaryTextColor)
+        }
+
         fun refreshCardStyle() {
             if (::configurationListView.isInitialized) syncFrost()
             val previous = renderSnapshot
             val current = refreshRenderSnapshot() ?: return
             if (previous == current) return
+            if (current.glass || previous?.glass == true) view?.let { styleEmptyLabels(it, current) }
             view?.findViewById<MaterialCardView>(R.id.card_subscription_info)?.let {
                 applySubscriptionSurface(it, current)
             }
@@ -5934,6 +5949,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             configurationListView = view.findViewById(R.id.configuration_list)
             syncFrost()
             refreshRenderSnapshot(view.context)?.let {
+                if (it.glass) styleEmptyLabels(view, it)
                 val card = view.findViewById<MaterialCardView>(R.id.card_subscription_info)
                 if (card != null && it.glass) applySubscriptionSurface(card, it)
             }
@@ -6168,7 +6184,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private fun applySubscriptionSurface(card: MaterialCardView, snap: ProfileRenderSnapshot?) {
             if (snap == null) return
-            card.applyWallpaperGlass(snap.surfaceColor, snap.glass)
+            card.applyWallpaperGlass(snap.controlColor, snap.glass)
             val cloud = card.findViewById<ImageView>(R.id.wallpaper_subscription_icon)
             if (snap.glass) cloud?.setColorFilter(snap.glassAccent) else cloud?.clearColorFilter()
             card.findViewById<TextView>(R.id.tv_node_count)?.setTextColor(snap.secondaryTextColor)
@@ -7654,6 +7670,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             val shareButton: ImageView = view.findViewById(R.id.shareIcon)
             val removeButton: ImageView = view.findViewById(R.id.remove)
 
+            private val defaultNameColors = profileName.textColors
             private val baseNameTextSizePx = profileName.textSize
             private val baseTypeTextSizePx = profileType.textSize
             private val baseAddressTextSizePx = profileAddress.textSize
@@ -8007,6 +8024,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (snapshotChanged || lastAppliedSelected != selected || lastAppliedStyle != snap.profileCardStyle) {
                     val mark = ProfileCardMark.resolve(selected, snap.profileCardStyle)
                     if (snapshotChanged) {
+                        if (snap.glass) profileName.setTextColor(WallpaperInk.primary(snap.glassDark))
+                        else if (lastAppliedSnapshot?.glass == true) profileName.setTextColor(defaultNameColors)
                         trafficText.setTextColor(snap.secondaryTextColor)
                         rateText?.setTextColor(snap.secondaryTextColor)
                         selectedIndicator.backgroundTintList =

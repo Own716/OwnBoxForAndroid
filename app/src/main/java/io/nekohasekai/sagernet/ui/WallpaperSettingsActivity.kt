@@ -26,6 +26,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
@@ -246,7 +247,7 @@ class WallpaperSettingsActivity : ThemedActivity() {
             addView(toggle)
             setOnClickListener { toggle.performClick() }
         })
-        val preview = WallpaperPreview(this)
+        val preview = WallpaperPreview(this, lifecycleScope)
         fun draw() = preview.render(editor.preview, if (editor.style.aspect > 0f) editor.style.centered() else editor.style)
         preview.setOnClickListener { if (editor.original == null) choose() else editor.recrop() }
         val pick = action(R.string.wallpaper_choose, true) { choose() }

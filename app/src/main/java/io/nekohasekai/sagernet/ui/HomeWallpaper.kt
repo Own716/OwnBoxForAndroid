@@ -37,10 +37,19 @@ internal data class WallpaperStyle(
 ) {
     fun cardColor(color: Int) = ColorUtils.setAlphaComponent(color, opacity.coerceIn(0, 100) * 255 / 100)
 
+    // A small extra tint helps fixed controls, which cannot sample the photo below them.
+    fun controlColor(surface: Int): Int {
+        val requested = cardColor(surface) ushr 24
+        val extra = min(1f, requested / 30f) * (1f - requested / 255f) *
+            (1f - fade.coerceIn(0, 100) / 100f)
+        return ColorUtils.setAlphaComponent(surface, requested + (extra * 43f).roundToInt())
+    }
+
     fun frostAlpha(): Int {
-        val clamped = opacity.coerceIn(0, 100)
-        if (clamped == 0 || clamped == 100 || fade.coerceIn(0, 100) == 100) return 0
-        return if (clamped >= 30) 220 else (220 * clamped + 15) / 30
+        val value = opacity.coerceIn(0, 100)
+        if (value == 0 || value == 100 || fade >= 100) return 0
+        // The clear part of the photo remains sharp at ordinary slider values.
+        return min(200, value * 3)
     }
 
     fun centered() = copy(zoom = 1f, x = .5f, y = .5f, aspect = 0f)
@@ -68,17 +77,38 @@ internal data class WallpaperStyle(
 
 internal data class WallpaperSelection(val left: Int, val top: Int, val width: Int, val height: Int)
 
-// Only correct strong backlighting under labels. Leave midtones and the rest of the photo alone.
-internal class FrostContrast(opacity: Int, private val dark: Boolean) {
-    private val tint = opacity.coerceIn(0, 99) / 100f
-    private val floor = ((148f - tint * 245f) / (1f - tint)).coerceAtLeast(0f)
-    private val ceiling = ((98f - tint * 30f) / (1f - tint)).coerceAtMost(255f)
+// Shared by the mini-preview, list labels and counters.
+internal object WallpaperInk {
+    fun primary(dark: Boolean) = if (dark) Color.WHITE else 0xFF10151E.toInt()
+    fun secondary(dark: Boolean) = if (dark) 0xFFF4F5F8.toInt() else 0xFF242B37.toInt()
+    fun backdrop(dark: Boolean) = if (dark) 0xFF626262.toInt() else 0xFFB1B1B1.toInt()
+}
 
-    fun offset(brightness: Int): Int {
-        val distance = if (dark) 255f - brightness else brightness.toFloat()
-        val amount = if (dark) 255f - ceiling else floor
-        val lift = (amount - distance * .8f).coerceAtLeast(0f).roundToInt()
-        return if (dark) -lift else lift
+// Precompute a soft, bounded exposure correction on the small wallpaper copy.
+// Do not clamp the result to a target gray. Adjacent highlights must remain distinct.
+internal class FrostContrast(surface: Int, dark: Boolean) {
+    private val alphas = IntArray(256) {
+        protectedAlpha(surface ushr 24, if (dark) it else 255 - it)
+    }
+
+    fun tintAlpha(pixel: Int) = alphas[tone(pixel)]
+
+    companion object {
+        // Weighted RMS is a cheap approximation of the sRGB lightness of saturated pixels.
+        private fun tone(color: Int): Int {
+            val r = color ushr 16 and 255
+            val g = color ushr 8 and 255
+            val b = color and 255
+            return sqrt((54 * r * r + 183 * g * g + 19 * b * b) / 256.0).roundToInt()
+        }
+
+        private fun protectedAlpha(requested: Int, exposure: Int): Int {
+            if (requested == 0 || requested == 255 || exposure <= 92) return requested
+            val hot = (exposure - 92) / 163f
+            val remaining = 1f - requested / 255f
+            val correction = 72f * hot * min(1f, requested / 26f) * remaining * remaining
+            return requested + correction.roundToInt()
+        }
     }
 }
 
@@ -146,34 +176,27 @@ private fun wallpaperShade(base: Int, fade: Int, top: Int, height: Int): Shader 
         ColorUtils.blendARGB(tint, base, .83f), tint, Shader.TileMode.CLAMP)
 }
 
-// Combines frost alpha (a1) and card tint alpha (a2) via SRC_OVER: aOut = a2 + a1 * (1 - a2).
-internal fun computeCombinedFrostAlpha(frostAlpha: Int, surfaceAlpha: Int): Int {
-    val a1 = frostAlpha.coerceIn(0, 255) / 255f
-    val a2 = surfaceAlpha.coerceIn(0, 255) / 255f
-    return ((a2 + a1 * (1f - a2)) * 255f).roundToInt().coerceIn(0, 255)
-}
-
-// Bakes the semi-transparent card tint into the small frost pixel buffer in-place so
-// ordinary RecyclerView rows skip a full-card translucent fill overdraw pass per frame.
-internal fun bakeFrostTintPixels(pixels: IntArray, frostAlpha: Int, surfaceColor: Int): Int {
-    val surfaceAlpha = (surfaceColor ushr 24) and 0xFF
-    val combined = computeCombinedFrostAlpha(frostAlpha, surfaceAlpha)
-    if (combined == 0 || surfaceAlpha == 0) return combined
-    val a1 = frostAlpha.coerceIn(0, 255) / 255f
-    val a2 = surfaceAlpha / 255f
-    val aOut = combined / 255f
-    val sr = ((surfaceColor ushr 16) and 0xFF) * a2
-    val sg = ((surfaceColor ushr 8) and 0xFF) * a2
-    val sb = (surfaceColor and 0xFF) * a2
-    val frostWeight = a1 * (1f - a2)
+// Store the actual per-pixel SRC_OVER coverage in the bitmap. A single paint
+// alpha would apply the same tint to the sky and the dark part of the photo.
+internal fun bakeFrostTintPixels(pixels: IntArray, frostAlpha: Int, surfaceColor: Int, contrast: FrostContrast) {
+    val sr = surfaceColor ushr 16 and 255
+    val sg = surfaceColor ushr 8 and 255
+    val sb = surfaceColor and 255
+    val frost = frostAlpha.coerceIn(0, 255)
     for (i in pixels.indices) {
         val p = pixels[i]
-        val r = ((sr + ((p ushr 16) and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
-        val g = ((sg + ((p ushr 8) and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
-        val b = ((sb + (p and 0xFF) * frostWeight) / aOut).roundToInt().coerceIn(0, 255)
-        pixels[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        val tint = contrast.tintAlpha(p)
+        val weight = (frost * (255 - tint) + 127) / 255
+        val alpha = tint + weight
+        if (alpha == 0) {
+            pixels[i] = 0
+            continue
+        }
+        val r = (sr * tint + (p ushr 16 and 255) * weight + alpha / 2) / alpha
+        val g = (sg * tint + (p ushr 8 and 255) * weight + alpha / 2) / alpha
+        val b = (sb * tint + (p and 255) * weight + alpha / 2) / alpha
+        pixels[i] = (alpha shl 24) or (r shl 16) or (g shl 8) or b
     }
-    return combined
 }
 
 // Only the editor touches the source. All visible rows share a small filtered copy.
@@ -187,7 +210,6 @@ internal object HomeWallpaper {
         val base: Int,
         val surface: Int,
         val frost: Bitmap?,
-        val frostCompositeAlpha: Int,
     )
 
     @Volatile var version = 0
@@ -241,24 +263,15 @@ internal object HomeWallpaper {
         }
         canvas.drawPaint(Paint().apply { shader = wallpaperShade(base, style.fade, 0, bitmap.height) })
         val display = if (style.aspect > 0f) style.centered() else style
-        val rawFrostAlpha = style.frostAlpha()
-        val cardSurface = style.cardColor(surface)
-        val frostCompositeAlpha: Int
-        val frost: Bitmap?
-        if (rawFrostAlpha == 0) {
-            frost = null
-            frostCompositeAlpha = 0
-        } else {
-            frostCompositeAlpha = computeCombinedFrostAlpha(rawFrostAlpha, Color.alpha(cardSurface))
-            frost = soften(
-                source = bitmap,
-                amount = 18,
-                frost = FrostContrast(style.opacity, ColorUtils.calculateLuminance(base) < .45),
-                tintSurfaceColor = cardSurface,
-                tintFrostAlpha = rawFrostAlpha,
-            )
-        }
-        return Render(display, bitmap, version, base, surface, frost, frostCompositeAlpha).also { cached = it }
+        val frost = makeFrost(bitmap, display, surface)
+        return Render(display, bitmap, version, base, surface, frost).also { cached = it }
+    }
+
+    fun makeFrost(shaded: Bitmap, style: WallpaperStyle, surface: Int): Bitmap? {
+        val alpha = style.frostAlpha()
+        if (alpha == 0) return null
+        val tint = style.cardColor(surface)
+        return soften(shaded, 8, FrostContrast(tint, ColorUtils.calculateLuminance(surface) < .45), tint, alpha)
     }
 
     @Synchronized
@@ -413,19 +426,10 @@ internal object HomeWallpaper {
             pass(tmp, pixels, h, w)
         }
         if (frost != null) {
-            for (i in pixels.indices) {
-                val r = Color.red(pixels[i])
-                val g = Color.green(pixels[i])
-                val b = Color.blue(pixels[i])
-                val shift = frost.offset((54 * r + 183 * g + 19 * b) shr 8)
-                if (shift != 0) pixels[i] = Color.rgb(
-                    (r + shift).coerceIn(0, 255), (g + shift).coerceIn(0, 255), (b + shift).coerceIn(0, 255)
-                )
-            }
+            bakeFrostTintPixels(pixels, tintFrostAlpha, tintSurfaceColor, frost)
         }
-        if (tintFrostAlpha > 0) {
-            bakeFrostTintPixels(pixels, tintFrostAlpha, tintSurfaceColor)
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(frost != null || source.hasAlpha())
         }
-        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).apply { setHasAlpha(source.hasAlpha()) }
     }
 }

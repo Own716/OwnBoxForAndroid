@@ -31,6 +31,7 @@ import android.app.Activity
 import android.util.TypedValue
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.WallpaperGlass
+import io.nekohasekai.sagernet.ui.WallpaperInk
 import io.nekohasekai.sagernet.ui.WallpaperStyle
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
@@ -469,15 +470,10 @@ class StatsBar @JvmOverloads constructor(
             if (wallpaper != null) {
                 val surface = currentContext.getColorAttr(R.attr.colorSurface)
                 elevation = 0f
-                backgroundTintList = ColorStateList.valueOf(wallpaper.cardColor(surface))
+                backgroundTintList = ColorStateList.valueOf(wallpaper.controlColor(surface))
                 val isLightBg = ColorUtils.calculateLuminance(surface) > 0.45
-                val contrastSurface = if (!isLightBg) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
-                val primaryTextColor = if (isLightBg) Color.parseColor("#1E293B") else Color.WHITE
-                val secondaryTextColor = Theme.resolveReadableThemeColor(
-                    currentContext,
-                    if (isLightBg) Color.parseColor("#64748B") else Color.parseColor("#CCFFFFFF"),
-                    contrastSurface,
-                )
+                val primaryTextColor = WallpaperInk.primary(!isLightBg)
+                val secondaryTextColor = WallpaperInk.secondary(!isLightBg)
                 txText.setTextColor(secondaryTextColor)
                 rxText.setTextColor(secondaryTextColor)
                 statusIpText.setTextColor(primaryTextColor)
@@ -529,7 +525,7 @@ class StatsBar @JvmOverloads constructor(
 
             if (wallpaper != null) {
                 val baseSurface = currentContext.getColorAttr(R.attr.colorSurface)
-                val glassSurface = wallpaper.cardColor(baseSurface)
+                val glassSurface = wallpaper.controlColor(baseSurface)
                 val glassDrawable = wallpaperGlassDrawable?.takeIf {
                     wallpaperGlassSurface == glassSurface && wallpaperGlassRadiusPx == radiusPx
                 } ?: WallpaperGlass(glassSurface, radiusPx, resources.displayMetrics.density).also {
@@ -545,9 +541,9 @@ class StatsBar @JvmOverloads constructor(
                 if (elevation != 0f) elevation = 0f
 
                 val glassDark = ColorUtils.calculateLuminance(baseSurface) < .45
-                val contrastSurface = if (glassDark) 0xFF545963.toInt() else 0xFFC2C5CC.toInt()
+                val contrastSurface = WallpaperInk.backdrop(glassDark)
                 fun readable(color: Int) = Theme.resolveReadableThemeColor(currentContext, color, contrastSurface)
-                val readableSecondary = readable(secondaryColor)
+                val readableSecondary = WallpaperInk.secondary(glassDark)
                 val readableEmerald = readable(emeraldText)
 
                 modernIpText?.setTextColor(primaryColor)

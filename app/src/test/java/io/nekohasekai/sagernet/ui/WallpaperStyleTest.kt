@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlin.math.pow
 
 class WallpaperStyleTest {
     @Test
@@ -28,22 +29,108 @@ class WallpaperStyleTest {
     }
 
     @Test
-    fun frostedRowsKeepTonesOrderedAndPreserveTheMiddleAtDefaultOpacity() {
+    fun localTintPreservesSafeTonesAndNeverReducesRequestedOpacity() {
         for (dark in listOf(false, true)) {
+            val rgb = if (dark) 0x001E1E1E else 0x00FFFFFF
+            val safe = if (dark) 0 else 0xFFFFFF
+            val exposed = safe xor 0xFFFFFF
+            var previous = 0
             for (opacity in 0..100) {
-                val curve = FrostContrast(opacity, dark)
+                val surface = WallpaperStyle(opacity = opacity).cardColor(rgb)
+                val curve = FrostContrast(surface, dark)
+                assertEquals(surface ushr 24, curve.tintAlpha(safe))
+                val adjusted = curve.tintAlpha(exposed)
+                assertTrue(adjusted >= previous && adjusted >= (surface ushr 24))
+                if (opacity == 0) assertEquals(0, adjusted)
+                if (opacity == 100) assertEquals(255, adjusted)
+                previous = adjusted
+                // Increasing the wallpaper brightness must not invert the gradient.
+                // The 8-bit tint can introduce a one-step rounding difference.
                 var last = -1
-                for (input in 0..255) {
-                    val output = input + curve.offset(input)
-                    assertTrue(output in 0..255 && output >= last)
-                    assertTrue(if (dark) output <= input else output >= input)
-                    last = output
+                val base = rgb and 255
+                for (gray in 0..255) {
+                    val tint = curve.tintAlpha(gray * 0x010101)
+                    val seen = (gray * (255 - tint) + base * tint + 127) / 255
+                    assertTrue(seen >= last - 1)
+                    assertTrue(if (dark) seen <= maxOf(gray, base) else seen >= gray)
+                    last = seen
                 }
-                if (opacity == 100) assertEquals(0, curve.offset(if (dark) 255 else 0))
             }
-            val normal = FrostContrast(WallpaperStyle().opacity, dark)
-            assertEquals(0, normal.offset(128))
-            assertTrue(if (dark) normal.offset(255) < 0 else normal.offset(0) > 0)
+            val curve = FrostContrast(WallpaperStyle().cardColor(rgb), dark)
+            assertTrue(curve.tintAlpha(exposed) > curve.tintAlpha(safe))
+        }
+    }
+
+    @Test
+    fun clearGlassKeepsHighlightDetailAndSliderResponse() {
+        for (dark in listOf(false, true)) {
+            val rgb = if (dark) 0x001E1E1E else 0x00FFFFFF
+            val exposure = if (dark) 0xEEEEEE else 0x111111
+            fun alpha(percent: Int): Int {
+                val tint = WallpaperStyle(opacity = percent).cardColor(rgb)
+                return FrostContrast(tint, dark).tintAlpha(exposure)
+            }
+            assertTrue(alpha(5) < alpha(8))
+            assertTrue(alpha(8) in 21..80)
+            assertTrue(alpha(38) in 97..128)
+            assertTrue(alpha(38) - alpha(8) >= 40)
+            assertTrue(alpha(46) - alpha(38) >= 10)
+            assertTrue(alpha(75) - alpha(46) >= 45)
+        }
+    }
+
+    @Test
+    fun plainTextKeepsOpaqueDistinctTonesOnBothReferenceSurfaces() {
+        for (dark in listOf(false, true)) {
+            val primary = WallpaperInk.primary(dark)
+            val secondary = WallpaperInk.secondary(dark)
+            assertEquals(255, primary ushr 24)
+            assertEquals(255, secondary ushr 24)
+            val surface = luminance(WallpaperInk.backdrop(dark)) + .05
+            val title = luminance(primary) + .05
+            val detail = luminance(secondary) + .05
+            assertTrue(if (dark) title > detail && detail > surface else title < detail && detail < surface)
+            assertTrue(maxOf(surface, detail) / minOf(surface, detail) >= 4.5)
+        }
+    }
+
+    private fun luminance(color: Int): Double {
+        fun channel(shift: Int): Double {
+            val c = (color ushr shift and 255) / 255.0
+            return if (c <= .04045) c / 12.92 else ((c + .055) / 1.055).pow(2.4)
+        }
+        return .2126 * channel(16) + .7152 * channel(8) + .0722 * channel(0)
+    }
+
+    @Test
+    fun highOpacityKeepsBothTextLevelsReadableOverFlatColors() {
+        // Include both ends, saturated colors, and the high-contrast sky/roof case.
+        val channels = listOf(0, 32, 64, 96, 128, 160, 192, 224, 255)
+        for (dark in listOf(false, true)) {
+            val rgb = if (dark) 0x001E1E1E else 0x00FFFFFF
+            for (opacity in listOf(74, 75, 85, 99)) {
+                val style = WallpaperStyle(opacity = opacity, fade = 0, blur = 0)
+                val surface = style.cardColor(rgb)
+                val curve = FrostContrast(surface, dark)
+                for (r in channels) for (g in channels) for (b in channels) {
+                    val pixel = (r shl 16) or (g shl 8) or b
+                    val baked = intArrayOf(pixel)
+                    bakeFrostTintPixels(baked, style.frostAlpha(), surface, curve)
+                    val alpha = baked[0] ushr 24
+                    fun over(shift: Int): Int {
+                        val src = baked[0] ushr shift and 255
+                        val dst = pixel ushr shift and 255
+                        return (src * alpha + dst * (255 - alpha) + 127) / 255
+                    }
+                    val result = (over(16) shl 16) or (over(8) shl 8) or over(0)
+                    val background = luminance(result) + .05
+                    for (ink in listOf(WallpaperInk.primary(dark), WallpaperInk.secondary(dark))) {
+                        val foreground = luminance(ink) + .05
+                        val ratio = maxOf(background, foreground) / minOf(background, foreground)
+                        assertTrue("dark=$dark opacity=$opacity pixel=$pixel contrast=$ratio", ratio >= 4.5)
+                    }
+                }
+            }
         }
     }
 
@@ -56,14 +143,14 @@ class WallpaperStyleTest {
         assertEquals(0, zero.frostAlpha())
 
         var previous = 0
-        for (opacity in 1..29) {
+        for (opacity in 1..99) {
             val alpha = WallpaperStyle(opacity = opacity).frostAlpha()
             assertTrue(alpha in 1..219 && alpha >= previous)
             previous = alpha
         }
-        for (opacity in 30..99) {
-            assertEquals(220, WallpaperStyle(opacity = opacity).frostAlpha())
-        }
+        // At the normal presets we still see a substantial contribution from the sharp original.
+        assertTrue(WallpaperStyle(opacity = 38).frostAlpha() in 75..126)
+        assertTrue(WallpaperStyle(opacity = 46).frostAlpha() in 100..160)
         assertEquals(0, WallpaperStyle(opacity = 100).frostAlpha())
         assertEquals(0, WallpaperStyle(opacity = 46, fade = 100).frostAlpha())
         assertEquals(0, WallpaperStyle(opacity = -5).cardColor(0xFFFFFFFF.toInt()) ushr 24)
@@ -95,12 +182,13 @@ class WallpaperStyleTest {
                 val surfA = (opacity * 255) / 100
                 val surf = (surfA shl 24) or surfaceRgb
                 val baked = frostSamples.copyOf()
-                val combinedA = bakeFrostTintPixels(baked, frostA, surf)
+                val contrast = FrostContrast(surf, red(surf) < 128)
+                bakeFrostTintPixels(baked, frostA, surf, contrast)
 
                 val a1 = frostA / 255f
-                val a2 = surfA / 255f
-                val aOut = combinedA / 255f
                 for (i in bgPixels.indices) {
+                    val a2 = contrast.tintAlpha(frostSamples[i]) / 255f
+                    val aOut = (baked[i] ushr 24) / 255f
                     val d = bgPixels[i]
                     val f = frostSamples[i]
                     val b = baked[i]

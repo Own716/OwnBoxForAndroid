@@ -41,7 +41,6 @@ internal class WallpaperFrost(
     private val list: RecyclerView,
     val render: HomeWallpaper.Render,
 ) : RecyclerView.ItemDecoration(), View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
-    private val baseAlpha = render.frostCompositeAlpha
     private val shader = BitmapShader(requireNotNull(render.frost), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         shader = this@WallpaperFrost.shader
@@ -156,14 +155,14 @@ internal class WallpaperFrost(
         val save = c.save()
         if (!unscaled) c.scale(1f / sx, 1f / sy)
         c.translate(px, py)
-        var currentAlpha = baseAlpha
+        var currentAlpha = 255
         paint.alpha = currentAlpha
         for (i in 0 until parent.childCount) {
             val row = parent.getChildAt(i) as? MaterialCardView ?: continue
             val rsx = row.scaleX
             val rsy = row.scaleY
             if (row.visibility != View.VISIBLE || row.alpha == 0f || rsx <= 0f || rsy <= 0f) continue
-            val rowAlpha = if (row.alpha == 1f) baseAlpha else (row.alpha * baseAlpha).toInt().coerceIn(0, 255)
+            val rowAlpha = (row.alpha * 255).toInt().coerceIn(0, 255)
             if (rowAlpha != currentAlpha) {
                 currentAlpha = rowAlpha
                 paint.alpha = currentAlpha
