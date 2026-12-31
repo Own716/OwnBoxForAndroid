@@ -73,6 +73,10 @@ internal class SettingsIndex(private val res: Resources) {
         "proxyApps" -> "分应用 分应用代理 应用分流 绕过应用 分應用 per app split tunnel"
         "appLanguage" -> "语言 語言 language"
         "profileCardStyle" -> "经典 描边 節點卡片 节点卡片 card style"
+        Key.LIVE_UPDATE_ENABLED -> listOf(
+            res.getString(R.string.live_update_show_capsule), res.getString(R.string.live_update_show_capsule_sum),
+            res.getString(R.string.live_update_sum), "实况通知 灵动岛 流体云 超级岛 live update capsule",
+        ).joinToString(" ")
         "notificationPermission" -> "通知权限 通知權限 notification permission"
         "trafficHistoryEnabled" -> "流量图表 流量统计 流量圖表 流量統計 实时图表 历史流量 traffic chart graph stats history"
         "profileViewMode" -> listOf(

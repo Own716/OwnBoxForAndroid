@@ -63,8 +63,7 @@
     <string name="card_style_stroke">Stroke</string>
     <string name="card_view_mode">View mode</string>
     <string name="card_mode_one_line">Compact (one line)</string>
-    <string name="card_mode_simple">Simple</string>
-    <string name="card_mode_no_traffic">Detailed without totals</string>
+    <string name="card_mode_simple">Simple (no traffic totals)</string>
     <string name="card_mode_traffic">Detailed with traffic totals</string>
     <string name="card_view_mode_detailed">Detailed</string>
     <string name="card_view_mode_compact">Compact</string>
@@ -1471,6 +1470,9 @@
 
     <!-- Live Update & Notification -->
     <string name="live_update">Live Update (Notification Island)</string>
+    <string name="notification_standard">Standard notification</string>
+    <string name="live_update_card">Live notification only</string>
+    <string name="live_update_capsule">Live notification and capsule</string>
     <string name="live_update_sum">Display real-time traffic and connection status as a dynamic capsule/island on the status bar and lock screen</string>
     <string name="live_update_channel">Live Update</string>
     <string name="live_update_show_capsule">Show Status Bar Capsule</string>
@@ -1481,7 +1483,7 @@
     <string name="live_update_preset_minimal_ip">Minimal &amp; IP Mode</string>
     <string name="live_update_preset_full_stats">Full Monitoring Mode</string>
     <string name="live_update_preset_custom">Custom</string>
-    <string name="live_update_collapsed_format">Collapsed Title Format (Capsule)</string>
+    <string name="live_update_collapsed_format">Collapsed Title Format</string>
     <string name="live_update_collapsed_format_sum">Status bar island/capsule text when collapsed. Supported: {profile}, {group}, {country}, {ip}, etc.</string>
     <string name="live_update_title_format">Expanded Title Format</string>
     <string name="live_update_title_format_sum">Main card title when expanded in notification shade. Supported: {group}, {profile}, {country}, {ip}, etc.</string>
@@ -1493,7 +1495,7 @@
     <string name="live_update_preview_summary_format">Capsule: %1$s\nCard: %2$s | %3$s | %4$s</string>
     <string name="live_update_preview_summary_format_no_sub">Capsule: %1$s\nCard: %2$s | %3$s</string>
     <string name="live_update_preview_dialog_title">Live Update Preview &amp; Help</string>
-    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed Capsule]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n\nNode\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n\nSpeed\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n\nTraffic and connection\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
+    <string name="live_update_preview_dialog_message">Current Preview:\n\n[Collapsed]\n%1$s\n\n[Expanded Notification Card]\nTitle: %2$s\nContent: %3$s\nSubtext: %4$s\n\nSupported Variable Placeholders:\n\nNode\n• {profile} : Active node/profile name\n• {group} : Subscription/group name\n• {ip} : Active node IP address (egress IP or server host)\n• {country} or {location} : Active IP location / country name (e.g. Japan, Hong Kong, United States)\n• {country_en} : English country/region name (e.g. Japan, Singapore, Hong Kong)\n• {country_code} or {cc} : Two-letter ISO country code (e.g. JP, SG, HK, US)\n• {flag} : Country/region flag emoji (e.g. 🇯🇵, 🇸🇬, 🇭🇰)\n• {server} : Node server address/host\n\nSpeed\n• {down} : Real-time download speed\n• {up} : Real-time upload speed\n\nTraffic and connection\n• {traffic_down} : Total session downloaded traffic\n• {traffic_up} : Total session uploaded traffic\n• {traffic_total} : Total session traffic (down + up)\n• {duration} : Connection duration (hh:mm:ss)\n• {protocol} : Outbound protocol type\n• {latency} : Node latency\n• {direct_down} : Direct download speed\n• {direct_up} : Direct upload speed</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_sum">Theme, UI &amp; font size, language, notification</string>
     <string name="ui_scale_settings_title">UI &amp; Font Size</string>

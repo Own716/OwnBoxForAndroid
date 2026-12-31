@@ -61,8 +61,7 @@
     <string name="ui_scale_settings_title">画面と文字のサイズ</string>
     <string name="cag_profile_list">プロファイル一覧</string>
     <string name="card_mode_one_line">コンパクト（1行）</string>
-    <string name="card_mode_simple">シンプル</string>
-    <string name="card_mode_no_traffic">詳細（累計通信量なし）</string>
+    <string name="card_mode_simple">シンプル（累計通信量なし）</string>
     <string name="card_mode_traffic">詳細（累計通信量あり）</string>
     <string name="card_view_mode_detailed">詳細</string>
     <string name="card_view_mode_compact">コンパクト</string>
@@ -96,6 +95,9 @@
     <string name="cag_notification">通知</string>
     <string name="live_update_sum">ステータスバーとロック画面に通信量と接続状態をリアルタイムで表示します。</string>
     <string name="live_update">ライブアップデート</string>
+    <string name="notification_standard">通常の通知</string>
+    <string name="live_update_card">ライブ通知のみ</string>
+    <string name="live_update_capsule">ライブ通知とカプセル</string>
     <string name="live_update_show_capsule_sum">通知を閉じてもステータスバーにカプセルを表示します（ColorOS、HyperOS など）。</string>
     <string name="live_update_show_capsule">ステータスバーにカプセルを表示</string>
     <string name="live_update_preset_group_first">ポリシーグループ優先（推奨）</string>
@@ -154,10 +156,10 @@
     <string name="strict_route_sum">切断時の漏えいを防ぐため、TUN を経由しない通信を遮断します。</string>
     <string name="ui_unset">未設定</string>
     <string name="ui_preview_hong_kong">香港</string>
-    <string name="ui_preview_summary">カプセル · %1$s\n展開時 · %2$s</string>
+    <string name="ui_preview_summary">折りたたみ時 · %1$s\n展開時 · %2$s</string>
     <string name="ui_template_variables">例 · {profile} · ↓ {down} ↑ {up}\n{group} グループ   {ip} IP   {duration} 接続時間</string>
     <string name="live_update_preview_dialog_title">ライブ通知のプレビューとヘルプ</string>
-    <string name="live_update_preview_dialog_message">カプセル\n%1$s\n\n展開した通知\nタイトル: %2$s\n本文: %3$s\n補足: %4$s\n\n変数\n{profile} 使用中のノード名\n{group} 購読・グループ名\n{ip} 出口 IP またはサーバーのホスト名\n{country} または {location} 所在地\n{country_en} 英語の国・地域名\n{country_code} または {cc} ISO 国コード（JP、SG）\n{flag} 国旗\n{server} サーバーアドレス\n\n通信速度\n{down} 受信\n{up} 送信\n{direct_down} 直接接続の受信\n{direct_up} 直接接続の送信\n\nセッション\n{traffic_down} 受信量\n{traffic_up} 送信量\n{traffic_total} 合計通信量\n{duration} 接続時間（時:分:秒）\n{protocol} 送信プロトコル\n{latency} ノードの遅延</string>
+    <string name="live_update_preview_dialog_message">折りたたみ時\n%1$s\n\n展開した通知\nタイトル: %2$s\n本文: %3$s\n補足: %4$s\n\n変数\n{profile} 使用中のノード名\n{group} 購読・グループ名\n{ip} 出口 IP またはサーバーのホスト名\n{country} または {location} 所在地\n{country_en} 英語の国・地域名\n{country_code} または {cc} ISO 国コード（JP、SG）\n{flag} 国旗\n{server} サーバーアドレス\n\n通信速度\n{down} 受信\n{up} 送信\n{direct_down} 直接接続の受信\n{direct_up} 直接接続の送信\n\nセッション\n{traffic_down} 受信量\n{traffic_up} 送信量\n{traffic_total} 合計通信量\n{duration} 接続時間（時:分:秒）\n{protocol} 送信プロトコル\n{latency} ノードの遅延</string>
     <string name="notification_actions_too_many">ボタンは 3 個まで選べます</string>
     <string name="notification_permission_allowed">許可済み</string>
     <string name="notification_permission_blocked">サービス通知とボタンは非表示です。タップして通知を許可してください。</string>

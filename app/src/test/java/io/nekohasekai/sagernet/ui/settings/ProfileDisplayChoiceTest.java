@@ -8,17 +8,18 @@ import static org.junit.Assert.assertEquals;
 public class ProfileDisplayChoiceTest {
     private static final boolean[] FLAGS = {false, true};
 
-    @Test public void openingOrReselectingDoesNotChangeAnyOfTheEightOldCombinations() {
+    @Test public void legacyHiddenTotalsAndSimpleUseTheSameMenuChoice() {
         assertEquals(TOTALS, read(false, 0, true));
-        assertEquals(DETAILS, read(false, 0, false));
+        assertEquals(SIMPLE, read(false, 0, false));
+        assertEquals(3, values().length);
         for (boolean single : FLAGS) {
             for (int mode = 0; mode <= 1; mode++) {
                 for (boolean traffic : FLAGS) {
                     ProfileDisplayChoice current = read(single, mode, traffic);
                     if (single) assertEquals(SINGLE, current);
-                    else if (mode == 1) assertEquals(SIMPLE, current);
+                    else assertEquals(mode == 1 || !traffic ? SIMPLE : TOTALS, current);
                     assertEquals(single, current.singleLine());
-                    assertEquals(mode, current.mode(mode));
+                    assertEquals(single || traffic ? mode : 1, current.mode(mode));
                     assertEquals(traffic, current.traffic(traffic));
                 }
             }

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui
 
 import io.nekohasekai.sagernet.ui.settings.enableMultiLineTitles
 import io.nekohasekai.sagernet.ui.settings.revealSearchTarget
+import io.nekohasekai.sagernet.ui.settings.SEARCH_TARGET
 
 import android.content.Intent
 import android.net.Uri
@@ -23,6 +24,7 @@ import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.AppIconManager
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.LiveUpdateCard
 import io.nekohasekai.sagernet.bg.LiveUpdateFormatter
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.LandingIpMode
@@ -47,6 +49,18 @@ internal fun android.content.Context.applyLandingIpMode(mode: LandingIpMode) {
     runCatching { sendBroadcast(Intent(Action.REFRESH_NOTIFICATION).setPackage(packageName)) }
 }
 
+internal enum class LiveUpdateMode {
+    STANDARD, CARD, CAPSULE;
+
+    companion object {
+        fun read(enabled: Boolean, capsule: Boolean) = when {
+            !enabled -> STANDARD
+            capsule -> CAPSULE
+            else -> CARD
+        }
+    }
+}
+
 class AppearanceSettingsFragment : PreferenceFragmentCompat() {
 
     private lateinit var notificationPermission: Preference
@@ -60,6 +74,13 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
         listView.setPadding(0, dp2px(8), 0, dp2px(120))
         view.setBackgroundColor(TelegramGroupedPreferenceDecoration.resolvedBgColor(view.context))
         TelegramGroupedPreferenceDecoration.applyTo(listView)
+        // A search hit may be inside a collapsed section. Reveal its controlling menu.
+        arguments?.getString(SEARCH_TARGET)?.let { key ->
+            if (findPreference<Preference>(key)?.isVisible == false) {
+                val target = if (DataStore.liveUpdateEnabled) Key.LIVE_UPDATE_PRESET else Key.LIVE_UPDATE_ENABLED
+                arguments?.putString(SEARCH_TARGET, target)
+            }
+        }
         revealSearchTarget()
     }
 
@@ -87,6 +108,7 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
                 DataStore.compactProfileRows, DataStore.profileViewMode, DataStore.showProfileTraffic,
             ).key
             setOnPreferenceChangeListener { _, selected ->
+                if (value == selected) return@setOnPreferenceChangeListener true
                 val choice = ProfileDisplayChoice.values().firstOrNull { it.key == selected }
                     ?: return@setOnPreferenceChangeListener false
                 val mode = DataStore.profileViewMode
@@ -94,14 +116,6 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
                 if (mode != choice.mode(mode)) DataStore.profileViewMode = choice.mode(mode)
                 if (DataStore.compactProfileRows != choice.singleLine()) DataStore.compactProfileRows = choice.singleLine()
                 if (traffic != choice.traffic(traffic)) DataStore.showProfileTraffic = choice.traffic(traffic)
-                true
-            }
-        }
-        findPreference<SimpleMenuPreference>(Key.LANDING_IP_MODE)?.apply {
-            value = DataStore.landingIpMode.value
-            setOnPreferenceChangeListener { _, selected ->
-                val mode = LandingIpMode.entries.first { it.value == selected }
-                requireContext().applyLandingIpMode(mode)
                 true
             }
         }
@@ -168,104 +182,108 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        val liveUpdateEnabled = findPreference<TwoStatePreference>(Key.LIVE_UPDATE_ENABLED)
-        val liveUpdateShowCapsule = findPreference<TwoStatePreference>(Key.LIVE_UPDATE_SHOW_CAPSULE)
-        val liveUpdatePreset = findPreference<SimpleMenuPreference>(Key.LIVE_UPDATE_PRESET)
-        val liveUpdateCollapsed = findPreference<EditTextPreference>(Key.LIVE_UPDATE_COLLAPSED_FORMAT)
-        val liveUpdateTitle = findPreference<EditTextPreference>(Key.LIVE_UPDATE_TITLE_FORMAT)
-        val liveUpdateContent = findPreference<EditTextPreference>(Key.LIVE_UPDATE_CONTENT_FORMAT)
-        val liveUpdateSubtext = findPreference<EditTextPreference>(Key.LIVE_UPDATE_SUBTEXT_FORMAT)
-        val liveUpdatePreview = findPreference<Preference>("liveUpdatePreview")
+        val liveUpdateMode = findPreference<SimpleMenuPreference>(Key.LIVE_UPDATE_ENABLED)!!
+        val preset = findPreference<SimpleMenuPreference>(Key.LIVE_UPDATE_PRESET)!!
+        val liveUpdatePreview = findPreference<Preference>("liveUpdatePreview")!!
+        val fields = listOf(
+            Key.LIVE_UPDATE_COLLAPSED_FORMAT, Key.LIVE_UPDATE_TITLE_FORMAT,
+            Key.LIVE_UPDATE_CONTENT_FORMAT, Key.LIVE_UPDATE_SUBTEXT_FORMAT,
+        ).map { findPreference<EditTextPreference>(it)!! }
 
-        fun previewInfo(): LiveUpdateFormatter.LiveUpdateInfo {
+        fun previewCard(): LiveUpdateCard {
             val city = getString(R.string.ui_preview_hong_kong)
-            return LiveUpdateFormatter.getMockInfo(requireContext()).copy(
-                profileName = "$city 01",
-                groupName = getString(R.string.balancer_settings_autoselect),
-                country = city,
+            val group = if (DataStore.showGroupInNotification) getString(R.string.balancer_settings_autoselect) else ""
+            val exitMode = DataStore.landingIpMode
+            val mock = LiveUpdateFormatter.getMockInfo(requireContext())
+            val info = mock.copy(
+                profileName = "$city 01", groupName = group,
+                ip = if (exitMode == LandingIpMode.ADDRESS) mock.ip else "",
+                country = if (exitMode.automatic) city else "",
+                countryCode = if (exitMode.automatic) mock.countryCode else "",
+                countryEn = if (exitMode.automatic) mock.countryEn else "",
+                countryFlag = if (exitMode.automatic) mock.countryFlag else "",
             )
+            val fallback = if (group.isEmpty()) info.profileName else "$group · ${info.profileName}"
+            return LiveUpdateFormatter.getTemplates().render(info, fallback)
         }
 
         fun updateLiveUpdatePreview() {
-            if (liveUpdatePreview == null) return
-            val (renderedCollapsed, renderedTitle, renderedContent, renderedSub) =
-                LiveUpdateFormatter.getTemplates().render(previewInfo())
-            val expanded = listOf(renderedTitle, renderedContent, renderedSub)
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            val unset = getString(R.string.ui_unset)
-            liveUpdatePreview.summary = getString(
-                R.string.ui_preview_summary, renderedCollapsed.ifBlank { unset }, expanded.ifBlank { unset },
-            )
+            val enabled = liveUpdateMode.value != LiveUpdateMode.STANDARD.ordinal.toString()
+            preset.isVisible = enabled
+            liveUpdatePreview.isVisible = enabled
+            val custom = enabled && preset.value == LiveUpdateFormatter.PRESET_CUSTOM
+            fields.forEach { it.isVisible = custom }
+            if (!enabled) return
+            val (collapsed, title, content, summary) = previewCard()
+            val expanded = listOf(title, content, summary).filter { it.isNotBlank() }.joinToString(" · ")
+            liveUpdatePreview.summary = getString(R.string.ui_preview_summary, collapsed, expanded)
         }
 
-        liveUpdateEnabled?.setOnPreferenceChangeListener { _, newValue ->
-            DataStore.liveUpdateEnabled = newValue as Boolean
-            view?.post {
-                updateLiveUpdatePreview()
-                notifyNotificationUpdate()
-            }
-            needReload()
-            true
-        }
-
-        liveUpdateShowCapsule?.setOnPreferenceChangeListener { _, newValue ->
-            DataStore.liveUpdateShowCapsule = newValue as Boolean
-            view?.post {
-                notifyNotificationUpdate()
-            }
-            true
-        }
-
-        updateLiveUpdatePreview()
-
-        liveUpdatePreset?.setOnPreferenceChangeListener { _, newValue ->
-            val newPreset = newValue as String
-            if (newPreset != LiveUpdateFormatter.PRESET_CUSTOM) {
-                val tpls = LiveUpdateFormatter.getPresetTemplates(newPreset)
-                DataStore.liveUpdateCollapsedFormat = tpls.collapsed
-                DataStore.liveUpdateTitleFormat = tpls.title
-                DataStore.liveUpdateContentFormat = tpls.content
-                DataStore.liveUpdateSubtextFormat = tpls.subText
-
-                liveUpdateCollapsed?.text = tpls.collapsed
-                liveUpdateTitle?.text = tpls.title
-                liveUpdateContent?.text = tpls.content
-                liveUpdateSubtext?.text = tpls.subText
-            }
-            DataStore.liveUpdatePreset = newPreset
-            view?.post {
-                updateLiveUpdatePreview()
-                notifyNotificationUpdate()
-            }
-            needReload()
-            true
-        }
-
-        fun bindFormatField(pref: EditTextPreference?, onSave: (String) -> Unit) {
-            pref?.dialogMessage = getString(R.string.ui_template_variables)
-            pref?.setOnPreferenceChangeListener { _, newValue ->
-                val str = (newValue as? String).orEmpty().trim().replace('｛', '{').replace('｝', '}')
-                onSave(str)
-                pref.text = str
-                DataStore.liveUpdatePreset = LiveUpdateFormatter.PRESET_CUSTOM
-                liveUpdatePreset?.value = LiveUpdateFormatter.PRESET_CUSTOM
-                view?.post {
-                    updateLiveUpdatePreview()
-                    notifyNotificationUpdate()
-                }
-                needReload()
+        findPreference<SimpleMenuPreference>(Key.LANDING_IP_MODE)?.apply {
+            value = DataStore.landingIpMode.value
+            setOnPreferenceChangeListener { _, selected ->
+                val mode = LandingIpMode.entries.first { it.value == selected }
+                requireContext().applyLandingIpMode(mode)
+                view?.post { if (view != null) updateLiveUpdatePreview() }
                 true
             }
         }
 
-        bindFormatField(liveUpdateCollapsed) { DataStore.liveUpdateCollapsedFormat = it }
-        bindFormatField(liveUpdateTitle) { DataStore.liveUpdateTitleFormat = it }
-        bindFormatField(liveUpdateContent) { DataStore.liveUpdateContentFormat = it }
-        bindFormatField(liveUpdateSubtext) { DataStore.liveUpdateSubtextFormat = it }
+        fun refreshNotification() {
+            view?.post {
+                if (view == null) return@post
+                updateLiveUpdatePreview()
+                notifyNotificationUpdate()
+            }
+        }
 
-        liveUpdatePreview?.setOnPreferenceClickListener {
+        // The menu is transient. Keep the original Boolean keys, including the last capsule choice.
+        liveUpdateMode.value = LiveUpdateMode.read(
+            DataStore.liveUpdateEnabled, DataStore.liveUpdateShowCapsule,
+        ).ordinal.toString()
+        liveUpdateMode.setOnPreferenceChangeListener { _, value ->
+            if (liveUpdateMode.value == value) return@setOnPreferenceChangeListener true
+            val mode = LiveUpdateMode.entries[(value as String).toInt()]
+            val enabled = mode != LiveUpdateMode.STANDARD
+            if (enabled) DataStore.liveUpdateShowCapsule = mode == LiveUpdateMode.CAPSULE
+            if (enabled != DataStore.liveUpdateEnabled) {
+                DataStore.liveUpdateEnabled = enabled
+                needReload()
+            }
+            refreshNotification()
+            true
+        }
+
+        updateLiveUpdatePreview()
+        preset.setOnPreferenceChangeListener { _, value ->
+            if (preset.value == value) return@setOnPreferenceChangeListener true
+            if (value != LiveUpdateFormatter.PRESET_CUSTOM) {
+                val t = LiveUpdateFormatter.getPresetTemplates(value as String)
+                fields.zip(listOf(t.collapsed, t.title, t.content, t.subText)) { field, text ->
+                    field.text = text
+                }
+            }
+            refreshNotification()
+            needReload()
+            true
+        }
+
+        fields.forEach { field ->
+            field.dialogMessage = getString(R.string.ui_template_variables)
+            field.setOnPreferenceChangeListener { _, value ->
+                val normalized = (value as? String).orEmpty().trim().replace('｛', '{').replace('｝', '}')
+                if (field.text != normalized) {
+                    field.text = normalized
+                    refreshNotification()
+                    needReload()
+                }
+                false // Already saved the normalized value. Do not persist the raw input again.
+            }
+        }
+
+        liveUpdatePreview.setOnPreferenceClickListener {
             val (renderedCollapsed, renderedTitle, renderedContent, summary) =
-                LiveUpdateFormatter.getTemplates().render(previewInfo())
+                previewCard()
             val renderedSub = summary.ifEmpty {
                 getString(androidx.preference.R.string.not_set)
             }
@@ -286,22 +304,14 @@ class AppearanceSettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<TwoStatePreference>("showDirectSpeed")?.setOnPreferenceChangeListener { _, newValue ->
-            DataStore.showDirectSpeed = newValue as Boolean
+        findPreference<TwoStatePreference>("showDirectSpeed")?.setOnPreferenceChangeListener { _, _ ->
             needReload()
-            view?.post {
-                updateLiveUpdatePreview()
-                notifyNotificationUpdate()
-            }
+            refreshNotification()
             true
         }
 
-        findPreference<TwoStatePreference>("showGroupInNotification")?.setOnPreferenceChangeListener { _, newValue ->
-            DataStore.showGroupInNotification = newValue as Boolean
-            view?.post {
-                updateLiveUpdatePreview()
-                notifyNotificationUpdate()
-            }
+        findPreference<TwoStatePreference>("showGroupInNotification")?.setOnPreferenceChangeListener { _, _ ->
+            refreshNotification()
             true
         }
 

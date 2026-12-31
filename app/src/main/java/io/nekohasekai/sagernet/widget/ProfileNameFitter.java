@@ -109,6 +109,12 @@ public final class ProfileNameFitter {
                 if (paint.measure(DOTS + combined) <= width) {
                     start = number;
                     key = combined;
+                } else if (paint.measure(combined) <= width) {
+                    // A leading ellipsis must not displace an otherwise complete identifier.
+                    return combined;
+                } else if (start - numberEnd == 1 && Character.isLetter(key.charAt(0))) {
+                    String compact = name.substring(number, numberEnd) + key;
+                    if (paint.measure(compact) <= width) return compact;
                 }
             }
             if (paint.measure(DOTS + key) <= width) {

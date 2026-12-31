@@ -29,8 +29,7 @@
     <string name="ui_reset">恢復前請確認要重置的設定範圍。</string>
     <string name="app_icon_mode">應用程式圖示樣式</string>
     <string name="card_mode_one_line">緊湊（單行）</string>
-    <string name="card_mode_simple">簡潔</string>
-    <string name="card_mode_no_traffic">詳細（隱藏累計流量）</string>
+    <string name="card_mode_simple">簡潔（隱藏累計流量）</string>
     <string name="card_mode_traffic">詳細（顯示累計流量）</string>
     <string name="card_view_mode_detailed">詳細</string>
     <string name="card_view_mode_compact">簡潔</string>
@@ -62,6 +61,9 @@
     <string name="cag_notification">通知</string>
     <string name="live_update_sum">在狀態欄與鎖定畫面以動態靈動島/實況膠囊形式展示即時連線與流量狀態</string>
     <string name="live_update">實況通知島 (Live Update)</string>
+    <string name="notification_standard">一般通知</string>
+    <string name="live_update_card">僅實況通知</string>
+    <string name="live_update_capsule">實況通知和靈動膠囊</string>
     <string name="live_update_show_capsule_sum">在狀態欄以靈動膠囊呈現（ColorOS 流體雲、HyperOS 焦點通知等）；關閉後收起狀態下不顯示膠囊</string>
     <string name="live_update_show_capsule">收起時顯示靈動膠囊</string>
     <string name="live_update_preset_group_first">策略組模式（推薦：膠囊策略組 + 展開節點與 IP）</string>
@@ -71,7 +73,7 @@
     <string name="live_update_preset_custom">完全自訂</string>
     <string name="live_update_preset">通知島模板預設</string>
     <string name="live_update_collapsed_format_sum">狀態欄膠囊/收起狀態顯示的文字。支援 {group}、{profile}、{country}、{ip} 等</string>
-    <string name="live_update_collapsed_format">收起時標題模板 (靈動膠囊)</string>
+    <string name="live_update_collapsed_format">收起時標題模板</string>
     <string name="live_update_title_format_sum">下拉通知欄與鎖定畫面卡片的主標題。支援 {group}、{profile}、{country}、{ip} 等</string>
     <string name="live_update_title_format">展開時主標題模板</string>
     <string name="live_update_content_format_sum">下拉卡片第一行正文。支援 {down}、{up}、{country}、{ip} 等</string>
@@ -103,10 +105,10 @@
     <string name="bypass_lan_in_core_summary">在核心路由中直連私有/區域網路目標 IP（位於自訂路由規則之後生效）</string>
     <string name="ui_unset">未設定</string>
     <string name="ui_preview_hong_kong">香港</string>
-    <string name="ui_preview_summary">收起膠囊　%1$s\n展開卡片　%2$s</string>
+    <string name="ui_preview_summary">收起時　%1$s\n展開卡片　%2$s</string>
     <string name="ui_template_variables">範例　{profile} · ↓ {down} ↑ {up}\n{group} 群組　{ip} 位址　{duration} 時長</string>
     <string name="live_update_preview_dialog_title">實況通知島預覽與變數說明</string>
-    <string name="live_update_preview_dialog_message">當前渲染效果預覽：\n\n【收起時 (狀態欄靈動膠囊)】\n%1$s\n\n【展開時 (通知欄卡片)】\n主標題：%2$s\n詳細內容：%3$s\n次要摘要：%4$s\n\n支援的變數佔位符：\n\n節點資訊\n• {profile} ：當前連線節點名稱（策略組下自動對應選中的實際節點）\n• {group} ：策略組或節點所屬訂閱/群組名稱\n• {ip} ：當前節點的 IP 位址（測試出站 IP 或伺服器連線位址）\n• {country} 或 {location} ：當前 IP 所在地點/歸屬國家（如：日本、香港、美國）\n• {country_en} ：當前 IP 歸屬國家英文名（如：Japan、Singapore、Hong Kong）\n• {country_code} 或 {cc} ：兩位大寫國家/地區縮寫（如：JP、SG、HK、US）\n• {flag} ：對應國家/地區國旗圖示（如：🇯🇵、🇸🇬、🇭🇰）\n• {server} ：節點伺服器域名或連線位址\n\n即時速度\n• {down} ：即時下載速度（自動帶單位）\n• {up} ：即時上傳速度（自動帶單位）\n\n累計流量與連線\n• {traffic_down} ：本次連線已接收總流量\n• {traffic_up} ：本次連線已發送總流量\n• {traffic_total} ：本次連線總消耗流量\n• {duration} ：連線持續運行時長\n• {protocol} ：節點出站協議類型\n• {latency} ：節點延遲\n• {direct_down} ：直連下載速度\n• {direct_up} ：直連上傳速度</string>
+    <string name="live_update_preview_dialog_message">當前渲染效果預覽：\n\n【收起時】\n%1$s\n\n【展開時 (通知欄卡片)】\n主標題：%2$s\n詳細內容：%3$s\n次要摘要：%4$s\n\n支援的變數佔位符：\n\n節點資訊\n• {profile} ：當前連線節點名稱（策略組下自動對應選中的實際節點）\n• {group} ：策略組或節點所屬訂閱/群組名稱\n• {ip} ：當前節點的 IP 位址（測試出站 IP 或伺服器連線位址）\n• {country} 或 {location} ：當前 IP 所在地點/歸屬國家（如：日本、香港、美國）\n• {country_en} ：當前 IP 歸屬國家英文名（如：Japan、Singapore、Hong Kong）\n• {country_code} 或 {cc} ：兩位大寫國家/地區縮寫（如：JP、SG、HK、US）\n• {flag} ：對應國家/地區國旗圖示（如：🇯🇵、🇸🇬、🇭🇰）\n• {server} ：節點伺服器域名或連線位址\n\n即時速度\n• {down} ：即時下載速度（自動帶單位）\n• {up} ：即時上傳速度（自動帶單位）\n\n累計流量與連線\n• {traffic_down} ：本次連線已接收總流量\n• {traffic_up} ：本次連線已發送總流量\n• {traffic_total} ：本次連線總消耗流量\n• {duration} ：連線持續運行時長\n• {protocol} ：節點出站協議類型\n• {latency} ：節點延遲\n• {direct_down} ：直連下載速度\n• {direct_up} ：直連上傳速度</string>
     <string name="notification_actions_too_many">最多選擇 3 個按鈕</string>
     <string name="notification_permission_allowed">已允許</string>
     <string name="notification_permission_blocked">已阻止：服務通知及其按鈕被隱藏。點按以允許。</string>

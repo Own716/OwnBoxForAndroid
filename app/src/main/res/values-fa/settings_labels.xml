@@ -61,8 +61,7 @@
     <string name="ui_scale_settings_title">اندازهٔ رابط و متن</string>
     <string name="cag_profile_list">فهرست نمایه‌ها</string>
     <string name="card_mode_one_line">فشرده (یک خط)</string>
-    <string name="card_mode_simple">ساده</string>
-    <string name="card_mode_no_traffic">جزئیات بدون مجموع ترافیک</string>
+    <string name="card_mode_simple">ساده (بدون مجموع ترافیک)</string>
     <string name="card_mode_traffic">جزئیات با مجموع ترافیک</string>
     <string name="card_view_mode_detailed">با جزئیات</string>
     <string name="card_view_mode_compact">فشرده</string>
@@ -96,6 +95,9 @@
     <string name="cag_notification">اعلان‌ها</string>
     <string name="live_update_sum">ترافیک و وضعیت اتصال به‌صورت زنده در نوار وضعیت و صفحهٔ قفل نمایش داده شود.</string>
     <string name="live_update">اعلان زنده</string>
+    <string name="notification_standard">اعلان معمولی</string>
+    <string name="live_update_card">فقط اعلان زنده</string>
+    <string name="live_update_capsule">اعلان زنده و کپسول</string>
     <string name="live_update_show_capsule_sum">وقتی اعلان جمع شده، کپسول را در نوار وضعیت نشان می‌دهد (مانند ColorOS و HyperOS).</string>
     <string name="live_update_show_capsule">نمایش کپسول در نوار وضعیت</string>
     <string name="live_update_preset_group_first">اولویت با گروه سیاست‌ها (پیشنهادی)</string>
@@ -105,7 +107,7 @@
     <string name="live_update_preset_custom">سفارشی</string>
     <string name="live_update_preset">الگوی اعلان</string>
     <string name="live_update_collapsed_format_sum">متن کپسول در نوار وضعیت. می‌توانید از {profile}، ‏{group}، ‏{country} و {ip} استفاده کنید.</string>
-    <string name="live_update_collapsed_format">قالب کپسول جمع‌شده</string>
+    <string name="live_update_collapsed_format">قالب عنوان جمع‌شده</string>
     <string name="live_update_title_format_sum">عنوان اعلان بازشده. می‌توانید از {group}، ‏{profile}، ‏{country} و {ip} استفاده کنید.</string>
     <string name="live_update_title_format">قالب عنوان اعلان بازشده</string>
     <string name="live_update_content_format_sum">متن اصلی اعلان. می‌توانید از {down}، ‏{up}، ‏{country} و {ip} استفاده کنید.</string>
@@ -154,10 +156,10 @@
     <string name="strict_route_sum">برای جلوگیری از نشت هنگام قطع ارتباط، ترافیک خارج از TUN مسدود می‌شود.</string>
     <string name="ui_unset">تعیین نشده</string>
     <string name="ui_preview_hong_kong">هنگ‌کنگ</string>
-    <string name="ui_preview_summary">کپسول · %1$s\nبازشده · %2$s</string>
+    <string name="ui_preview_summary">جمع‌شده · %1$s\nبازشده · %2$s</string>
     <string name="ui_template_variables">نمونه · {profile} · ↓ {down} ↑ {up}\n{group} گروه   {ip} نشانی   {duration} مدت اتصال</string>
     <string name="live_update_preview_dialog_title">پیش‌نمایش و راهنمای اعلان زنده</string>
-    <string name="live_update_preview_dialog_message">کپسول\n%1$s\n\nاعلان بازشده\nعنوان: %2$s\nمتن: %3$s\nتوضیح: %4$s\n\nمتغیرها\nنام گره فعال {profile}\nنام اشتراک یا گروه {group}\nنشانی خروجی یا میزبان {ip}\nمکان {country} یا {location}\nنام انگلیسی کشور یا منطقه {country_en}\nکد دوحرفی ISO مانند JP و SG ‏{country_code} یا {cc}\nپرچم {flag}\nنشانی سرور {server}\n\nسرعت\nدانلود {down}\nآپلود {up}\nدانلود مستقیم {direct_down}\nآپلود مستقیم {direct_up}\n\nنشست\nحجم دریافت {traffic_down}\nحجم ارسال {traffic_up}\nحجم کل {traffic_total}\nمدت اتصال (ساعت:دقیقه:ثانیه) {duration}\nپروتکل خروجی {protocol}\nتأخیر گره {latency}</string>
+    <string name="live_update_preview_dialog_message">جمع‌شده\n%1$s\n\nاعلان بازشده\nعنوان: %2$s\nمتن: %3$s\nتوضیح: %4$s\n\nمتغیرها\nنام گره فعال {profile}\nنام اشتراک یا گروه {group}\nنشانی خروجی یا میزبان {ip}\nمکان {country} یا {location}\nنام انگلیسی کشور یا منطقه {country_en}\nکد دوحرفی ISO مانند JP و SG ‏{country_code} یا {cc}\nپرچم {flag}\nنشانی سرور {server}\n\nسرعت\nدانلود {down}\nآپلود {up}\nدانلود مستقیم {direct_down}\nآپلود مستقیم {direct_up}\n\nنشست\nحجم دریافت {traffic_down}\nحجم ارسال {traffic_up}\nحجم کل {traffic_total}\nمدت اتصال (ساعت:دقیقه:ثانیه) {duration}\nپروتکل خروجی {protocol}\nتأخیر گره {latency}</string>
     <string name="notification_actions_too_many">حداکثر ۳ دکمه انتخاب کنید</string>
     <string name="notification_permission_allowed">مجاز</string>
     <string name="notification_permission_blocked">اعلان سرویس و دکمه‌هایش پنهان هستند. برای دادن اجازه ضربه بزنید.</string>

@@ -51,6 +51,19 @@ public class ProfileNameFitterTest {
         assertTrue(fit(index, b, 12).contains("10|BGP"));
     }
 
+    @Test public void aLeadingEllipsisOrSeparatorNeverCrowdsOutTheNumber() {
+        ProfileNameFitter.Index index = new ProfileNameFitter.Index();
+        for (String route : new String[]{"A", "B"}) index.add("香港高速专线01|" + route);
+        assertEquals("01|A", fit(index, "香港高速专线01|A", 4));
+        assertEquals("01B", fit(index, "香港高速专线01|B", 3));
+
+        String name = "🇸🇬新加坡高速02|BGP|0.8x";
+        index.add(name);
+        index.add("🇸🇬新加坡高速02|BGP|1.5x");
+        assertEquals("02…0.8x", fit(index, name, 7));
+        assertEquals("…02…0.8x", fit(index, name, 8));
+    }
+
     @Test public void addressesAndUnrelatedPlainLabelsKeepStaticPlatformEllipsis() {
         ProfileNameFitter.Index index = new ProfileNameFitter.Index();
         for (String raw : new String[]{"[2001:db8:abcd::12]:443", "::1", "10.0.0.12:8080",

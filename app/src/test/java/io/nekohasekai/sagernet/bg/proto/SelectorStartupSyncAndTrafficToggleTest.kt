@@ -123,7 +123,9 @@ class SelectorStartupSyncAndTrafficToggleTest {
         assertTrue(config.contains("Key.SHOW_PROFILE_TRAFFIC -> homeRenderSnapshot = null"))
         assertTrue(config.contains("key == Key.SHOW_PROFILE_TRAFFIC"))
         assertTrue(config.contains("val showProfileTraffic: Boolean"))
-        assertTrue(config.contains("showProfileTraffic = DataStore.showProfileTraffic"))
+        assertTrue(config.contains("val showTraffic = DataStore.showProfileTraffic"))
+        assertTrue(config.contains("profileViewMode = if (showTraffic) DataStore.profileViewMode else 1"))
+        assertTrue(config.contains("showProfileTraffic = showTraffic"))
         assertTrue(config.contains("showTraffic(proxyEntity, !isCompact && snap.showProfileTraffic)"))
         assertTrue(config.contains("showTraffic(proxyEntity, snap.showProfileTraffic && !snap.compactProfileRows && snap.profileViewMode == 0)"))
         assertTrue(config.contains("val stack = grid && detailed && snap.showProfileTraffic && (hasAddress || alwaysShowAddress || isAllGroupsTab)"))
@@ -142,7 +144,7 @@ class SelectorStartupSyncAndTrafficToggleTest {
         )
         localeFiles.forEach { path ->
             val content = repoFile(path).readText()
-            for (suffix in listOf("one_line", "simple", "no_traffic", "traffic")) {
+            for (suffix in listOf("one_line", "simple", "traffic")) {
                 assertTrue("Missing card_mode_$suffix in $path", content.contains("""name="card_mode_$suffix""""))
             }
             assertTrue("Missing show_profile_traffic in $path", content.contains("""name="show_profile_traffic""""))

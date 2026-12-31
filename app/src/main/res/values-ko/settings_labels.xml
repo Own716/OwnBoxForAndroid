@@ -61,8 +61,7 @@
     <string name="ui_scale_settings_title">화면 및 글자 크기</string>
     <string name="cag_profile_list">프로필 목록</string>
     <string name="card_mode_one_line">한 줄</string>
-    <string name="card_mode_simple">간단히</string>
-    <string name="card_mode_no_traffic">자세히 (누적 트래픽 숨김)</string>
+    <string name="card_mode_simple">간단히 (누적 트래픽 숨김)</string>
     <string name="card_mode_traffic">자세히 (누적 트래픽 표시)</string>
     <string name="card_view_mode_detailed">자세히</string>
     <string name="card_view_mode_compact">간단히</string>
@@ -96,6 +95,9 @@
     <string name="cag_notification">알림</string>
     <string name="live_update_sum">상태 표시줄과 잠금 화면에서 트래픽과 연결 상태를 실시간으로 표시합니다.</string>
     <string name="live_update">실시간 알림</string>
+    <string name="notification_standard">일반 알림</string>
+    <string name="live_update_card">실시간 알림만</string>
+    <string name="live_update_capsule">실시간 알림 및 캡슐</string>
     <string name="live_update_show_capsule_sum">알림을 접어도 상태 표시줄에 캡슐을 표시합니다(ColorOS, HyperOS 등).</string>
     <string name="live_update_show_capsule">상태 표시줄에 캡슐 표시</string>
     <string name="live_update_preset_group_first">정책 그룹 우선(권장)</string>
@@ -105,7 +107,7 @@
     <string name="live_update_preset_custom">사용자 지정</string>
     <string name="live_update_preset">알림 템플릿</string>
     <string name="live_update_collapsed_format_sum">상태 표시줄의 캡슐에 표시할 문구입니다. {profile}, {group}, {country}, {ip} 등을 사용할 수 있습니다.</string>
-    <string name="live_update_collapsed_format">접힌 캡슐 형식</string>
+    <string name="live_update_collapsed_format">접힌 알림 제목 형식</string>
     <string name="live_update_title_format_sum">펼친 알림의 제목입니다. {group}, {profile}, {country}, {ip} 등을 사용할 수 있습니다.</string>
     <string name="live_update_title_format">펼친 알림 제목 형식</string>
     <string name="live_update_content_format_sum">알림 본문입니다. {down}, {up}, {country}, {ip} 등을 사용할 수 있습니다.</string>
@@ -154,10 +156,10 @@
     <string name="strict_route_sum">연결이 끊어졌을 때 유출되지 않도록 TUN을 우회하는 트래픽을 차단합니다.</string>
     <string name="ui_unset">설정 안 됨</string>
     <string name="ui_preview_hong_kong">홍콩</string>
-    <string name="ui_preview_summary">캡슐 · %1$s\n펼침 · %2$s</string>
+    <string name="ui_preview_summary">접힘 · %1$s\n펼침 · %2$s</string>
     <string name="ui_template_variables">예 · {profile} · ↓ {down} ↑ {up}\n{group} 그룹   {ip} IP   {duration} 연결 시간</string>
     <string name="live_update_preview_dialog_title">실시간 알림 미리보기 및 도움말</string>
-    <string name="live_update_preview_dialog_message">캡슐\n%1$s\n\n펼친 알림\n제목: %2$s\n본문: %3$s\n보조 문구: %4$s\n\n변수\n{profile} 현재 노드 이름\n{group} 구독 또는 그룹 이름\n{ip} 출구 IP 또는 서버 호스트\n{country} 또는 {location} 위치\n{country_en} 영문 국가 및 지역 이름\n{country_code} 또는 {cc} ISO 국가 코드(JP, SG)\n{flag} 국기\n{server} 서버 주소\n\n속도\n{down} 다운로드\n{up} 업로드\n{direct_down} 직접 다운로드\n{direct_up} 직접 업로드\n\n세션\n{traffic_down} 받은 양\n{traffic_up} 보낸 양\n{traffic_total} 총 트래픽\n{duration} 연결 시간(시:분:초)\n{protocol} 아웃바운드 프로토콜\n{latency} 노드 지연 시간</string>
+    <string name="live_update_preview_dialog_message">접힘\n%1$s\n\n펼친 알림\n제목: %2$s\n본문: %3$s\n보조 문구: %4$s\n\n변수\n{profile} 현재 노드 이름\n{group} 구독 또는 그룹 이름\n{ip} 출구 IP 또는 서버 호스트\n{country} 또는 {location} 위치\n{country_en} 영문 국가 및 지역 이름\n{country_code} 또는 {cc} ISO 국가 코드(JP, SG)\n{flag} 국기\n{server} 서버 주소\n\n속도\n{down} 다운로드\n{up} 업로드\n{direct_down} 직접 다운로드\n{direct_up} 직접 업로드\n\n세션\n{traffic_down} 받은 양\n{traffic_up} 보낸 양\n{traffic_total} 총 트래픽\n{duration} 연결 시간(시:분:초)\n{protocol} 아웃바운드 프로토콜\n{latency} 노드 지연 시간</string>
     <string name="notification_actions_too_many">버튼은 최대 3개까지 선택하세요</string>
     <string name="notification_permission_allowed">허용됨</string>
     <string name="notification_permission_blocked">서비스 알림과 버튼이 숨겨졌습니다. 허용하려면 누르세요.</string>

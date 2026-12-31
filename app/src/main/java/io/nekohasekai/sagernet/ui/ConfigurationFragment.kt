@@ -5691,6 +5691,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             val night = Theme.usingNightMode(safeCtx)
             val effective = Theme.resolveEffectiveThemeId(DataStore.appTheme, night)
             val neutral = effective == Theme.BLACK || effective == Theme.LIGHT_GRAY || effective == Theme.WHITE
+            // Older backups can encode Simple as Detailed with totals hidden.
+            val showTraffic = DataStore.showProfileTraffic
             return ProfileRenderSnapshot(
                 glass = wallpaper != null,
                 hasBakedFrost = frost != null,
@@ -5701,13 +5703,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                     else -> Theme.resolveReadableThemeColor(safeCtx, Theme.primaryColorForTheme(safeCtx, effective), contrastSurface, 3.0)
                 },
                 compactProfileRows = DataStore.compactProfileRows,
-                profileViewMode = DataStore.profileViewMode,
+                profileViewMode = if (showTraffic) DataStore.profileViewMode else 1,
                 groupLayoutMode = DataStore.groupLayoutMode,
                 profileCardStyle = DataStore.profileCardStyle,
                 profileCardFactor = UiScaleManager.profileCardFactor(),
                 showBalancerSummary = DataStore.showBalancerSummary,
                 showChainSummary = DataStore.showChainSummary,
-                showProfileTraffic = DataStore.showProfileTraffic,
+                showProfileTraffic = showTraffic,
                 surfaceColor = wallpaper?.cardColor(surface) ?: surface,
                 primaryColor = primary,
                 secondaryTextColor = readable(safeCtx.getColorAttr(android.R.attr.textColorSecondary)),
@@ -8119,49 +8121,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                     profileStatus.isVisible = false
                     return
                 }
-                if (isCompact) {
-                    val text = SpannableStringBuilder()
-                    fun appendPart(value: CharSequence?, color: Int) {
-                        if (value.isNullOrEmpty()) return
-                        if (text.isNotEmpty()) text.append(' ')
-                        val start = text.length
-                        text.append(value)
-                        text.setSpan(ForegroundColorSpan(color), start, text.length, SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-
-                    if (liveStrategyDelay != null) {
-                        if (liveStrategyDelay < 0) {
-                            appendPart(getString(R.string.unavailable), snap.redColor)
-                        } else {
-                            appendPart(
-                                "$liveStrategyDelay ms",
-                                StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
-                            )
-                        }
-                    } else {
-                        when (proxyEntity.status) {
-                            1 -> {
-                                val ping = proxyEntity.ping
-                                val color = when {
-                                    ping <= 0 -> secondary
-                                    ping < 300 -> snap.greenColor
-                                    else -> snap.amberColor
-                                }
-                                appendPart("$ping ms", color)
-                            }
-                            2, 3 -> {
-                                val label = if (autoEof) R.string.vmess_auto_eof else R.string.unavailable
-                                appendPart(getString(label), snap.redColor)
-                            }
-                            else -> {}
-                        }
-                    }
-                    profileStatus.text = text
-                    profileStatus.isVisible = text.isNotEmpty()
-                    return
-                }
-
-                // Non-compact (detailed) mode: Show all test results simultaneously!
                 val text = SpannableStringBuilder()
                 fun appendPart(value: CharSequence?, color: Int) {
                     if (value.isNullOrEmpty()) return
@@ -8176,14 +8135,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                         appendPart(getString(R.string.unavailable), snap.redColor)
                     } else {
                         appendPart(
-                            getString(R.string.strategy_latency_ms, liveStrategyDelay),
+                            if (isCompact) "$liveStrategyDelay ms" else getString(R.string.strategy_latency_ms, liveStrategyDelay),
                             StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
                         )
                     }
                 } else when (proxyEntity.status) {
                     1 -> appendPart(
-                        getString(R.string.available, proxyEntity.ping),
-                        if (proxyEntity.ping >= 300) snap.amberColor else snap.greenColor,
+                        if (isCompact) "${proxyEntity.ping} ms" else getString(R.string.available, proxyEntity.ping),
+                        when {
+                            isCompact && proxyEntity.ping <= 0 -> secondary
+                            proxyEntity.ping >= 300 -> snap.amberColor
+                            else -> snap.greenColor
+                        },
                     )
 
                     2 -> appendPart(
@@ -8193,8 +8156,11 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     3 -> {
                         val error = proxyEntity.error ?: "<?>"
-                        val friendly = if (autoEof) getString(R.string.vmess_auto_eof)
-                            else Protocols.genFriendlyMsg(error)
+                        val friendly = when {
+                            autoEof -> getString(R.string.vmess_auto_eof)
+                            snap.compactProfileRows -> getString(R.string.unavailable)
+                            else -> Protocols.genFriendlyMsg(error)
+                        }
                         appendPart(
                             if (friendly.isNotBlank()) friendly else getString(R.string.unavailable),
                             snap.redColor,

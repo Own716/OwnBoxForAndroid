@@ -39,13 +39,11 @@
     <string-array name="card_view_mode_entries">
         <item>@string/card_mode_one_line</item>
         <item>@string/card_mode_simple</item>
-        <item>@string/card_mode_no_traffic</item>
         <item>@string/card_mode_traffic</item>
     </string-array>
     <string-array name="card_view_mode_values" translatable="false">
         <item>single</item>
         <item>simple</item>
-        <item>details</item>
         <item>totals</item>
     </string-array>
 
@@ -874,6 +872,11 @@
     <string-array name="empty_array">
     </string-array>
 
+    <string-array name="live_update_modes">
+        <item>@string/notification_standard</item>
+        <item>@string/live_update_card</item>
+        <item>@string/live_update_capsule</item>
+    </string-array>
     <string-array name="live_update_preset_entries">
         <item>@string/live_update_preset_group_first</item>
         <item>@string/live_update_preset_node_first</item>
