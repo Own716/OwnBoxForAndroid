@@ -1302,7 +1302,7 @@ class ConfigBuildResult(
     var trafficMap: Map<String, List<ProxyEntity>>,
     var profileTagMap: Map<Long, String>,
     val selectorGroupId: Long,
-    val balancerMemberMap: Map<Long, List<Long>> = emptyMap(),
+    @Volatile var balancerMemberMap: Map<Long, List<Long>> = emptyMap(),
     val balancerTagMap: Map<Long, String> = emptyMap(),
     val outboundTagProfileMap: Map<String, Long> = emptyMap(),
     val activeStrategyTag: String = "",

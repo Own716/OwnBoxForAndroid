@@ -81,7 +81,7 @@ func (p *prober) probeLatencySet(ctx context.Context, tags []string, workers int
 func (s *scorer) acceptReady(out probeOutcome, original string, failed bool, now time.Time) (bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.pinnedTag != "" || s.activeTag != original {
+	if s.members[out.tag] == nil || s.pinnedTag != "" || s.activeTag != original {
 		return false, false
 	}
 	reason := "best available"

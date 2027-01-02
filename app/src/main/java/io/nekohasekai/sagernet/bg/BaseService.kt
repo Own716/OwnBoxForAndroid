@@ -76,6 +76,30 @@ class BaseService {
         private var lastWake = 0L
         private var resetPending = false
 
+        private var pendingMemberSync: Job? = null
+
+        private fun syncDeletedMembers() {
+            val current = proxy ?: return
+            pendingMemberSync?.cancel()
+            pendingMemberSync = binder.launch(Dispatchers.IO) {
+                // Let a burst of deletions settle and any in-progress startup finish.
+                delay(100)
+                if (state == State.Connecting) connectingJob?.join()
+                if (state != State.Connected || proxy !== current) return@launch
+                runCatching {
+                    val profileId = current.profile.id
+                    if (StrategySnapshotHelper.syncDeletedMembers(current)) current.looper?.triggerWakeup()
+                    if (StrategySnapshotHelper.hasReplacementMembers(current)) {
+                        withContext(Dispatchers.Main) {
+                            if (proxy === current && state == State.Connected && !manualStopRequested &&
+                                current.profile.id == profileId && DataStore.selectedProxy == profileId
+                            ) service.reload()
+                        }
+                    }
+                }.onFailure { Logs.w(it) }
+            }
+        }
+
         private fun handleWake(longSleep: Boolean, screenOn: Boolean = false) {
             if (!state.connected || manualStopRequested || isSmartStopped) return
             val now = android.os.SystemClock.elapsedRealtime()
@@ -96,6 +120,7 @@ class BaseService {
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
+                Action.PROFILES_DELETED -> syncDeletedMembers()
                 Action.RESTART -> {
                     Logs.i("BaseService: received Action.RESTART, forcing full stopRunner(restart = true)")
                     service.stopRunner(restart = true)
@@ -826,6 +851,7 @@ class BaseService {
             if (data.state != State.Connected) return false
             if (proxy.config.selectorGroupId < 0L) return false
             if (profileId <= 0L) return false
+            if (proxy.config.balancerMemberMap[profileId]?.isEmpty() == true) return false
             // A newly selected AWG peer must confirm its own handshake before we report Connected.
             if (profileId != proxy.profile.id && SagerDatabase.proxyDao.getById(profileId)?.wgBean?.isAwg == true) return false
             val tag = proxy.config.profileTagMap[profileId]
@@ -1350,6 +1376,7 @@ class BaseService {
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
                     addAction(Action.RELOAD)
+                    addAction(Action.PROFILES_DELETED)
                     addAction(Action.RESTART)
                     addAction(Intent.ACTION_SHUTDOWN)
                     addAction(Action.CLOSE)

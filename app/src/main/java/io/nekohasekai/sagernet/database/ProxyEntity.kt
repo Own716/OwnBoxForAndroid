@@ -631,6 +631,9 @@ data class ProxyEntity(
         @Query("SELECT * FROM proxy_entities WHERE id in (:proxyIds)")
         fun getEntities(proxyIds: List<Long>): List<ProxyEntity>
 
+        @Query("SELECT id FROM proxy_entities WHERE id IN (:proxyIds)")
+        fun existingIds(proxyIds: List<Long>): List<Long>
+
         @Query("SELECT COUNT(*) FROM proxy_entities WHERE groupId = :groupId")
         fun countByGroup(groupId: Long): Long
 

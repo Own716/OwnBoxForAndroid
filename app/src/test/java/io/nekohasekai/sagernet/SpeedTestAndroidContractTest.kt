@@ -390,7 +390,8 @@ class SpeedTestAndroidContractTest {
         assertTrue(confirm.indexOf(".setPositiveButton(R.string.delete)") in
             0 until confirm.indexOf("ProfileManager.deleteFailedProfiles(candidates, allGroups)"))
         val manager = source("main/java/io/nekohasekai/sagernet/database/ProfileManager.kt")
-        val deletion = manager.substringAfter("fun deleteFailedProfiles(").substringBefore("fun deleteProfile2(")
+        val deletion = manager.substringAfter("fun deleteFailedProfiles(").substringBefore("fun deleteProfiles(")
+        assertTrue(deletion.contains("notifyProfilesDeleted()"))
         assertTrue(deletion.contains("protectedCleanupIds()"))
         assertTrue(deletion.contains("dao.deleteIfStillFailed(id, groupId)"))
         assertTrue(deletion.contains("DataStore.restoreTestResults(removed)"))

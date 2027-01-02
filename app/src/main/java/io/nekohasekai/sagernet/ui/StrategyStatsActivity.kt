@@ -569,8 +569,9 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
                     .getOrDefault(emptyList())
                     .filter { !it.ungrouped }
                     .associate { it.id to it.displayName() }
-                val entities = runCatching { SagerDatabase.proxyDao.getEntities(profileIds.toList()) }
-                    .getOrDefault(emptyList())
+                val entities = runCatching {
+                    profileIds.chunked(500).flatMap { SagerDatabase.proxyDao.getEntities(it) }
+                }.getOrDefault(emptyList())
                 buildMap<Long, String> {
                     for (entity in entities) {
                         val groupName = groupMap[entity.groupId]?.takeIf { it.isNotBlank() } ?: continue
@@ -595,7 +596,7 @@ class StrategyStatsActivity : ThemedActivity(), SagerConnection.Callback {
             } ?: display
         }
         memberAdapter.checking = busy
-        binding.btnCheckAll.isEnabled = DataStore.serviceState.started && currentSnapshot != null && !busy && !pinUpdating
+        binding.btnCheckAll.isEnabled = DataStore.serviceState.started && !currentSnapshot?.members.isNullOrEmpty() && !busy && !pinUpdating
         binding.btnCheckAll.setText(if (busy) R.string.strategy_checking else R.string.strategy_check_all)
     }
 

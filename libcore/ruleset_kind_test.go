@@ -312,3 +312,26 @@ func TestPrunePureIPRuleSetsFromDNSRulesEndToEnd(t *testing.T) {
 		t.Fatalf("pruned box.Close failed: %v", err)
 	}
 }
+
+func TestPTRRuleKeepsIPSetWhileOrdinaryQueriesArePruned(t *testing.T) {
+	_, opts, err := parseCandidate(`{
+		"dns":{"servers":[{"type":"local","tag":"local"}],"rules":[
+			{"rule_set":"ips","query_type":"A","server":"local"},
+			{"type":"logical","mode":"and","rules":[
+				{"query_type":"PTR"},{"rule_set":"ips","ip_match_ptr":true}
+			],"server":"local"}
+		]},
+		"route":{"rule_set":[{"type":"inline","tag":"ips","rules":[{"ip_cidr":["192.0.2.0/24","2001:db8::/32"]}]}]}
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prunePureIPRuleSetsFromDNSRules(opts)
+	if len(opts.DNS.Rules) != 1 || len(opts.DNS.Rules[0].LogicalOptions.Rules) != 2 {
+		t.Fatalf("lost PTR rule or kept ordinary IP filter: %+v", opts.DNS.Rules)
+	}
+	ptr := opts.DNS.Rules[0].LogicalOptions.Rules[1].DefaultOptions
+	if !ptr.IPMatchPTR || len(ptr.RuleSet) != 1 || ptr.RuleSet[0] != "ips" {
+		t.Fatalf("changed PTR match: %+v", ptr)
+	}
+}

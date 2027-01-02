@@ -229,7 +229,7 @@ func prunePureIPRuleSetsFromDNSRules(options *option.Options) {
 		switch rule.Type {
 		case "", C.RuleTypeDefault:
 			d := rule.DefaultOptions
-			if d.MatchResponse.IsEnabled() || len(d.RuleSet) == 0 {
+			if d.IPMatchPTR || d.MatchResponse.IsEnabled() || len(d.RuleSet) == 0 {
 				return rule, true
 			}
 			kept := make([]string, 0, len(d.RuleSet))

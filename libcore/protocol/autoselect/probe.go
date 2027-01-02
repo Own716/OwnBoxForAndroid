@@ -153,6 +153,8 @@ func (p *prober) allTargets() []string {
 	if p.scorer == nil {
 		return nil
 	}
+	p.scorer.mu.RLock()
+	defer p.scorer.mu.RUnlock()
 	return append([]string(nil), p.scorer.order...)
 }
 

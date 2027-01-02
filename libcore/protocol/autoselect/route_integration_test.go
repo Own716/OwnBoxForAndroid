@@ -71,6 +71,9 @@ func (m *routeTestOutboundMgr) Remove(tag string) error   { return nil }
 func (m *routeTestOutboundMgr) Create(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, outboundType string, options any) error {
 	return nil
 }
+func (m *routeTestOutboundMgr) CreateEndpoint(context.Context, adapter.Router, log.ContextLogger, string, string, any) error {
+	return errors.New("unexpected endpoint creation")
+}
 
 type routePipeOutbound struct {
 	outbound.Adapter

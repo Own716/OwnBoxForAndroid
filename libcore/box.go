@@ -1169,6 +1169,33 @@ func (b *BoxInstance) resolveStrategyController(groupTag string) urltest.Strateg
 	return nil
 }
 
+// RemoveStrategyMembers removes deleted profiles from every live strategy,
+// including strategies reached via chains and rules. Other users of the
+// underlying outbound and established connections keep their own lifetime.
+func (b *BoxInstance) RemoveStrategyMembers(tagsJSON string) bool {
+	if b == nil || b.Box == nil || b.Outbound() == nil {
+		return false
+	}
+	var tags []string
+	if json.Unmarshal([]byte(tagsJSON), &tags) != nil || len(tags) == 0 {
+		return false
+	}
+	removed := make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		removed[tag] = true
+	}
+	switched := false
+	for _, ob := range b.Outbound().Outbounds() {
+		if group, ok := ob.(*autoselect.AutoSelect); ok && group.RemoveMembers(removed) {
+			switched = true
+		}
+	}
+	if switched {
+		b.resetUrlTestClients()
+	}
+	return true
+}
+
 func (b *BoxInstance) GetGroupSnapshotJSON(groupTag string) string {
 	ctrl := b.resolveStrategyController(groupTag)
 	if ctrl == nil {
@@ -1240,7 +1267,7 @@ func (b *BoxInstance) resetStatefulUDPTransports() {
 	if outboundManager := b.Box.Outbound(); outboundManager != nil {
 		for _, ob := range outboundManager.Outbounds() {
 			switch ob.Type() {
-			case constant.TypeHysteria2, constant.TypeHysteria, constant.TypeTUIC, juicity.TypeJuicity, constant.TypeVLESS, mieru.TypeMieru:
+			case constant.TypeWireGuard, constant.TypeHysteria2, constant.TypeHysteria, constant.TypeTUIC, juicity.TypeJuicity, constant.TypeVLESS, mieru.TypeMieru:
 				if listener, ok := ob.(adapter.InterfaceUpdateListener); ok {
 					listener.InterfaceUpdated(ctx)
 				}
@@ -1248,15 +1275,6 @@ func (b *BoxInstance) resetStatefulUDPTransports() {
 			if _, isGroup := ob.(adapter.OutboundGroup); !isGroup {
 				if keeper, ok := ob.(adapter.IdleConnectionKeeper); ok {
 					keeper.CloseIdleConnections()
-				}
-			}
-		}
-	}
-	if endpointManager := b.Box.Endpoint(); endpointManager != nil {
-		for _, ep := range endpointManager.Endpoints() {
-			if ep.Type() == constant.TypeWireGuard {
-				if listener, ok := ep.(adapter.InterfaceUpdateListener); ok {
-					listener.InterfaceUpdated(ctx)
 				}
 			}
 		}

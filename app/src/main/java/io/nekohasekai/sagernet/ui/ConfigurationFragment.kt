@@ -3568,9 +3568,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     .setMessage(message)
                     .setPositiveButton(R.string.delete) { _, _ ->
                         runOnDefaultDispatcher {
-                            for (profile in toDelete) {
-                                ProfileManager.deleteProfile2(profile.groupId, profile.id)
-                            }
+                            ProfileManager.deleteProfiles(toDelete)
                             onMainDispatcher {
                                 exitBatchMode()
                                 if (isCurrentAllGroups()) {
@@ -4162,7 +4160,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                                 DataStore.selectedProxy = keptMapping[currentSelected] ?: 0L
                                             }
 
-                                            SagerDatabase.proxyDao.deleteProxy(toClear)
+                                            ProfileManager.deleteProfiles(toClear)
                                             val affectedGroupIds = toClear.map { it.groupId }.distinct().filter { it > 0L }
                                             if (isAll) {
                                                 affectedGroupIds.forEach { gid ->

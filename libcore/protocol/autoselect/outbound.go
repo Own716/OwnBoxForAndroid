@@ -366,14 +366,18 @@ func (g *AutoSelect) resolveOutboundsLocked() error {
 
 func (g *AutoSelect) outboundByTag(tag string) adapter.Outbound {
 	g.outboundsMu.RLock()
-	ob := g.outbounds[tag]
+	ob, known := g.outbounds[tag]
 	g.outboundsMu.RUnlock()
-	if ob != nil {
+	if known {
 		return ob
 	}
 	if loaded, ok := g.outbound.Outbound(tag); ok {
 		g.outboundsMu.Lock()
-		g.outbounds[tag] = loaded
+		if current, known := g.outbounds[tag]; known {
+			loaded = current
+		} else {
+			g.outbounds[tag] = loaded
+		}
 		g.outboundsMu.Unlock()
 		return loaded
 	}
@@ -498,8 +502,50 @@ func (g *AutoSelect) Touch() {
 	}
 }
 
+// RemoveMembers updates selection and probe targets together. The original
+// dependency slice belongs to sing-box and must remain immutable after Start.
+// Return true only when the active carrier was removed.
+func (g *AutoSelect) RemoveMembers(removed map[string]bool) bool {
+	s := g.scorer
+	s.mu.Lock()
+	g.outboundsMu.Lock()
+	before := len(s.order)
+	s.order = slices.DeleteFunc(s.order, func(tag string) bool {
+		if !removed[tag] {
+			return false
+		}
+		delete(s.members, tag)
+		// An old probe queue must not reload this entry from the manager.
+		g.outbounds[tag] = nil
+		return true
+	})
+	g.outboundsMu.Unlock()
+	if len(s.order) == before {
+		s.mu.Unlock()
+		return false
+	}
+	if removed[s.pinnedTag] {
+		s.pinnedTag = ""
+	}
+	if removed[s.fastestTag] {
+		s.fastestTag = ""
+	}
+	if removed[s.lastGoodTag] {
+		s.lastGoodTag = ""
+	}
+	switched := removed[s.activeTag]
+	if switched {
+		s.activeTag = ""
+		s.evaluateLocked(g.now())
+	}
+	s.mu.Unlock()
+	g.passive.removeMembers(removed)
+	go g.saveStateWithMode(true)
+	return switched
+}
+
 func (g *AutoSelect) All() []string {
-	return append([]string(nil), g.tags...)
+	return g.prober.allTargets()
 }
 
 func (g *AutoSelect) References() ([]string, []string) {
@@ -518,12 +564,12 @@ func (g *AutoSelect) PerformUpdateCheck() {
 }
 
 func (g *AutoSelect) URLTest(ctx context.Context) (map[string]uint16, error) {
-	results := g.prober.runProbeBatch(ctx, append([]string(nil), g.tags...), time.Time{})
+	results := g.prober.runProbeBatch(ctx, g.All(), time.Time{})
 	return results, nil
 }
 
 func (g *AutoSelect) InterfaceUpdated(ctx context.Context) {
-	if g.prober != nil {
+	if g.started.Load() && g.prober != nil {
 		g.prober.InterfaceUpdated(ctx)
 	}
 }

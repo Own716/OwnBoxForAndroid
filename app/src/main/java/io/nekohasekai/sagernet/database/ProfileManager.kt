@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.database
 
+import android.content.Intent
 import android.database.sqlite.SQLiteCantOpenDatabaseException
+import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.route.GeositeResolver
 import io.nekohasekai.sagernet.aidl.TrafficData
@@ -117,6 +119,11 @@ object ProfileManager {
         setOf(DataStore.currentProfile, DataStore.activeLeafProfileId)
     } else emptySet()
 
+    // Send one invalidation per committed batch, never a large list of IDs over Binder.
+    fun notifyProfilesDeleted() {
+        app.sendBroadcast(Intent(Action.PROFILES_DELETED).setPackage(app.packageName))
+    }
+
     // Only the IDs and original groups from the confirmation may be deleted. The
     // conditional DELETE also protects profiles that recovered while the dialog was open.
     suspend fun deleteFailedProfiles(confirmed: Map<Long, Long>, allGroups: Boolean): Pair<Int, Boolean> {
@@ -139,6 +146,7 @@ object ProfileManager {
             }
         }
         if (removed.isNotEmpty()) {
+            notifyProfilesDeleted()
             if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
             DataStore.restoreTestResults(removed)
             affectedGroups.forEach { GroupManager.postReload(it) }
@@ -146,15 +154,16 @@ object ProfileManager {
         return removed.size to skippedActive
     }
 
-    suspend fun deleteProfile2(groupId: Long, profileId: Long) {
-        if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
-        if (DataStore.selectedProxy == profileId) {
-            DataStore.selectedProxy = 0L
-        }
+    fun deleteProfiles(profiles: List<ProxyEntity>) {
+        if (SagerDatabase.proxyDao.deleteProxy(profiles) == 0) return
+        val selected = DataStore.selectedProxy
+        if (profiles.any { it.id == selected }) DataStore.selectedProxy = 0L
+        notifyProfilesDeleted()
     }
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {
         if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
+        notifyProfilesDeleted()
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }

@@ -74,6 +74,9 @@ func (m *mockOutboundManager) Default() adapter.Outbound { return nil }
 func (m *mockOutboundManager) Create(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, outboundType string, options any) error {
 	return nil
 }
+func (m *mockOutboundManager) CreateEndpoint(context.Context, adapter.Router, log.ContextLogger, string, string, any) error {
+	return errors.New("unexpected endpoint creation")
+}
 
 func newAutoSelectTestContext(mgr adapter.OutboundManager) context.Context {
 	ctx := context.Background()

@@ -164,10 +164,7 @@ func (s *scorer) shouldRetryFailedMember(tag string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	st := s.members[tag]
-	if st == nil {
-		return true
-	}
-	return st.checkCount == 0 || st.available
+	return st != nil && (st.checkCount == 0 || st.available)
 }
 
 func (s *scorer) recordSampleLocked(tag string, delay uint16, err error, now time.Time) {

@@ -356,7 +356,7 @@ func (w *boxPlatformInterfaceWrapper) ReadSystemSSHHostKey() ([]byte, error) {
 	return nil, os.ErrInvalid
 }
 
-func (w *boxPlatformInterfaceWrapper) TailscaleHostname() string {
+func (w *boxPlatformInterfaceWrapper) DeviceHostname() string {
 	return ""
 }
 

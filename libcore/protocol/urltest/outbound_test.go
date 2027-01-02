@@ -707,3 +707,13 @@ func TestURLTestGroupClosePreventsTickerResurrection(t *testing.T) {
 	}
 }
 
+
+func TestInterfaceUpdateOutsideGroupLifetime(t *testing.T) {
+	s := &URLTest{group: &URLTestGroup{}}
+	s.InterfaceUpdated(context.Background())
+	s.group.closed.Store(true)
+	s.InterfaceUpdated(context.Background())
+	if s.lastInterfaceCheck.Load() != 0 {
+		t.Fatal("interface change queued a probe outside group lifetime")
+	}
+}

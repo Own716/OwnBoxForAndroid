@@ -240,10 +240,10 @@ func (s *URLTest) PerformUpdateCheck() {
 
 func (s *URLTest) InterfaceUpdated(ctx context.Context) {
 	grp := s.group
-	if grp == nil {
+	if grp == nil || !grp.started.Load() || grp.closed.Load() {
 		return
 	}
-	if grp.pause.IsDevicePaused() || grp.pause.IsNetworkPaused() {
+	if grp.pause != nil && (grp.pause.IsDevicePaused() || grp.pause.IsNetworkPaused()) {
 		return
 	}
 	go func() {

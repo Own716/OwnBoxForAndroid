@@ -253,6 +253,30 @@ func (p *passiveTracker) LearnedSiteCount(now time.Time) int {
 	return cnt
 }
 
+func (p *passiveTracker) removeMembers(removed map[string]bool) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for tag := range p.nodes {
+		if removed[tag] {
+			delete(p.nodes, tag)
+		}
+	}
+	for key := range p.siteAvoid {
+		if removed[key.nodeTag] {
+			delete(p.siteAvoid, key)
+		}
+	}
+	for site, el := range p.siteMap {
+		if removed[el.Value.(*siteEntry).nodeTag] {
+			p.siteList.Remove(el)
+			delete(p.siteMap, site)
+		}
+	}
+}
+
 func (p *passiveTracker) ClearLearned() {
 	if p == nil {
 		return

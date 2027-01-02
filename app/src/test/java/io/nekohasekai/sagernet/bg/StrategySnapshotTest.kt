@@ -13,6 +13,29 @@ import org.junit.Test
 class StrategySnapshotTest {
 
     @Test
+    fun deletionChecksOnlyDistinctRuntimeMembersInBoundedQueries() {
+        val groups = mapOf(10L to (1L..97L).toList(), 20L to (27L..1100L).toList())
+        val queries = mutableListOf<Long>()
+        val deleted = StrategySnapshotHelper.missingMembers(groups) { ids ->
+            assertTrue(ids.size in 1..500)
+            queries.addAll(ids)
+            ids.filterNot { it in 27L..97L }
+        }
+        assertEquals(1100, queries.size)
+        assertEquals(1100, queries.distinct().size)
+        assertEquals((27L..97L).toSet(), deleted)
+        assertEquals((1L..26L).toList(), groups.getValue(10L).filterNot { it in deleted })
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun interruptedMemberQueryNeverReturnsAPartialDeletion() {
+        StrategySnapshotHelper.missingMembers(mapOf(1L to (1L..501L).toList())) {
+            if (it.size < 500) error("database unavailable")
+            emptyList()
+        }
+    }
+
+    @Test
     fun activeWithEvidenceButNoMeasurementIsNotUntested() {
         val group = requireNotNull(StrategySnapshot.parse(
             """{"active":true,"activeTag":"sg","members":[
