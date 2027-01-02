@@ -178,12 +178,22 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
 ## 安全与免责声明
 
-1. **下载来源：** 请优先从本仓库的 [GitHub Releases](https://github.com/Own716/OwnBoxForAndroid/releases) 获取安装包，并核对发布页提供的 SHA-256 校验信息。不要安装来源不明的二次打包版本。
+1. **下载来源与防伪：** OwnBox 的唯一官方发布渠道为 [GitHub Releases](https://github.com/Own716/OwnBoxForAndroid/releases)、[项目官网](https://ownbox.pages.dev) 和 [Telegram @OwnBoxs](https://t.me/OwnBoxs)。下载后请核对发布页提供的 SHA-256 校验信息。请勿安装第三方频道或不明网站发布的抹除来源、套壳换皮或二次打包版本，以免存在被植入恶意代码或窃取订阅的风险。
 2. **历史签名材料：** 仓库 [SECURITY.md](https://github.com/Own716/OwnBoxForAndroid/blob/main/SECURITY.md) 明确指出，2026 年 9 月之前历史提交中出现的 `release.keystore` 文件或凭据应视为已泄露且不可信。它们不得用于生产发布或信任判断。
 3. **第三方服务：** 本 README 中的机场与账号资源链接由第三方独立运营。OwnBox 不对其商品真实性、服务质量、可用性、价格、退款或售后作出保证。
 4. **网络与账号风险：** 代理连接、访问速度、服务可用性及第三方平台账号状态会受到设备、网络、服务端策略、地区规则和账号状态等因素影响。诊断结果仅供参考。
 5. **合规使用：** 用户应遵守所在地区适用法律法规、目标网站/平台服务条款及第三方服务规则，并自行承担配置、连接和交易行为所产生的责任。
-6. **开源许可：** 本项目采用 [GNU General Public License v3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE)。使用、修改或再分发前，请阅读许可证及上游组件的许可要求。
+6. **开源许可与品牌声明：** 本项目源码采用 [GNU General Public License v3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE)，品牌名称、图标与原创素材版权声明见 [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE)。使用、修改或再分发前，请阅读许可证、品牌声明及上游组件的许可要求。
+
+## 品牌、图标与二次分发说明
+
+OwnBox 源代码遵循 GPL-3.0，但依据 GPL-3.0 第 7(e) 条，**OwnBox 品牌名称、所有原创应用图标与 Logo、`docs/assets/` 视觉素材及原创文档保留所有权利，不随 GPL-3.0 授权**。详见 [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE)。
+
+任何基于本仓库的二次修改、Fork 或再分发必须同时满足：
+
+1. 发布前更换应用名称、包名（`com.ownbox.app`）及全部 OwnBox 图标、Logo 和品牌素材。
+2. 完整保留上游版权声明、`LICENSE`、`NOTICE` 及醒目的修改说明（GPL-3.0 第 4、5 条）。
+3. 任何分发编译后 APK 的行为（含 Telegram 频道及第三方站点），必须同步提供完整的对应源代码（GPL-3.0 第 6 条）。
 
 ---
 
@@ -231,5 +241,5 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
   - [Telegram community](https://t.me/OwnBoxs)
   - [Issue tracker](https://github.com/Own716/OwnBoxForAndroid/issues)
 
-  Licensed under [GPL-3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE).
+  Source code is licensed under [GPL-3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE). Under GPL-3.0 Section 7(e), the OwnBox name, logos, custom app icons, visual assets under `docs/assets/`, and original documentation are **All Rights Reserved** and are not licensed under GPL-3.0. Any fork or redistribution must replace the app name, package ID, and brand assets, preserve all copyright and modification notices, and provide complete corresponding source code when distributing APKs. See [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE).
 </details>
