@@ -10,6 +10,7 @@ import android.text.style.ForegroundColorSpan
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
@@ -36,10 +37,24 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
 
     lateinit var binding: LayoutLogcatBinding
     private var reloadJob: Job? = null
+    private var pendingSaveConfigPath: String? = null
+    private val saveConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val path = pendingSaveConfigPath
+        pendingSaveConfigPath = null
+        RuntimeConfigExportDialog.writeExportedFileToUri(this, path, uri)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pendingSaveConfigPath", pendingSaveConfigPath)
+    }
 
     @SuppressLint("RestrictedApi", "WrongConstant")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        pendingSaveConfigPath = savedInstanceState?.getString("pendingSaveConfigPath")
         toolbar.setTitle(R.string.menu_log)
 
         toolbar.inflateMenu(R.menu.logcat_menu)
@@ -123,20 +138,14 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
             }
 
             R.id.action_send_logcat -> {
-                val context = requireContext()
-                item.isEnabled = false
-                viewLifecycleOwner.lifecycleScope.launch {
-                    try {
-                        SendLog.sendLog(context, "OWN")
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Logs.w(e)
-                        snackbar(getString(R.string.diagnostics_log_export_failed)).show()
-                    } finally {
-                        item.isEnabled = true
-                    }
-                }
+                RuntimeConfigExportDialog.showExportOptionsDialog(
+                    fragment = this,
+                    logTitlePrefix = "OWN",
+                    onSaveConfigToFile = { exported ->
+                        pendingSaveConfigPath = exported.file.absolutePath
+                        saveConfigLauncher.launch("ownbox_runtime_config_redacted.json")
+                    },
+                )
             }
 
             R.id.action_refresh -> {

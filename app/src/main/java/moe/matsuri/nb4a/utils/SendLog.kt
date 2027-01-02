@@ -32,8 +32,22 @@ object SendLog {
         return clean.ifBlank { "OWN" }.take(40)
     }
 
+    private val pemPrivateKeyRegex = Regex(
+        """-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"""
+    )
+    private val jsonSecretFieldRegex = Regex(
+        """(?i)"(password|passwd|uuid|secret|token|private_key|public_key|peer_public_key|pre_shared_key|auth_str|auth|short_id|client_key)"\s*:\s*"[^"]*""""
+    )
+    private val sensitiveSettingLineRegex = Regex(
+        """(?i)^(\s*(?:webdavServer|webdavUrl|webdavUsername|webdavPassword|webdavPath|mixedUsername|mixedPassword|clashApiSecret)\s*:\s*)(.+)$"""
+    )
+    private val dnsHostsSettingLineRegex = Regex("""(?i)^(\s*dnsHosts\s*:\s*)(.*)$""")
+    private val settingEntryRegex = Regex("""^[A-Za-z][A-Za-z0-9_.-]*\s*:""")
+
     internal fun redactLogText(input: String): String {
-        return input
+        val preCleaned = input
+            .replace(pemPrivateKeyRegex, "[REDACTED_PEM]")
+            .replace(jsonSecretFieldRegex, "\"$1\":\"[REDACTED]\"")
             .replace(Regex("""(?i)(authorization\s*[:=]\s*basic\s+)\S+"""), "$1[REDACTED]")
             .replace(Regex("""(?i)(authorization\s*[:=]\s*bearer\s+)\S+"""), "$1[REDACTED]")
             .replace(Regex("""(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*"""), "$1 [REDACTED]")
@@ -43,6 +57,50 @@ object SendLog {
             )
             .replace(Regex("""([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@"""), "$1$2:[REDACTED]@")
             .replace(Regex("""AGE-SECRET-KEY-1[0-9A-Z]+"""), "[REDACTED_AGE_SECRET_KEY]")
+
+        var inDnsHostsBlock = false
+        val out = StringBuilder(preCleaned.length)
+        val lines = preCleaned.lines()
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) out.append('\n')
+            val dnsMatch = dnsHostsSettingLineRegex.matchEntire(line)
+            if (dnsMatch != null) {
+                val value = dnsMatch.groupValues[2]
+                out.append(dnsMatch.groupValues[1])
+                if (value.isNotBlank()) out.append("[REDACTED]")
+                inDnsHostsBlock = true
+                continue
+            }
+            if (inDnsHostsBlock) {
+                if (line.isBlank() || settingEntryRegex.containsMatchIn(line) || line == "Logcat:") {
+                    inDnsHostsBlock = false
+                } else {
+                    out.append("[REDACTED]")
+                    continue
+                }
+            }
+            val settingMatch = sensitiveSettingLineRegex.matchEntire(line)
+            if (settingMatch != null) {
+                out.append(settingMatch.groupValues[1]).append("[REDACTED]")
+            } else {
+                out.append(line)
+            }
+        }
+        return out.toString()
+    }
+
+    internal fun buildRedactedLogText(): String {
+        val sb = StringBuilder()
+        sb.appendLine(redactLogText(CrashHandler.buildReportHeader()))
+        sb.appendLine("Logcat:")
+        try {
+            sb.appendLine(redactLogText(readLogcat()))
+        } catch (e: java.io.IOException) {
+            Logs.w(e)
+            sb.appendLine("Export logcat error: " + redactLogText(CrashHandler.formatThrowable(e)))
+        }
+        sb.appendLine(redactLogText(getNekoLog(MAX_NEKO_LOG_EXPORT_BYTES).toString(Charsets.UTF_8)))
+        return sb.toString()
     }
 
     suspend fun sendLog(context: Context, title: String) {
@@ -53,15 +111,7 @@ object SendLog {
                 val file = File.createTempFile("${sanitizeFilenamePrefix(title)}_", ".log", directory)
                 pendingFile = file
                 file.bufferedWriter().use { writer ->
-                    writer.appendLine(redactLogText(CrashHandler.buildReportHeader()))
-                    writer.appendLine("Logcat:")
-                    try {
-                        writer.appendLine(redactLogText(readLogcat()))
-                    } catch (e: java.io.IOException) {
-                        Logs.w(e)
-                        writer.appendLine("Export logcat error: " + redactLogText(CrashHandler.formatThrowable(e)))
-                    }
-                    writer.appendLine(redactLogText(getNekoLog(MAX_NEKO_LOG_EXPORT_BYTES).toString(Charsets.UTF_8)))
+                    writer.write(buildRedactedLogText())
                 }
                 file
             }

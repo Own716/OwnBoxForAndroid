@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.GuardedProcessPool
+import io.nekohasekai.sagernet.bg.RuntimeConfigSnapshotStore
 import io.nekohasekai.sagernet.bg.StrategySnapshotHelper
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -58,10 +59,36 @@ abstract class BoxInstance(
     protected open fun buildConfig() {
         config = buildConfig(profile)
         DataStore.mixedInboundAuthed = DataStore.mixedInboundNeedsAuth
+        if (this is ProxyInstance && notTmp) {
+            RuntimeConfigSnapshotStore.recordBuilt(
+                rawConfigJson = config.config,
+                serviceMode = DataStore.serviceMode,
+                profileType = runCatching { profile.displayType() }.getOrDefault("Unknown"),
+                hasAmneziaWG = hasAmneziaWG,
+                externalSummary = RuntimeConfigSnapshotStore.buildExternalSummary(config, pluginConfigs),
+            )
+        }
     }
 
     protected open suspend fun loadConfig() {
-        box = Libcore.newSingBoxInstance(config.config, LocalResolverImpl)
+        val isMainRuntime = this is ProxyInstance && notTmp
+        try {
+            box = Libcore.newSingBoxInstance(config.config, LocalResolverImpl)
+            if (isMainRuntime) {
+                RuntimeConfigSnapshotStore.recordEffective(
+                    effectiveJson = runCatching { box.getEffectiveConfigJSON() }.getOrNull(),
+                    externalSummary = RuntimeConfigSnapshotStore.buildExternalSummary(config, pluginConfigs),
+                )
+            }
+        } catch (t: Throwable) {
+            if (isMainRuntime) {
+                RuntimeConfigSnapshotStore.markFailed(
+                    errorMessage = t.readableMessage,
+                    effectiveJsonFallback = runCatching { Libcore.getLastEffectiveConfigJSON() }.getOrNull(),
+                )
+            }
+            throw t
+        }
     }
 
     open suspend fun init() {

@@ -51,6 +51,7 @@ import (
 )
 
 var mainInstance *BoxInstance
+var lastEffectiveConfigJSON atomic.Value
 var boxInstanceSequence atomic.Uint64
 var tunStackRe = regexp.MustCompile(`(?i)"stack"\s*:\s*"(?:gvisor|mixed|system)"`)
 
@@ -579,6 +580,8 @@ type BoxInstance struct {
 	diagnosticTag string
 	isURLTest     bool
 
+	effectiveConfigJSON string
+
 	appTrafficMu sync.Mutex
 	appConnSeen  map[uuid.UUID]appConnTrafficMark
 	appSample    uint64
@@ -690,6 +693,9 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	defer device.DeferPanicToError("NewSingBoxInstance", func(err_ error) { err = err_ })
 	diagnosticID := boxInstanceSequence.Add(1)
 	createStarted := time.Now()
+	if platformLog {
+		lastEffectiveConfigJSON.Store("")
+	}
 
 	// create box context
 	ctx, cancel := context.WithCancel(context.Background())
@@ -788,6 +794,16 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		prunePureIPRuleSetsFromDNSRules(&options)
 	}
 
+	var effectiveConfigJSON string
+	if platformLog {
+		if encoded, marshalErr := options.MarshalJSONContext(ctx); marshalErr == nil {
+			effectiveConfigJSON = string(encoded)
+			lastEffectiveConfigJSON.Store(effectiveConfigJSON)
+		} else {
+			lastEffectiveConfigJSON.Store("")
+		}
+	}
+
 	// create box
 	// 测速实例（platformLog=false）传 nil：见 NewTestSingBoxInstance 批注。
 	var logWriter sblog.PlatformWriter
@@ -858,23 +874,24 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	}
 
 	b = &BoxInstance{
-		Box:             instance,
-		cancel:          cancel,
-		startBox:        instance.Start,
-		closeBox:        instance.Close,
-		pauseManager:    service.FromContext[pause.Manager](ctx),
-		trafficManager:  service.PtrFromContext[trafficcontrol.Manager](ctx),
-		dnsRouter:       service.FromContext[adapter.DNSRouter](ctx),
-		platformWrapper: platformWrapper,
-		diagnosticID:    diagnosticID,
-		diagnosticTag:   diagnosticTag,
-		isURLTest:       !platformLog,
-		rulesContext:    ctx,
-		remoteRules:     managed,
-		routeOptions:    savedRouteOptions,
-		dnsOptions:      savedDNSOptions,
-		ruleSetPaths:    savedRuleSetPaths,
-		inlineRuleSets:  savedInlineRuleSets,
+		Box:                 instance,
+		cancel:              cancel,
+		startBox:            instance.Start,
+		closeBox:            instance.Close,
+		pauseManager:        service.FromContext[pause.Manager](ctx),
+		trafficManager:      service.PtrFromContext[trafficcontrol.Manager](ctx),
+		dnsRouter:           service.FromContext[adapter.DNSRouter](ctx),
+		platformWrapper:     platformWrapper,
+		diagnosticID:        diagnosticID,
+		diagnosticTag:       diagnosticTag,
+		isURLTest:           !platformLog,
+		effectiveConfigJSON: effectiveConfigJSON,
+		rulesContext:        ctx,
+		remoteRules:         managed,
+		routeOptions:        savedRouteOptions,
+		dnsOptions:          savedDNSOptions,
+		ruleSetPaths:        savedRuleSetPaths,
+		inlineRuleSets:      savedInlineRuleSets,
 	}
 	if b.isURLTest {
 		b.probeCtx, b.cancelProbe = context.WithCancel(ctx)
@@ -1057,6 +1074,24 @@ func (b *BoxInstance) SetAsMain() {
 	mainInstance = b
 	goServeProtect(true)
 	goServeBoxProxy(b)
+}
+
+// GetEffectiveConfigJSON returns the post-sanitization sing-box options JSON
+// captured for this main instance before box.New was called.
+func (b *BoxInstance) GetEffectiveConfigJSON() string {
+	if b == nil {
+		return ""
+	}
+	return b.effectiveConfigJSON
+}
+
+// GetLastEffectiveConfigJSON returns the most recent post-sanitization options
+// JSON captured for a main instance (including when box.New failed).
+func GetLastEffectiveConfigJSON() string {
+	if v, ok := lastEffectiveConfigJSON.Load().(string); ok {
+		return v
+	}
+	return ""
 }
 
 func (b *BoxInstance) SetV2rayStats(outbounds string) {

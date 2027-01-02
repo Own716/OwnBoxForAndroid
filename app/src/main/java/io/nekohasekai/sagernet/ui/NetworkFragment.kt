@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.graphics.ColorUtils
@@ -32,16 +33,26 @@ import moe.matsuri.nb4a.utils.SendLog
 
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
     private var moreExpanded = false
+    private var pendingSaveConfigPath: String? = null
+    private val saveConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val path = pendingSaveConfigPath
+        pendingSaveConfigPath = null
+        RuntimeConfigExportDialog.writeExportedFileToUri(this, path, uri)
+    }
 
     override val nameRes = R.string.tools_network
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("moreToolsExpanded", moreExpanded)
+        outState.putString("pendingSaveConfigPath", pendingSaveConfigPath)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        pendingSaveConfigPath = savedInstanceState?.getString("pendingSaveConfigPath")
         val binding = LayoutNetworkBinding.bind(view)
         val context = requireContext()
         val foreground = context.getColorAttr(com.google.android.material.R.attr.colorOnSurface)
@@ -173,6 +184,14 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
                 }
             }
             progress.setAction(android.R.string.cancel) { job.cancel() }.show()
+        }
+
+        divider(advanced)
+        row(advanced, R.string.runtime_config_export_title, R.drawable.ic_action_description) {
+            RuntimeConfigExportDialog.showRuntimeConfigPreviewDialog(this) { exported ->
+                pendingSaveConfigPath = exported.file.absolutePath
+                saveConfigLauncher.launch("ownbox_runtime_config_redacted.json")
+            }
         }
 
         divider(advanced)

@@ -676,6 +676,55 @@ class BaseService {
                 .getOrElse { """{"error":"failed"}""" }
         }
 
+        override fun exportRedactedRuntimeConfigFile(): String {
+            val snapshot = RuntimeConfigSnapshotStore.currentSnapshot()
+                ?: return JSONObject()
+                    .put("ok", false)
+                    .put("reason", "empty")
+                    .toString()
+            return try {
+                val effective = snapshot.effectiveConfigJson?.takeIf { it.isNotBlank() }
+                val usedEffectiveCore = effective != null
+                val targetJson = effective ?: snapshot.rawConfigJson
+                val redacted = moe.matsuri.nb4a.utils.RuntimeConfigRedactor.redact(targetJson)
+                val exportDir = File(SagerNet.application.cacheDir, "export").apply { mkdirs() }
+                val file = File(exportDir, "ownbox_runtime_config_${System.currentTimeMillis()}.json")
+                file.writeText(redacted.json, Charsets.UTF_8)
+                RuntimeConfigSnapshotStore.pruneExportDir(exportDir)
+                val stats = redacted.stats
+                val statsObj = JSONObject()
+                    .put("redactedCredentials", stats.redactedCredentials)
+                    .put("redactedServers", stats.redactedServers)
+                    .put("redactedPathsAndUrls", stats.redactedPathsAndUrls)
+                    .put("redactedTags", stats.redactedTags)
+                    .put("outboundCount", stats.outboundCount)
+                    .put("endpointCount", stats.endpointCount)
+                    .put("dnsServerCount", stats.dnsServerCount)
+                    .put("routeRuleCount", stats.routeRuleCount)
+                    .put("ruleSetCount", stats.ruleSetCount)
+                JSONObject()
+                    .put("ok", true)
+                    .put("path", file.absolutePath)
+                    .put("source", snapshot.source.wireName)
+                    .put("usedEffectiveCore", usedEffectiveCore)
+                    .put("sizeBytes", file.length())
+                    .put("capturedAtMs", snapshot.capturedAtMs)
+                    .put("serviceMode", snapshot.serviceMode)
+                    .put("profileType", snapshot.profileType)
+                    .put("hasAmneziaWG", snapshot.hasAmneziaWG)
+                    .put("externalSummary", snapshot.externalSummary)
+                    .put("startupError", snapshot.startupError.orEmpty())
+                    .put("stats", statsObj)
+                    .toString()
+            } catch (e: Exception) {
+                Logs.w("exportRedactedRuntimeConfigFile failed", e)
+                JSONObject()
+                    .put("ok", false)
+                    .put("reason", "error")
+                    .toString()
+            }
+        }
+
         private var lastPssReadAtMs = 0L
         private var cachedPssBytes = 0L
 
@@ -1124,6 +1173,7 @@ class BaseService {
                 data.pendingRestart = false
 
                 if (!shouldRestart) {
+                    RuntimeConfigSnapshotStore.markStopped()
                     DataStore.baseService = null
                     DataStore.vpnService = null
                     try {
@@ -1460,6 +1510,7 @@ class BaseService {
                     data.networkSwitchRetryAttempts = 0
                     (this@Interface as? VpnService)?.notifyUnderlyingNetworkReady()
                         ?: DataStore.vpnService?.updateUnderlyingNetwork()
+                    RuntimeConfigSnapshotStore.markConnected()
                     data.changeState(State.Connected)
                     if (DataStore.ipv6Mode == IPv6Mode.ONLY &&
                         !NetworkIPv6Detector.inspectDefaultPhysicalNetwork().hasPublicIPv6
@@ -1496,6 +1547,10 @@ class BaseService {
                         }
                         return@runOnMainDispatcher
                     }
+                    RuntimeConfigSnapshotStore.markFailed(
+                        getString(R.string.invalid_server),
+                        runCatching { Libcore.getLastEffectiveConfigJSON() }.getOrNull(),
+                    )
                     stopRunner(false, getString(R.string.invalid_server))
                 } catch (e: PluginManager.PluginNotFoundException) {
                     if (data.proxy !== proxy) {
@@ -1513,6 +1568,10 @@ class BaseService {
                     }
                     if (exc is RouteTargetException) {
                         // A rule name must never trigger the cache or network recovery heuristics.
+                        RuntimeConfigSnapshotStore.markFailed(
+                            exc.serviceMessage,
+                            runCatching { Libcore.getLastEffectiveConfigJSON() }.getOrNull(),
+                        )
                         if (data.connectingJob === coroutineContext[Job]) data.connectingJob = null
                         stopRunner(false, exc.serviceMessage)
                         return@runOnMainDispatcher
@@ -1574,6 +1633,10 @@ class BaseService {
                         Logs.w(exc)
                     }
                     // This job has no more work. Do not cancel/join it from its own failure path.
+                    RuntimeConfigSnapshotStore.markFailed(
+                        exc.readableMessage,
+                        runCatching { Libcore.getLastEffectiveConfigJSON() }.getOrNull(),
+                    )
                     if (data.connectingJob === coroutineContext[Job]) data.connectingJob = null
                     stopRunner(
                         false, "${getString(R.string.service_failed).trimEnd(' ', ':', '：')}: ${exc.readableMessage}"
