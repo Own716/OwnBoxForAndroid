@@ -1,92 +1,4 @@
-OwnBox for Android — Copyright, Branding, and Redistribution Notice
-===================================================================
-
-Copyright (C) 2025-2027 Own716 / OwnBoxForAndroid
-
-Upstream Acknowledgments
-------------------------
-OwnBox for Android is built upon and incorporates open-source software licensed
-under the GNU General Public License v3.0 (GPL-3.0) or compatible licenses,
-including:
-- SagerNet/sing-box
-- SagerNet
-- MatsuriDayo/NekoBoxForAndroid
-- throneproj/ThroneForAndroid
-
-See LICENSE for the full text of the GNU General Public License v3.0.
-
-1. Source Code License
-----------------------
-Unless otherwise noted, the source code of OwnBox for Android is licensed under
-the GNU General Public License v3.0 (see LICENSE).
-
-2. Brand, Icons & Original Assets (All Rights Reserved)
--------------------------------------------------------
-Pursuant to Section 7(e) of the GNU General Public License v3.0, the following
-brand identifiers, visual assets, and original works are NOT licensed under the
-GPL-3.0 and remain the exclusive property of Own716 / OwnBoxForAndroid (All
-Rights Reserved):
-
-- Brand names and marks: "OwnBox", "OwnBox for Android", "OwnBoxForAndroid".
-- Application and launcher icons under `app/src/main/res/mipmap-*/`, including:
-  - `ic_launcher`, `ic_launcher_light`, `ic_launcher_dark`
-  - `ic_launcher_cat_light`, `ic_launcher_cat_dark`
-  - `ic_launcher_phantom_cat`, `ic_launcher_text`
-  - `ic_widget_klee`
-  - All corresponding round, foreground, background, and monochrome variants.
-- Promotional, logo, and vector graphic assets under `docs/assets/`:
-  - `ownbox-hero.gif`, `ownbox-mark-dark.png`, `ownbox-mark-light.png`,
-    `ownbox-mark.svg`, `backup.svg`, `diagnostics.svg`, `routing.svg`,
-    `speed.svg`, `theme.svg`.
-- Original documentation, README copy, and in-app guide texts authored for
-  OwnBox.
-
-No permission is granted to copy, reuse, display, redistribute, or use any of
-the above names, logos, icons, or assets as branding for any fork, repackaged
-APK, third-party channel, or derivative project without prior written consent.
-
-3. Mandatory Requirements for Forks & Redistribution
-----------------------------------------------------
-Any person or organization that forks, modifies, or redistributes OwnBox for
-Android (whether on GitHub, Telegram channels, websites, or app stores) MUST
-comply with ALL of the following terms:
-
-1. Replace Brand & Assets: Change the application name, Android package ID
-   (`com.ownbox.app`), all OwnBox logos, launcher icons, and brand assets
-   listed in Section 2 before publishing.
-2. Preserve Notices & Upstream Attribution (GPL-3.0 Sections 4, 5, and 7(b)):
-   Retain all copyright notices, the full GPL-3.0 LICENSE file, this NOTICE
-   file, and prominent notices clearly stating what was changed and when.
-   Pursuant to GPL-3.0 Section 7(b), you MUST prominently preserve the following
-   upstream author and origin attribution in:
-   - the repository README / project description,
-   - the source NOTICE file and copyright headers,
-   - the in-app About / License screen (`assets/NOTICE`).
-
-   Required attribution line:
-   `Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)`
-
-   Removing, hiding, or obscuring this attribution violates GPL-3.0 Sections
-   5(a) and 7(b) and automatically terminates your license under Section 8.
-3. Provide Complete Corresponding Source: Any distribution of compiled APKs or
-   binaries (including via Telegram channels, third-party links, or mirrors)
-   MUST be accompanied by the complete corresponding source code under GPL-3.0
-   (GPL-3.0 Section 6).
-
-Failure to comply with these requirements (including distributing modified APKs
-without corresponding source code, deleting upstream copyright notices, or
-reusing OwnBox icons and branding) automatically terminates your rights under
-GPL-3.0 (GPL-3.0 Section 8) and constitutes copyright infringement.
-
-4. Official Distribution Channels
----------------------------------
-The ONLY official channels for OwnBox for Android are:
-- GitHub: https://github.com/Own716/OwnBoxForAndroid
-- Website: https://ownbox.pages.dev
-- Telegram: https://t.me/OwnBoxs
-
-===================================================================
-中文说明（品牌、图标与二次分发声明）
+OwnBox for Android 版权、品牌与二次分发声明
 ===================================================================
 
 Copyright (C) 2025-2027 Own716 / OwnBoxForAndroid
@@ -98,49 +10,96 @@ Copyright (C) 2025-2027 Own716 / OwnBoxForAndroid
 - throneproj/ThroneForAndroid
 
 一、源码许可
-除非另有说明，OwnBox for Android 的源代码遵循 GNU General Public License
-v3.0（详见 LICENSE 文件）。
+除非另有说明，OwnBox for Android 的源代码遵循 GNU General Public License v3.0（完整英文原文见本页最下方 LICENSE）。
 
 二、品牌、图标与原创素材保留所有权利（All Rights Reserved）
-依据 GPL-3.0 第 7(e) 条，以下内容不在 GPL-3.0 授权范围内，保留所有权利，
-未经书面许可不得用于任何二次分发、换皮改版、第三方频道头像或衍生项目：
+依据 GPL-3.0 第 7(e) 条，以下内容不在 GPL-3.0 授权范围内，保留所有权利，未经书面许可不得用于任何二次分发、换皮改版、第三方频道头像或衍生项目：
 
 - 品牌名称与标识：OwnBox、OwnBox for Android、OwnBoxForAndroid。
-- `app/src/main/res/mipmap-*/` 下的应用与启动图标，包括 `ic_launcher`、
-  `ic_launcher_light`、`ic_launcher_dark`、`ic_launcher_cat_light`、
-  `ic_launcher_cat_dark`、`ic_launcher_phantom_cat`、`ic_launcher_text`、
-  `ic_widget_klee` 及其全部圆形、前景、背景与单色变体。
-- `docs/assets/` 下的宣传图、Logo 与配图素材（`ownbox-hero.gif`、
-  `ownbox-mark-*.png`、`ownbox-mark.svg`、`backup.svg`、`diagnostics.svg`、
-  `routing.svg`、`speed.svg`、`theme.svg`）。
+- app/src/main/res/mipmap-*/ 下的应用与启动图标，包括 ic_launcher、ic_launcher_light、ic_launcher_dark、ic_launcher_cat_light、ic_launcher_cat_dark、ic_launcher_phantom_cat、ic_launcher_text、ic_widget_klee 及其全部圆形、前景、背景与单色变体。
+- docs/assets/ 下的宣传图、Logo 与配图素材（ownbox-hero.gif、ownbox-mark-*.png、ownbox-mark.svg、backup.svg、diagnostics.svg、routing.svg、speed.svg、theme.svg）。
 - 为 OwnBox 原创编写的说明文档、README 文案与应用内教程内容。
 
 三、二次分发 / Fork 的强制要求
-任何人在 GitHub、Telegram 频道、网站或应用商店分发、修改或搬运本项目时，
-必须同时满足以下全部要求：
+任何人在 GitHub、Telegram 频道、网站或应用商店分发、修改或搬运本项目时，必须同时满足以下全部要求：
 
-1. 更换品牌与素材：发布前必须更换应用名称、包名（`com.ownbox.app`）以及
-   第二条所列的全部 OwnBox 图标、Logo 和品牌素材。
-2. 保留版权、修改说明与上游署名（GPL-3.0 第 4、5、7(b) 条）：
-   必须完整保留所有上游版权声明、GPL-3.0 `LICENSE` 文件、本 `NOTICE` 文件，
-   并醒目标注修改内容与修改说明。依据 GPL-3.0 第 7(b) 条的合理法律声明与署名
-   保留要求，所有衍生仓库与安装包必须在以下位置醒目保留上游项目名、作者与仓库地址：
+1. 更换品牌与素材：发布前必须更换应用名称、包名（com.ownbox.app）以及第二条所列的全部 OwnBox 图标、Logo 和品牌素材。
+2. 保留版权、修改说明与上游署名（GPL-3.0 第 4、5、7(b) 条）：必须完整保留所有上游版权声明、GPL-3.0 LICENSE 文件、本 NOTICE 文件，并醒目标注修改内容与修改说明。依据 GPL-3.0 第 7(b) 条的合理法律声明与署名保留要求，所有衍生仓库与安装包必须在以下位置醒目保留上游项目名、作者与仓库地址：
    - 仓库首页 README / 项目说明；
-   - 源码 `NOTICE` 文件与文件头版权声明；
-   - 应用内「关于 / 开源许可」界面（`assets/NOTICE`）。
+   - 源码 NOTICE 文件与文件头版权声明；
+   - 应用内「关于 / 开源许可」界面（assets/NOTICE）。
 
    标准署名格式：
-   `Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)`
+   Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)
 
-   任何删除、隐藏或冒充原创上述上游署名的行为，均违反 GPL-3.0 第 5(a) 与
-   7(b) 条，并将依据第 8 条自动终止开源授权。
-3. 同步公开完整对应源码：任何分发已编译 APK 的行为（包括在 Telegram 频道、
-   网盘或第三方网站发布），都必须按 GPL-3.0 第 6 条同步提供完整的对应源代码。
+   任何删除、隐藏或冒充原创上述上游署名的行为，均违反 GPL-3.0 第 5(a) 与 7(b) 条，并将依据第 8 条自动终止开源授权。
+3. 同步公开完整对应源码：任何分发已编译 APK 的行为（包括在 Telegram 频道、网盘或第三方网站发布），都必须按 GPL-3.0 第 6 条同步提供完整的对应源代码。
 
-任何闭源发包、删改上游版权声明或盗用 OwnBox 图标与品牌的行为，将依据
-GPL-3.0 第 8 条自动终止其开源授权，并构成版权侵权。
+任何闭源发包、删改上游版权声明或盗用 OwnBox 图标与品牌的行为，将依据 GPL-3.0 第 8 条自动终止其开源授权，并构成版权侵权。
 
 四、唯一官方发布渠道
 - GitHub：https://github.com/Own716/OwnBoxForAndroid
 - 官网：https://ownbox.pages.dev
 - Telegram：https://t.me/OwnBoxs
+
+===================================================================
+OwnBox for Android — Copyright, Branding, and Redistribution Notice (English)
+===================================================================
+
+Copyright (C) 2025-2027 Own716 / OwnBoxForAndroid
+
+Upstream Acknowledgments
+------------------------
+OwnBox for Android is built upon and incorporates open-source software licensed under the GNU General Public License v3.0 (GPL-3.0) or compatible licenses, including:
+- SagerNet/sing-box
+- SagerNet
+- MatsuriDayo/NekoBoxForAndroid
+- throneproj/ThroneForAndroid
+
+See LICENSE below for the full text of the GNU General Public License v3.0.
+
+1. Source Code License
+----------------------
+Unless otherwise noted, the source code of OwnBox for Android is licensed under the GNU General Public License v3.0 (see LICENSE).
+
+2. Brand, Icons & Original Assets (All Rights Reserved)
+-------------------------------------------------------
+Pursuant to Section 7(e) of the GNU General Public License v3.0, the following brand identifiers, visual assets, and original works are NOT licensed under the GPL-3.0 and remain the exclusive property of Own716 / OwnBoxForAndroid (All Rights Reserved):
+
+- Brand names and marks: "OwnBox", "OwnBox for Android", "OwnBoxForAndroid".
+- Application and launcher icons under app/src/main/res/mipmap-*/, including:
+  - ic_launcher, ic_launcher_light, ic_launcher_dark
+  - ic_launcher_cat_light, ic_launcher_cat_dark
+  - ic_launcher_phantom_cat, ic_launcher_text
+  - ic_widget_klee
+  - All corresponding round, foreground, background, and monochrome variants.
+- Promotional, logo, and vector graphic assets under docs/assets/:
+  - ownbox-hero.gif, ownbox-mark-dark.png, ownbox-mark-light.png, ownbox-mark.svg, backup.svg, diagnostics.svg, routing.svg, speed.svg, theme.svg.
+- Original documentation, README copy, and in-app guide texts authored for OwnBox.
+
+No permission is granted to copy, reuse, display, redistribute, or use any of the above names, logos, icons, or assets as branding for any fork, repackaged APK, third-party channel, or derivative project without prior written consent.
+
+3. Mandatory Requirements for Forks & Redistribution
+----------------------------------------------------
+Any person or organization that forks, modifies, or redistributes OwnBox for Android (whether on GitHub, Telegram channels, websites, or app stores) MUST comply with ALL of the following terms:
+
+1. Replace Brand & Assets: Change the application name, Android package ID (com.ownbox.app), all OwnBox logos, launcher icons, and brand assets listed in Section 2 before publishing.
+2. Preserve Notices & Upstream Attribution (GPL-3.0 Sections 4, 5, and 7(b)): Retain all copyright notices, the full GPL-3.0 LICENSE file, this NOTICE file, and prominent notices clearly stating what was changed and when. Pursuant to GPL-3.0 Section 7(b), you MUST prominently preserve the following upstream author and origin attribution in:
+   - the repository README / project description,
+   - the source NOTICE file and copyright headers,
+   - the in-app About / License screen (assets/NOTICE).
+
+   Required attribution line:
+   Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)
+
+   Removing, hiding, or obscuring this attribution violates GPL-3.0 Sections 5(a) and 7(b) and automatically terminates your license under Section 8.
+3. Provide Complete Corresponding Source: Any distribution of compiled APKs or binaries (including via Telegram channels, third-party links, or mirrors) MUST be accompanied by the complete corresponding source code under GPL-3.0 (GPL-3.0 Section 6).
+
+Failure to comply with these requirements (including distributing modified APKs without corresponding source code, deleting upstream copyright notices, or reusing OwnBox icons and branding) automatically terminates your rights under GPL-3.0 (GPL-3.0 Section 8) and constitutes copyright infringement.
+
+4. Official Distribution Channels
+---------------------------------
+The ONLY official channels for OwnBox for Android are:
+- GitHub: https://github.com/Own716/OwnBoxForAndroid
+- Website: https://ownbox.pages.dev
+- Telegram: https://t.me/OwnBoxs
