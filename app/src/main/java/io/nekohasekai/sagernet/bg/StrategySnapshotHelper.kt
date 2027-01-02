@@ -52,7 +52,7 @@ object StrategySnapshotHelper {
         return BalancerMemberResolver.resolve(bean, selfId = id).members.isNotEmpty()
     }
 
-    private fun removeMembers(proxy: ProxyInstance, missing: Set<Long>): Boolean = synchronized(proxy) {
+    private fun removeMembers(proxy: BoxInstance, missing: Set<Long>): Boolean = synchronized(proxy) {
         val config = proxy.config
         val tags = config.outboundTagProfileMap.filterValues { it in missing }.keys
         if (tags.isEmpty() || !proxy.box.removeStrategyMembers(JSONArray(tags).toString())) {

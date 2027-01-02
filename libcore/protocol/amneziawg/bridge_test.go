@@ -95,4 +95,13 @@ func TestCloseInterruptsTunnelLookup(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Fatalf("closing a DNS lookup waited for a socket timeout: %v", elapsed)
 	}
+	if bridge.PollHandshake() != "closed" {
+		t.Fatal("shutdown still accepts handshake requests")
+	}
+	// The in-flight lookup has two 5-second attempts with this DNS server.
+	select {
+	case <-bridge.active.Wait():
+	case <-time.After(15 * time.Second):
+		t.Fatal("device was not released after pending DNS writes drained")
+	}
 }

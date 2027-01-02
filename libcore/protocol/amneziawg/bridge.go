@@ -100,16 +100,22 @@ func (b *Bridge) Close() error {
 	b.closeOnce.Do(func() {
 		b.cancel()
 		_ = b.listener.Close()
-		// A tunnel DNS read can outlive ctx cancellation until its socket deadline.
-		// Close the session's netstack first to wake those readers. Synchronize
-		// with lazy initialization so no adapter can appear after shutdown.
+		// Synchronize with lazy initialization before releasing the UDP bind.
 		b.deviceMu.Lock()
 		active := b.active
 		b.deviceMu.Unlock()
-		if active != nil {
-			active.Close()
+		if active == nil {
+			b.streams.Wait()
+			return
 		}
-		b.streams.Wait()
+		// DNS writes may outlive cancellation. Down stops the peers and releases
+		// their sockets now. Keep the TUN reader alive until the last writer exits
+		// so WriteNotify cannot send on a closed channel during a reload.
+		_ = active.Down()
+		go func() {
+			b.streams.Wait()
+			active.Close()
+		}()
 	})
 	return nil
 }
