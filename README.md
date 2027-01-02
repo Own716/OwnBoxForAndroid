@@ -192,7 +192,7 @@ OwnBox 源代码遵循 GPL-3.0，但依据 GPL-3.0 第 7(e) 条，**OwnBox 品�
 任何基于本仓库的二次修改、Fork 或再分发必须同时满足：
 
 1. 发布前更换应用名称、包名（`com.ownbox.app`）及全部 OwnBox 图标、Logo 和品牌素材。
-2. 完整保留上游版权声明、`LICENSE`、`NOTICE` 及醒目的修改说明（GPL-3.0 第 4、5 条）。
+2. 依据 GPL-3.0 第 4、5、7(b) 条，完整保留上游版权声明、`LICENSE`、`NOTICE` 及醒目的修改说明，并在仓库 README、源码 `NOTICE` 及应用内「关于 / 开源许可」界面醒目保留上游来源署名：`Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)`，不得删除、隐藏或冒充原创。
 3. 任何分发编译后 APK 的行为（含 Telegram 频道及第三方站点），必须同步提供完整的对应源代码（GPL-3.0 第 6 条）。
 
 ---
@@ -241,5 +241,5 @@ OwnBox 源代码遵循 GPL-3.0，但依据 GPL-3.0 第 7(e) 条，**OwnBox 品�
   - [Telegram community](https://t.me/OwnBoxs)
   - [Issue tracker](https://github.com/Own716/OwnBoxForAndroid/issues)
 
-  Source code is licensed under [GPL-3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE). Under GPL-3.0 Section 7(e), the OwnBox name, logos, custom app icons, visual assets under `docs/assets/`, and original documentation are **All Rights Reserved** and are not licensed under GPL-3.0. Any fork or redistribution must replace the app name, package ID, and brand assets, preserve all copyright and modification notices, and provide complete corresponding source code when distributing APKs. See [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE).
+  Source code is licensed under [GPL-3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE). Under GPL-3.0 Section 7(e), the OwnBox name, logos, custom app icons, visual assets under `docs/assets/`, and original documentation are **All Rights Reserved** and are not licensed under GPL-3.0. Pursuant to GPL-3.0 Sections 4, 5, and 7(b), any fork or redistribution must replace the app name, package ID, and brand assets, preserve all copyright and modification notices including the upstream attribution `Based on OwnBoxForAndroid by Own716 (https://github.com/Own716/OwnBoxForAndroid)` in README, `NOTICE`, and the in-app About/License screen, and provide complete corresponding source code when distributing APKs. See [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE).
 </details>

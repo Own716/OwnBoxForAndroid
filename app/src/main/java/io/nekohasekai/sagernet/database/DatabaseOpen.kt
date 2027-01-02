@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2027 Own716 (OwnBoxForAndroid)
+// Upstream: https://github.com/Own716/OwnBoxForAndroid
+
 package io.nekohasekai.sagernet.database
 
 import android.database.sqlite.SQLiteDatabaseCorruptException

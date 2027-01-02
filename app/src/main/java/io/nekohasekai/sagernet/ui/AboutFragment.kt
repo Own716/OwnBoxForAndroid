@@ -188,11 +188,20 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
     private fun showLicense(anchor: View) {
         val ctx = anchor.context
         viewLifecycleOwner.lifecycleScope.launch {
-            val license = withContext(Dispatchers.IO) {
-                ctx.assets.open("LICENSE").bufferedReader().use { it.readText() }
+            val combined = withContext(Dispatchers.IO) {
+                val notice = runCatching {
+                    ctx.assets.open("NOTICE").bufferedReader().use { it.readText().trim() }
+                }.getOrNull().orEmpty()
+                val license = ctx.assets.open("LICENSE").bufferedReader().use { it.readText() }
+                if (notice.isNotEmpty()) {
+                    "$notice\n\n===================================================================\n\n$license"
+                } else {
+                    license
+                }
             }
+            if (!isAdded) return@launch
             val content = TextView(ctx).apply {
-                text = license
+                text = combined
                 textSize = 13f
                 setTextIsSelectable(true)
                 setTextColor(ctx.getColorAttr(android.R.attr.textColorPrimary))

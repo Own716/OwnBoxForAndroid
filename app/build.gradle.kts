@@ -12,6 +12,7 @@ setupApp()
 val generatedLicenseAssets = layout.buildDirectory.dir("generated/assets/rootLicense")
 val generateRootLicenseAsset by tasks.registering(Copy::class) {
     from(rootProject.layout.projectDirectory.file("LICENSE"))
+    from(rootProject.layout.projectDirectory.file("NOTICE"))
     into(generatedLicenseAssets)
 }
 
