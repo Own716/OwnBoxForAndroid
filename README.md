@@ -1,54 +1,53 @@
 <div align="center">
-  <img src="docs/assets/ownbox-hero.gif" alt="OwnBox — Android Network Tools" width="100%" />
-  <br />
+  <p><img src="docs/assets/readme/hero.svg" alt="OwnBox — Android Network Tools" width="100%" /></p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ownbox-mark-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/ownbox-mark-light.png" />
-    <img src="docs/assets/ownbox-mark-light.png" alt="OwnBox logo" width="84" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/mark-dark.svg" />
+    <img src="docs/assets/readme/mark-light.svg" width="54" height="54" alt="OwnBox" />
   </picture>
   <h1>OwnBox for Android</h1>
-  <p><strong>把连接、路由与诊断，收进一个简洁的 Android 客户端。</strong></p>
-  <p>管理节点与订阅，按应用和规则分流，测试直连与代理网络。</p>
+  <p><strong>把连接、路由与诊断，收进一个简洁的 Android 客户端。</strong><br />
+    <sub>管理节点与订阅，按应用和规则分流，测试直连与代理网络。</sub>
+  </p>
   <p>
-    <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/v/release/Own716/OwnBoxForAndroid?display_name=tag&style=flat-square&color=20BFD0" alt="GitHub Release" /></a>
-    <a href="https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-64748B?style=flat-square" alt="GPL-3.0 License" /></a>
-    <a href="https://github.com/Own716/OwnBoxForAndroid/stargazers"><img src="https://img.shields.io/github/stars/Own716/OwnBoxForAndroid?style=flat-square&color=526D9A" alt="GitHub Stars" /></a>
-    <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/downloads/Own716/OwnBoxForAndroid/total?style=flat-square" alt="GitHub Downloads" /></a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/v/release/Own716/OwnBoxForAndroid?display_name=tag&amp;style=flat&amp;color=087D83&amp;labelColor=233652" alt="GitHub Release" /></a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-64748B?style=flat&amp;labelColor=233652&amp;color=54677E" alt="GPL-3.0 License" /></a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/stargazers"><img src="https://img.shields.io/github/stars/Own716/OwnBoxForAndroid?style=flat&amp;color=3A588B&amp;labelColor=233652" alt="GitHub Stars" /></a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/releases"><img src="https://img.shields.io/github/downloads/Own716/OwnBoxForAndroid/total?style=flat&amp;labelColor=233652&amp;color=2365C7" alt="GitHub Downloads" /></a>
   </p>
   <p>
     <a href="https://ownbox.pages.dev">项目官网</a> ·
     <a href="https://github.com/Own716/OwnBoxForAndroid">GitHub 仓库</a> ·
     <a href="https://t.me/OwnBoxs">Telegram 社区</a> ·
-    <a href="https://github.com/Own716/OwnBoxForAndroid/releases/latest">下载正式版</a>
+    <a href="https://github.com/Own716/OwnBoxForAndroid/releases/latest"><strong><img src="docs/assets/readme/download.svg" alt="" width="17" height="17" align="absmiddle" /> 下载正式版</strong></a>
   </p>
 </div>
 
 ---
 
-## 推荐服务
+## <img src="docs/assets/readme/services.svg" width="36" height="28" align="absmiddle" alt="" />推荐服务
 
 以下内容为社区资源推荐，方便有需要的用户自行了解。推荐服务均由第三方独立运营，与 OwnBox 项目无隶属、担保或联合运营关系。
 
 <table>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>花海云</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
       <a href="https://hhy666.cc/i/OwnBox">注册入口</a>　|　<a href="https://t.me/KarenOwn/266">套餐详情</a>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>Kitty Network</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
       <a href="https://kitty.do/register?invite=zAVUhvIu">注册入口</a>　|　<a href="https://t.me/KarenOwn/22">套餐详情</a>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>五毛节点</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
       <a href="https://apexkey.top/register?ref=SK64WNQK">注册入口</a>　|　<a href="https://t.me/KarenOwn/274">套餐详情</a>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>NIVA</strong><br />
       <sub>第三方网络服务 · 邀请注册入口</sub><br /><br />
       <a href="https://niva.lol/r/OwnBox">注册入口</a>　|　<a href="https://t.me/KarenOwn/148">套餐详情</a>
@@ -58,18 +57,18 @@
 
 > **购买提示：** 服务内容、套餐价格、节点信息、可用性与退款规则均以服务商页面公布的信息为准。购买前请自行阅读套餐详情、服务条款和隐私政策，并评估持续订阅及跨境网络服务的相关风险。OwnBox 不参与第三方服务的交付、收费或售后。
 
-## 账号资源
+## <img src="docs/assets/readme/accounts.svg" width="36" height="28" align="absmiddle" alt="" />账号资源
 
 提供 TG 账号、Apple ID、TikTok、X 等账号资源，涵盖多种类型；具体库存、地区、价格与交付方式以对应平台页面为准。
 
 <table>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>低价平台</strong><br />
       <sub>账号资源与商品信息</sub><br /><br />
       <a href="https://tgttgg.cc.cd/">访问 tgttgg.cc.cd</a>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>更多种类</strong><br />
       <sub>更多类型的账号资源</sub><br /><br />
       <a href="https://own.maitg.com/">访问 own.maitg.com</a>
@@ -81,7 +80,7 @@
 
 ---
 
-## 项目简介
+## <img src="docs/assets/readme/about.svg" width="36" height="28" align="absmiddle" alt="" />项目简介
 
 **OwnBox for Android** 是一款面向 Android 的网络工具，围绕代理配置、连接管理、流量路由和网络诊断进行整合。项目基于 **sing-box** 核心构建，并在 Android 端提供图形化操作界面，帮助用户管理自己的节点与订阅、调整分流策略，并检查常见网络服务的连通状态。
 
@@ -103,42 +102,42 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 | Telegram 社区 | [@OwnBoxs](https://t.me/OwnBoxs) |
 | 问题反馈 | [GitHub Issues](https://github.com/Own716/OwnBoxForAndroid/issues) |
 
-## 核心功能展示
+## <img src="docs/assets/readme/features.svg" width="36" height="28" align="absmiddle" alt="" />核心功能展示
 
 <table>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>连接与速度测试</strong><br />
       <sub>支持 URL 测试、TCP Ping、网速测试和局域网 iPerf3。可查看下载、上传、延迟、抖动及历史结果。</sub>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>网络诊断中心</strong><br />
       <sub>检查常用服务连通性，查询节点入口与落地 IP，使用 DNS 查询、路由追踪和 NAT 检测定位问题。</sub>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>智能分流与路由</strong><br />
       <sub>支持应用、域名与 IP 维度的分流配置，提供规则编辑、远程规则集与分应用代理入口。</sub>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>配置备份与恢复</strong><br />
       <sub>支持配置导入导出，并提供 WebDAV 备份与恢复能力，便于迁移和保存配置。</sub>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>主题与界面定制</strong><br />
       <sub>提供深浅色及多种主题外观，并包含桌面小组件、快捷设置磁贴等系统入口。</sub>
     </td>
-    <td width="50%" valign="top">
+    <td width="500" valign="top">
       <strong>策略组与连接管理</strong><br />
       <sub>支持自动选择、故障转移和手动锁定，可查看代理链路、分流连接和策略组实时状态。</sub>
     </td>
   </tr>
 </table>
 
-## 下载与安装
+## <img src="docs/assets/readme/install.svg" width="36" height="28" align="absmiddle" alt="" />下载与安装
 
 请优先通过 **[GitHub Releases 官方发布页](https://github.com/Own716/OwnBoxForAndroid/releases/latest)** 下载。发布页会列出当前版本说明、安装包和可用的校验文件。
 
@@ -161,7 +160,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
 > 从旧版本升级前，建议先备份配置。发布页提供各架构 APK 和 sha256sums.txt，可用于核对下载文件。
 
-## 使用与问题反馈
+## <img src="docs/assets/readme/feedback.svg" width="36" height="28" align="absmiddle" alt="" />使用与问题反馈
 
 ### 提交问题前建议准备
 
@@ -176,7 +175,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 
 问题反馈：[GitHub Issues](https://github.com/Own716/OwnBoxForAndroid/issues) · 社区交流：[Telegram @OwnBoxs](https://t.me/OwnBoxs)
 
-## 安全与免责声明
+## <img src="docs/assets/readme/safety.svg" width="36" height="28" align="absmiddle" alt="" />安全与免责声明
 
 1. **下载来源与防伪：** OwnBox 的唯一官方发布渠道为 [GitHub Releases](https://github.com/Own716/OwnBoxForAndroid/releases)、[项目官网](https://ownbox.pages.dev) 和 [Telegram @OwnBoxs](https://t.me/OwnBoxs)。下载后请核对发布页提供的 SHA-256 校验信息。请勿安装第三方频道或不明网站发布的抹除来源、套壳换皮或二次打包版本，以免存在被植入恶意代码或窃取订阅的风险。
 2. **历史签名材料：** 仓库 [SECURITY.md](https://github.com/Own716/OwnBoxForAndroid/blob/main/SECURITY.md) 明确指出，2026 年 9 月之前历史提交中出现的 `release.keystore` 文件或凭据应视为已泄露且不可信。它们不得用于生产发布或信任判断。
@@ -185,7 +184,7 @@ OwnBox 是客户端软件，**不内置或销售第三方代理订阅，也不�
 5. **合规使用：** 用户应遵守所在地区适用法律法规、目标网站/平台服务条款及第三方服务规则，并自行承担配置、连接和交易行为所产生的责任。
 6. **开源许可与品牌声明：** 本项目源码采用 [GNU General Public License v3.0](https://github.com/Own716/OwnBoxForAndroid/blob/main/LICENSE)，品牌名称、图标与原创素材版权声明见 [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE)。使用、修改或再分发前，请阅读许可证、品牌声明及上游组件的许可要求。
 
-## 品牌、图标与二次分发说明
+## <img src="docs/assets/readme/brand.svg" width="36" height="28" align="absmiddle" alt="" />品牌、图标与二次分发说明
 
 OwnBox 源代码遵循 GPL-3.0，但依据 GPL-3.0 第 7(e) 条，**OwnBox 品牌名称、所有原创应用图标与 Logo、`docs/assets/` 视觉素材及原创文档保留所有权利，不随 GPL-3.0 授权**。详见 [NOTICE](https://github.com/Own716/OwnBoxForAndroid/blob/main/NOTICE)。
 
