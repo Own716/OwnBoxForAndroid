@@ -61,6 +61,9 @@ func TestEffectiveConfigMarshalAfterSanitization(t *testing.T) {
 		"route": {"final": "direct"}
 	}`
 	sanitized := sanitizeTunStack(migrateLegacyTLS(raw))
+	if !strings.Contains(sanitized, `"stack": "go"`) || strings.Contains(sanitized, "gvisor") {
+		t.Fatalf("sanitizeTunStack() did not rewrite gvisor to go: %s", sanitized)
+	}
 	ctx := box.Context(
 		context.Background(),
 		nekoboxAndroidInboundRegistry(),
@@ -86,7 +89,11 @@ func TestEffectiveConfigMarshalAfterSanitization(t *testing.T) {
 	if !json.Valid(encoded) {
 		t.Fatalf("MarshalJSONContext() produced invalid JSON: %s", string(encoded))
 	}
-	if !strings.Contains(string(encoded), `"stack":"go"`) && !strings.Contains(string(encoded), `"stack": "go"`) {
-		t.Fatalf("expected sanitized tun stack \"go\" in marshaled config: %s", string(encoded))
+	encodedStr := string(encoded)
+	if strings.Contains(encodedStr, "gvisor") {
+		t.Fatalf("marshaled config still contains gvisor: %s", encodedStr)
+	}
+	if !strings.Contains(encodedStr, `"type":"tun"`) || !strings.Contains(encodedStr, `"tag":"tun-in"`) {
+		t.Fatalf("marshaled config missing tun inbound: %s", encodedStr)
 	}
 }
